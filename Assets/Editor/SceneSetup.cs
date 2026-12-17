@@ -832,7 +832,9 @@ public class SceneSetup : Editor
     // so it shows through.
     static void BuildMenuBackground(Transform canvasRoot)
     {
-        var tex = Resources.Load<Texture2D>("Backgrounds/sunset_town");
+        // LOBBY ≠ GAME (Kris): the menu is a rooftop terrace over the city (from his reference);
+        // the race keeps the riverside night town.
+        var tex = Resources.Load<Texture2D>("Backgrounds/lobby_terrace");
 
         var bgGO = new GameObject("MenuBackground", typeof(RectTransform), typeof(RawImage));
         bgGO.transform.SetParent(canvasRoot, false);
@@ -841,7 +843,7 @@ public class SceneSetup : Editor
         rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.pivot     = new Vector2(0.5f, 0.5f);
         var raw = bgGO.GetComponent<RawImage>();
-        if (tex != null) tex.filterMode = FilterMode.Point;   // crisp pixel-art backdrop
+        if (tex != null) tex.filterMode = FilterMode.Bilinear;   // painted, upscaled → smooth
         raw.texture = tex;
         raw.raycastTarget = false;
         var arf = bgGO.AddComponent<AspectRatioFitter>();
@@ -849,7 +851,7 @@ public class SceneSetup : Editor
         arf.aspectRatio = (tex != null && tex.height > 0) ? (float)tex.width / tex.height : 1.777f;
 
         // Dark scrim above the image, below the panels.
-        var scrim = Pan(canvasRoot, "BgScrim", new Color(0.02f, 0.03f, 0.08f, 0.45f),
+        var scrim = Pan(canvasRoot, "BgScrim", new Color(0.02f, 0.03f, 0.08f, 0.18f),
                         Vector2.zero, Vector2.one);
         scrim.GetComponent<Image>().raycastTarget = false;
 
@@ -858,6 +860,19 @@ public class SceneSetup : Editor
         var backdrop = bgGO.AddComponent<MenuBackdrop>();
         backdrop.image = raw;
         backdrop.scrim = scrim.GetComponent<Image>();
+
+        // Readability shades (like console-game menus): dark wash behind the logo (left) and the HUD (top).
+        // Driven by the same MenuBackdrop visibility via being children of the scrim.
+        foreach (var (nm, res, aMin, aMax) in new[] {
+            ("BgShadeLeft", "UI/shade_left", new Vector2(0f,0f), new Vector2(0.62f,1f)),
+            ("BgShadeTop",  "UI/shade_top",  new Vector2(0f,0.80f), new Vector2(1f,1f)) })
+        {
+            var sh = new GameObject(nm, typeof(RectTransform), typeof(RawImage));
+            sh.transform.SetParent(scrim.transform, false);
+            var srt = sh.GetComponent<RectTransform>(); srt.anchorMin = aMin; srt.anchorMax = aMax;
+            srt.offsetMin = srt.offsetMax = Vector2.zero;
+            var sri = sh.GetComponent<RawImage>(); sri.texture = Resources.Load<Texture2D>(res); sri.raycastTarget = false;
+        }
 
         // Order: background at very back, scrim just above it, panels on top.
         bgGO.transform.SetAsFirstSibling();   // index 0
@@ -1256,12 +1271,12 @@ public class SceneSetup : Editor
         heroGO.transform.SetParent(panel.transform, false);
         var heroRt = heroGO.GetComponent<RectTransform>();
         heroRt.anchorMin = heroRt.anchorMax = new Vector2(0.5f,0f); heroRt.pivot = new Vector2(0.5f,0f);
-        heroRt.anchoredPosition = new Vector2(40,160); heroRt.sizeDelta = new Vector2(280,690);
+        heroRt.anchoredPosition = new Vector2(18,112); heroRt.sizeDelta = new Vector2(330,820);
         heroGO.GetComponent<RawImage>().raycastTarget = false;
-        var hMH = heroGO.GetComponent<MenuHero>(); hMH.keepAspect = true; hMH.targetHeight = 690f; hMH.rimGlow = true;
+        var hMH = heroGO.GetComponent<MenuHero>(); hMH.keepAspect = true; hMH.targetHeight = 820f; hMH.rimGlow = true;
 
         // Logo v2 (reference style), left of the hero
-        AddLogo(panel.transform, new Vector2(0f,1f), new Vector2(430,-170), 660f, "UI/sakura_logo2");
+        AddLogo(panel.transform, new Vector2(0f,1f), new Vector2(470,-300), 800f, "UI/sakura_logo2");
 
         // ── Top-left profile: circular avatar + ring + level + name + XP ──
         var circTex = Resources.Load<Texture2D>("UI/circle_mask");

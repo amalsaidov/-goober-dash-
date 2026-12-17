@@ -15,6 +15,8 @@ public class MenuHero : MonoBehaviour
     // cheers (victory pose + hop). Kris: the selected hero should STAND like in the reference, animated.
     Texture2D _idleTex, _cheerTex;
     float _cheerUntil = -1f, _nextCheer = 4f, _baseY = float.NaN;
+    int _action;          // 0 cheer+hop, 1 double hop, 2 big stretch, 3 look-around sway, 4 spin-flip
+    const float ACT = 1.3f;
     Vector2 _baseSize;
 
     RawImage _img;
@@ -50,16 +52,32 @@ public class MenuHero : MonoBehaviour
         bool cheering = t < _cheerUntil;
         if (!cheering && t >= _nextCheer)
         {
-            _cheerUntil = t + 1.2f; _nextCheer = t + Random.Range(6f, 9f); cheering = true;
-            SetTex(_cheerTex != null ? _cheerTex : _idleTex);
+            // Kris: stand & breathe; every 5–10 s do ONE action, a different one each time
+            int prev = _action; do { _action = Random.Range(0, 5); } while (_action == prev);
+            _cheerUntil = t + ACT; _nextCheer = t + ACT + Random.Range(5f, 10f); cheering = true;
+            SetTex(_action == 0 && _cheerTex != null ? _cheerTex : _idleTex);
         }
         else if (!cheering && _img.texture != _idleTex) SetTex(_idleTex);
 
-        float hop = cheering ? Mathf.Abs(Mathf.Sin((t - (_cheerUntil - 1.2f)) * Mathf.PI * 2f / 0.6f)) * 26f : 0f;
-        float breathe = cheering ? 0f : Mathf.Sin(t * 2.1f) * 0.012f;
-        rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, _baseY + hop);
-        rt.localScale = new Vector3(1f - breathe * 0.4f, 1f + breathe, 1f);
-        rt.localRotation = Quaternion.Euler(0f, 0f, cheering ? 0f : Mathf.Sin(t * 1.2f) * 0.8f);
+        float u = cheering ? Mathf.Clamp01((t - (_cheerUntil - ACT)) / ACT) : 0f;   // 0..1 progress
+        float env = Mathf.Sin(u * Mathf.PI);                                       // ease in/out
+        float y = 0f, sx = 1f, sy = 1f, rot = 0f, flip = 1f;
+        if (!cheering)
+        {
+            float b = Mathf.Sin(t * 2.1f) * 0.014f;            // breathing
+            sx = 1f - b * 0.4f; sy = 1f + b; rot = Mathf.Sin(t * 1.2f) * 0.8f;
+        }
+        else switch (_action)
+        {
+            case 0: y = Mathf.Abs(Mathf.Sin(u * Mathf.PI * 2f)) * 30f; break;                               // cheer: 2 hops
+            case 1: { float h = Mathf.Abs(Mathf.Sin(u * Mathf.PI * 3f)); y = h * 22f; sy = 1f + (h - 0.5f) * 0.06f; sx = 2f - sy; break; } // bouncy triple hop
+            case 2: sy = 1f + env * 0.07f; sx = 1f - env * 0.03f; rot = Mathf.Sin(u * Mathf.PI * 2f) * 3f; break;               // big stretch
+            case 3: rot = Mathf.Sin(u * Mathf.PI * 2f) * 6f * env; break;                                    // look around
+            case 4: y = env * 60f; flip = Mathf.Cos(u * Mathf.PI * 2f); sy = 1f + env * 0.04f; break;                   // jump-turn
+        }
+        rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, _baseY + y);
+        rt.localScale = new Vector3(sx * (Mathf.Abs(flip) < 0.08f ? 0.08f * Mathf.Sign(flip + 1e-4f) : flip), sy, 1f);
+        rt.localRotation = Quaternion.Euler(0f, 0f, rot);
         if (_glow != null)
         {
             var g = _glow.rectTransform;

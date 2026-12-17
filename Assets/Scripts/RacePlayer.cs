@@ -58,6 +58,7 @@ public class RacePlayer : MonoBehaviour
         StopAllCoroutines();
         gameObject.SetActive(true);
         hasFinished = false;
+        _hasCheckpoint = false;
         transform.position = spawnPoint;
 
         var rb = GetComponent<Rigidbody2D>();
@@ -76,16 +77,26 @@ public class RacePlayer : MonoBehaviour
     /// <summary>Teleport to last known spawn point and zero velocity (used by KillZone).</summary>
     [System.NonSerialized] public float lastRespawnTime = -99f;   // CharacterRunner shows the 'hurt' pose
 
+    // Last checkpoint reached this round (falls respawn here, not at the start line).
+    Vector3 _checkpoint; bool _hasCheckpoint;
+
+    public void SetCheckpoint(Vector3 p)
+    {
+        if (_hasCheckpoint && p.x <= _checkpoint.x) return;   // only move forward
+        _checkpoint = p; _hasCheckpoint = true;
+    }
+
     public void Respawn()
     {
         lastRespawnTime = Time.time;
-        transform.position = spawnPoint;
+        transform.position = _hasCheckpoint ? _checkpoint : spawnPoint;
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
     }
 
     public void ResetForRound()
     {
+        _hasCheckpoint = false;
         transform.position = spawnPoint;
         hasFinished = false;
 

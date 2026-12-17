@@ -25,7 +25,11 @@ public class MenuBackdrop : MonoBehaviour
         // in-game HUD is up, so the real game world shows during the race.
         bool show = !RaceRunning();
         if (image != null && image.enabled != show) image.enabled = show;
-        if (scrim != null && scrim.enabled != show) scrim.enabled = show;
+        if (scrim != null && scrim.enabled != show)
+        {
+            scrim.enabled = show;
+            foreach (Transform c in scrim.transform) c.gameObject.SetActive(show);   // readability shades
+        }
     }
 
     static bool A(GameObject g) => g != null && g.activeInHierarchy;

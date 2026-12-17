@@ -187,19 +187,17 @@ public class RaceManager : MonoBehaviour
 
         yield return new WaitForSeconds(1f);
 
-        // Eliminate players who didn't finish
-        List<RacePlayer> didntFinish = new List<RacePlayer>();
-        foreach (var p in players)
-            if (!p.hasFinished) didntFinish.Add(p);
+        // Rank everyone: finishers in finish order, then non-finishers by how far they got
+        // (on a timeout the leader used to be eliminated too — and if nobody finished, EVERYONE was).
+        var ranking = new List<RacePlayer>(finished);
+        var runners = new List<RacePlayer>();
+        foreach (var p in players) if (!p.hasFinished) runners.Add(p);
+        runners.Sort((a, b) => b.transform.position.x.CompareTo(a.transform.position.x));
+        ranking.AddRange(runners);
 
-        // Also eliminate last finishers if needed
         int toKeep = Mathf.Max(1, players.Count - eliminatePerRound);
-        while (finished.Count > toKeep)
-        {
-            var last = finished[finished.Count - 1];
-            finished.RemoveAt(finished.Count - 1);
-            didntFinish.Add(last);
-        }
+        List<RacePlayer> didntFinish = new List<RacePlayer>();
+        for (int i = toKeep; i < ranking.Count; i++) didntFinish.Add(ranking[i]);
 
         foreach (var p in didntFinish)
         {
