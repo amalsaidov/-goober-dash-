@@ -18,7 +18,8 @@ public class MenuButton : MonoBehaviour
         // New landscape menu
         Heroes, Records, CharSelectBack, DifficultyBack,
         // Settings ▸ touch-controls layout editor (appended: enum values are serialized as ints)
-        CustomizeControls
+        CustomizeControls,
+        RecordsBack
     }
 
     public Action action;
@@ -56,6 +57,7 @@ public class MenuButton : MonoBehaviour
             case Action.Records:        MainMenuManager.Instance?.OnRecords();       break;
             case Action.DifficultyBack: MainMenuManager.Instance?.OnDifficultyBack(); break;
             case Action.CustomizeControls: TouchControlsOverlay.Ensure().BeginEdit();  break;
+            case Action.RecordsBack:    UIManager.Instance?.HideRecords();           break;
         }
     }
 }

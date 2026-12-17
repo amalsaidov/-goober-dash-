@@ -37,6 +37,21 @@ public class UIManager : MonoBehaviour
 
     [Header("Character Select")]
     public GameObject charSelectPanel;
+    public GameObject recordsPanel;
+
+    public void ShowRecords()
+    {
+        if (recordsPanel == null) return;
+        HideMainMenu();
+        recordsPanel.transform.SetAsLastSibling();
+        if (MenuAnimator.Instance) MenuAnimator.Instance.PanelIn(recordsPanel); else recordsPanel.SetActive(true);
+    }
+
+    public void HideRecords()
+    {
+        if (MenuAnimator.Instance) MenuAnimator.Instance.PanelOut(recordsPanel); else recordsPanel?.SetActive(false);
+        ShowMainMenu();
+    }
 
     [Header("End Screen")]
     public GameObject endPanel;

@@ -782,6 +782,8 @@ public class SceneSetup : Editor
 
         ui.charSelectPanel = BuildCharSelectPanel(cgo.transform);
         ui.charSelectPanel.SetActive(false);
+        ui.recordsPanel = BuildRecordsPanel(cgo.transform);
+        ui.recordsPanel.SetActive(false);
 
         // ── Settings panel ──────────────────────────────────────
         ui.settingsPanel = BuildSettingsPanel(cgo.transform);
@@ -1444,6 +1446,41 @@ public class SceneSetup : Editor
         }
 
         KitBack(panel.transform, "CS_Back", MenuButton.Action.CharSelectBack);
+        return panel;
+    }
+
+    // RECORDS — personal stats, same kit as every other screen (glass cards, pink rims, cream numbers).
+    static GameObject BuildRecordsPanel(Transform root)
+    {
+        var panel = Pan(root, "RecordsPanel", K_SCRIM, Vector2.zero, Vector2.one);
+        KitTitle(panel.transform, "RS_Title", "RECORDS", -40, 66);
+        KitSub(panel.transform, "RS_Sub", "Your racing career", -136);
+        var rp = panel.AddComponent<RecordsPanel>();
+        string[] labels = { "RACES", "WINS", "WIN RATE", "PODIUMS", "BEST PLACE", "BEST TIME", "BEST STREAK", "FAVOURITE" };
+        string[] icons  = { "UI/ic_play", "UI/ic_records", "UI/ic_records", "UI/ic_records", "UI/ic_records", "UI/ic_play", "UI/ic_records", "UI/ic_heroes" };
+        var vals = new Text[labels.Length];
+        float cw = 400f, ch = 230f, gx = 30f, gy = 30f;
+        for (int i = 0; i < labels.Length; i++)
+        {
+            int r = i / 4, c = i % 4;
+            float x = -(4 * cw + 3 * gx) / 2f + cw / 2f + c * (cw + gx);
+            float y = 95f - r * (ch + gy);
+            var card = KitPanel(panel.transform, "RS_Card" + i, new Vector2(0.5f, 0.5f), new Vector2(x, y - 40f), new Vector2(cw, ch), i == 1 ? 0.95f : 0.55f);
+            var ic = new GameObject("icon", typeof(RectTransform), typeof(RawImage)); ic.transform.SetParent(card.transform, false);
+            var icr = ic.GetComponent<RectTransform>(); icr.anchorMin = icr.anchorMax = new Vector2(0f, 1f); icr.pivot = new Vector2(0f, 1f);
+            icr.anchoredPosition = new Vector2(26, -24); icr.sizeDelta = new Vector2(40, 40);
+            var icRaw = ic.GetComponent<RawImage>(); icRaw.texture = Resources.Load<Texture2D>(icons[i]); icRaw.color = new Color(1f, 1f, 1f, 0.75f); icRaw.raycastTarget = false;
+            var lab = T(card.transform, "RS_Lbl" + i, labels[i], new Vector2(0f, 1f), new Vector2(78, -44), new Vector2(cw - 100, 40), 24, TextAnchor.MiddleLeft);
+            lab.color = K_MUTED; lab.fontStyle = FontStyle.Normal;
+            lab.rectTransform.pivot = new Vector2(0f, 0.5f);
+            var v = T(card.transform, "RS_Val" + i, "-", new Vector2(0.5f, 0.5f), new Vector2(0, -28), new Vector2(cw - 40, 110), 84, TextAnchor.MiddleCenter);
+            v.color = i == 1 ? K_PINK : K_CREAM; v.fontStyle = FontStyle.Normal;
+            var sh = v.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(K_PINK_D.r, K_PINK_D.g, K_PINK_D.b, 0.9f); sh.effectDistance = new Vector2(0, -4);
+            vals[i] = v;
+        }
+        rp.games = vals[0]; rp.wins = vals[1]; rp.winRate = vals[2]; rp.podiums = vals[3];
+        rp.bestPlace = vals[4]; rp.bestTime = vals[5]; rp.streak = vals[6]; rp.favorite = vals[7];
+        KitBack(panel.transform, "RS_Back", MenuButton.Action.RecordsBack);
         return panel;
     }
 

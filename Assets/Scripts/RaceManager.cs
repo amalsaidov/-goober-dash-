@@ -135,9 +135,10 @@ public class RaceManager : MonoBehaviour
         StartRace();
     }
 
+    float _raceStart;
     void StartRace()
     {
-        racing = true;
+        racing = true; _raceStart = Time.time;
         timer  = roundDuration;
         finished.Clear();
         foreach (var p in players) p.OnRaceStart();
@@ -168,6 +169,7 @@ public class RaceManager : MonoBehaviour
         if (!racing) return;
         finished.Add(player);
 
+        if (player.isHuman) GameStats.OnFinish(finished.Count, Time.time - _raceStart);
         if (player.isHuman)
             UIManager.Instance?.ShowMessage(
                 string.Format(
@@ -211,6 +213,7 @@ public class RaceManager : MonoBehaviour
         if (players.Count <= 1)
         {
             bool playerWon = players.Count == 1 && players[0].isHuman;
+            GameStats.OnGameOver(playerWon, CharacterRunner.PlayerChoice);
             var  loc       = LocalizationManager.Instance;
             string title   = playerWon ? (loc?.Get("msg.youwin")   ?? "YOU WIN!")
                                        : (loc?.Get("msg.gameover") ?? "GAME OVER");

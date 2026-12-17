@@ -66,7 +66,7 @@ public class MainMenuManager : MonoBehaviour
     // ── RECORDS button (placeholder for now) ───────────────────────────────
     public void OnRecords()
     {
-        UIManager.Instance?.ShowMessage("RECORDS — coming soon!", new Color(1f, 0.82f, 0.1f));
+        UIManager.Instance?.ShowRecords();
     }
 
     // ── SETTINGS button ───────────────────────────────────────────────────
