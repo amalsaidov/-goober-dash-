@@ -29,10 +29,10 @@ public class MenuHero : MonoBehaviour
     void EnsureGlow()
     {
         if (_glow != null || !rimGlow || transform.parent == null) return;
-        var go = new GameObject("RimGlow", typeof(RectTransform), typeof(RawImage));
+        var go = new GameObject("RimGlow", typeof(RectTransform), typeof(HeroPuppet));
         go.transform.SetParent(transform.parent, false);
         go.transform.SetSiblingIndex(transform.GetSiblingIndex());   // render just BEHIND the hero
-        _glow = go.GetComponent<RawImage>();
+        _glow = go.GetComponent<HeroPuppet>();
         _glow.color = glowColor;
         _glow.raycastTarget = false;
     }
@@ -44,46 +44,68 @@ public class MenuHero : MonoBehaviour
         if (rimGlow && _idleTex != null) Animate();
     }
 
+    // ── Living idle (Kris: no jumps/zooms; breathe, look around, emotions, like a film) ──
+    // Smooth targets with critically-damped springs; one "acting beat" every 5–10 s.
+    float _br, _sw, _tl, _yw, _nd, _hr;                  // current
+    float _swV, _tlV, _ywV, _ndV, _hrV;                   // spring velocities
+    float _tSw, _tTl, _tYw, _tNd;                         // targets
+    float _beatEnd = -1f, _breathRate = 1f, _breathAmp = 1f; int _beat = -1;
+
     void Animate()
     {
-        var rt = _img.rectTransform;
-        if (float.IsNaN(_baseY)) _baseY = rt.anchoredPosition.y;
-        float t = Time.unscaledTime;
-        bool cheering = t < _cheerUntil;
-        if (!cheering && t >= _nextCheer)
-        {
-            // Kris: stand & breathe; every 5–10 s do ONE action, a different one each time
-            int prev = _action; do { _action = Random.Range(0, 5); } while (_action == prev);
-            _cheerUntil = t + ACT; _nextCheer = t + ACT + Random.Range(5f, 10f); cheering = true;
-            SetTex(_action == 0 && _cheerTex != null ? _cheerTex : _idleTex);
-        }
-        else if (!cheering && _img.texture != _idleTex) SetTex(_idleTex);
+        var p = _img as HeroPuppet; if (p == null) return;
+        float t = Time.unscaledTime, dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
 
-        float u = cheering ? Mathf.Clamp01((t - (_cheerUntil - ACT)) / ACT) : 0f;   // 0..1 progress
-        float env = Mathf.Sin(u * Mathf.PI);                                       // ease in/out
-        float y = 0f, sx = 1f, sy = 1f, rot = 0f, flip = 1f;
-        if (!cheering)
+        if (t >= _nextCheer)                       // start a new acting beat
         {
-            float b = Mathf.Sin(t * 2.1f) * 0.014f;            // breathing
-            sx = 1f - b * 0.4f; sy = 1f + b; rot = Mathf.Sin(t * 1.2f) * 0.8f;
+            int prev = _beat; do { _beat = Random.Range(0, 6); } while (_beat == prev);
+            _beatEnd = t + Random.Range(2.2f, 3.2f);
+            _nextCheer = _beatEnd + Random.Range(5f, 10f);
         }
-        else switch (_action)
+        bool acting = t < _beatEnd;
+        float bu = acting ? 1f - (_beatEnd - t) / 2.6f : 0f;     // rough beat progress
+        _tSw = Mathf.Sin(t * 0.37f) * 0.35f;                     // slow weight shift
+        _tTl = Mathf.Sin(t * 0.53f + 1f) * 1.2f; _tYw = 0f; _tNd = 0f;
+        _breathRate = 1f; _breathAmp = 1f;
+        if (acting) switch (_beat)
         {
-            case 0: y = Mathf.Abs(Mathf.Sin(u * Mathf.PI * 2f)) * 30f; break;                               // cheer: 2 hops
-            case 1: { float h = Mathf.Abs(Mathf.Sin(u * Mathf.PI * 3f)); y = h * 22f; sy = 1f + (h - 0.5f) * 0.06f; sx = 2f - sy; break; } // bouncy triple hop
-            case 2: sy = 1f + env * 0.07f; sx = 1f - env * 0.03f; rot = Mathf.Sin(u * Mathf.PI * 2f) * 3f; break;               // big stretch
-            case 3: rot = Mathf.Sin(u * Mathf.PI * 2f) * 6f * env; break;                                    // look around
-            case 4: y = env * 60f; flip = Mathf.Cos(u * Mathf.PI * 2f); sy = 1f + env * 0.04f; break;                   // jump-turn
+            case 0: _tYw = -0.9f; _tTl = -3f; break;                                   // looks to the left (toward the city)
+            case 1: _tYw = 0.8f; _tTl = 2.5f; _tSw = 0.6f; break;                      // glances right, shifts weight
+            case 2: _tTl = 7f; _tYw = 0.25f; break;                                    // curious head tilt
+            case 3: _tNd = (Mathf.Sin(bu * Mathf.PI * 6f) > 0f ? 0.8f : -0.1f); _breathRate = 1.8f; break; // laughs / nods
+            case 4: _breathAmp = 2.2f; _breathRate = 0.55f; _tNd = 0.35f; _tTl = -2f; break; // deep sigh, head down
+            case 5: _tYw = Mathf.Sin(bu * Mathf.PI * 2f) * 0.7f; _tNd = -0.3f; break;  // scans the skyline, chin up
         }
-        rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, _baseY + y);
-        rt.localScale = new Vector3(sx * (Mathf.Abs(flip) < 0.08f ? 0.08f * Mathf.Sign(flip + 1e-4f) : flip), sy, 1f);
-        rt.localRotation = Quaternion.Euler(0f, 0f, rot);
-        if (_glow != null)
+        Spring(ref _sw, ref _swV, _tSw, 2.2f, dt);
+        Spring(ref _tl, ref _tlV, _tTl, 3.0f, dt);
+        Spring(ref _yw, ref _ywV, _tYw, 3.4f, dt);
+        Spring(ref _nd, ref _ndV, _tNd, _beat == 3 && acting ? 9f : 3.2f, dt);
+        // hair lags behind head motion
+        Spring(ref _hr, ref _hrV, -(_ywV * 0.35f + _tlV * 0.05f + _swV * 0.2f), 4f, dt);
+
+        _phase += dt * _breathRate * 1.55f;                       // ~4 s breathing cycle at rest
+        _br = (0.5f + 0.5f * Mathf.Sin(_phase)) * _breathAmp;
+
+        p.breath = _br; p.sway = _sw; p.tilt = _tl; p.yaw = _yw; p.nod = _nd; p.hair = Mathf.Clamp(_hr, -1f, 1f);
+        p.SetVerticesDirty();
+        var gp = _glow as HeroPuppet;
+        if (gp != null)
         {
-            var g = _glow.rectTransform;
-            g.anchoredPosition = rt.anchoredPosition; g.localScale = rt.localScale; g.localRotation = rt.localRotation;
-            var gc = _glow.color; gc.a = glowColor.a * (0.75f + 0.25f * Mathf.Sin(t * 2.6f)); _glow.color = gc;
+            gp.breath = p.breath; gp.sway = p.sway; gp.tilt = p.tilt; gp.yaw = p.yaw; gp.nod = p.nod; gp.hair = p.hair;
+            gp.neckV = p.neckV; gp.SetVerticesDirty();
+            var gc = _glow.color; gc.a = glowColor.a * (0.70f + 0.30f * Mathf.Sin(_phase)); _glow.color = gc;
         }
+    }
+    float _phase;
+
+    static void Spring(ref float x, ref float v, float target, float freq, float dt)
+    {
+        float w = freq * 2f * Mathf.PI * 0.25f;          // critically damped
+        float f = 1f + 2f * dt * w, w2 = w * w, dtw2 = dt * w2;
+        float det = 1f / (f + dt * dtw2);
+        float nx = (f * x + dt * v + dt * dtw2 * target) * det;
+        v = (v + dtw2 * (target - x)) * det;
+        x = nx;
     }
 
     void SetTex(Texture2D tex)
@@ -108,6 +130,7 @@ public class MenuHero : MonoBehaviour
             _idleTex  = Resources.Load<Texture2D>("Characters/menu_" + set + "_idle");
             _cheerTex = Resources.Load<Texture2D>("Characters/menu_" + set + "_cheer");
             if (_idleTex != null) { tex = _idleTex; _nextCheer = Time.unscaledTime + 3.5f; _cheerUntil = -1f; }
+            if (_img is HeroPuppet hp) hp.neckV = set == "hoodie" ? 0.71f : 0.77f;   // chin height per art
         }
         if (_img == null || tex == null) return;
         tex.filterMode = (rimGlow && tex == _idleTex) ? FilterMode.Bilinear : FilterMode.Point;   // crisp pixel-art

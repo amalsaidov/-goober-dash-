@@ -1254,7 +1254,7 @@ public class SceneSetup : Editor
         var panel = Pan(root, "MainMenuPanel", new Color(0f, 0.01f, 0.04f, 0.10f), Vector2.zero, Vector2.one);
 
         // ── Center hero (selected character, standing) ────────────────
-        var heroGO = new GameObject("MM_Hero", typeof(RectTransform), typeof(RawImage), typeof(MenuHero));
+        var heroGO = new GameObject("MM_Hero", typeof(RectTransform), typeof(HeroPuppet), typeof(MenuHero));
         heroGO.transform.SetParent(panel.transform, false);
         var heroRt = heroGO.GetComponent<RectTransform>();
         heroRt.anchorMin = heroRt.anchorMax = new Vector2(0.5f,0f); heroRt.pivot = new Vector2(0.5f,0f);
