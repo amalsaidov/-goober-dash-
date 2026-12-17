@@ -39,6 +39,7 @@ public class SakuraPetals : MonoBehaviour
             _spin[i] = Random.Range(-70f, 70f);
             Place(i, true);
         }
+        SetLevel(GameSettings.Instance != null ? GameSettings.Instance.petals : 1);
     }
 
     void Place(int i, bool anyY)
@@ -81,5 +82,13 @@ public class SakuraPetals : MonoBehaviour
         tex.SetPixels(px); tex.Apply();
         tex.filterMode = FilterMode.Bilinear;
         return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+    }
+
+    /// 0 = off, 1 = light (half), 2 = full — Settings ▸ Graphics ▸ Sakura Petals.
+    public void SetLevel(int level)
+    {
+        if (_p == null) return;
+        int n = level <= 0 ? 0 : (level == 1 ? _p.Length / 2 : _p.Length);
+        for (int i = 0; i < _p.Length; i++) if (_p[i]) _p[i].gameObject.SetActive(i < n);
     }
 }

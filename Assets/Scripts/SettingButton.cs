@@ -6,7 +6,8 @@ public class SettingButton : MonoBehaviour
 {
     public enum SettingId
     {
-        Quality, CameraShake, PlayerTrails, RoundTime, ElimPerRound, Language, Theme, DebugOverlay
+        Quality, CameraShake, PlayerTrails, RoundTime, ElimPerRound, Language, Theme, DebugOverlay,
+        ButtonOpacity, Petals   // appended (serialized as ints)
     }
 
     public SettingId setting;
@@ -47,6 +48,8 @@ public class SettingButton : MonoBehaviour
             case SettingId.ElimPerRound:  gs.elimPerRound  = valueIndex;          break;
             case SettingId.Theme:         gs.worldTheme    = valueIndex;          break;
             case SettingId.DebugOverlay:  gs.debugOverlay  = valueIndex == 0;     break;
+            case SettingId.ButtonOpacity: gs.buttonOpacity = valueIndex;          break;
+            case SettingId.Petals:        gs.petals        = valueIndex;          break;
         }
 
         gs.Apply();
@@ -78,6 +81,8 @@ public class SettingButton : MonoBehaviour
             case SettingId.ElimPerRound:  sel = gs.elimPerRound == valueIndex;               break;
             case SettingId.Theme:         sel = gs.worldTheme == valueIndex;                 break;
             case SettingId.DebugOverlay:  sel = (valueIndex == 0) == gs.debugOverlay;       break;
+            case SettingId.ButtonOpacity: sel = gs.buttonOpacity == valueIndex;              break;
+            case SettingId.Petals:        sel = gs.petals == valueIndex;                     break;
         }
 
         ApplyVisual(sel);
@@ -95,9 +100,11 @@ public class SettingButton : MonoBehaviour
         if (btn != null)
         {
             var bc = btn.colors;
-            bc.normalColor      = bg;
-            bc.highlightedColor = hi;
-            bc.pressedColor     = Color.Lerp(bg, Color.black, 0.25f);
+            // tint multiplies the Image colour — keep it neutral, or the pink gets squared into red
+            bc.normalColor      = Color.white;
+            bc.highlightedColor = new Color(1.08f, 1.08f, 1.08f, 1f);
+            bc.selectedColor    = Color.white;
+            bc.pressedColor     = new Color(0.78f, 0.78f, 0.78f, 1f);
             bc.colorMultiplier  = 1f;
             btn.colors = bc;
         }

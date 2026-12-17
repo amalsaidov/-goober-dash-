@@ -890,6 +890,12 @@ public class SceneSetup : Editor
             { "MM_Play_Lbl",         "menu.play"        },
             { "MM_Multi_Lbl",        "menu.multiplayer" },
             { "ST_TouchLayout_Lbl",  "settings.touchlayout" },
+            { "ST_Reset_Lbl",        "settings.reset" },
+            { "ST_Tab_GAMEPLAY_Lbl", "settings.gameplay" },
+            { "ST_Tab_CONTROLS_Lbl", "settings.controls" },
+            { "ST_Tab_GRAPHICS_Lbl", "settings.graphics" },
+            { "ST_Tab_PLAYER_Lbl",   "settings.player" },
+            { "SR_Your Color",       "settings.color" },
             { "MM_Heroes_Lbl",       "menu.heroes"      },
             { "MM_Maps_Lbl",         "menu.maps"        },
             { "MM_Records_Lbl",      "menu.records"     },
@@ -1451,141 +1457,182 @@ public class SceneSetup : Editor
     }
 
     // ── Settings Panel ─────────────────────────────────────────
+    // Full-screen settings (Kris's reference: left category sidebar + clear sectioned rows).
     static GameObject BuildSettingsPanel(Transform root)
     {
-        var panel = Pan(root, "SettingsPanel", new Color(0.03f,0.02f,0.08f,0.86f), Vector2.zero, Vector2.one);
+        var panel = Pan(root, "SettingsPanel", new Color(0.03f,0.02f,0.08f,0.95f), Vector2.zero, Vector2.one);
 
-        KitTitle(panel.transform, "ST_Title", "SETTINGS", -36, 64);
-        KitSub(panel.transform, "ST_Sub", "Customize your experience", -122);
-
-        // ── DISPLAY card ── Quality + Theme
-        var dispCard = MakeCard(panel.transform, "ST_Disp", new Vector2(-430, 128), new Vector2(820, 180));
-        CardTopLine(dispCard.transform);
-        MakeSectionHeader(dispCard.transform, "DISPLAY", 60f);
-        MakeSettingRow(dispCard.transform, "Quality",
-                       new[] { "LOW", "MED", "HIGH", "ULTRA" },
-                       SettingButton.SettingId.Quality, 10f, 88f, 44f);
-        MakeSettingRow(dispCard.transform, "Theme",
-                       new[] { "STANDARD", "B & W" },
-                       SettingButton.SettingId.Theme, -42f, 140f, 44f);
-
-        // ── GAMEPLAY card ── Round time + Elim
-        var gameCard = MakeCard(panel.transform, "ST_Game", new Vector2(-430, -72), new Vector2(820, 180));
-        CardTopLine(gameCard.transform);
-        MakeSectionHeader(gameCard.transform, "GAMEPLAY", 60f);
-        MakeSettingRow(gameCard.transform, "Round Time",
-                       new[] { "45 s", "60 s", "75 s" },
-                       SettingButton.SettingId.RoundTime, 10f, 116f, 44f);
-        MakeSettingRow(gameCard.transform, "Bots Out / Round",
-                       new[] { "1", "2", "3" },
-                       SettingButton.SettingId.ElimPerRound, -42f, 116f, 44f);
-
-        // ── EXPERIENCE card ── Shake + Trails + Language + Debug + Your Color
-        var expCard = MakeCard(panel.transform, "ST_Exp", new Vector2(430, 28), new Vector2(820, 380));
-        CardTopLine(expCard.transform);
-        MakeSectionHeader(expCard.transform, "EXPERIENCE", 160f);
-        MakeSettingRow(expCard.transform, "Camera Shake",
-                       new[] { "ON", "OFF" },
-                       SettingButton.SettingId.CameraShake, 108f, 154f, 44f);
-        MakeSettingRow(expCard.transform, "Player Trails",
-                       new[] { "ON", "OFF" },
-                       SettingButton.SettingId.PlayerTrails, 58f, 154f, 44f);
-        MakeSettingRow(expCard.transform, "Debug Overlay",
-                       new[] { "ON", "OFF" },
-                       SettingButton.SettingId.DebugOverlay, 8f, 154f, 44f);
-        MakeSettingRow(expCard.transform, "Language",
-                       new[] { "EN", "RU" },
-                       SettingButton.SettingId.Language, -42f, 154f, 44f);
-
-        // ── Color picker ── (added inside EXPERIENCE card) ────────────────────
-        // Thin divider above color section
-        var cpDiv = new GameObject("CP_Div"); cpDiv.transform.SetParent(expCard.transform, false);
-        cpDiv.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.07f);
-        var cpDivRt = cpDiv.GetComponent<RectTransform>();
-        cpDivRt.anchorMin = new Vector2(0.04f, 0.5f); cpDivRt.anchorMax = new Vector2(0.96f, 0.5f);
-        cpDivRt.offsetMin = new Vector2(0, -84); cpDivRt.offsetMax = new Vector2(0, -83);
-
-        // "Your Color" label
-        var ycLbl = T(expCard.transform, "SR_YourColor", "Your Color",
-                      new Vector2(0.5f, 0.5f), new Vector2(-130f, -128f), new Vector2(240f, 40f),
-                      21, TextAnchor.MiddleRight);
-        ycLbl.color = K_CREAM;
-
-        // 10 color swatches in a horizontal row (right of the label)
-        Color[] swatchColors = {
-            new Color(.20f, .55f, 1f),    // 0  Blue
-            new Color(.95f, .22f, .22f),  // 1  Red
-            new Color(.22f, .85f, .22f),  // 2  Green
-            new Color(1.0f, .60f, .10f),  // 3  Orange
-            new Color(.72f, .18f, .88f),  // 4  Purple
-            new Color(.15f, .85f, .85f),  // 5  Cyan
-            new Color(1.0f, .35f, .70f),  // 6  Pink
-            new Color(1.0f, .90f, .18f),  // 7  Yellow
-            new Color(.00f, .75f, .65f),  // 8  Teal
-            new Color(.65f, .95f, .10f),  // 9  Lime
-        };
-        float swStart = 14f;  // x-start for first swatch, right of label
-        for (int i = 0; i < swatchColors.Length; i++)
-        {
-            float sx = swStart + i * 42f;
-            var sw = new GameObject("ColorSwatch_" + i);
-            sw.transform.SetParent(expCard.transform, false);
-            var swImg = sw.AddComponent<UnityEngine.UI.Image>();
-            swImg.sprite = RoundSprite(); swImg.type = Image.Type.Sliced;
-            swImg.color = swatchColors[i];
-            var swBtn = sw.AddComponent<Button>();
-            swBtn.targetGraphic = swImg;
-            var swBc = swBtn.colors;
-            swBc.normalColor      = swatchColors[i];
-            swBc.highlightedColor = new Color(
-                Mathf.Min(swatchColors[i].r + 0.15f, 1f),
-                Mathf.Min(swatchColors[i].g + 0.15f, 1f),
-                Mathf.Min(swatchColors[i].b + 0.15f, 1f));
-            swBc.pressedColor  = new Color(swatchColors[i].r * 0.70f,
-                                           swatchColors[i].g * 0.70f,
-                                           swatchColors[i].b * 0.70f);
-            swBc.fadeDuration  = 0.06f;
-            swBtn.colors = swBc;
-            var swRt = sw.GetComponent<RectTransform>();
-            swRt.anchorMin = swRt.anchorMax = swRt.pivot = new Vector2(0.5f, 0.5f);
-            swRt.anchoredPosition = new Vector2(sx, -128f);
-            swRt.sizeDelta = new Vector2(36f, 36f);
-            var swOl = sw.AddComponent<Outline>();
-            swOl.effectColor    = new Color(1f, 1f, 1f, 0.12f);
-            swOl.effectDistance = new Vector2(1, -1);
-            var cswb = sw.AddComponent<ColorSwatchButton>();
-            cswb.colorIndex = i;
-        }
-
-        // ── CONTROLS card ── read-only reference
-        var ctrlCard = MakeCard(panel.transform, "ST_Ctrl", new Vector2(-290, -232), new Vector2(1100, 76));
-        CardTopLine(ctrlCard.transform);
-        var ctrlData = new (string k, string d)[]
-        {
-            ("A  /  D",        "Move"),
-            ("Space",          "Jump \u00d72"),
-            ("Space + Wall",   "Wall Jump"),
-            ("Shift",          "Dash"),
-        };
-        for (int i = 0; i < ctrlData.Length; i++)
-        {
-            float x = -412f + i * 275f;
-            var kt = T(ctrlCard.transform, "CK" + i, ctrlData[i].k,
-                       new Vector2(0.5f, 0.5f), new Vector2(x, 12f), new Vector2(190, 28),
-                       19, TextAnchor.MiddleCenter);
-            kt.color = K_CREAM;
-            T(ctrlCard.transform, "CD" + i, ctrlData[i].d,
-              new Vector2(0.5f, 0.5f), new Vector2(x, -14f), new Vector2(190, 24),
-              16, TextAnchor.MiddleCenter).color = K_MUTED;
-        }
-
-        // Touch-controls layout editor (move / resize the on-screen buttons)
-        MakeAccentBtn(panel.transform, "ST_TouchLayout", "CONTROLS LAYOUT", MenuButton.Action.CustomizeControls,
-                      UI_GREEN, new Vector2(560, -232), new Vector2(520, 76));
-
+        // ── Header: BACK · SETTINGS · RESET DEFAULTS ──
         KitBack(panel.transform, "ST_Back", MenuButton.Action.SettingsBack);
+        var title = KitTitle(panel.transform, "ST_Title", "SETTINGS", -30, 60);
+        var reset = new GameObject("ST_Reset", typeof(RectTransform), typeof(Image), typeof(Button));
+        reset.transform.SetParent(panel.transform, false);
+        var rsRt = reset.GetComponent<RectTransform>(); rsRt.anchorMin = rsRt.anchorMax = rsRt.pivot = new Vector2(1,1);
+        rsRt.anchoredPosition = new Vector2(-40,-36); rsRt.sizeDelta = new Vector2(300,76);
+        UIKitRoundImg(reset.GetComponent<Image>(), K_PINK);
+        KitRound(reset.transform, "Fill", K_GLASS, new Vector2(4,4));
+        var rsL = T(reset.transform, "ST_Reset_Lbl", "RESET DEFAULTS", new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(300,60), 26, TextAnchor.MiddleCenter);
+        rsL.color = K_CREAM; rsL.raycastTarget = false;
+        reset.AddComponent<ButtonHover>();
 
+        // ── Left sidebar (category tabs) ──
+        string[] tabNames = { "GAMEPLAY", "CONTROLS", "GRAPHICS", "PLAYER" };
+        string[] tabIcons = { "UI/ic_play", "UI/ic_jump", "UI/ic_maps", "UI/ic_heroes" };
+        var side = new GameObject("ST_Side", typeof(RectTransform), typeof(Image));
+        side.transform.SetParent(panel.transform, false);
+        var sdRt = side.GetComponent<RectTransform>(); sdRt.anchorMin = new Vector2(0,0); sdRt.anchorMax = new Vector2(0,1);
+        sdRt.pivot = new Vector2(0,1); sdRt.offsetMin = new Vector2(40,40); sdRt.offsetMax = new Vector2(420,-140);
+        UIKitRoundImg(side.GetComponent<Image>(), new Color(K_GLASS.r,K_GLASS.g,K_GLASS.b,0.85f));
+
+        // ── Content area ──
+        var content = KitPanel(panel.transform, "ST_Content", new Vector2(0,0), Vector2.zero, Vector2.zero, 0.85f);
+        var ctRt = content.GetComponent<RectTransform>(); ctRt.anchorMin = new Vector2(0,0); ctRt.anchorMax = new Vector2(1,1);
+        ctRt.pivot = new Vector2(0.5f,0.5f); ctRt.offsetMin = new Vector2(450,40); ctRt.offsetMax = new Vector2(-40,-140);
+
+        var tabs = panel.AddComponent<SettingsTabs>();
+        tabs.tabBgs = new Image[tabNames.Length]; tabs.tabLbls = new Text[tabNames.Length]; tabs.pages = new GameObject[tabNames.Length];
+        for (int i = 0; i < tabNames.Length; i++)
+        {
+            var tab = new GameObject("ST_Tab_" + tabNames[i], typeof(RectTransform), typeof(Image), typeof(Button));
+            tab.transform.SetParent(side.transform, false);
+            var tRt = tab.GetComponent<RectTransform>(); tRt.anchorMin = new Vector2(0,1); tRt.anchorMax = new Vector2(1,1);
+            tRt.pivot = new Vector2(0.5f,1); tRt.offsetMin = new Vector2(14, -24 - (i+1)*104 + 8); tRt.offsetMax = new Vector2(-14, -24 - i*104);
+            var tImg = UIKitRoundImg(tab.GetComponent<Image>(), K_PINK);
+            var ic = new GameObject("ic", typeof(RectTransform), typeof(RawImage)); ic.transform.SetParent(tab.transform,false);
+            var icRt = ic.GetComponent<RectTransform>(); icRt.anchorMin = icRt.anchorMax = new Vector2(0,0.5f); icRt.pivot = new Vector2(0,0.5f);
+            icRt.anchoredPosition = new Vector2(22,0); icRt.sizeDelta = new Vector2(44,44);
+            var icR = ic.GetComponent<RawImage>(); icR.texture = Resources.Load<Texture2D>(tabIcons[i]); icR.raycastTarget = false;
+            var tl = T(tab.transform, "ST_Tab_" + tabNames[i] + "_Lbl", tabNames[i], new Vector2(0,0.5f), new Vector2(84,0), new Vector2(260,60), 30, TextAnchor.MiddleLeft);
+            tl.raycastTarget = false; tl.fontStyle = FontStyle.Normal;
+            tab.GetComponent<RectTransform>().pivot = new Vector2(0.5f,1);
+            tabs.tabBgs[i] = tImg; tabs.tabLbls[i] = tl;
+
+            var page = new GameObject("ST_Page_" + tabNames[i], typeof(RectTransform));
+            page.transform.SetParent(content.transform, false);
+            var pRt = page.GetComponent<RectTransform>(); pRt.anchorMin = Vector2.zero; pRt.anchorMax = Vector2.one;
+            pRt.offsetMin = new Vector2(36, 20); pRt.offsetMax = new Vector2(-36, -20);
+            tabs.pages[i] = page;
+        }
+
+        // ── Pages ──
+        float y;
+        // GAMEPLAY
+        var pg = tabs.pages[0].transform; y = 0;
+        KitSection(pg, "RACE", ref y);
+        KitRow(pg, "Round Time",       new[]{"45 s","60 s","75 s"}, SettingButton.SettingId.RoundTime,    ref y);
+        KitRow(pg, "Bots Out / Round", new[]{"1","2","3"},          SettingButton.SettingId.ElimPerRound, ref y);
+        KitSection(pg, "FEEL", ref y);
+        KitRow(pg, "Camera Shake",     new[]{"ON","OFF"},           SettingButton.SettingId.CameraShake,  ref y);
+        KitRow(pg, "Player Trails",    new[]{"ON","OFF"},           SettingButton.SettingId.PlayerTrails, ref y);
+
+        // CONTROLS
+        pg = tabs.pages[1].transform; y = 0;
+        KitSection(pg, "TOUCH BUTTONS", ref y);
+        KitRow(pg, "Button Opacity",   new[]{"LOW","MED","HIGH"},   SettingButton.SettingId.ButtonOpacity, ref y);
+        {
+            var lbl = KitRowLabel(pg, "Button Layout", y);
+            MakeAccentBtn(pg, "ST_TouchLayout", "CONTROLS LAYOUT", MenuButton.Action.CustomizeControls, UI_GREEN, Vector2.zero, new Vector2(400, 66));
+            var b = pg.Find("ST_TouchLayout").GetComponent<RectTransform>();
+            b.anchorMin = b.anchorMax = new Vector2(1,1); b.pivot = new Vector2(1,0.5f); b.anchoredPosition = new Vector2(-8, y - 46);
+            y -= 92;
+        }
+        KitSection(pg, "KEYBOARD", ref y);
+        var keys = new (string k, string d)[] { ("A / D","Move"), ("Space","Jump  (x2 in air)"), ("Space + Wall","Wall jump"), ("Shift","Dash") };
+        foreach (var kd in keys)
+        {
+            KitRowLabel(pg, kd.d, y);
+            var kt = T(pg, "Key_" + kd.k, kd.k, new Vector2(1,1), new Vector2(-174, y - 46), new Vector2(280, 56), 28, TextAnchor.MiddleRight);
+            kt.color = K_CREAM; kt.GetComponent<RectTransform>().pivot = new Vector2(0.5f,0.5f);
+            y -= 72;
+        }
+
+        // GRAPHICS
+        pg = tabs.pages[2].transform; y = 0;
+        KitSection(pg, "DISPLAY", ref y);
+        KitRow(pg, "Quality",          new[]{"LOW","MED","HIGH","ULTRA"}, SettingButton.SettingId.Quality, ref y);
+        KitRow(pg, "Theme",            new[]{"STANDARD","B & W"},   SettingButton.SettingId.Theme,        ref y);
+        KitSection(pg, "EFFECTS", ref y);
+        KitRow(pg, "Sakura Petals",    new[]{"OFF","LIGHT","FULL"}, SettingButton.SettingId.Petals,       ref y);
+        KitRow(pg, "Debug Overlay",    new[]{"ON","OFF"},           SettingButton.SettingId.DebugOverlay, ref y);
+
+        // PLAYER
+        pg = tabs.pages[3].transform; y = 0;
+        KitSection(pg, "PROFILE", ref y);
+        KitRow(pg, "Language",         new[]{"EN","RU"},            SettingButton.SettingId.Language,     ref y);
+        {
+            KitRowLabel(pg, "Your Color", y);
+            Color[] swatchColors = {
+                new Color(.20f,.55f,1f), new Color(.95f,.22f,.22f), new Color(.22f,.85f,.22f), new Color(1.0f,.60f,.10f),
+                new Color(.72f,.18f,.88f), new Color(.15f,.85f,.85f), new Color(1.0f,.35f,.70f), new Color(1.0f,.90f,.18f),
+                new Color(.00f,.75f,.65f), new Color(.65f,.95f,.10f) };
+            for (int i = 0; i < swatchColors.Length; i++)
+            {
+                var sw = new GameObject("ColorSwatch_" + i);
+                sw.transform.SetParent(pg, false);
+                var swImg = sw.AddComponent<Image>(); swImg.sprite = RoundSprite(); swImg.type = Image.Type.Sliced; swImg.color = swatchColors[i];
+                var swBtn = sw.AddComponent<Button>(); swBtn.targetGraphic = swImg;
+                var swBc = swBtn.colors; swBc.normalColor = swatchColors[i];
+                swBc.highlightedColor = Color.Lerp(swatchColors[i], Color.white, 0.2f);
+                swBc.pressedColor = Color.Lerp(swatchColors[i], Color.black, 0.3f); swBc.fadeDuration = 0.06f; swBtn.colors = swBc;
+                var swRt = sw.GetComponent<RectTransform>(); swRt.anchorMin = swRt.anchorMax = new Vector2(1,1); swRt.pivot = new Vector2(0.5f,0.5f);
+                swRt.anchoredPosition = new Vector2(-40 - (swatchColors.Length - 1 - i) * 58, y - 46); swRt.sizeDelta = new Vector2(48,48);
+                var swOl = sw.AddComponent<Outline>(); swOl.effectColor = new Color(1,1,1,0.12f); swOl.effectDistance = new Vector2(1,-1);
+                sw.AddComponent<ColorSwatchButton>().colorIndex = i;
+            }
+            y -= 92;
+        }
         return panel;
+    }
+
+    // Section header inside a settings page: pink bar + cream caps (like the reference's red-bar headers)
+    static void KitSection(Transform page, string text, ref float y)
+    {
+        y -= (y < 0 ? 18 : 0);
+        var bar = new GameObject("SH_Bar"); bar.transform.SetParent(page, false);
+        bar.AddComponent<Image>().color = K_PINK;
+        var bRt = bar.GetComponent<RectTransform>(); bRt.anchorMin = bRt.anchorMax = new Vector2(0,1); bRt.pivot = new Vector2(0,0.5f);
+        bRt.anchoredPosition = new Vector2(0, y - 26); bRt.sizeDelta = new Vector2(6, 30);
+        var t = T(page, "SH_" + text, text, new Vector2(0,1), new Vector2(20, y - 26), new Vector2(600, 40), 28, TextAnchor.MiddleLeft);
+        t.color = K_PINK; t.fontStyle = FontStyle.Normal; t.GetComponent<RectTransform>().pivot = new Vector2(0,0.5f);
+        var line = new GameObject("SH_Line"); line.transform.SetParent(page, false);
+        line.AddComponent<Image>().color = new Color(K_PINK.r,K_PINK.g,K_PINK.b,0.25f);
+        var lRt = line.GetComponent<RectTransform>(); lRt.anchorMin = new Vector2(0,1); lRt.anchorMax = new Vector2(1,1);
+        lRt.pivot = new Vector2(0.5f,0.5f); lRt.offsetMin = new Vector2(0, y - 54); lRt.offsetMax = new Vector2(0, y - 52);
+        y -= 62;
+    }
+
+    static Text KitRowLabel(Transform page, string label, float y)
+    {
+        // zebra band so each row reads as one line (like the reference)
+        var band = new GameObject("RowBand_" + label, typeof(RectTransform), typeof(Image)); band.transform.SetParent(page, false);
+        UIKitRoundImg(band.GetComponent<Image>(), new Color(1,1,1,0.035f)).raycastTarget = false;
+        var bRt = band.GetComponent<RectTransform>(); bRt.anchorMin = new Vector2(0,1); bRt.anchorMax = new Vector2(1,1);
+        bRt.offsetMin = new Vector2(0, y - 84); bRt.offsetMax = new Vector2(0, y - 8);
+        var t = T(page, "SR_" + label, label, new Vector2(0,1), new Vector2(24, y - 46), new Vector2(560, 56), 30, TextAnchor.MiddleLeft);
+        t.color = K_CREAM; t.fontStyle = FontStyle.Normal; t.GetComponent<RectTransform>().pivot = new Vector2(0,0.5f);
+        return t;
+    }
+
+    // One settings row: label left, segmented options right-aligned.
+    static void KitRow(Transform page, string label, string[] opts, SettingButton.SettingId type, ref float y)
+    {
+        KitRowLabel(page, label, y);
+        float btnH = 60f, gap = 10f;
+        float btnW = opts.Length >= 4 ? 140f : (opts.Length == 3 ? 160f : 190f);
+        for (int i = 0; i < opts.Length; i++)
+        {
+            var go = new GameObject($"SB_{label}_{i}");
+            go.transform.SetParent(page, false);
+            var imgC = go.AddComponent<Image>(); imgC.sprite = RoundSprite(); imgC.type = Image.Type.Sliced;
+            var btnC = go.AddComponent<Button>(); btnC.targetGraphic = imgC;
+            var rt = go.GetComponent<RectTransform>(); rt.anchorMin = rt.anchorMax = new Vector2(1,1); rt.pivot = new Vector2(1,0.5f);
+            rt.anchoredPosition = new Vector2(-16 - (opts.Length - 1 - i) * (btnW + gap), y - 46); rt.sizeDelta = new Vector2(btnW, btnH);
+            var sb = go.AddComponent<SettingButton>(); sb.setting = type; sb.valueIndex = i;
+            var lT = T(go.transform, "L", opts[i], new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(btnW, btnH), 26, TextAnchor.MiddleCenter);
+            lT.fontStyle = FontStyle.Normal; lT.color = K_MUTED;
+            imgC.color = new Color(0.16f, 0.11f, 0.26f);
+        }
+        y -= 92;
     }
 
     // ── End Screen Panel ───────────────────────────────────────

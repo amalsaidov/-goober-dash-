@@ -16,6 +16,8 @@ public class GameSettings : MonoBehaviour
     // ── Gameplay ──────────────────────────────────────────────
     public int  roundTimeIdx  = 2;   // 0=45s  1=60s  2=75s
     public int  elimPerRound  = 1;   // 0=1    1=2    2=3
+    public int  buttonOpacity = 1;   // touch buttons: 0=Low 1=Med 2=High
+    public int  petals        = 1;   // sakura petals: 0=Off 1=Light 2=Full
 
     public static readonly float[] RoundTimes  = { 45f, 60f, 75f };
     public static readonly int[]   ElimCounts  = { 1, 2, 3 };
@@ -45,6 +47,8 @@ public class GameSettings : MonoBehaviour
         roundTimeIdx  = PlayerPrefs.GetInt  ("GS_roundIdx", 2);
         elimPerRound  = PlayerPrefs.GetInt  ("GS_elimIdx",  1);
         worldTheme    = PlayerPrefs.GetInt  ("GS_theme",    0);
+        buttonOpacity = Mathf.Clamp(PlayerPrefs.GetInt("GS_btnOpacity", 1), 0, 2);
+        petals        = Mathf.Clamp(PlayerPrefs.GetInt("GS_petals", 1), 0, 2);
     }
 
     public void Apply()
@@ -62,6 +66,10 @@ public class GameSettings : MonoBehaviour
 
         WorldThemeManager.Instance?.Apply(worldTheme);
 
+        TouchControlsOverlay.Instance?.SetOpacity(new[] { 0.45f, 0.82f, 1f }[Mathf.Clamp(buttonOpacity, 0, 2)]);
+        foreach (var sp in Object.FindObjectsByType<SakuraPetals>(FindObjectsSortMode.None))
+            sp.SetLevel(petals);
+
         if (RaceManager.Instance != null)
         {
             // Clamp PlayerPrefs-sourced indices — a stale/corrupt value would throw
@@ -69,6 +77,13 @@ public class GameSettings : MonoBehaviour
             RaceManager.Instance.roundDuration     = RoundTimes[Mathf.Clamp(roundTimeIdx, 0, RoundTimes.Length - 1)];
             RaceManager.Instance.eliminatePerRound = ElimCounts[Mathf.Clamp(elimPerRound, 0, ElimCounts.Length - 1)];
         }
+    }
+
+    public void ResetDefaults()
+    {
+        qualityLevel = 2; worldTheme = 0; cameraShake = true; playerTrails = true; debugOverlay = false;
+        roundTimeIdx = 2; elimPerRound = 1; buttonOpacity = 1; petals = 1;
+        Apply(); Save();
     }
 
     public void Save()
@@ -80,6 +95,8 @@ public class GameSettings : MonoBehaviour
         PlayerPrefs.SetInt("GS_roundIdx", roundTimeIdx);
         PlayerPrefs.SetInt("GS_elimIdx",  elimPerRound);
         PlayerPrefs.SetInt("GS_theme",    worldTheme);
+        PlayerPrefs.SetInt("GS_btnOpacity", buttonOpacity);
+        PlayerPrefs.SetInt("GS_petals",     petals);
         PlayerPrefs.Save();
     }
 }

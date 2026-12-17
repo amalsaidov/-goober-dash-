@@ -293,6 +293,22 @@ public class TouchControlsOverlay : MonoBehaviour
         SaveLayout();
     }
 
+    float _opacity = 0.82f;
+    /// Button alpha from Settings ▸ Controls ▸ Button Opacity.
+    public void SetOpacity(float a)
+    {
+        _opacity = a;
+        foreach (var b in _btns.Values)
+        {
+            var im = b.GetComponent<Image>();
+            if (im && !(_editing && b == _sel)) { var c = im.color; c.a = a; im.color = c; }
+            var ic = b.GetComponentInChildren<RawImage>();
+            if (ic) { var c = ic.color; c.a = Mathf.Min(1f, a + 0.13f); ic.color = c; }
+        }
+    }
+
+    public void ResetLayoutPublic() => ResetLayout();
+
     /// Opens the layout editor over everything (called from Settings).
     public void BeginEdit()
     {
@@ -374,6 +390,6 @@ public class TouchControlsOverlay : MonoBehaviour
     static void Press(RectTransform rt, Image img, bool down)
     {
         rt.localScale = down ? new Vector3(0.9f, 0.9f, 1f) : Vector3.one;
-        var c = img.color; c.a = down ? 1f : 0.82f; img.color = c;
+        var c = img.color; c.a = down ? 1f : (Instance ? Instance._opacity : 0.82f); img.color = c;
     }
 }
