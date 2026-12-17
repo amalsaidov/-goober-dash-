@@ -729,27 +729,48 @@ public class SceneSetup : Editor
 
         // HUD pills — dark chips floating in corners, accent left stripe
         // (top-left x=110 leaves room for the round pause button of TouchControlsOverlay)
+        // Menu-kit HUD: one glass strip top-centre (ROUND · TIMER · PLAYERS), big PLACE badge top-right,
+        // and a race track bar under the strip (start → flag, a dot per racer, YOU in pink).
         var SAKURA = new Color(0.93f,0.20f,0.45f,1f);
-        ui.playerCountText = HudChip(hudRoot.transform,"Players","Players:8",
-            new Vector2(0,1), new Vector2(110,-16), new Vector2(230,56), 28, SAKURA);
+        var MUTED  = new Color(0.45f,0.32f,0.60f,1f);
         ui.roundText       = HudChip(hudRoot.transform,"Round","Round 1",
-            new Vector2(.5f,1), new Vector2(0,-16), new Vector2(250,56), 30, UI_GOLD);
-        ui.timerText       = HudChip(hudRoot.transform,"Timer","75s",
-            new Vector2(1,1), new Vector2(-16,-16), new Vector2(140,56), 32, SAKURA);
+            new Vector2(.5f,1), new Vector2(-250,-14), new Vector2(220,58), 28, MUTED);
+        ui.timerText       = HudChip(hudRoot.transform,"Timer","1:15",
+            new Vector2(.5f,1), new Vector2(0,-10), new Vector2(200,66), 40, SAKURA);
+        ui.playerCountText = HudChip(hudRoot.transform,"Players","Players:8",
+            new Vector2(.5f,1), new Vector2(250,-14), new Vector2(220,58), 28, MUTED);
         ui.positionText    = HudChip(hudRoot.transform,"Pos","1st",
-            new Vector2(1,1), new Vector2(-16,-80), new Vector2(140,50), 28, UI_GREEN);
+            new Vector2(1,1), new Vector2(-18,-14), new Vector2(190,92), 50, SAKURA);
+        {
+            var tr = new GameObject("RaceTrack", typeof(RectTransform), typeof(Image));
+            tr.transform.SetParent(hudRoot.transform, false);
+            var ti = tr.GetComponent<Image>(); ti.sprite = RoundSprite(); ti.type = Image.Type.Sliced;
+            ti.color = new Color(0.07f,0.05f,0.15f,0.70f); ti.raycastTarget = false;
+            var trt = tr.GetComponent<RectTransform>(); trt.anchorMin = trt.anchorMax = trt.pivot = new Vector2(.5f,1);
+            trt.anchoredPosition = new Vector2(0,-92); trt.sizeDelta = new Vector2(720,14);
+            var flag = T(tr.transform,"Flag","FINISH",new Vector2(1f,.5f),new Vector2(66,0),new Vector2(100,30),20,TextAnchor.MiddleLeft);
+            flag.color = UI_GOLD; flag.fontStyle = FontStyle.Normal; flag.raycastTarget = false;
+            var start = new GameObject("StartTick", typeof(RectTransform), typeof(Image)); start.transform.SetParent(tr.transform,false);
+            start.GetComponent<Image>().color = new Color(1,1,1,0.5f); start.GetComponent<Image>().raycastTarget = false;
+            var srt = start.GetComponent<RectTransform>(); srt.anchorMin = srt.anchorMax = new Vector2(0,.5f); srt.sizeDelta = new Vector2(4,26);
+            var end = new GameObject("EndTick", typeof(RectTransform), typeof(Image)); end.transform.SetParent(tr.transform,false);
+            end.GetComponent<Image>().color = UI_GOLD; end.GetComponent<Image>().raycastTarget = false;
+            var ert = end.GetComponent<RectTransform>(); ert.anchorMin = ert.anchorMax = new Vector2(1,.5f); ert.sizeDelta = new Vector2(6,30);
+            var rpb = tr.AddComponent<RaceProgressBar>(); rpb.track = trt;
+        }
         hudRoot.SetActive(false);   // hidden until a race begins
 
         // Countdown overlay — full-screen dim + soft glowing disc + giant number
         var cdp = Pan(cgo.transform,"CDP", new Color(0f,0f,0.04f,0.72f), Vector2.zero, Vector2.one);
-        Glow(cdp.transform, 520f, new Color(UI_ACCENT.r, UI_ACCENT.g, UI_ACCENT.b, 0.20f));
-        Glow(cdp.transform, 300f, new Color(UI_ACCENT.r, UI_ACCENT.g, UI_ACCENT.b, 0.38f));
+        Glow(cdp.transform, 520f, new Color(K_PINK.r, K_PINK.g, K_PINK.b, 0.16f));
+        Glow(cdp.transform, 300f, new Color(K_PINK.r, K_PINK.g, K_PINK.b, 0.30f));
         ui.countdownPanel = cdp;
         var cdT = T(cdp.transform,"CDT","3", new Vector2(.5f,.5f), Vector2.zero, new Vector2(360,240), 190, TextAnchor.MiddleCenter);
         cdT.color = UI_TEXT_PRI;
         var cdOl = cdT.gameObject.AddComponent<Outline>();
-        cdOl.effectColor = new Color(UI_ACCENT.r,UI_ACCENT.g,UI_ACCENT.b,0.6f);
-        cdOl.effectDistance = new Vector2(4,-4);
+        cdOl.effectColor = K_INK; cdOl.effectDistance = new Vector2(5,-5);
+        var cdSh = cdT.gameObject.AddComponent<Shadow>();
+        cdSh.effectColor = K_PINK; cdSh.effectDistance = new Vector2(0,-12);
         ui.countdownText = cdT;
         cdp.SetActive(false);
 
@@ -1256,11 +1277,11 @@ public class SceneSetup : Editor
         var panel = Pan(root, "MainMenuPanel", new Color(0f, 0.01f, 0.04f, 0.10f), Vector2.zero, Vector2.one);
 
         // ── Center hero (selected character, standing) ────────────────
-        var heroGO = new GameObject("MM_Hero", typeof(RectTransform), typeof(HeroPuppet), typeof(MenuHero));
+        var heroGO = new GameObject("MM_Hero", typeof(RectTransform), typeof(RawImage), typeof(MenuHero));
         heroGO.transform.SetParent(panel.transform, false);
         var heroRt = heroGO.GetComponent<RectTransform>();
         heroRt.anchorMin = heroRt.anchorMax = new Vector2(0.5f,0f); heroRt.pivot = new Vector2(0.5f,0f);
-        heroRt.anchoredPosition = new Vector2(18,96); heroRt.sizeDelta = new Vector2(330,930);
+        heroRt.anchoredPosition = new Vector2(18,112); heroRt.sizeDelta = new Vector2(330,930);
         heroGO.GetComponent<RawImage>().raycastTarget = false;
         var hMH = heroGO.GetComponent<MenuHero>(); hMH.keepAspect = true; hMH.targetHeight = 930f; hMH.rimGlow = true;
 
@@ -1388,7 +1409,7 @@ public class SceneSetup : Editor
         var fgi = floorG.GetComponent<Image>(); fgi.sprite = Disc(); fgi.color = new Color(K_PINK.r, K_PINK.g, K_PINK.b, 0.28f); fgi.raycastTarget = false;
         var fgr = floorG.GetComponent<RectTransform>(); fgr.anchorMin = fgr.anchorMax = new Vector2(0.5f, 0f); fgr.pivot = new Vector2(0.5f, 0.5f);
         fgr.anchoredPosition = new Vector2(-480, 70); fgr.sizeDelta = new Vector2(520, 110);
-        var prev = new GameObject("CS_Preview", typeof(RectTransform), typeof(HeroPuppet), typeof(MenuHero));
+        var prev = new GameObject("CS_Preview", typeof(RectTransform), typeof(RawImage), typeof(MenuHero));
         prev.transform.SetParent(panel.transform, false);
         var prt = prev.GetComponent<RectTransform>(); prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0f); prt.pivot = new Vector2(0.5f, 0f);
         prt.anchoredPosition = new Vector2(-480, 40); prt.sizeDelta = new Vector2(560, 860);
@@ -1720,12 +1741,12 @@ public class SceneSetup : Editor
                 new Vector2(540, 1), new Color(1, 1, 1, 0.08f));
 
         // ▶ PLAY AGAIN
-        MakeAccentBtn(panel.transform, "EP_Again", "\u25b6   PLAY AGAIN",
+        MakeAccentBtn(panel.transform, "EP_Again", "PLAY AGAIN",
                       MenuButton.Action.PlayAgain, UI_GREEN,
                       new Vector2(-185, -136), new Vector2(344, 86));
 
         // ⌂ MAIN MENU
-        MakeAccentBtn(panel.transform, "EP_Menu", "\u2302   MAIN MENU",
+        MakeAccentBtn(panel.transform, "EP_Menu", "MAIN MENU",
                       MenuButton.Action.GoToMainMenu, UI_ACCENT,
                       new Vector2(185, -136), new Vector2(344, 86));
 

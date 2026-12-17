@@ -32,6 +32,12 @@ public static class GameStats
         PlayerPrefs.Save();
     }
 
+    /// Final placing of a whole game (1 = champion) — feeds BEST PLACE even when you never crossed the line.
+    public static void OnPlace(int place)
+    {
+        if (place > 0 && (BestPlace == 0 || place < BestPlace)) { BestPlace = place; PlayerPrefs.Save(); }
+    }
+
     public static int FavoriteHero()
     {
         int best = -1, bestN = 0;

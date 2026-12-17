@@ -12,7 +12,31 @@ public class PlayerNameTag : MonoBehaviour
     TextMesh _tm;
     [SerializeField] Transform _target;
 
-    void Awake() => _tm = GetComponent<TextMesh>();
+    TextMesh _shadow;
+    Renderer _targetR;
+
+    void Awake()
+    {
+        _tm = GetComponent<TextMesh>();
+        // Game font + smaller, crisp tag with a dark drop-shadow copy (readable over any background)
+        var font = Resources.Load<Font>("Fonts/RussoOne");
+        if (_tm != null)
+        {
+            if (font != null) { _tm.font = font; GetComponent<MeshRenderer>().sharedMaterial = font.material; }
+            _tm.fontSize = 48; _tm.characterSize = 0.055f;
+            _tm.anchor = TextAnchor.LowerCenter;
+            var sh = new GameObject("shadow");
+            sh.transform.SetParent(transform, false);
+            sh.transform.localPosition = new Vector3(0.03f, -0.03f, 0.01f);
+            _shadow = sh.AddComponent<TextMesh>();
+            _shadow.font = _tm.font; _shadow.fontSize = _tm.fontSize; _shadow.characterSize = _tm.characterSize;
+            _shadow.anchor = _tm.anchor; _shadow.alignment = _tm.alignment;
+            _shadow.color = new Color(0.07f, 0.04f, 0.12f, 0.9f);
+            var mr = sh.GetComponent<MeshRenderer>();
+            if (font != null) mr.sharedMaterial = font.material;
+            var myR = GetComponent<MeshRenderer>(); mr.sortingOrder = myR.sortingOrder - 1;
+        }
+    }
 
     void Start()
     {
@@ -40,7 +64,15 @@ public class PlayerNameTag : MonoBehaviour
     void LateUpdate()
     {
         if (_target == null) return;
-        transform.position = _target.position + new Vector3(0f, -0.9f, -0.1f);
+        // Sit ABOVE the head (old tags were under the feet, hidden in the platform)
+        if (_targetR == null || !_targetR.enabled || !_targetR.gameObject.activeInHierarchy)
+            foreach (var r in _target.GetComponentsInChildren<SpriteRenderer>())
+                if (r.enabled && r.sprite != null) { _targetR = r; break; }
+        float top = _targetR != null ? _targetR.bounds.max.y : _target.position.y + 1f;
+        transform.position = new Vector3(_target.position.x, top + 0.32f, -0.1f);
+        if (_tm != null && string.IsNullOrEmpty(_tm.text) && _target.name == "Player")
+        { _tm.text = "YOU"; _tm.color = new Color(1f, 0.45f, 0.70f); }
+        if (_shadow != null && _shadow.text != _tm.text) _shadow.text = _tm.text;
     }
 
     public void SetTag(string nickname, Color col)
@@ -48,5 +80,6 @@ public class PlayerNameTag : MonoBehaviour
         if (_tm == null) return;
         _tm.text  = nickname;
         _tm.color = col;
+        if (_shadow != null) _shadow.text = nickname;
     }
 }

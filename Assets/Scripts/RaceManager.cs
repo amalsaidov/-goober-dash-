@@ -210,16 +210,23 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
         // ── Game over ────────────────────────────────────────────────────────
-        if (players.Count <= 1)
+        // Ends as soon as the HUMAN is out too — before, an eliminated player had to sit and
+        // watch the bots race every remaining round to the end.
+        bool humanOut = didntFinish.Exists(p => p.isHuman);
+        if (players.Count <= 1 || humanOut)
         {
-            bool playerWon = players.Count == 1 && players[0].isHuman;
+            bool playerWon = !humanOut && players.Count == 1 && players[0].isHuman;
+            int  place     = playerWon ? 1 : Mathf.Max(2, ranking.FindIndex(p => p.isHuman) + 1);
             GameStats.OnGameOver(playerWon, CharacterRunner.PlayerChoice);
+            GameStats.OnPlace(place);
             var  loc       = LocalizationManager.Instance;
+            bool ru        = loc != null && loc.Current == LocalizationManager.Lang.Russian;
             string title   = playerWon ? (loc?.Get("msg.youwin")   ?? "YOU WIN!")
-                                       : (loc?.Get("msg.gameover") ?? "GAME OVER");
+                                       : (ru ? "ВЫБЫЛ" : "ELIMINATED");
             string sub     = playerWon ? (loc?.Get("msg.wintext")  ?? "You beat everyone!")
-                                       : (loc?.Get("msg.losetext") ?? "Better luck next time...");
-            Color  col     = playerWon ? new Color(0.2f, 1f, 0.3f) : new Color(1f, 0.28f, 0.28f);
+                                       : (ru ? $"Раунд {round}  ·  место #{place}  ·  попробуй ещё!"
+                                             : $"Round {round}  ·  place #{place}  ·  try again!");
+            Color  col     = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
 
             yield return new WaitForSeconds(1.5f);
             UIManager.Instance?.ShowEndScreen(title, sub, col);

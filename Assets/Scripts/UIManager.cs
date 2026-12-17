@@ -87,7 +87,14 @@ public class UIManager : MonoBehaviour
 
     public void UpdateTimer(float time)
     {
-        if (timerText) timerText.text = Mathf.CeilToInt(time) + "s";
+        if (!timerText) return;
+        int t = Mathf.Max(0, Mathf.CeilToInt(time));
+        timerText.text = (t / 60) + ":" + (t % 60).ToString("00");
+        // last 10 s: red + pulse
+        bool hurry = t <= 10;
+        timerText.color = hurry ? new Color(1f, 0.35f, 0.35f) : new Color(0.96f, 0.92f, 0.79f);
+        float k = hurry ? 1f + 0.08f * Mathf.Abs(Mathf.Sin(Time.time * 6f)) : 1f;
+        timerText.transform.localScale = new Vector3(k, k, 1f);
     }
 
     public void UpdatePlayerCount(int count)
@@ -110,7 +117,7 @@ public class UIManager : MonoBehaviour
         if (countdownText)
         {
             countdownText.text  = text;
-            countdownText.color = text == "GO!" ? Color.green : Color.white;
+            countdownText.color = text == "GO!" ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
         }
     }
 
@@ -263,6 +270,6 @@ public class UIManager : MonoBehaviour
         positionText.text = pos + suf + " / " + total;
         positionText.color = pos == 1 ? new Color(1f, 0.85f, 0.1f) :
                              pos == 2 ? new Color(0.8f, 0.8f, 0.8f) :
-                             pos == 3 ? new Color(0.8f, 0.5f, 0.2f) : Color.white;
+                             pos == 3 ? new Color(0.95f, 0.6f, 0.3f) : new Color(0.96f, 0.92f, 0.79f);
     }
 }

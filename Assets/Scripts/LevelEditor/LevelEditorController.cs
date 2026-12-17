@@ -126,6 +126,8 @@ public class LevelEditorController : MonoBehaviour
         BuildPreview();
         FocusCameraOnLevel();
         SetStatus("Loaded \"" + level.name + "\" - pick a block, click to place.");
+        MarkClean();
+        _loadedName = LevelIO.Exists(level.name) ? level.name : null;
 
         // Launched with "Play" from the Community Maps browser: jump straight
         // into a play-test instead of showing the editing tools.
@@ -854,7 +856,7 @@ public class LevelEditorController : MonoBehaviour
         brand.fontSize = 26; brand.color = C_TextPri; brand.fontStyle = FontStyle.Normal;
 
         float x = 300;
-        x = AddBar(top, "New",    x, () => { level = new LevelData { name = "New Level" }; selected = -1; history.Clear(); BuildPreview(); FocusCameraOnLevel(); SetStatus("New blank level."); });
+        x = AddBar(top, "New",    x, () => GuardUnsaved("Start a new map?", () => { level = new LevelData { name = "New Level" }; selected = -1; history.Clear(); BuildPreview(); FocusCameraOnLevel(); MarkClean(); SetStatus("New blank level."); }));
         x = AddBar(top, "Save",   x, ShowSaveModal);
         x = AddBar(top, "Load",   x, ShowLoadModal);
         x = AddBar(top, "Share",  x, ShowShareModal);
@@ -865,7 +867,7 @@ public class LevelEditorController : MonoBehaviour
         var testBtn = MakeButton(top.transform, "TEST", new Vector2(x, -14), new Vector2(150, 60), () => { if (testMode) StopTest(); else StartTest(); }, C_Accent);
         testBtnLabel = testBtn.GetComponentInChildren<Text>();
         x += 162;
-        MakeButton(top.transform, "EXIT", new Vector2(x, -14), new Vector2(120, 60), ExitEditor, C_BgRaised);
+        MakeButton(top.transform, "EXIT", new Vector2(x, -14), new Vector2(120, 60), () => GuardUnsaved("Leave the editor?", ExitEditor), C_BgRaised);
 
         // Live object counter "N / 300" pinned to the far right of the toolbar.
         counterText = MakeText(top.transform, "", new Vector2(-24, 0), new Vector2(160, 40), TextAnchor.MiddleRight);
@@ -1177,19 +1179,33 @@ public class LevelEditorController : MonoBehaviour
                 return;   // keep the modal open so they can fix or cancel
             }
             var warns = LevelValidator.Warnings(level);
-            level.name = string.IsNullOrWhiteSpace(input.text) ? "Untitled" : input.text.Trim();
-            if (LevelIO.Save(level, out string err))
+            string newName = string.IsNullOrWhiteSpace(input.text) ? "Untitled" : input.text.Trim();
+            System.Action doSave = () =>
             {
-                SetStatus("Saved \"" + level.name + "\".");
-                if (warns.Count > 0) ShowToast("Saved (warning: " + warns[0] + ")", C_Gold);
-            }
-            else SetStatus("Save failed: " + err);
-            CloseModal();
+                level.name = newName;
+                if (LevelIO.Save(level, out string err))
+                {
+                    MarkClean(); _loadedName = newName;
+                    SetStatus("Saved \"" + level.name + "\".");
+                    ShowToast(warns.Count > 0 ? "Saved (warning: " + warns[0] + ")" : "Saved \"" + newName + "\"", warns.Count > 0 ? C_Gold : C_Green);
+                }
+                else SetStatus("Save failed: " + err);
+                CloseModal();
+            };
+            // Saving under the name of ANOTHER existing map would silently clobber it — ask first.
+            if (LevelIO.Exists(newName) && newName != _loadedName)
+                ShowConfirm("Overwrite map?", "A map called \"" + newName + "\" already exists. Replace it?", "Overwrite", C_Red, doSave);
+            else doSave();
         }, C_Green, new Vector2(0.5f, 0.5f));
         MakeButton(card, "Cancel", new Vector2(110, -220), new Vector2(180, 56), CloseModal, C_BgRaised, new Vector2(0.5f, 0.5f));
     }
 
-    void ShowLoadModal()
+    const int LOAD_PAGE = 6;
+    int _loadPage;
+
+    void ShowLoadModal() { ShowLoadModal(_loadPage); }
+
+    void ShowLoadModal(int page)
     {
         MakeModal("Load Level", out var card);
         var names = LevelIO.List();
@@ -1198,25 +1214,63 @@ public class LevelEditorController : MonoBehaviour
             var empty = MakeText(card, "No saved levels yet.", Vector2.zero, new Vector2(600, 40), TextAnchor.MiddleCenter);
             empty.color = C_TextDim; empty.fontStyle = FontStyle.Normal;
         }
-        float y = 120;
-        int shown = 0;
-        foreach (var n in names)
+        int pages = Mathf.Max(1, (names.Count + LOAD_PAGE - 1) / LOAD_PAGE);
+        _loadPage = page = Mathf.Clamp(page, 0, pages - 1);
+        float y = 150;
+        for (int i = page * LOAD_PAGE; i < Mathf.Min(names.Count, (page + 1) * LOAD_PAGE); i++)
         {
-            if (shown++ >= 7) break;
-            string nm = n;
-            MakeButton(card, nm, new Vector2(-90, y), new Vector2(480, 50), () =>
+            string nm = names[i];
+            MakeButton(card, nm, new Vector2(-45, y), new Vector2(560, 54), () => GuardUnsaved("Load \"" + nm + "\"?", () =>
             {
                 var l = LevelIO.Load(nm);
-                if (l != null) { level = l; selected = -1; history.Clear(); BuildPreview(); FocusCameraOnLevel(); SetStatus("Loaded \"" + nm + "\"."); }
+                if (l != null) { level = l; selected = -1; history.Clear(); BuildPreview(); FocusCameraOnLevel(); MarkClean(); _loadedName = nm; SetStatus("Loaded \"" + nm + "\"."); }
                 CloseModal();
-            }, C_BgRaised, new Vector2(0.5f, 0.5f));
-            MakeButton(card, "X", new Vector2(220, y), new Vector2(50, 50), () =>
-            {
-                LevelIO.Delete(nm); CloseModal(); ShowLoadModal();
-            }, C_Red, new Vector2(0.5f, 0.5f));
-            y -= 60;
+            }), C_BgRaised, new Vector2(0.5f, 0.5f));
+            MakeButton(card, "X", new Vector2(285, y), new Vector2(54, 54), () =>
+                ShowConfirm("Delete map?", "\"" + nm + "\" will be deleted forever.", "Delete", C_Red, () =>
+                {
+                    LevelIO.Delete(nm); if (_loadedName == nm) _loadedName = null;
+                    ShowToast("Deleted \"" + nm + "\"", C_Red); ShowLoadModal(_loadPage);
+                }, ShowLoadModal), C_Red, new Vector2(0.5f, 0.5f));
+            y -= 62;
         }
-        MakeButton(card, "Close", new Vector2(0, -230), new Vector2(180, 54), CloseModal, C_BgRaised, new Vector2(0.5f, 0.5f));
+        if (pages > 1)
+        {
+            int p = page;
+            var pg = MakeText(card, (page + 1) + " / " + pages, new Vector2(0, -232), new Vector2(160, 54), TextAnchor.MiddleCenter);
+            pg.color = C_TextDim; pg.fontStyle = FontStyle.Normal;
+            pg.rectTransform.anchorMin = pg.rectTransform.anchorMax = pg.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            pg.rectTransform.anchoredPosition = new Vector2(0, -232);
+            if (p > 0)         MakeButton(card, "PREV", new Vector2(-265, -232), new Vector2(150, 54), () => ShowLoadModal(p - 1), C_BgRaised, new Vector2(0.5f, 0.5f));
+            if (p < pages - 1) MakeButton(card, "NEXT", new Vector2(-105, -232), new Vector2(150, 54), () => ShowLoadModal(p + 1), C_BgRaised, new Vector2(0.5f, 0.5f));
+            MakeButton(card, "Close", new Vector2(240, -232), new Vector2(170, 54), CloseModal, C_BgRaised, new Vector2(0.5f, 0.5f));
+            pg.rectTransform.anchoredPosition = new Vector2(70, -232);
+        }
+        else MakeButton(card, "Close", new Vector2(0, -232), new Vector2(180, 54), CloseModal, C_BgRaised, new Vector2(0.5f, 0.5f));
+    }
+
+    // ── unsaved-changes guard + generic confirm ──────────────────
+    string _cleanJson, _loadedName;
+    void MarkClean() { _cleanJson = level != null ? JsonUtility.ToJson(level) : null; }
+    bool IsDirty => level != null && level.blocks != null && level.blocks.Count > 0
+                    && JsonUtility.ToJson(level) != _cleanJson;
+
+    void GuardUnsaved(string question, System.Action proceed)
+    {
+        if (!IsDirty) { proceed(); return; }
+        ShowConfirm(question, "You have unsaved changes on this map. They will be lost.", "Discard", C_Red, proceed);
+    }
+
+    void ShowConfirm(string title, string msg, string yes, Color yesCol, System.Action onYes, System.Action onNo = null)
+    {
+        MakeModal(title, out var card);
+        var crt = card.GetComponent<RectTransform>(); crt.sizeDelta = new Vector2(700, 340);
+        var t = MakeText(card, msg, Vector2.zero, new Vector2(620, 110), TextAnchor.MiddleCenter);
+        t.color = C_TextPri; t.fontStyle = FontStyle.Normal; t.fontSize = 28; t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        t.rectTransform.anchorMin = t.rectTransform.anchorMax = t.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        t.rectTransform.anchoredPosition = new Vector2(0, 15);
+        MakeButton(card, yes, new Vector2(-120, -110), new Vector2(210, 60), () => { CloseModal(); onYes?.Invoke(); }, yesCol, new Vector2(0.5f, 0.5f));
+        MakeButton(card, "Cancel", new Vector2(120, -110), new Vector2(210, 60), () => { CloseModal(); onNo?.Invoke(); }, C_BgRaised, new Vector2(0.5f, 0.5f));
     }
 
     void ShowShareModal()
