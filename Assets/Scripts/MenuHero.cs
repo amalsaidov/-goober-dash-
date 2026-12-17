@@ -19,6 +19,56 @@ public class MenuHero : MonoBehaviour
     const float ACT = 1.3f;
     Vector2 _baseSize;
 
+    // Real frame animation (image→video clips cut into frames): Resources/Characters/anim/<set>/f_XXX.png.
+    // When present it replaces the mesh puppet entirely.
+    Texture2D[] _frames; float _fps = 12f;
+
+    HeroVideo _video;
+    bool _is3D;
+    const int RT_W = 720, RT_H = 1120;
+
+    void OnDisable() { if (_is3D) HeroStage3D.Get().SetRendering(false); }
+
+    // Returns true if the selected hero has a rigged 3D model; then the RawImage shows the live render.
+    bool Try3D(string set)
+    {
+        _is3D = false;
+        if (!rimGlow || !HeroStage3D.Has(set)) return false;
+        var st = HeroStage3D.Get();
+        if (!st.Show(set, RT_W, RT_H)) return false;
+        st.SetRendering(true);
+        if (_video != null) _video.Stop();
+        EnsureGlow();
+        _img.material = null; _img.texture = st.Texture; _img.uvRect = new Rect(0, 0, 1, 1);
+        var hp = _img as HeroPuppet; if (hp != null) { hp.breath = hp.sway = hp.tilt = hp.yaw = hp.nod = hp.hair = 0f; hp.SetVerticesDirty(); }
+        var size = new Vector2(targetHeight * RT_W / RT_H, targetHeight);
+        _img.rectTransform.sizeDelta = size;
+        if (_glow != null)
+        {
+            _glow.material = null; _glow.texture = st.Texture;
+            var gr = _glow.rectTransform; var hr = _img.rectTransform;
+            gr.anchorMin = hr.anchorMin; gr.anchorMax = hr.anchorMax; gr.pivot = hr.pivot;
+            gr.anchoredPosition = hr.anchoredPosition; gr.sizeDelta = size * 1.05f;
+        }
+        _is3D = true;
+        return true;
+    }
+    static System.Collections.Generic.Dictionary<string, string[]> _clips;
+    static string[] ClipsFor(string set)
+    {
+        if (_clips == null)
+        {
+            _clips = new System.Collections.Generic.Dictionary<string, string[]>();
+            var ta = Resources.Load<TextAsset>("HeroAnim/clips");
+            if (ta != null)
+                foreach (var line in ta.text.Split('\n'))
+                {
+                    var kv = line.Trim().Split(':'); if (kv.Length == 2) _clips[kv[0]] = kv[1].Split(',');
+                }
+        }
+        return _clips.TryGetValue(set, out var v) ? v : null;
+    }
+
     RawImage _img;
     RawImage _glow;
     int _shown = -999;
@@ -41,7 +91,10 @@ public class MenuHero : MonoBehaviour
     {
         int c = Mathf.Max(0, CharacterRunner.PlayerChoice);
         if (c != _shown) Refresh();
-        if (rimGlow && _idleTex != null) Animate();
+        if (_is3D) return;                                            // real-time 3D hero animates itself
+        if (_video != null && _video.Active) return;                 // AI-animated clips play themselves
+        if (rimGlow && _frames != null && _frames.Length > 1) PlayFrames();
+        else if (rimGlow && _idleTex != null) Animate();
     }
 
     // ── Living idle (Kris: no jumps/zooms; breathe, look around, emotions, like a film) ──
@@ -59,29 +112,28 @@ public class MenuHero : MonoBehaviour
         if (t >= _nextCheer)                       // start a new acting beat
         {
             int prev = _beat; do { _beat = Random.Range(0, 6); } while (_beat == prev);
-            _beatEnd = t + Random.Range(2.2f, 3.2f);
+            _beatEnd = t + Random.Range(2.4f, 3.4f);
             _nextCheer = _beatEnd + Random.Range(5f, 10f);
         }
         bool acting = t < _beatEnd;
-        float bu = acting ? 1f - (_beatEnd - t) / 2.6f : 0f;     // rough beat progress
-        _tSw = Mathf.Sin(t * 0.37f) * 0.35f;                     // slow weight shift
-        _tTl = Mathf.Sin(t * 0.53f + 1f) * 1.2f; _tYw = 0f; _tNd = 0f;
+        float bu = acting ? 1f - (_beatEnd - t) / 2.9f : 0f;
+        _tSw = Mathf.Sin(t * 0.37f) * 0.45f;
+        _tTl = Mathf.Sin(t * 0.53f + 1f) * 2.0f; _tYw = 0f; _tNd = 0f;
         _breathRate = 1f; _breathAmp = 1f;
         if (acting) switch (_beat)
         {
-            case 0: _tYw = -0.9f; _tTl = -3f; break;                                   // looks to the left (toward the city)
-            case 1: _tYw = 0.8f; _tTl = 2.5f; _tSw = 0.6f; break;                      // glances right, shifts weight
-            case 2: _tTl = 7f; _tYw = 0.25f; break;                                    // curious head tilt
-            case 3: _tNd = (Mathf.Sin(bu * Mathf.PI * 6f) > 0f ? 0.8f : -0.1f); _breathRate = 1.8f; break; // laughs / nods
-            case 4: _breathAmp = 2.2f; _breathRate = 0.55f; _tNd = 0.35f; _tTl = -2f; break; // deep sigh, head down
-            case 5: _tYw = Mathf.Sin(bu * Mathf.PI * 2f) * 0.7f; _tNd = -0.3f; break;  // scans the skyline, chin up
+            case 0: _tYw = -1.0f; _tTl = -5f; break;                                    // looks out at the city
+            case 1: _tYw = 0.9f; _tTl = 4f; _tSw = 0.9f; break;                         // glances right, shifts weight
+            case 2: _tTl = 10f; _tYw = 0.3f; break;                                     // curious head tilt
+            case 3: _tNd = Mathf.Sin(bu * Mathf.PI * 6f) > 0f ? 0.9f : -0.15f; _breathRate = 1.8f; break; // laughs / nods
+            case 4: _breathAmp = 2.0f; _breathRate = 0.55f; _tNd = 0.5f; _tTl = -3f; break;  // deep sigh
+            case 5: _tYw = Mathf.Sin(bu * Mathf.PI * 2f) * 0.85f; _tNd = -0.35f; break; // scans the skyline
         }
-        Spring(ref _sw, ref _swV, _tSw, 2.2f, dt);
-        Spring(ref _tl, ref _tlV, _tTl, 3.0f, dt);
-        Spring(ref _yw, ref _ywV, _tYw, 3.4f, dt);
-        Spring(ref _nd, ref _ndV, _tNd, _beat == 3 && acting ? 9f : 3.2f, dt);
-        // hair lags behind head motion
-        Spring(ref _hr, ref _hrV, -(_ywV * 0.35f + _tlV * 0.05f + _swV * 0.2f), 4f, dt);
+        Spring(ref _sw, ref _swV, _tSw, 2.0f, dt);
+        Spring(ref _tl, ref _tlV, _tTl, 2.8f, dt);
+        Spring(ref _yw, ref _ywV, _tYw, 3.2f, dt);
+        Spring(ref _nd, ref _ndV, _tNd, _beat == 3 && acting ? 9f : 3.0f, dt);
+        Spring(ref _hr, ref _hrV, -(_ywV * 0.45f + _tlV * 0.06f + _swV * 0.25f), 4f, dt);
 
         _phase += dt * _breathRate * 1.55f;                       // ~4 s breathing cycle at rest
         _br = (0.5f + 0.5f * Mathf.Sin(_phase)) * _breathAmp;
@@ -92,7 +144,7 @@ public class MenuHero : MonoBehaviour
         if (gp != null)
         {
             gp.breath = p.breath; gp.sway = p.sway; gp.tilt = p.tilt; gp.yaw = p.yaw; gp.nod = p.nod; gp.hair = p.hair;
-            gp.neckV = p.neckV; gp.SetVerticesDirty();
+            gp.neckV = p.neckV; gp.neckU = p.neckU; gp.SetVerticesDirty();
             var gc = _glow.color; gc.a = glowColor.a * (0.70f + 0.30f * Mathf.Sin(_phase)); _glow.color = gc;
         }
     }
@@ -106,6 +158,13 @@ public class MenuHero : MonoBehaviour
         float nx = (f * x + dt * v + dt * dtw2 * target) * det;
         v = (v + dtw2 * (target - x)) * det;
         x = nx;
+    }
+
+    void PlayFrames()
+    {
+        int i = (int)(Time.unscaledTime * _fps) % _frames.Length;
+        if (_img.texture != _frames[i]) { _img.texture = _frames[i]; if (_glow != null) _glow.texture = _frames[i]; }
+        if (_glow != null) { var gc = _glow.color; gc.a = glowColor.a * (0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * 1.6f)); _glow.color = gc; }
     }
 
     void SetTex(Texture2D tex)
@@ -124,13 +183,31 @@ public class MenuHero : MonoBehaviour
         int c = Mathf.Max(0, CharacterRunner.PlayerChoice);
         _shown = c;
         var set = CharacterRunner.SETS[c % CharacterRunner.SETS.Length];
+        if (Try3D(set)) return;
         var tex = Resources.Load<Texture2D>("Characters/" + set + "_0");
         if (rimGlow)
         {
             _idleTex  = Resources.Load<Texture2D>("Characters/menu_" + set + "_idle");
             _cheerTex = Resources.Load<Texture2D>("Characters/menu_" + set + "_cheer");
+            _frames = Resources.LoadAll<Texture2D>("Characters/anim/" + set);
+            if (_frames != null && _frames.Length > 1)
+            {
+                System.Array.Sort(_frames, (x, y) => string.CompareOrdinal(x.name, y.name));
+                foreach (var f in _frames) f.filterMode = FilterMode.Bilinear;
+                _idleTex = _frames[0];
+            }
             if (_idleTex != null) { tex = _idleTex; _nextCheer = Time.unscaledTime + 3.5f; _cheerUntil = -1f; }
-            if (_img is HeroPuppet hp) hp.neckV = set == "hoodie" ? 0.71f : 0.77f;   // chin height per art
+            var clips = ClipsFor(set);
+            if (clips != null && System.Array.IndexOf(clips, "idle") >= 0)
+            {
+                EnsureGlow();
+                if (_video == null) _video = gameObject.AddComponent<HeroVideo>();
+                _video.Setup(_img, _glow);
+                var acts = System.Array.FindAll(clips, x => x != "idle");
+                if (_video.Play(set, acts, true)) { _img.texture = _idleTex; }
+            }
+            else if (_video != null) _video.Stop();
+            if (_img is HeroPuppet hp && HeroPuppet.AutoRig(_idleTex, out var nV, out var nU)) { hp.neckV = nV; hp.neckU = nU; }
         }
         if (_img == null || tex == null) return;
         tex.filterMode = (rimGlow && tex == _idleTex) ? FilterMode.Bilinear : FilterMode.Point;   // crisp pixel-art

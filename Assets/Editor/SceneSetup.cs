@@ -1258,9 +1258,9 @@ public class SceneSetup : Editor
         heroGO.transform.SetParent(panel.transform, false);
         var heroRt = heroGO.GetComponent<RectTransform>();
         heroRt.anchorMin = heroRt.anchorMax = new Vector2(0.5f,0f); heroRt.pivot = new Vector2(0.5f,0f);
-        heroRt.anchoredPosition = new Vector2(18,112); heroRt.sizeDelta = new Vector2(330,820);
+        heroRt.anchoredPosition = new Vector2(18,96); heroRt.sizeDelta = new Vector2(330,930);
         heroGO.GetComponent<RawImage>().raycastTarget = false;
-        var hMH = heroGO.GetComponent<MenuHero>(); hMH.keepAspect = true; hMH.targetHeight = 820f; hMH.rimGlow = true;
+        var hMH = heroGO.GetComponent<MenuHero>(); hMH.keepAspect = true; hMH.targetHeight = 930f; hMH.rimGlow = true;
 
         // Logo v2 (reference style), left of the hero
         AddLogo(panel.transform, new Vector2(0f,1f), new Vector2(470,-300), 800f, "UI/sakura_logo2");

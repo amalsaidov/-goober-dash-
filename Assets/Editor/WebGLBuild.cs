@@ -14,6 +14,7 @@ public static class WebGLBuild
         // Regenerate SampleScene from code so the latest UI / night-town background /
         // layout changes are baked in before building. SceneSetup only auto-runs when
         // the scene is empty, so an existing (already-built) scene would otherwise ship stale.
+        try { Hero3DImporter.ExtractClips(); } catch (System.Exception e) { Debug.LogError("[Hero3D] extract failed: " + e); }
         try { SceneSetup.Setup(); }
         catch (System.Exception e) { Debug.LogWarning("[WebGLBuild] scene regen: " + e.Message); }
 

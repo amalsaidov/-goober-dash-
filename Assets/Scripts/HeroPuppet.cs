@@ -3,19 +3,39 @@ using UnityEngine.UI;
 
 /// Live2D-style puppet for a single 2D hero image: the texture is drawn on a grid mesh and
 /// deformed per body region (feet pinned). Driven by MenuHero each frame.
-///   breath  0..1   chest expands, shoulders rise
-///   sway    -1..1  weight shift / lean pivoting at the feet
-///   tilt    deg    head roll around the neck
-///   yaw     -1..1  head turn (shift + skew of the head block)
-///   nod     -1..1  head pitch (down +)
-///   hair    -1..1  secondary lag on the hair tips
+/// Rig (neck height/x) is found AUTOMATICALLY from the silhouette (AutoRig), so any hero works.
+/// The same math is previewed offline by ~/goober-diag/puppet/sim.py — keep them in sync.
 public class HeroPuppet : RawImage
 {
     [System.NonSerialized] public float breath, sway, tilt, yaw, nod, hair;
-    public float neckV = 0.79f;      // normalized height of the neck (0 = feet, 1 = top of hair)
-    const int GX = 12, GY = 36;
+    public float neckV = 0.80f;      // 0 = feet, 1 = top of hair
+    public float neckU = 0.50f;      // neck x (0..1)
+    const int GX = 14, GY = 40;
 
     static float SS(float a, float b, float x) { float t = Mathf.Clamp01((x - a) / (b - a)); return t * t * (3f - 2f * t); }
+
+    /// Neck = bottom of the narrowest band in the upper 12–40% (head→shoulders), from the alpha.
+    public static bool AutoRig(Texture2D tex, out float nV, out float nU)
+    {
+        nV = 0.80f; nU = 0.5f;
+        if (tex == null || !tex.isReadable) return false;
+        var px = tex.GetPixels32(); int W = tex.width, H = tex.height;
+        var width = new float[H]; var cx = new float[H];
+        for (int r = 0; r < H; r++)            // r = row from TOP
+        {
+            int y = H - 1 - r, mn = -1, mx = -1; long sum = 0; int n = 0;
+            for (int x = 0; x < W; x++) if (px[y * W + x].a > 40) { if (mn < 0) mn = x; mx = x; sum += x; n++; }
+            width[r] = mn < 0 ? 0 : mx - mn + 1; cx[r] = n > 0 ? (float)sum / n : W * 0.5f;
+        }
+        var k = new float[H];
+        for (int r = 0; r < H; r++) { float s = 0; int c = 0; for (int d = -3; d <= 3; d++) { int q = r + d; if (q >= 0 && q < H) { s += width[q]; c++; } } k[r] = s / c; }
+        int lo = (int)(H * 0.12f), hi = (int)(H * 0.40f), best = lo;
+        for (int r = lo; r < hi; r++) if (k[r] < k[best]) best = r;
+        float m = k[best]; int j = best, lim = Mathf.Min(H - 1, best + (int)(H * 0.08f));
+        while (j + 1 < lim && k[j + 1] <= m * 1.30f) j++;
+        nV = 1f - (float)j / H; nU = cx[j] / W;
+        return true;
+    }
 
     protected override void OnPopulateMesh(VertexHelper vh)
     {
@@ -25,9 +45,8 @@ public class HeroPuppet : RawImage
         float W = r.width, H = r.height;
         var uv = uvRect;
         Color32 c = color;
-        Vector2 neck = new Vector2(r.x + W * 0.5f, r.y + H * neckV);
-        float tiltRad = tilt * Mathf.Deg2Rad;
-        float cs = Mathf.Cos(tiltRad), sn = Mathf.Sin(tiltRad);
+        float a = tilt * Mathf.Deg2Rad, cs = Mathf.Cos(a), sn = Mathf.Sin(a);
+        float sy = Mathf.Sign(yaw + 1e-6f);
 
         for (int j = 0; j <= GY; j++)
         {
@@ -35,46 +54,36 @@ public class HeroPuppet : RawImage
             for (int i = 0; i <= GX; i++)
             {
                 float u = (float)i / GX;
-                float x = r.x + u * W, y = r.y + v * H;
+                float x = u * W, y = v * H, dx = 0f, dy = 0f;
 
-                // body: lean around the feet (pinned at v=0)
-                float body = SS(0.02f, 0.55f, v);
-                x += sway * W * 0.035f * body * v;
+                float body = SS(0.02f, 0.6f, v);
+                dx += sway * W * 0.05f * body * v;                                  // lean around the feet
+                float chest = Mathf.Exp(-Mathf.Pow((v - (neckV - 0.14f)) / 0.10f, 2f));
+                dx += (u - neckU) * W * 0.06f * breath * chest;                    // ribcage widens
+                dy += breath * H * 0.012f * SS(neckV - 0.32f, neckV - 0.04f, v);   // shoulders rise
 
-                // breathing: chest widens, shoulders/head rise slightly
-                float chest = Mathf.Exp(-Mathf.Pow((v - (neckV - 0.15f)) / 0.11f, 2f));
-                x += (u - 0.5f) * W * 0.045f * breath * chest;
-                y += breath * H * 0.007f * SS(neckV - 0.32f, neckV - 0.05f, v);
-
-                // head block (above neck), rotated around the neck pivot
-                float head = SS(neckV - 0.03f, neckV + 0.04f, v);
+                float head = SS(neckV - 0.025f, neckV + 0.035f, v);
                 if (head > 0f)
                 {
-                    float hx = x - neck.x, hy = y - neck.y;
-                    // pitch: compress toward neck + drop
-                    hy *= 1f - nod * 0.06f;
-                    hy -= nod * H * 0.008f;
-                    // yaw: shift and skew (far side narrows)
-                    hx += yaw * W * 0.06f * (0.4f + 0.6f * (hy / (H * (1f - neckV) + 1e-3f)));
-                    hx *= 1f - Mathf.Abs(yaw) * 0.05f * (0.5f + (u - 0.5f) * Mathf.Sign(yaw));
-                    float rx = hx * cs - hy * sn, ry = hx * sn + hy * cs;
-                    x = Mathf.Lerp(x, neck.x + rx + sway * W * 0.035f * body * v * 0.3f, head);
-                    y = Mathf.Lerp(y, neck.y + ry, head);
-                    // hair tips: secondary motion
-                    float tip = SS(0.90f, 1f, v) + SS(0.30f, 0f, Mathf.Min(u, 1f - u)) * SS(neckV + 0.05f, 0.95f, v) * 0.5f;
-                    x += hair * W * 0.025f * tip;
+                    float hx = x - neckU * W, hy = y - neckV * H;
+                    float hy2 = hy * (1f - nod * 0.10f) - nod * H * 0.012f;
+                    float hx2 = hx + yaw * W * 0.09f * (0.35f + 0.65f * Mathf.Clamp(hy / (H * (1f - neckV) + 1e-3f), 0f, 1.2f));
+                    hx2 *= 1f - Mathf.Abs(yaw) * 0.10f * (0.5f + (u - neckU) * sy);
+                    float rx = hx2 * cs - hy2 * sn, ry = hx2 * sn + hy2 * cs;
+                    dx += head * (rx - hx); dy += head * (ry - hy);
+                    float tip = SS(0.93f, 1f, v) + SS(0.25f, 0f, Mathf.Min(u, 1f - u)) * SS(neckV + 0.04f, 0.97f, v) * 0.6f;
+                    dx += hair * W * 0.045f * tip * head;
                 }
-
-                vh.AddVert(new Vector3(x, y), c, new Vector2(uv.x + u * uv.width, uv.y + v * uv.height));
+                vh.AddVert(new Vector3(r.x + x + dx, r.y + y + dy), c, new Vector2(uv.x + u * uv.width, uv.y + v * uv.height));
             }
         }
         int row = GX + 1;
         for (int j = 0; j < GY; j++)
             for (int i = 0; i < GX; i++)
             {
-                int a = j * row + i;
-                vh.AddTriangle(a, a + row, a + row + 1);
-                vh.AddTriangle(a, a + row + 1, a + 1);
+                int q = j * row + i;
+                vh.AddTriangle(q, q + row, q + row + 1);
+                vh.AddTriangle(q, q + row + 1, q + 1);
             }
     }
 }
