@@ -70,12 +70,12 @@ public class HeroStage3D : MonoBehaviour
 
     void BuildStage(int w, int h)
     {
-        Texture = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, name = "Hero3D_RT" };
+        Texture = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1, name = "Hero3D_RT", filterMode = FilterMode.Point };
         Texture.Create();
         var camGo = new GameObject("Hero3D_Cam"); camGo.transform.SetParent(transform, false);
         _cam = camGo.AddComponent<Camera>();
         _cam.clearFlags = CameraClearFlags.SolidColor; _cam.backgroundColor = new Color(0, 0, 0, 0);
-        _cam.allowHDR = false; _cam.allowMSAA = true; _cam.fieldOfView = 20f; _cam.nearClipPlane = 0.1f; _cam.farClipPlane = 30f;
+        _cam.allowHDR = false; _cam.allowMSAA = false; _cam.fieldOfView = 20f; _cam.nearClipPlane = 0.1f; _cam.farClipPlane = 30f;
         _cam.targetTexture = Texture; _cam.depth = -50;
         var key = new GameObject("Hero3D_Key").AddComponent<Light>(); key.transform.SetParent(transform, false);
         key.type = LightType.Directional; key.intensity = 1.25f; key.color = new Color(1f, 0.93f, 0.86f);

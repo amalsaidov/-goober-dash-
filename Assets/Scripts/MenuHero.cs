@@ -25,7 +25,8 @@ public class MenuHero : MonoBehaviour
 
     HeroVideo _video;
     bool _is3D;
-    const int RT_W = 720, RT_H = 1120;
+    // Low-res render + point filtering = chunky pixels matching the game's 2D pixel-art sprites.
+    const int RT_W = 200, RT_H = 311;
 
     bool _holding;   // this view currently holds a render ref on the 3D stage
     void OnDisable() { if (_holding) { HeroStage3D.Get().SetRendering(false); _holding = false; } }
