@@ -861,19 +861,6 @@ public class SceneSetup : Editor
         backdrop.image = raw;
         backdrop.scrim = scrim.GetComponent<Image>();
 
-        // Readability shades (like console-game menus): dark wash behind the logo (left) and the HUD (top).
-        // Driven by the same MenuBackdrop visibility via being children of the scrim.
-        foreach (var (nm, res, aMin, aMax) in new[] {
-            ("BgShadeLeft", "UI/shade_left", new Vector2(0f,0f), new Vector2(0.62f,1f)),
-            ("BgShadeTop",  "UI/shade_top",  new Vector2(0f,0.80f), new Vector2(1f,1f)) })
-        {
-            var sh = new GameObject(nm, typeof(RectTransform), typeof(RawImage));
-            sh.transform.SetParent(scrim.transform, false);
-            var srt = sh.GetComponent<RectTransform>(); srt.anchorMin = aMin; srt.anchorMax = aMax;
-            srt.offsetMin = srt.offsetMax = Vector2.zero;
-            var sri = sh.GetComponent<RawImage>(); sri.texture = Resources.Load<Texture2D>(res); sri.raycastTarget = false;
-        }
-
         // Order: background at very back, scrim just above it, panels on top.
         bgGO.transform.SetAsFirstSibling();   // index 0
         scrim.transform.SetSiblingIndex(1);   // index 1
