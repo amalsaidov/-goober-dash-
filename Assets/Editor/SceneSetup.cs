@@ -1378,26 +1378,40 @@ public class SceneSetup : Editor
         KitSub(panel.transform, "CS_Sub", "Tap a runner to race as them", -136);
 
         int n = CharacterRunner.SETS.Length;
-        float cw = 300f, ch = 470f, gap = 30f;
-        float total = n*cw + (n-1)*gap;
-        float x0 = -total/2f + cw/2f;
+        float cw = 250f, ch = 330f, gap = 24f;
         int cur = CharacterRunner.PlayerChoice >= 0 ? CharacterRunner.PlayerChoice : 0;
+
+        // Big live 3D preview of the selected hero (same real-time stage as the main menu)
+        var floorG = new GameObject("CS_PreviewFloor", typeof(RectTransform), typeof(Image)); floorG.transform.SetParent(panel.transform, false);
+        var fgi = floorG.GetComponent<Image>(); fgi.sprite = Disc(); fgi.color = new Color(K_PINK.r, K_PINK.g, K_PINK.b, 0.28f); fgi.raycastTarget = false;
+        var fgr = floorG.GetComponent<RectTransform>(); fgr.anchorMin = fgr.anchorMax = new Vector2(0.5f, 0f); fgr.pivot = new Vector2(0.5f, 0.5f);
+        fgr.anchoredPosition = new Vector2(-480, 70); fgr.sizeDelta = new Vector2(520, 110);
+        var prev = new GameObject("CS_Preview", typeof(RectTransform), typeof(HeroPuppet), typeof(MenuHero));
+        prev.transform.SetParent(panel.transform, false);
+        var prt = prev.GetComponent<RectTransform>(); prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0f); prt.pivot = new Vector2(0.5f, 0f);
+        prt.anchoredPosition = new Vector2(-480, 40); prt.sizeDelta = new Vector2(560, 860);
+        prev.GetComponent<RawImage>().raycastTarget = false;
+        var pmh = prev.GetComponent<MenuHero>(); pmh.keepAspect = true; pmh.targetHeight = 860f; pmh.rimGlow = true;
 
         for (int i = 0; i < n; i++)
         {
-            float x = x0 + i*(cw+gap);
+            // 3 + 2 grid on the right half
+            int row = i < 3 ? 0 : 1, colN = row == 0 ? 3 : 2, col = row == 0 ? i : i - 3;
+            float rowW = colN * cw + (colN - 1) * gap;
+            float x = 420f - rowW / 2f + cw / 2f + col * (cw + gap);
+            float yRow = row == 0 ? 150f : -215f;
             // Card = pink rim (bg, recoloured by CharacterPick) + glass fill + floor glow + runner
             var card = new GameObject("CS_Char"+i, typeof(RectTransform), typeof(Image));
             card.transform.SetParent(panel.transform, false);
             var ccrt = card.GetComponent<RectTransform>();
             ccrt.anchorMin = ccrt.anchorMax = new Vector2(0.5f,0.5f); ccrt.pivot = new Vector2(0.5f,0.5f);
-            ccrt.anchoredPosition = new Vector2(x, -40); ccrt.sizeDelta = new Vector2(cw, ch);
+            ccrt.anchoredPosition = new Vector2(x, yRow); ccrt.sizeDelta = new Vector2(cw, ch);
             var bg = card.GetComponent<Image>(); bg.sprite = RoundSprite(); bg.type = Image.Type.Sliced;
             KitRound(card.transform, "Fill", K_GLASS, new Vector2(5,5));
             var floor = new GameObject("Floor", typeof(RectTransform), typeof(Image)); floor.transform.SetParent(card.transform,false);
             var fImg = floor.GetComponent<Image>(); fImg.sprite = Disc(); fImg.color = new Color(K_PINK.r,K_PINK.g,K_PINK.b,0.30f); fImg.raycastTarget = false;
             var flrt = floor.GetComponent<RectTransform>(); flrt.anchorMin = flrt.anchorMax = new Vector2(0.5f,0.5f);
-            flrt.anchoredPosition = new Vector2(0,20); flrt.sizeDelta = new Vector2(260,260);
+            flrt.anchoredPosition = new Vector2(0,30); flrt.sizeDelta = new Vector2(210,210);
 
             var tex = Resources.Load<Texture2D>("Characters/"+CharacterRunner.SETS[i]+"_0");
             if (tex != null) tex.filterMode = FilterMode.Point;
@@ -1407,12 +1421,12 @@ public class SceneSetup : Editor
             pprt.anchorMin = pprt.anchorMax = new Vector2(0.5f,0.5f); pprt.pivot = new Vector2(0.5f,0.5f);
             float ar = (tex != null && tex.width > 0) ? (float)tex.height/tex.width : 0.8f;
             float pw = cw-30f, ph = pw*ar;
-            if (ph > 300f) { ph = 300f; pw = (ar>0?ph/ar:pw); }
-            pprt.sizeDelta = new Vector2(pw, ph); pprt.anchoredPosition = new Vector2(0,30);
+            if (ph > 210f) { ph = 210f; pw = (ar>0?ph/ar:pw); }
+            pprt.sizeDelta = new Vector2(pw, ph); pprt.anchoredPosition = new Vector2(0,35);
             var raw = po.GetComponent<RawImage>(); raw.texture = tex; raw.raycastTarget = false;
 
             var nm = T(card.transform,"name",HERO_NAMES[i % HERO_NAMES.Length],
-                       new Vector2(0.5f,0f), new Vector2(0,40), new Vector2(cw,50), 38, TextAnchor.MiddleCenter);
+                       new Vector2(0.5f,0f), new Vector2(0,32), new Vector2(cw,50), 32, TextAnchor.MiddleCenter);
             nm.fontStyle = FontStyle.Normal;
             var nmOl = nm.gameObject.AddComponent<Outline>(); nmOl.effectColor = K_INK; nmOl.effectDistance = new Vector2(2,-2);
 

@@ -170,5 +170,12 @@ public class HeroStage3D : MonoBehaviour
         }
         return _inst;
     }
-    public void SetRendering(bool on) { if (_cam != null) _cam.enabled = on; }
+    // Ref-counted: several MenuHero views (main menu, HEROES screen) can show the stage; the camera
+    // renders while at least one of them is visible.
+    int _users;
+    public void SetRendering(bool on)
+    {
+        _users = Mathf.Max(0, _users + (on ? 1 : -1));
+        if (_cam != null) _cam.enabled = _users > 0;
+    }
 }

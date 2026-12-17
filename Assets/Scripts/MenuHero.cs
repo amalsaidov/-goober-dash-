@@ -27,7 +27,8 @@ public class MenuHero : MonoBehaviour
     bool _is3D;
     const int RT_W = 720, RT_H = 1120;
 
-    void OnDisable() { if (_is3D) HeroStage3D.Get().SetRendering(false); }
+    bool _holding;   // this view currently holds a render ref on the 3D stage
+    void OnDisable() { if (_holding) { HeroStage3D.Get().SetRendering(false); _holding = false; } }
 
     // Returns true if the selected hero has a rigged 3D model; then the RawImage shows the live render.
     bool Try3D(string set)
@@ -36,7 +37,7 @@ public class MenuHero : MonoBehaviour
         if (!rimGlow || !HeroStage3D.Has(set)) return false;
         var st = HeroStage3D.Get();
         if (!st.Show(set, RT_W, RT_H)) return false;
-        st.SetRendering(true);
+        if (!_holding) { st.SetRendering(true); _holding = true; }
         if (_video != null) _video.Stop();
         EnsureGlow();
         _img.material = null; _img.texture = st.Texture; _img.uvRect = new Rect(0, 0, 1, 1);
