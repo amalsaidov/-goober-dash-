@@ -26,6 +26,30 @@ public class NavGraph
     public float runSpeed = 7f, jumpV = 14f, airJumpV = 14f * 0.88f, gravity = 9.81f * 3.6f, halfH = 0.69f, halfW = 0.44f;
 
     int _groundMask;
+    readonly List<Bounds> _kills = new List<Bounds>();
+
+    // Solid (non-trigger) ground geometry only — triggers (checkpoints, finish, kill floors) share the Ground layer.
+    static readonly Collider2D[] _buf = new Collider2D[16];
+    bool SolidAt(Vector2 c, Vector2 size, Collider2D ignoreA, Collider2D ignoreB)
+    {
+        var f = new ContactFilter2D { useTriggers = false, useLayerMask = true, layerMask = _groundMask };
+        int n = Physics2D.OverlapBox(c, size, 0f, f, _buf);
+        for (int i = 0; i < n; i++)
+        {
+            var h = _buf[i];
+            if (h == null || h == ignoreA || h == ignoreB || h.isTrigger) continue;
+            if (h.GetComponentInParent<RacePlayer>() != null) continue;
+            return true;
+        }
+        return false;
+    }
+
+    bool HitsKill(Vector2 c, Vector2 size)
+    {
+        var bb = new Bounds(c, size);
+        foreach (var k in _kills) if (k.Intersects(bb)) return true;
+        return false;
+    }
 
     public static NavGraph Build(float runSpeed, float gravity)
     {
@@ -45,6 +69,12 @@ public class NavGraph
             finishX = b.center.x; finishY0 = b.min.y; finishY1 = b.max.y;
         }
 
+        foreach (var kz in Object.FindObjectsByType<KillZone>(FindObjectsSortMode.None))
+        {
+            var kc = kz.GetComponent<Collider2D>();
+            if (kc != null && kz.gameObject.activeInHierarchy) _kills.Add(kc.bounds);
+        }
+
         foreach (var c in Object.FindObjectsByType<BoxCollider2D>(FindObjectsSortMode.None))
         {
             if (c.isTrigger || !c.enabled || !c.gameObject.activeInHierarchy) continue;
@@ -54,9 +84,29 @@ public class NavGraph
             if (bb.size.x < 0.6f) continue;                         // too thin to stand on
             var s = new Surface { id = surfaces.Count, x0 = bb.min.x + halfW * 0.6f, x1 = bb.max.x - halfW * 0.6f, y = bb.max.y, col = c };
             // something solid sitting right on top? (stacked blocks) → not a standable surface
-            if (Physics2D.OverlapBox(new Vector2(bb.center.x, bb.max.y + halfH), new Vector2(bb.size.x * 0.9f, halfH * 1.6f), 0f, _groundMask) is Collider2D o && o != c) continue;
+            if (SolidAt(new Vector2(bb.center.x, bb.max.y + halfH), new Vector2(bb.size.x * 0.9f, halfH * 1.6f), c, null)) continue;
             s.goal = fin != null && finishX >= bb.min.x - 1.5f && finishX <= bb.max.x + 1.5f && s.y <= finishY1 + 0.5f && s.y >= finishY0 - 3f;
-            surfaces.Add(s);
+            // spikes lying on this surface split it into separate standable pieces
+            var pieces = new List<Vector2> { new Vector2(s.x0, s.x1) };
+            foreach (var k in _kills)
+            {
+                if (k.min.y > s.y + 1.2f || k.max.y < s.y - 0.1f) continue;
+                float c0 = k.min.x - halfW - 0.15f, c1 = k.max.x + halfW + 0.15f;
+                var next = new List<Vector2>();
+                foreach (var pc in pieces)
+                {
+                    if (c1 <= pc.x || c0 >= pc.y) { next.Add(pc); continue; }
+                    if (c0 > pc.x + 0.2f) next.Add(new Vector2(pc.x, c0));
+                    if (c1 < pc.y - 0.2f) next.Add(new Vector2(c1, pc.y));
+                }
+                pieces = next;
+            }
+            foreach (var pc in pieces)
+            {
+                var piece = new Surface { id = surfaces.Count, x0 = pc.x, x1 = pc.y, y = s.y, col = c };
+                piece.goal = s.goal && finishX >= pc.x - 1.5f && finishX <= pc.y + 1.5f;
+                surfaces.Add(piece);
+            }
         }
 
         var edges = new List<Edge>();
@@ -81,7 +131,9 @@ public class NavGraph
             }
         }
         int reach = 0; foreach (var s in surfaces) if (s.cost < float.MaxValue) reach++;
-        Debug.Log($"[NavGraph] surfaces={surfaces.Count} edges={edges.Count} reachable={reach}");
+        var rp = Object.FindAnyObjectByType<AIPlayer>();
+        var st = rp != null ? SurfaceAt(new Vector2(rp.transform.position.x, rp.transform.position.y - halfH)) : null;
+        Debug.Log($"[NavGraph] surfaces={surfaces.Count} edges={edges.Count} reachable={reach} startReach={(st != null && st.cost < float.MaxValue)} startCost={(st != null ? st.cost : -1f):F1}");
     }
 
     void TryLink(Surface a, Surface b, List<Edge> edges)
@@ -91,7 +143,7 @@ public class NavGraph
         if (Mathf.Abs(a.y - b.y) < 0.3f)
         {
             float gap = dir > 0 ? b.x0 - a.x1 : a.x0 - b.x1;
-            if (gap < 1.2f && gap > -0.5f)
+            if (gap < 1.2f && gap > -0.5f && a.col != b.col)
             { edges.Add(new Edge { from = a, to = b, takeoffX = dir > 0 ? a.x1 : a.x0, dir = dir, kind = 0, landX = dir > 0 ? b.x0 + 0.3f : b.x1 - 0.3f, time = Mathf.Max(gap, 0f) / runSpeed }); return; }
         }
         // overlapping horizontally & b higher → can jump straight up onto it from under its edge
@@ -126,8 +178,8 @@ public class NavGraph
             vy -= gravity * dt; vy = Mathf.Max(vy, -24f);
             x += vx * dt; y += vy * dt; time += dt;
             // hit something solid on the way (head bump / wall)?
-            var hit = Physics2D.OverlapBox(new Vector2(x, y), new Vector2(halfW * 1.6f, halfH * 1.6f), 0f, _groundMask);
-            if (hit != null && hit != a.col && hit != b.col) return false;
+            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.6f, halfH * 1.6f), a.col, b.col)) return false;
+            if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 1.8f, halfH * 1.8f))) return false;
             if (vy <= 0f && y - halfH <= b.y + 0.05f && prev.y - halfH >= b.y - 0.05f)
             {
                 if (x >= b.x0 - 0.1f && x <= b.x1 + 0.1f) { landX = Mathf.Clamp(x, b.x0, b.x1); return true; }

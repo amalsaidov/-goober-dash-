@@ -180,6 +180,7 @@ public static class RuntimeLevelBuilder
                 // Invisible hazard in play; faint red in the editor so it is visible.
                 go = Trigger(parent, b, new Color(1f, 0.2f, 0.2f, interactive ? 0f : 0.22f));
                 if (interactive) go.AddComponent<KillZone>();
+                if (b.h <= 1.2f) Spikes(parent, b);     // small hazards on the course = visible spikes
                 break;
             case BlockType.Checkpoint:
                 go = Trigger(parent, b, new Color(1f, 1f, 0.3f, 0.20f));
@@ -203,6 +204,38 @@ public static class RuntimeLevelBuilder
         if (onGroundLayer) go.layer = GroundLayer;
         go.AddComponent<BoxCollider2D>();
         return go;
+    }
+
+    static Sprite _spike;
+    /// A row of pixel spikes covering a small kill block (tiled so they stay square at any width).
+    static void Spikes(Transform parent, BlockData b)
+    {
+        if (_spike == null)
+        {
+            const int S = 16;
+            var tex = new Texture2D(S, S) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Repeat };
+            var px = new Color[S * S];
+            var body = new Color(0.86f, 0.18f, 0.28f); var lite = new Color(1f, 0.55f, 0.6f); var dark = new Color(0.35f, 0.05f, 0.12f);
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float half = (S - y) * 0.5f;                       // triangle narrowing to the top
+                    float dx = Mathf.Abs(x + 0.5f - S / 2f);
+                    Color c = Color.clear;
+                    if (dx <= half) c = x < S / 2 ? lite : body;
+                    if (dx <= half && dx > half - 1.2f) c = dark;     // outline
+                    if (y < 3) c = dark;                               // base strip
+                    px[y * S + x] = c;
+                }
+            tex.SetPixels(px); tex.Apply();
+            _spike = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(.5f, .5f), S, 0, SpriteMeshType.FullRect);
+        }
+        var go = new GameObject("Spikes");
+        go.transform.SetParent(parent, false);
+        go.transform.position = new Vector3(b.x, b.y - b.h / 2f + 0.3f, 0f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = _spike; sr.drawMode = SpriteDrawMode.Tiled; sr.size = new Vector2(Mathf.Max(0.6f, b.w), 0.6f);
+        sr.sortingOrder = 3;
     }
 
     static GameObject Trigger(Transform parent, BlockData b, Color c)

@@ -78,12 +78,14 @@ public class MapSelectPanel : MonoBehaviour
         for (int i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
         var green = new Color(0.30f, 0.85f, 0.45f); var blue = new Color(0.45f, 0.75f, 1f); var orange = new Color(1f, 0.6f, 0.2f); var red = new Color(1f, 0.35f, 0.35f); var pink = new Color(1f, 0.45f, 0.7f);
         Card("Night Town", "CLASSIC", pink, null, null);
-        Card("Sakura Sprint", "EASY", green, DefaultLevels.Sprint(), null);
-        Card("Moonlit Bridge", "EASY", green, DefaultLevels.MoonBridge(), null);
-        Card("Lantern Rooftops", "NORMAL", blue, DefaultLevels.Rooftops(), null);
-        Card("Bamboo Drop", "NORMAL", blue, DefaultLevels.BambooDrop(), null);
-        Card("Shrine Ascent", "HARD", red, DefaultLevels.ShrineAscent(), null);
-        Card("The Gauntlet", "HARD", orange, DefaultLevels.Gauntlet(), null);
+        var purple = new Color(0.75f, 0.4f, 1f);
+        foreach (var m in DefaultLevels.Parkour())
+        {
+            var col = m.diff == MapGen.Diff.Easy ? green : m.diff == MapGen.Diff.Normal ? blue : m.diff == MapGen.Diff.Hard ? red : purple;
+            Card(m.level.name, m.diff.ToString().ToUpperInvariant() + "  ~" + Mathf.RoundToInt(MapGen.EstimateSeconds(m.level) / 60f + 0.4f) + " MIN", col, m.level, null);
+        }
+        Card("Sakura Sprint", "QUICK", green, DefaultLevels.Sprint(), null);
+        Card("The Gauntlet", "QUICK", orange, DefaultLevels.Gauntlet(), null);
         Repos.Maps.List(list =>
         {
             foreach (var m in list)
@@ -115,7 +117,7 @@ public class MapSelectPanel : MonoBehaviour
         nm.horizontalOverflow = HorizontalWrapMode.Wrap; nm.resizeTextForBestFit = true; nm.resizeTextMinSize = 20; nm.resizeTextMaxSize = 34;
 
         var chip = UI("Tag", card.transform, typeof(Image));
-        var crt = RT(chip); crt.anchorMin = crt.anchorMax = new Vector2(0, 1); crt.pivot = new Vector2(0, 1); crt.anchoredPosition = new Vector2(28, -382); crt.sizeDelta = new Vector2(170, 44);
+        var crt = RT(chip); crt.anchorMin = crt.anchorMax = new Vector2(0, 1); crt.pivot = new Vector2(0, 1); crt.anchoredPosition = new Vector2(28, -382); crt.sizeDelta = new Vector2(230, 44);
         UIKit.Rounded(chip.GetComponent<Image>(), new Color(accent.r, accent.g, accent.b, 0.25f));
         var ct = Label(chip.transform, tag, 22, accent, TextAnchor.MiddleCenter); var ctr = RT(ct.gameObject); ctr.anchorMin = Vector2.zero; ctr.anchorMax = Vector2.one; ctr.offsetMin = ctr.offsetMax = Vector2.zero;
 

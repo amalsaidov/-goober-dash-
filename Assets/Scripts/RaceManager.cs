@@ -147,6 +147,8 @@ public class RaceManager : MonoBehaviour
             NavGraph.Build(anyBot.speed, Mathf.Abs(Physics2D.gravity.y) * (brb != null ? brb.gravityScale : 3.6f));
         }
         timer  = roundDuration;
+        if (CustomMapRace.Current != null || LevelSession.LevelToPlay != null)
+            timer = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(CustomMapRace.Current ?? LevelSession.LevelToPlay) * 1.6f + 30f) / 15f) * 15f);
         finished.Clear();
         foreach (var p in players) p.OnRaceStart();
     }

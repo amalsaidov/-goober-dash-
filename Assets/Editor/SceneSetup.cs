@@ -220,6 +220,9 @@ public class SceneSetup : Editor
                            "LocalizationManager","GlobalLight 2D","TouchControls",
                            "DebugOverlay","OnboardingPanel","WorldThemeManager" };
         foreach (string n in named) { var o = GameObject.Find(n); if (o) DestroyImmediate(o); }
+        // old course roots from previous Setup runs (otherwise empty duplicates pile up)
+        foreach (var r in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+            if (r != null && (r.name == "ClassicTrack" || r.name == "CustomTrack")) DestroyImmediate(r);
 
         // Destroy ALL LanDiscovery instances — GameObject.Find only gets the first,
         // so repeated Setup runs accumulate duplicates without this fix.

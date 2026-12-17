@@ -61,11 +61,16 @@ public class CustomMapRace : MonoBehaviour
         if (cam != null) cam.transform.position = new Vector3(s.x, s.y + 2f, cam.transform.position.z);
     }
 
-    static GameObject _track;
-    static GameObject FindTrack()
+    /// Toggles every classic-course root (a scene may hold more than one).
+    class TrackSet
     {
-        if (_track != null) return _track;
-        foreach (var go in SceneManager.GetActiveScene().GetRootGameObjects()) if (go.name == "ClassicTrack") { _track = go; break; }
-        return _track;
+        public List<GameObject> roots = new List<GameObject>();
+        public void SetActive(bool on) { foreach (var r in roots) if (r != null) r.SetActive(on); }
+    }
+    static TrackSet FindTrack()
+    {
+        var t = new TrackSet();
+        foreach (var go in SceneManager.GetActiveScene().GetRootGameObjects()) if (go.name == "ClassicTrack") t.roots.Add(go);
+        return t.roots.Count > 0 ? t : null;
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -246,5 +247,22 @@ public static class DefaultLevels
         Add(L, BlockType.Kill,    25f, -10f, 100f, 4f);
         Add(L, BlockType.Finish,  60f, 0f, 0.5f, 6f);
         return L;
+    }
+
+    public struct ParkourMap { public LevelData level; public MapGen.Diff diff; }
+    static List<ParkourMap> _parkour;
+    /// Long built-in parkour courses (2–4 min), one ladder of difficulty.
+    public static List<ParkourMap> Parkour()
+    {
+        if (_parkour != null) return _parkour;
+        _parkour = new List<ParkourMap>();
+        void M(string n, int seed, MapGen.Diff d, int segs) => _parkour.Add(new ParkourMap { level = MapGen.Generate(n, seed, d, segs), diff = d });
+        M("Moonlit Bridge",   1101, MapGen.Diff.Easy,   16);
+        M("Lantern Rooftops", 2202, MapGen.Diff.Normal, 20);
+        M("Bamboo Drop",      3303, MapGen.Diff.Normal, 22);
+        M("Shrine Ascent",    4404, MapGen.Diff.Hard,   26);
+        M("Oni Gauntlet",     5505, MapGen.Diff.Hard,   30);
+        M("Kitsune Nightmare",6606, MapGen.Diff.Insane, 34);
+        return _parkour;
     }
 }
