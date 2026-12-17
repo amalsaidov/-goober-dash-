@@ -35,6 +35,7 @@ public static class NavGraphTest
             list.Sort((a, b) => a.x0.CompareTo(b.x0));
             foreach (var s in list) sb.Append($"\n   {(s.cost < float.MaxValue ? "ok " : "XX ")} x={s.x0:F1}..{s.x1:F1} y={s.y:F2} {s.col.name}{(s.goal ? " GOAL" : "")}");
             Debug.Log(sb.ToString());
+            System.IO.File.WriteAllText("/Users/mac/goober-diag/maps/" + pm.level.name.Replace(" ", "_") + ".json", JsonUtility.ToJson(pm.level));
         }
     }
 }

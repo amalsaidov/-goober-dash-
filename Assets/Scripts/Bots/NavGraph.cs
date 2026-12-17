@@ -203,7 +203,10 @@ public class NavGraph
             vy -= gravity * dt; vy = Mathf.Max(vy, -24f);
             x += vx * dt; y += vy * dt; time += dt;
             // hit something solid on the way (head bump / wall)?
+            // the target only counts as "not an obstacle" once we're coming down onto its top —
+            // platforms are solid, you can't jump up through them from below
             if (SolidAt(new Vector2(x, y), new Vector2(halfW * 2.1f, halfH * 2.05f), a.col, b.col)) return false;
+            if ((prev.y - halfH) < b.y - 0.15f && (y - halfH) < b.y - 0.15f && b.col != null && b.col.bounds.Intersects(new Bounds(new Vector3(x, y, b.col.bounds.center.z), new Vector3(halfW * 1.8f, halfH * 1.85f, 10f)))) return false;
             if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 2.4f, halfH * 2.2f))) return false;
             if (vy <= 0f && y - halfH <= b.y + 0.05f && prev.y - halfH >= b.y - 0.05f)
             {

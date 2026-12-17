@@ -44,6 +44,7 @@ public class CustomMapRace : MonoBehaviour
         var old = GameObject.Find("CustomTrack"); if (old != null) { old.SetActive(false); Destroy(old); }
         var track = FindTrack();
         Current = level;
+        ApplyTheme(level != null ? level.theme : "");
         if (level == null)
         {
             if (track != null) track.SetActive(true);
@@ -59,6 +60,32 @@ public class CustomMapRace : MonoBehaviour
         for (int i = 0; i < racers.Length; i++) racers[i].SetSpawn(s + new Vector3(0.3f * i, 0.4f, 0f));
         var cam = Camera.main;
         if (cam != null) cam.transform.position = new Vector3(s.x, s.y + 2f, cam.transform.position.z);
+    }
+
+    // ── per-map mood: swap / tint the world backdrop ─────────────────────
+    static Sprite _origBg; static Color _origCol;
+    static void ApplyTheme(string theme)
+    {
+        var bd = FindAnyObjectByType<CameraBackdrop>();
+        var sr = bd != null ? bd.GetComponent<SpriteRenderer>() : null;
+        if (sr == null) return;
+        if (_origBg == null) { _origBg = sr.sprite; _origCol = sr.color; }
+        Sprite spr = _origBg; Color col = _origCol;
+        switch (theme)
+        {
+            case "sunset":
+                var t = Resources.Load<Texture2D>("Backgrounds/sunset_town");
+                if (t != null)
+                {
+                    t.filterMode = FilterMode.Point;
+                    spr = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), _origBg.pixelsPerUnit * t.height / Mathf.Max(1f, _origBg.rect.height));
+                }
+                break;
+            case "dawn": col = new Color(1.0f, 0.80f, 0.92f); break;
+            case "mist": col = new Color(0.62f, 0.86f, 0.84f); break;
+            case "oni":  col = new Color(1.0f, 0.50f, 0.50f); break;
+        }
+        sr.sprite = spr; sr.color = col;
     }
 
     /// Toggles every classic-course root (a scene may hold more than one).

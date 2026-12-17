@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// Builds long parkour courses out of "challenge" segments (pits, stairs, double-jump climbs,
-/// spikes, narrow pillars, drops, moving platforms, bounce/speed pads). Every jump is kept inside
-/// the racer's jump budget so bots (NavGraph) and players can always finish:
-///   single jump ≈ 2.7 up / 5 across,  double jump ≈ 4.8 up / 8 across.
-/// Deterministic per seed, so a map is the same every time (and could be stored on the backend).
+/// Builds long parkour courses from a PLAN of moves, e.g. "R:pits,stairs,spikes | T | L:pillars | W | R:sprint".
+///   R / L  = run right / left through challenge segments
+///   T      = zig-zag tower UP (switchback: the next run goes back over everything below)
+///   W      = zig-zag well DOWN (only into fresh space past the course edge)
+///   F:top / end = finish placement
+/// Every jump stays inside the racer's jump budget (single ≈ 2.7 up / 5 across, double ≈ 4.8 up)
+/// and NavGraph + the BotSim test-stand verify the whole route. Deterministic per seed.
 public static class MapGen
 {
     public enum Diff { Easy, Normal, Hard, Insane }
@@ -13,149 +15,144 @@ public static class MapGen
     class Ctx
     {
         public LevelData L; public System.Random rng; public Diff d;
-        public float x, y;                 // cursor: right edge + top of the last standable surface
-        public float segMinY;
+        public float x, y; public int dir = 1;      // cursor = front edge (in dir) + top of last surface
+        public float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
         public int sinceCp;
         public float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
         public int I(int a, int b) => rng.Next(a, b + 1);
-        public bool P(float p) => rng.NextDouble() < p;
         public int D => (int)d;
     }
 
-    public static LevelData Generate(string name, int seed, Diff d, int segments)
+    public static LevelData Generate(string name, int seed, Diff d, string plan, string theme)
     {
-        var c = new Ctx { L = new LevelData { name = name, author = "Built-in" }, rng = new System.Random(seed), d = d };
+        var c = new Ctx { L = new LevelData { name = name, author = "Built-in", theme = theme }, rng = new System.Random(seed), d = d };
         c.L.startX = -12f; c.L.startY = -2f;
-        c.y = -3f + 0.5f;  // top of first ground
-        Ground(c, -16f, -2f, c.y); c.x = -2f;
-        c.segMinY = c.y;
+        c.y = -2.5f;
+        Ground(c, -16f, -2f, c.y); c.x = -2f; c.dir = 1;
 
-        int last = -1;
-        for (int i = 0; i < segments; i++)
+        foreach (var raw in plan.Split('|'))
         {
-            int kind;
-            do kind = c.I(0, 9); while (kind == last || !Allowed(c, kind));
-            last = kind;
-            float x0 = c.x; c.segMinY = c.y;
-            switch (kind)
+            var step = raw.Trim(); if (step.Length == 0) continue;
+            var head = step.Split(':')[0].Trim();
+            var body = step.Contains(":") ? step.Substring(step.IndexOf(':') + 1) : "";
+            switch (head)
             {
-                case 0: PitRun(c); break;
-                case 1: StairsUp(c); break;
-                case 2: DoubleClimb(c); break;
-                case 3: StairsDown(c); break;
-                case 4: SpikeRun(c); break;
-                case 5: Pillars(c); break;
-                case 6: Drop(c); break;
-                case 7: MovingCross(c); break;
-                case 8: BounceLedge(c); break;
-                case 9: SpeedSprint(c); break;
+                case "R": case "L":
+                {
+                    int nd = head == "R" ? 1 : -1;
+                    if (nd != c.dir) c.dir = nd;
+                    foreach (var segName in body.Split(','))
+                    {
+                        var sn = segName.Trim(); if (sn.Length == 0) continue;
+                        Segment(c, sn);
+                        Breather(c);
+                    }
+                    break;
+                }
+                case "T": Tower(c, body.Trim() == "" ? 0f : float.Parse(body, System.Globalization.CultureInfo.InvariantCulture)); break;
+                case "W": Well(c, body.Trim() == "" ? 0f : float.Parse(body, System.Globalization.CultureInfo.InvariantCulture)); break;
             }
-            // kill floor under this segment
-            Add(c, BlockType.Kill, (x0 + c.x) / 2f, c.segMinY - 8f, c.x - x0 + 1f, 4f);
-            // breather landing + checkpoint every couple of segments
-            float land = c.d >= Diff.Hard ? c.R(3f, 4.5f) : c.R(4f, 6f);
-            float gx = c.x + c.R(1.5f, Gap(c) * 0.7f);
-            Ground(c, gx, gx + land, c.y);
-            if (++c.sinceCp >= (c.d >= Diff.Hard ? 3 : 2)) { Add(c, BlockType.Checkpoint, gx + 1f, c.y + 3f, 0.4f, 6f); c.sinceCp = 0; }
-            Add(c, BlockType.Kill, (c.x + gx + land) / 2f, c.y - 8f, gx + land - c.x + 1f, 4f);
-            c.x = gx + land;
         }
-        // finish
-        float fx = c.x + c.R(2f, 3f);
-        Ground(c, fx, fx + 12f, c.y);
-        Add(c, BlockType.Kill, (c.x + fx + 12f) / 2f, c.y - 8f, 20f, 4f);
-        Add(c, BlockType.Finish, fx + 8f, c.y + 3f, 0.5f, 6f);
+        // finish pad
+        float fx0 = c.x + c.dir * c.R(2f, 3f);
+        Ground(c, Mathf.Min(fx0, fx0 + c.dir * 12f), Mathf.Max(fx0, fx0 + c.dir * 12f), c.y);
+        Add(c, BlockType.Finish, fx0 + c.dir * 8f, c.y + 3f, 0.5f, 6f);
+        // one kill floor under the whole course: falls from upper layers land on lower ones (setback, not death)
+        Add(c, BlockType.Kill, (c.minX + c.maxX) / 2f, c.minY - 9f, c.maxX - c.minX + 40f, 4f);
         return c.L;
     }
 
-    /// Rough "how long does a decent run take" in seconds (used for the round timer).
+    /// Rough "decent run" time in seconds (used for the round timer), from path length.
     public static float EstimateSeconds(LevelData L)
     {
-        float x0 = float.MaxValue, x1 = float.MinValue;
-        foreach (var b in L.blocks) { x0 = Mathf.Min(x0, b.x); x1 = Mathf.Max(x1, b.x); }
-        return Mathf.Max(0f, x1 - x0) / 3.2f;
+        float len = 0f; BlockData prev = null;
+        foreach (var b in L.blocks)
+        {
+            if (b.Type != BlockType.Ground && b.Type != BlockType.Platform) continue;
+            if (prev != null) len += Mathf.Abs(b.x - prev.x) + Mathf.Abs(b.y - prev.y) * 1.5f;
+            prev = b;
+        }
+        return len / 3.2f;
     }
 
-    // ── difficulty knobs ────────────────────────────────────────────────
     static float Gap(Ctx c) => new[] { 3.0f, 3.6f, 4.1f, 4.5f }[c.D];
     static float PlatW(Ctx c) => new[] { 3.2f, 2.5f, 1.9f, 1.4f }[c.D];
 
-    static bool Allowed(Ctx c, int kind)
+    // ── horizontal segments (all respect c.dir) ─────────────────────────
+    static void Segment(Ctx c, string sn)
     {
-        if (kind == 2 && c.d == Diff.Easy) return false;           // double-jump climbs
-        if (kind == 7 && c.d < Diff.Hard) return false;            // moving platforms
-        if ((kind == 1 || kind == 2 || kind == 8) && c.y > 26f) return false;   // don't fly off to the sky
-        if ((kind == 3 || kind == 6) && c.y < 2f) return false;    // don't dig to the bottom
-        return true;
+        switch (sn)
+        {
+            case "pits":    PitRun(c); break;
+            case "stairs":  StairsUp(c); break;
+            case "climb":   DoubleClimb(c); break;
+            case "down":    StairsDown(c); break;
+            case "spikes":  SpikeRun(c); break;
+            case "pillars": Pillars(c); break;
+            case "sprint":  SpeedSprint(c); break;
+            case "bounce":  BounceLedge(c); break;
+            case "mover":   MovingCross(c); break;
+        }
     }
 
-    // ── segments ────────────────────────────────────────────────────────
+    // place a surface of width w after a gap, in the run direction; returns its centre x
+    static float Next(Ctx c, float gap, float w, float top, bool platform)
+    {
+        float a = c.x + c.dir * gap, b = a + c.dir * w;
+        float x0 = Mathf.Min(a, b), x1 = Mathf.Max(a, b);
+        if (platform) Platform(c, x0, x1, top); else Ground(c, x0, x1, top);
+        c.x = b; c.y = top;
+        return (x0 + x1) / 2f;
+    }
+
+    static void Breather(Ctx c)
+    {
+        float land = c.d >= Diff.Hard ? c.R(3f, 4.5f) : c.R(4f, 6f);
+        float cx = Next(c, c.R(1.5f, Gap(c) * 0.7f), land, c.y, false);
+        if (++c.sinceCp >= (c.d >= Diff.Hard ? 3 : 2)) { Add(c, BlockType.Checkpoint, cx, c.y + 3f, 0.4f, 6f); c.sinceCp = 0; }
+    }
+
     static void PitRun(Ctx c)
     {
         int n = c.I(3, 4 + c.D);
         for (int i = 0; i < n; i++)
-        {
-            float gap = c.R(Gap(c) * 0.55f, Gap(c));
-            float w = c.R(PlatW(c), PlatW(c) + 3f);
-            float ny = Mathf.Clamp(c.y + c.R(-0.8f, 0.8f), -3f, 30f);
-            Ground(c, c.x + gap, c.x + gap + w, ny);
-            c.x += gap + w; c.y = ny; c.segMinY = Mathf.Min(c.segMinY, ny);
-        }
+            Next(c, c.R(Gap(c) * 0.55f, Gap(c)), c.R(PlatW(c), PlatW(c) + 3f), c.y + c.R(-0.8f, 0.8f), false);
     }
 
     static void StairsUp(Ctx c)
     {
-        int n = c.I(4, 6 + c.D);
+        int n = c.I(4, 5 + c.D);
         for (int i = 0; i < n; i++)
-        {
-            float gap = c.R(1.4f, Gap(c) * 0.8f);
-            float dy = c.R(1.0f, c.d == Diff.Easy ? 1.8f : 2.2f);
-            float w = c.R(PlatW(c), PlatW(c) + 1.5f);
-            Platform(c, c.x + gap, c.x + gap + w, c.y + dy);
-            c.x += gap + w; c.y += dy;
-        }
+            Next(c, c.R(1.4f, Gap(c) * 0.8f), c.R(PlatW(c), PlatW(c) + 1.5f), c.y + c.R(1.0f, c.d == Diff.Easy ? 1.8f : 2.2f), true);
     }
 
     static void DoubleClimb(Ctx c)
     {
         int n = c.I(2, 2 + c.D);
         for (int i = 0; i < n; i++)
-        {
-            float gap = c.R(1.2f, 2.4f);
-            float dy = c.R(3.0f, c.d == Diff.Insane ? 4.0f : 3.6f);
-            float w = c.R(PlatW(c), PlatW(c) + 1f);
-            Platform(c, c.x + gap, c.x + gap + w, c.y + dy);
-            c.x += gap + w; c.y += dy;
-        }
+            Next(c, c.R(1.2f, 2.4f), c.R(PlatW(c), PlatW(c) + 1f), c.y + c.R(3.0f, c.d == Diff.Insane ? 4.0f : 3.6f), true);
     }
 
     static void StairsDown(Ctx c)
     {
-        int n = c.I(3, 5 + c.D);
-        for (int i = 0; i < n && c.y > -1f; i++)
-        {
-            float gap = c.R(1.8f, Gap(c));
-            float dy = c.R(1.5f, 3.5f);
-            float w = c.R(PlatW(c), PlatW(c) + 1.5f);
-            Platform(c, c.x + gap, c.x + gap + w, c.y - dy);
-            c.x += gap + w; c.y -= dy; c.segMinY = Mathf.Min(c.segMinY, c.y);
-        }
+        int n = c.I(3, 4 + c.D);
+        for (int i = 0; i < n; i++)
+            Next(c, c.R(1.8f, Gap(c)), c.R(PlatW(c), PlatW(c) + 1.5f), c.y - c.R(1.5f, 3.0f), true);
     }
 
     static void SpikeRun(Ctx c)
     {
         float len = c.R(16f, 24f + c.D * 4f);
-        float gx = c.x + c.R(1.5f, Gap(c) * 0.6f);
-        Ground(c, gx, gx + len, c.y);
+        float mid = Next(c, c.R(1.5f, Gap(c) * 0.6f), len, c.y, false);
+        float x0 = mid - len / 2f;
         int spikes = Mathf.Max(1, Mathf.Min(c.I(2, 3 + c.D), Mathf.FloorToInt((len - 5f) / 5f)));
         float span = (len - 5f) / spikes;
         for (int i = 0; i < spikes; i++)
         {
-            float sw = c.R(1.0f, c.d >= Diff.Hard ? 2.4f : 1.8f);
-            float sx = gx + 3f + i * span + c.R(0f, Mathf.Max(0.1f, span - sw - 1.5f)) + sw / 2f;
+            float sw = c.R(1.0f, c.d >= Diff.Hard ? 2.2f : 1.6f);
+            float sx = x0 + 3f + i * span + c.R(0f, Mathf.Max(0.1f, span - sw - 2f)) + sw / 2f;
             Add(c, BlockType.Kill, sx, c.y + 0.3f, sw, 0.6f);
         }
-        c.x = gx + len;
     }
 
     static void Pillars(Ctx c)
@@ -163,63 +160,97 @@ public static class MapGen
         int n = c.I(4, 5 + c.D * 2);
         float w = Mathf.Max(1.1f, PlatW(c) - 0.4f);
         for (int i = 0; i < n; i++)
-        {
-            float gap = c.R(1.8f, Gap(c) * 0.85f);
-            float ny = Mathf.Clamp(c.y + c.R(-1.2f, 1.4f), -2f, 30f);
-            Platform(c, c.x + gap, c.x + gap + w, ny);
-            c.x += gap + w; c.y = ny; c.segMinY = Mathf.Min(c.segMinY, ny);
-        }
-    }
-
-    static void Drop(Ctx c)
-    {
-        float dy = c.R(5f, 9f);
-        float gap = c.R(2f, 3.5f);
-        float ny = Mathf.Max(-3f, c.y - dy);
-        float w = c.R(5f, 8f);
-        Ground(c, c.x + gap, c.x + gap + w, ny);
-        // spikes waiting at the bottom on harder maps → land carefully
-        if (c.d >= Diff.Normal) Add(c, BlockType.Kill, c.x + gap + w - 1.2f, ny + 0.3f, 1.2f, 0.6f);
-        c.x += gap + w; c.y = ny; c.segMinY = Mathf.Min(c.segMinY, ny);
-    }
-
-    static void MovingCross(Ctx c)
-    {
-        // A wide gap with a moving platform for style, plus stepping stones so it is always passable.
-        int n = c.I(2, 3);
-        for (int i = 0; i < n; i++)
-        {
-            float gap = c.R(2.4f, Gap(c));
-            float w = 1.4f;
-            Platform(c, c.x + gap, c.x + gap + w, c.y + c.R(-0.5f, 0.8f));
-            var b = new BlockData(BlockType.MovingH, c.x + gap / 2f, c.y - 3.2f, 1.8f, 0.4f) { speed = c.R(1.2f, 2f), distance = 1.0f };
-            c.L.blocks.Add(b);
-            c.x += gap + w; c.y = c.L.blocks[c.L.blocks.Count - 2].y + 0.21f;
-        }
-    }
-
-    static void BounceLedge(Ctx c)
-    {
-        float gx = c.x + c.R(1.5f, 2.5f);
-        Ground(c, gx, gx + 6f, c.y);
-        Add(c, BlockType.Bounce, gx + 3f, c.y + 0.15f, 1.8f, 0.3f);
-        float dy = c.R(3.0f, 3.8f);
-        Platform(c, gx + 7.5f, gx + 7.5f + c.R(3f, 5f), c.y + dy);
-        c.x = c.L.blocks[c.L.blocks.Count - 1].x + c.L.blocks[c.L.blocks.Count - 1].w / 2f; c.y += dy;
+            Next(c, c.R(1.8f, Gap(c) * 0.85f), w, c.y + c.R(-1.2f, 1.4f), true);
     }
 
     static void SpeedSprint(Ctx c)
     {
-        float gx = c.x + c.R(1.5f, 3f);
         float len = c.R(14f, 22f);
-        Ground(c, gx, gx + len, c.y);
-        Add(c, BlockType.Speed, gx + 3f, c.y + 0.11f, 3.5f, 0.22f);
-        if (c.d >= Diff.Normal) Add(c, BlockType.Kill, gx + len * 0.6f, c.y + 0.3f, 1.4f, 0.6f);
-        c.x = gx + len;
+        float mid = Next(c, c.R(1.5f, 3f), len, c.y, false);
+        Add(c, BlockType.Speed, mid - c.dir * (len / 2f - 3f), c.y + 0.11f, 3.5f, 0.22f);
+        if (c.d >= Diff.Normal) Add(c, BlockType.Kill, mid + c.dir * len * 0.15f, c.y + 0.3f, 1.4f, 0.6f);
     }
 
-    // ── primitives (y = TOP surface) ───────────────────────────────────
+    static void BounceLedge(Ctx c)
+    {
+        float mid = Next(c, c.R(1.5f, 2.5f), 6f, c.y, false);
+        Add(c, BlockType.Bounce, mid, c.y + 0.15f, 1.8f, 0.3f);
+        Next(c, 1.5f, c.R(3f, 5f), c.y + c.R(3.0f, 3.6f), true);
+    }
+
+    static void MovingCross(Ctx c)
+    {
+        int n = c.I(2, 3);
+        for (int i = 0; i < n; i++)
+        {
+            float gap = c.R(2.4f, Gap(c));
+            var mv = new BlockData(BlockType.MovingH, c.x + c.dir * gap / 2f, c.y - 3.2f, 1.8f, 0.4f) { speed = c.R(1.2f, 2f), distance = 1.0f };
+            Next(c, gap, 1.4f, c.y + c.R(-0.5f, 0.8f), true);
+            c.L.blocks.Add(mv);
+        }
+    }
+
+    // ── vertical structures ─────────────────────────────────────────────
+    /// Zig-zag tower going up beside the current edge, high enough to run back over the whole course.
+    /// Afterwards the run direction is reversed.
+    static void Tower(Ctx c, float extra)
+    {
+        float target = Mathf.Max(c.y + 6f, c.maxY + 5.5f) + extra;
+        float ax = c.x + c.dir * 3.2f, bx = c.x + c.dir * 7.0f;   // column centres (gap 2.0 between 1.8-wide platforms)
+        float w = c.d >= Diff.Hard ? 1.6f : 2.0f;
+        float y = c.y; int k = 0;
+        // short approach floor at the tower foot
+        while (y < target)
+        {
+            y += c.d == Diff.Easy ? 1.8f : 2.0f;
+            float cx = (k % 2 == 0) ? ax : bx;
+            Platform(c, cx - w / 2f, cx + w / 2f, y);
+            if (k % 4 == 3 && c.d <= Diff.Normal) Add(c, BlockType.Checkpoint, cx, y + 3f, 0.4f, 6f);
+            k++;
+        }
+        // finish on the NEAR column so the way back doesn't pass over the far column
+        if (k % 2 == 0) { y += c.d == Diff.Easy ? 1.8f : 2.0f; Platform(c, ax - w / 2f, ax + w / 2f, y); k++; }
+        c.dir = -c.dir;
+        c.x = ax + c.dir * w / 2f; c.y = y;
+        Next(c, 1.4f, c.R(4f, 6f), y + 1.2f, false);
+        Add(c, BlockType.Checkpoint, c.x - c.dir * 2f, c.y + 3f, 0.4f, 6f);
+    }
+
+    /// Zig-zag well going down into fresh space beyond the course edge, then continue the same way.
+    static void Well(Ctx c, float depth)
+    {
+        float edge = c.dir > 0 ? c.maxX : c.minX;
+        float start = c.dir > 0 ? Mathf.Max(c.x, edge) : Mathf.Min(c.x, edge);
+        // bridge to fresh space if we're not at the edge yet
+        if (Mathf.Abs(start - c.x) > 0.5f) { while ((c.dir > 0 ? c.x < edge : c.x > edge)) Next(c, c.R(2f, Gap(c) * 0.8f), c.R(PlatW(c), PlatW(c) + 2f), c.y, true); }
+        float bottom = depth > 0f ? c.y - depth : Mathf.Max(c.minY, c.y - 30f);
+        float ax = c.x + c.dir * 3.0f, bx = c.x + c.dir * 7.0f;
+        float w = 2.2f; int k = 0; float y = c.y;
+        while (y - 2.6f > bottom)
+        {
+            y -= c.R(2.2f, 3.2f);
+            float cx = (k % 2 == 0) ? ax : bx;
+            Platform(c, cx - w / 2f, cx + w / 2f, y);
+            k++;
+        }
+        // end on the FAR column so the exit run doesn't pass under the other column
+        if (k % 2 == 1) { y -= 2.4f; Platform(c, bx - w / 2f, bx + w / 2f, y); k++; }
+        c.x = bx + c.dir * w / 2f;
+        c.y = y;
+        Next(c, 2.0f, c.R(5f, 7f), y, false);
+        Add(c, BlockType.Checkpoint, c.x - c.dir * 2f, c.y + 3f, 0.4f, 6f);
+    }
+
+    // ── primitives (top = surface y) ────────────────────────────────────
     static void Ground(Ctx c, float x0, float x1, float top) => Add(c, BlockType.Ground, (x0 + x1) / 2f, top - 0.5f, x1 - x0, 1f);
     static void Platform(Ctx c, float x0, float x1, float top) => Add(c, BlockType.Platform, (x0 + x1) / 2f, top - 0.21f, x1 - x0, 0.42f);
-    static void Add(Ctx c, BlockType t, float x, float y, float w, float h) => c.L.blocks.Add(new BlockData(t, x, y, w, h));
+    static void Add(Ctx c, BlockType t, float x, float y, float w, float h)
+    {
+        c.L.blocks.Add(new BlockData(t, x, y, w, h));
+        if (t == BlockType.Ground || t == BlockType.Platform)
+        {
+            c.minX = Mathf.Min(c.minX, x - w / 2f); c.maxX = Mathf.Max(c.maxX, x + w / 2f);
+            c.minY = Mathf.Min(c.minY, y - h / 2f); c.maxY = Mathf.Max(c.maxY, y + h / 2f);
+        }
+    }
 }

@@ -77,15 +77,14 @@ public class MapSelectPanel : MonoBehaviour
     {
         for (int i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
         var green = new Color(0.30f, 0.85f, 0.45f); var blue = new Color(0.45f, 0.75f, 1f); var orange = new Color(1f, 0.6f, 0.2f); var red = new Color(1f, 0.35f, 0.35f); var pink = new Color(1f, 0.45f, 0.7f);
-        Card("Night Town", "CLASSIC", pink, null, null);
+
         var purple = new Color(0.75f, 0.4f, 1f);
         foreach (var m in DefaultLevels.Parkour())
         {
             var col = m.diff == MapGen.Diff.Easy ? green : m.diff == MapGen.Diff.Normal ? blue : m.diff == MapGen.Diff.Hard ? red : purple;
             Card(m.level.name, m.diff.ToString().ToUpperInvariant() + "  ~" + Mathf.RoundToInt(MapGen.EstimateSeconds(m.level) / 60f + 0.4f) + " MIN", col, m.level, null);
         }
-        Card("Sakura Sprint", "QUICK", green, DefaultLevels.Sprint(), null);
-        Card("The Gauntlet", "QUICK", orange, DefaultLevels.Gauntlet(), null);
+
         Repos.Maps.List(list =>
         {
             foreach (var m in list)

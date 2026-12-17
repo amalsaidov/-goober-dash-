@@ -70,6 +70,7 @@ public class LevelData
     public string author = "";
     public float startX = -12f;   // where players spawn
     public float startY = -2f;
+    public string theme = "";      // backdrop mood: night / sunset / dawn / mist / oni (empty = night)
     public List<BlockData> blocks = new List<BlockData>();
 
     public Vector3 StartPos => new Vector3(startX, startY, 0f);

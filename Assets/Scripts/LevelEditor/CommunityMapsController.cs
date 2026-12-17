@@ -180,8 +180,6 @@ public class CommunityMapsController : MonoBehaviour
 
         // built-in map(s)
         AddSectionHeader("FEATURED");
-        AddRow("Sakura Sprint", "Built-in  ·  Easy", GREEN, GREEN, true, () => DefaultLevels.Sprint());
-        AddRow("The Gauntlet", "Built-in  ·  Hard", new Color(1f,0.55f,0.15f), new Color(1f,0.55f,0.15f), true, () => DefaultLevels.Gauntlet());
         var BLUE2 = new Color(0.45f, 0.75f, 1f); var PINK2 = new Color(1f, 0.45f, 0.7f); var RED2 = new Color(1f, 0.35f, 0.35f);
         foreach (var pm in DefaultLevels.Parkour())
         {
