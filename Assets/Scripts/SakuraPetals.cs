@@ -1,0 +1,84 @@
+using UnityEngine;
+
+/// Ambient falling sakura petals across the camera view (menu + gameplay).
+/// Lightweight: a fixed pool of small sprites that drift down, sway, rotate and
+/// recycle to the top. Follows the camera so petals are always on screen.
+public class SakuraPetals : MonoBehaviour
+{
+    public int count = 42;
+
+    Camera _cam;
+    Transform[] _p;
+    float[] _sway, _speed, _spin;
+    static Sprite _petal;
+
+    void Start()
+    {
+        _cam = Camera.main;
+        if (_petal == null) _petal = MakePetal();
+
+        _p = new Transform[count];
+        _sway = new float[count];
+        _speed = new float[count];
+        _spin = new float[count];
+
+        for (int i = 0; i < count; i++)
+        {
+            var go = new GameObject("petal");
+            go.transform.SetParent(transform, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = _petal;
+            sr.color = new Color(1f, Random.Range(0.55f, 0.75f), Random.Range(0.78f, 0.9f),
+                                 Random.Range(0.5f, 0.9f));
+            sr.sortingOrder = 40;              // in front of world, behind the UI overlay
+            go.transform.localScale = Vector3.one * Random.Range(0.08f, 0.2f);
+            _p[i] = go.transform;
+            _sway[i] = Random.value * 6.28f;
+            _speed[i] = Random.Range(0.7f, 1.8f);
+            _spin[i] = Random.Range(-70f, 70f);
+            Place(i, true);
+        }
+    }
+
+    void Place(int i, bool anyY)
+    {
+        Vector3 c = _cam != null ? _cam.transform.position : Vector3.zero;
+        float h = _cam != null ? _cam.orthographicSize : 6f;
+        float w = h * (_cam != null ? _cam.aspect : 1.6f);
+        float y = anyY ? c.y + Random.Range(-h, h) : c.y + h + Random.Range(0.2f, 2f);
+        _p[i].position = new Vector3(c.x + Random.Range(-w, w), y, 5f);
+    }
+
+    void Update()
+    {
+        if (_cam == null) { _cam = Camera.main; if (_cam == null) return; }
+        float h = _cam.orthographicSize;
+        Vector3 c = _cam.transform.position;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 p = _p[i].position;
+            _sway[i] += Time.deltaTime * 2f;
+            p.y -= _speed[i] * Time.deltaTime;
+            p.x += Mathf.Sin(_sway[i]) * 0.7f * Time.deltaTime;
+            _p[i].position = p;
+            _p[i].Rotate(0, 0, _spin[i] * Time.deltaTime);
+            if (p.y < c.y - h - 0.6f) Place(i, false);
+        }
+    }
+
+    static Sprite MakePetal()
+    {
+        int n = 8;
+        var tex = new Texture2D(n, n);
+        var px = new Color[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float dx = (x - 3.5f) / 3.6f, dy = (y - 3.5f) / 4.2f;
+                px[y * n + x] = (dx * dx + dy * dy <= 1f) ? Color.white : new Color(0, 0, 0, 0);
+            }
+        tex.SetPixels(px); tex.Apply();
+        tex.filterMode = FilterMode.Bilinear;
+        return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+    }
+}

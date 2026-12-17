@@ -11,7 +11,7 @@ public class GameSettings : MonoBehaviour
     // ── Experience ────────────────────────────────────────────
     public bool cameraShake   = true;
     public bool playerTrails  = true;
-    public bool debugOverlay  = true;
+    public bool debugOverlay  = false;  // off by default — it cluttered the mobile screen
 
     // ── Gameplay ──────────────────────────────────────────────
     public int  roundTimeIdx  = 2;   // 0=45s  1=60s  2=75s
@@ -41,7 +41,7 @@ public class GameSettings : MonoBehaviour
         qualityLevel  = PlayerPrefs.GetInt  ("GS_quality",  2);
         cameraShake   = PlayerPrefs.GetInt  ("GS_camShake", 1) == 1;
         playerTrails  = PlayerPrefs.GetInt  ("GS_trails",   1) == 1;
-        debugOverlay  = PlayerPrefs.GetInt  ("GS_dbgOverlay", 1) == 1;
+        debugOverlay  = PlayerPrefs.GetInt  ("GS_dbgOverlay", 0) == 1;
         roundTimeIdx  = PlayerPrefs.GetInt  ("GS_roundIdx", 2);
         elimPerRound  = PlayerPrefs.GetInt  ("GS_elimIdx",  1);
         worldTheme    = PlayerPrefs.GetInt  ("GS_theme",    0);
@@ -64,8 +64,10 @@ public class GameSettings : MonoBehaviour
 
         if (RaceManager.Instance != null)
         {
-            RaceManager.Instance.roundDuration     = RoundTimes[roundTimeIdx];
-            RaceManager.Instance.eliminatePerRound = ElimCounts[elimPerRound];
+            // Clamp PlayerPrefs-sourced indices — a stale/corrupt value would throw
+            // IndexOutOfRange in Start() and, under WebGL exception support, black-screen.
+            RaceManager.Instance.roundDuration     = RoundTimes[Mathf.Clamp(roundTimeIdx, 0, RoundTimes.Length - 1)];
+            RaceManager.Instance.eliminatePerRound = ElimCounts[Mathf.Clamp(elimPerRound, 0, ElimCounts.Length - 1)];
         }
     }
 

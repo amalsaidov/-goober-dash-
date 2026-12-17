@@ -113,10 +113,13 @@ public class AIPlayer : MonoBehaviour
     {
         if (!canMove || waypoints == null || waypoints.Length == 0) return;
 
+        bool wasGrounded = isGrounded;
         isGrounded = Physics2D.OverlapCircle(
             transform.position + Vector3.down * 0.8f, 0.25f, groundLayer);
 
-        if (isGrounded) jumpsRemaining = 2;
+        // Reset jumps only on the landing edge (not every grounded frame) — otherwise a bot
+        // regains its double-jump for a frame or two right after launch.
+        if (!wasGrounded && isGrounded) jumpsRemaining = 2;
 
         jumpCooldown      -= Time.deltaTime;
         dashCooldownTimer -= Time.deltaTime;

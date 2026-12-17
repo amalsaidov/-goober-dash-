@@ -25,6 +25,50 @@ public class MainMenuManager : MonoBehaviour
         }
     }
 
+    // ── BACK from difficulty select → main menu ────────────────────────────
+    public void OnDifficultyBack()
+    {
+        var ui = UIManager.Instance;
+        if (ui == null) return;
+        if (MenuAnimator.Instance != null)
+            MenuAnimator.Instance.Transition(ui.difficultyPanel, ui.mainMenuPanel);
+        else
+        {
+            ui.HideDifficultyPanel();
+            ui.ShowMainMenu();
+        }
+    }
+
+    // ── CREATE button → Level Editor (blank canvas) ────────────────────────
+    public void OnCreate()
+    {
+        LevelSession.EditingLevel    = new LevelData { name = "My Level" };
+        LevelSession.PlayImmediately = false;
+        LevelSession.ReturnScene     = "SampleScene";
+        LoadSceneSafe("LevelEditor");
+    }
+
+    // ── COMMUNITY MAPS button → map browser ────────────────────────────────
+    public void OnCommunityMaps()
+    {
+        LoadSceneSafe("CommunityMaps");
+    }
+
+    static void LoadSceneSafe(string sceneName)
+    {
+        if (Application.CanStreamedLevelBeLoaded(sceneName))
+            UnityEngine.SceneManagement.SceneManager.LoadScene(sceneName);
+        else
+            Debug.LogWarning("[Menu] Scene not in Build Settings yet: " + sceneName +
+                             ". Run 'Game > Setup Maps System'.");
+    }
+
+    // ── RECORDS button (placeholder for now) ───────────────────────────────
+    public void OnRecords()
+    {
+        UIManager.Instance?.ShowMessage("RECORDS — coming soon!", new Color(1f, 0.82f, 0.1f));
+    }
+
     // ── SETTINGS button ───────────────────────────────────────────────────
     public void OnSettings()
     {

@@ -98,7 +98,19 @@ public class RaceManager : MonoBehaviour
     // ── Called by DifficultyManager after difficulty is selected ───────────
     public void BeginRace()
     {
-        StartCoroutine(Countdown());
+        StartCoroutine(BeginRaceRoutine());
+    }
+
+    // Loading screen separates the menu from the game: the game world + HUD only
+    // appear once play actually begins.
+    IEnumerator BeginRaceRoutine()
+    {
+        UIManager.Instance?.HideDifficultyPanel();
+        UIManager.Instance?.ShowLoading();
+        yield return new WaitForSecondsRealtime(1.3f);
+        UIManager.Instance?.HideLoading();
+        UIManager.Instance?.ShowHUD();
+        yield return StartCoroutine(Countdown());
     }
 
     IEnumerator Countdown()
@@ -240,6 +252,7 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.HideEndScreen();
         ReviveAllPlayers();
         round = 1;
+        UIManager.Instance?.HideHUD();     // HUD belongs to the game, not the menu
         UIManager.Instance?.ShowMainMenu();
     }
 

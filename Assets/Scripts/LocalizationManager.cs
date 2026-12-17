@@ -17,7 +17,7 @@ public class LocalizationManager : MonoBehaviour
     {
         if (Instance == null) Instance = this;
         else { Destroy(gameObject); return; }
-        Current = (Lang)PlayerPrefs.GetInt("Language", 0);
+        Current = (Lang)PlayerPrefs.GetInt("Language", 0); // English for now (Kris's call 2026-12-17)
     }
 
     public void SetLanguage(Lang lang)
@@ -49,10 +49,16 @@ public class LocalizationManager : MonoBehaviour
         // ── Main Menu ─────────────────────────────────────────────────────
         { "menu.subtitle",       new[] { "RACE  \u00b7  JUMP  \u00b7  WIN",
                                           "\u0413\u041e\u041d\u041a\u0410  \u00b7  \u041f\u0420\u042b\u0416\u041a\u0418  \u00b7  \u041f\u041e\u0411\u0415\u0414\u0410" }},
-        { "menu.play",           new[] { "\u25b6   P L A Y",
-                                          "\u25b6   \u0418 \u0413 \u0420 \u0410 \u0422 \u042c" }},
-        { "menu.multiplayer",    new[] { "\u25c6   M U L T I P L A Y E R",
-                                          "\u25c6   \u041c\u0423\u041b\u042c\u0422\u0418\u041f\u041b\u0415\u0415\u0420" }},
+        { "menu.play",           new[] { "PLAY",
+                                          "\u0418\u0413\u0420\u0410\u0422\u042c" }},
+        { "menu.multiplayer",    new[] { "MULTI",
+                                          "\u041c\u0423\u041b\u042c\u0422\u0418" }},
+        { "menu.heroes",         new[] { "HEROES",
+                                          "\u0413\u0415\u0420\u041e\u0418" }},
+        { "menu.maps",           new[] { "MAPS",
+                                          "\u041c\u0410\u0420\u0428\u0420\u0423\u0422\u042b" }},
+        { "menu.records",        new[] { "RECORDS",
+                                          "\u0420\u0415\u041a\u041e\u0420\u0414\u042b" }},
         { "menu.settings",       new[] { "\u2699   S E T T I N G S",
                                           "\u2699   \u041d\u0410\u0421\u0422\u0420\u041e\u0419\u041a\u0418" }},
 

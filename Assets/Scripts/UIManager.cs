@@ -7,12 +7,16 @@ public class UIManager : MonoBehaviour
     public static UIManager Instance;
 
     [Header("HUD")]
+    public GameObject hudRoot;          // all gameplay HUD chips — hidden in the menu
     public Text scoreText;
     public Text livesText;
     public Text timerText;
     public Text playerCountText;
     public Text roundText;
     public Text positionText;
+
+    [Header("Loading")]
+    public GameObject loadingPanel;
 
     [Header("Countdown")]
     public GameObject countdownPanel;
@@ -30,6 +34,9 @@ public class UIManager : MonoBehaviour
 
     [Header("Difficulty")]
     public GameObject difficultyPanel;
+
+    [Header("Character Select")]
+    public GameObject charSelectPanel;
 
     [Header("End Screen")]
     public GameObject endPanel;
@@ -49,6 +56,12 @@ public class UIManager : MonoBehaviour
     }
 
     // ── HUD ────────────────────────────────────────────────────────────────
+
+    public void ShowHUD() { if (hudRoot) hudRoot.SetActive(true);  TouchControlsOverlay.Instance?.SetVisible(true); }
+    public void HideHUD() { if (hudRoot) hudRoot.SetActive(false); TouchControlsOverlay.Instance?.SetVisible(false); }
+
+    public void ShowLoading() { if (loadingPanel) loadingPanel.SetActive(true); }
+    public void HideLoading() { if (loadingPanel) loadingPanel.SetActive(false); }
 
     public void UpdateScore(int score)
     {
@@ -95,7 +108,11 @@ public class UIManager : MonoBehaviour
 
     public void ShowMessage(string msg, Color color)
     {
-        if (messagePanel) messagePanel.SetActive(true);
+        if (messagePanel)
+        {
+            messagePanel.SetActive(true);
+            messagePanel.transform.SetAsLastSibling();   // draw on top of menu panels
+        }
         if (messageText)
         {
             messageText.text  = msg;
@@ -127,6 +144,23 @@ public class UIManager : MonoBehaviour
     {
         if (MenuAnimator.Instance) MenuAnimator.Instance.PanelOut(mainMenuPanel);
         else mainMenuPanel?.SetActive(false);
+    }
+
+    // ── Character Select ─────────────────────────────────────────────────────
+
+    public void ShowCharSelect()
+    {
+        HideMainMenu();   // don't let the menu bleed through the overlay
+        if (charSelectPanel) charSelectPanel.transform.SetAsLastSibling();
+        if (MenuAnimator.Instance) MenuAnimator.Instance.PanelIn(charSelectPanel);
+        else charSelectPanel?.SetActive(true);
+    }
+
+    public void HideCharSelect()
+    {
+        if (MenuAnimator.Instance) MenuAnimator.Instance.PanelOut(charSelectPanel);
+        else charSelectPanel?.SetActive(false);
+        ShowMainMenu();
     }
 
     // ── Settings ───────────────────────────────────────────────────────────

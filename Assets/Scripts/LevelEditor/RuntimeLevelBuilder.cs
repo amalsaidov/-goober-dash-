@@ -1,0 +1,264 @@
+using UnityEngine;
+
+/// <summary>
+/// Builds a playable track at RUNTIME from a <see cref="LevelData"/>.
+/// This is the runtime twin of the hand-authored helpers in SceneSetup.cs
+/// (Gnd/Plt/Mov/Spd/Bnc/Wll/Kz/CP/Fin). Track geometry is NOT networked —
+/// every client builds its own copy locally, so this never touches NGO prefab
+/// hashes. Everything is parented under one root so a level can be torn down
+/// and rebuilt instantly (used by the editor's live preview and play-testing).
+/// </summary>
+public static class RuntimeLevelBuilder
+{
+    // Default colours — mirror SceneSetup's palette so built levels look native.
+    static readonly Color C_GROUND   = new Color(0.14f, 0.50f, 0.32f);
+    static readonly Color C_PLAT     = new Color(0.42f, 0.26f, 0.12f);
+    static readonly Color C_PLAT_TOP = new Color(0.60f, 0.40f, 0.20f);
+    static readonly Color C_BOUNCE   = new Color(1.00f, 0.45f, 0.08f);
+    static readonly Color C_SPEED    = new Color(0.08f, 0.92f, 0.38f);
+    static readonly Color C_WALL     = new Color(0.45f, 0.15f, 0.65f);
+
+    static Sprite _white;
+    static Sprite White
+    {
+        get
+        {
+            if (_white != null) return _white;
+            var tex = new Texture2D(4, 4);
+            var px = new Color[16];
+            for (int i = 0; i < 16; i++) px[i] = Color.white;
+            tex.SetPixels(px); tex.Apply();
+            _white = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(.5f, .5f), 4);
+            _white.name = "RLB_White";
+            return _white;
+        }
+    }
+
+    static Sprite _checker;
+    static Sprite Checker
+    {
+        get
+        {
+            if (_checker != null) return _checker;
+            var tex = new Texture2D(8, 8);
+            var px = new Color[64];
+            for (int y = 0; y < 8; y++)
+                for (int x = 0; x < 8; x++)
+                    px[y * 8 + x] = ((x + y) % 2 == 0) ? Color.white : Color.black;
+            tex.SetPixels(px); tex.filterMode = FilterMode.Point; tex.Apply();
+            _checker = Sprite.Create(tex, new Rect(0, 0, 8, 8), new Vector2(.5f, .5f), 8);
+            _checker.name = "RLB_Checker";
+            return _checker;
+        }
+    }
+
+    static int GroundLayer
+    {
+        get
+        {
+            int l = LayerMask.NameToLayer("Ground");
+            return l < 0 ? 0 : l;   // "Ground" is created+saved by SceneSetup
+        }
+    }
+
+    // Tileable pixel textures so built levels match the main game (stone ground, wood platforms).
+    static Sprite _stone, _wood;
+    static Sprite LoadTile(string resPath, ref Sprite cache)
+    {
+        if (cache != null) return cache;
+        var tex = Resources.Load<Texture2D>(resPath);
+        if (tex == null) return null;
+        tex.filterMode = FilterMode.Point;
+        tex.wrapMode   = TextureWrapMode.Repeat;
+        cache = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
+                              new Vector2(0.5f, 0.5f), tex.width, 0, SpriteMeshType.FullRect);
+        return cache;
+    }
+
+    // Visual-only tiled texture over a block (collider stays on the base sprite).
+    static void TexOverlay(Transform parent, BlockData b, bool wood, Color tint)
+    {
+        var tile = wood ? LoadTile("Textures/wood", ref _wood)
+                        : LoadTile("Textures/stone", ref _stone);
+        if (tile == null) return;
+        var go = new GameObject("tex");
+        go.transform.SetParent(parent, false);
+        go.transform.position = new Vector3(b.x, b.y, b.Pos.z - 0.03f);
+        go.transform.localScale = Vector3.one;
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = tile;
+        sr.drawMode = SpriteDrawMode.Tiled;
+        sr.tileMode = SpriteTileMode.Continuous;
+        sr.size = new Vector2(b.w, b.h);
+        sr.color = tint;
+        sr.sortingOrder = 0;
+    }
+
+    static readonly Color TEX_STONE = new Color(0.72f, 0.75f, 0.82f);
+    static readonly Color TEX_WOOD  = new Color(0.96f, 0.90f, 0.82f);
+
+    // Night-town backdrop + ambient petals, matching the main race scene.
+    static void AddAmbience(Transform root)
+    {
+        var tex = Resources.Load<Texture2D>("Backgrounds/sunset_town");
+        if (tex != null)
+        {
+            var bg = new GameObject("WorldBackdrop");
+            bg.transform.SetParent(root, false);
+            bg.transform.position = new Vector3(0, 0, 9f);
+            var sr = bg.AddComponent<SpriteRenderer>();
+            sr.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
+                                      new Vector2(0.5f, 0.5f), 100f);
+            sr.sortingOrder = -50;
+            bg.AddComponent<CameraBackdrop>();
+        }
+        var petals = new GameObject("SakuraPetals");
+        petals.transform.SetParent(root, false);
+        petals.AddComponent<SakuraPetals>();
+    }
+
+    /// <summary>
+    /// Builds the level and returns the root GameObject that parents every
+    /// spawned piece. Destroy that root to remove the level.
+    /// </summary>
+    /// <param name="interactive">
+    /// When true the blocks get their gameplay components (bounce, speed, kill,
+    /// checkpoint, finish, moving). When false they are visual-only — used by the
+    /// editor so you can place/select blocks without them launching the camera
+    /// or respawning anything.
+    /// </param>
+    public static GameObject Build(LevelData level, bool interactive = true, string rootName = "RuntimeLevel")
+    {
+        var root = new GameObject(rootName);
+        if (level == null) return root;
+
+        if (interactive) AddAmbience(root.transform);   // night-town + petals only when playing
+
+        foreach (var b in level.blocks)
+            BuildBlock(root.transform, b, interactive);
+
+        return root;
+    }
+
+    public static GameObject BuildBlock(Transform parent, BlockData b, bool interactive)
+    {
+        GameObject go = null;
+        switch (b.Type)
+        {
+            case BlockType.Ground:     go = Solid(parent, b, Col(b, C_GROUND), true);  if (interactive) TexOverlay(parent, b, false, TEX_STONE); break;
+            case BlockType.Platform:   go = Solid(parent, b, Col(b, C_PLAT),   true);  if (interactive) TexOverlay(parent, b, true, TEX_WOOD); TopStrip(go, b, C_PLAT_TOP); break;
+            case BlockType.MovingH:
+            case BlockType.MovingV:
+                go = Solid(parent, b, Col(b, C_PLAT), true);
+                if (interactive) TexOverlay(parent, b, true, TEX_WOOD);
+                TopStrip(go, b, C_PLAT_TOP);
+                if (interactive)
+                {
+                    var mp = go.AddComponent<MovingPlatform>();
+                    mp.speed = b.speed;
+                    mp.vertical = b.Type == BlockType.MovingV;
+                    mp.distance = b.distance > 0 ? b.distance : (mp.vertical ? 2.2f : 3.2f);
+                }
+                break;
+            case BlockType.Bounce:
+                go = Solid(parent, b, Col(b, C_BOUNCE), false);  // non-trigger: BouncePad uses OnCollisionEnter2D
+                if (interactive) go.AddComponent<BouncePad>();
+                break;
+            case BlockType.Speed:
+                go = Trigger(parent, b, Col(b, C_SPEED));
+                if (interactive) go.AddComponent<SpeedPad>();
+                break;
+            case BlockType.Wall:
+                go = Solid(parent, b, Col(b, C_WALL), true);
+                if (interactive) TexOverlay(parent, b, false, TEX_STONE);
+                break;
+            case BlockType.Kill:
+                // Invisible hazard in play; faint red in the editor so it is visible.
+                go = Trigger(parent, b, new Color(1f, 0.2f, 0.2f, interactive ? 0f : 0.22f));
+                if (interactive) go.AddComponent<KillZone>();
+                break;
+            case BlockType.Checkpoint:
+                go = Trigger(parent, b, new Color(1f, 1f, 0.3f, 0.20f));
+                if (interactive) go.AddComponent<Checkpoint>();
+                break;
+            case BlockType.Finish:
+                go = Trigger(parent, b, Color.white);
+                go.GetComponent<SpriteRenderer>().sprite = Checker;
+                go.GetComponent<SpriteRenderer>().sortingOrder = 3;
+                if (interactive) go.AddComponent<FinishLine>();
+                break;
+        }
+        if (go != null) go.name = b.Type.ToString();
+        return go;
+    }
+
+    // ── primitives ──────────────────────────────────────────────
+    static GameObject Solid(Transform parent, BlockData b, Color c, bool onGroundLayer)
+    {
+        var go = Make(parent, b, c, 0);
+        if (onGroundLayer) go.layer = GroundLayer;
+        go.AddComponent<BoxCollider2D>();
+        return go;
+    }
+
+    static GameObject Trigger(Transform parent, BlockData b, Color c)
+    {
+        var go = Make(parent, b, c, 2);
+        var col = go.AddComponent<BoxCollider2D>();
+        col.isTrigger = true;
+        return go;
+    }
+
+    static GameObject Make(Transform parent, BlockData b, Color c, int order)
+    {
+        var go = new GameObject("Block");
+        go.transform.SetParent(parent, false);
+        go.transform.position = b.Pos;
+        go.transform.localScale = b.Size;
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = White;
+        sr.color = c;
+        sr.sortingOrder = order;
+        return go;
+    }
+
+    static void TopStrip(GameObject go, BlockData b, Color top)
+    {
+        if (go == null) return;
+        var t = new GameObject("top");
+        t.transform.SetParent(go.transform.parent, false);
+        t.transform.position = new Vector3(b.x, b.y + b.h * .42f, -0.05f);
+        t.transform.localScale = new Vector3(b.w, b.h * .24f, 1f);
+        var sr = t.AddComponent<SpriteRenderer>();
+        sr.sprite = White;
+        sr.color = top;
+        sr.sortingOrder = 1;
+    }
+
+    static Color Col(BlockData b, Color fallback)
+    {
+        if (!string.IsNullOrEmpty(b.colorHex) &&
+            ColorUtility.TryParseHtmlString("#" + b.colorHex, out var c))
+            return c;
+        return fallback;
+    }
+
+    /// <summary>Default world size for a freshly placed block of the given type.</summary>
+    public static Vector2 DefaultSize(BlockType t)
+    {
+        switch (t)
+        {
+            case BlockType.Ground:   return new Vector2(6f, 1f);
+            case BlockType.Platform: return new Vector2(3.5f, 0.42f);
+            case BlockType.MovingH:
+            case BlockType.MovingV:  return new Vector2(3f, 0.4f);
+            case BlockType.Bounce:   return new Vector2(2.2f, 0.30f);
+            case BlockType.Speed:    return new Vector2(3.5f, 0.22f);
+            case BlockType.Wall:     return new Vector2(0.6f, 4f);
+            case BlockType.Kill:     return new Vector2(6f, 4f);
+            case BlockType.Checkpoint: return new Vector2(0.4f, 9f);
+            case BlockType.Finish:   return new Vector2(0.5f, 12f);
+        }
+        return new Vector2(2f, 1f);
+    }
+}

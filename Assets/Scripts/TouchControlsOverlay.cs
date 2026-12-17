@@ -13,17 +13,29 @@ using UnityEngine.EventSystems;
 [DefaultExecutionOrder(-50)]
 public class TouchControlsOverlay : MonoBehaviour
 {
+    public static TouchControlsOverlay Instance;
+
     // ── Raw button state (set by EventTrigger callbacks) ──────────────────
     bool _moveLeft, _moveRight;
     bool _jumpHeld;
     bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf;
     bool _prevJumpHeld;
 
+    GameObject _controls;   // the on-screen buttons — shown only during gameplay
+
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
     void Awake()
     {
+        Instance = this;
         BuildCanvas();
+        SetVisible(false);   // hidden in menus; RaceManager shows it in-game
+    }
+
+    /// Show/hide the on-screen control buttons (follows the HUD).
+    public void SetVisible(bool v)
+    {
+        if (_controls != null) _controls.SetActive(v);
     }
 
     void Update()
@@ -65,8 +77,16 @@ public class TouchControlsOverlay : MonoBehaviour
 
         cgo.AddComponent<GraphicRaycaster>();
 
+        // Container so all buttons can be hidden together outside gameplay
+        _controls = new GameObject("Controls", typeof(RectTransform));
+        _controls.transform.SetParent(cgo.transform, false);
+        var crt = _controls.GetComponent<RectTransform>();
+        crt.anchorMin = Vector2.zero; crt.anchorMax = Vector2.one;
+        crt.offsetMin = crt.offsetMax = Vector2.zero;
+        var parentT = _controls.transform;
+
         // ── Left ──────────────────────────────────────────────────────────
-        MakeBtn(cgo.transform, "◀", "Left",
+        MakeBtn(parentT, "◀", "Left",
             anchorMin: new Vector2(0, 0), anchorMax: new Vector2(0, 0),
             size: new Vector2(140, 140),
             pos: new Vector2(110, 120),
@@ -75,7 +95,7 @@ public class TouchControlsOverlay : MonoBehaviour
             onUp:   () => _moveLeft = false);
 
         // ── Right ─────────────────────────────────────────────────────────
-        MakeBtn(cgo.transform, "▶", "Right",
+        MakeBtn(parentT, "▶", "Right",
             anchorMin: new Vector2(0, 0), anchorMax: new Vector2(0, 0),
             size: new Vector2(140, 140),
             pos: new Vector2(275, 120),
@@ -84,7 +104,7 @@ public class TouchControlsOverlay : MonoBehaviour
             onUp:   () => _moveRight = false);
 
         // ── Jump ──────────────────────────────────────────────────────────
-        MakeBtn(cgo.transform, "▲", "Jump",
+        MakeBtn(parentT, "▲", "Jump",
             anchorMin: new Vector2(1, 0), anchorMax: new Vector2(1, 0),
             size: new Vector2(160, 160),
             pos: new Vector2(-110, 120),
@@ -93,7 +113,7 @@ public class TouchControlsOverlay : MonoBehaviour
             onUp:   () =>   _jumpHeld = false);
 
         // ── Dash ──────────────────────────────────────────────────────────
-        MakeBtn(cgo.transform, "⚡", "Dash",
+        MakeBtn(parentT, "⚡", "Dash",
             anchorMin: new Vector2(1, 0), anchorMax: new Vector2(1, 0),
             size: new Vector2(130, 130),
             pos: new Vector2(-285, 120),
@@ -102,7 +122,7 @@ public class TouchControlsOverlay : MonoBehaviour
             onUp:   () => { });
 
         // ── Pause / Menu  (top-right, always visible) ─────────────────────
-        MakeBtn(cgo.transform, "⏸", "Pause",
+        MakeBtn(parentT, "⏸", "Pause",
             anchorMin: new Vector2(1, 1), anchorMax: new Vector2(1, 1),
             size: new Vector2(96, 60),
             pos: new Vector2(-58, -38),

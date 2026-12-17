@@ -12,7 +12,11 @@ public class MenuButton : MonoBehaviour
         // Lobby
         LobbyHost, LobbyJoin, LobbyBack, LobbyStart, LobbyToggleBots,
         // Open lobby from main menu
-        Multiplayer
+        Multiplayer,
+        // Maps system
+        Create, CommunityMaps,
+        // New landscape menu
+        Heroes, Records, CharSelectBack, DifficultyBack
     }
 
     public Action action;
@@ -43,6 +47,12 @@ public class MenuButton : MonoBehaviour
                 UIManager.Instance?.HideMainMenu();
                 UIManager.Instance?.ShowLobbyPanel();
                 break;
+            case Action.Create:         MainMenuManager.Instance?.OnCreate();        break;
+            case Action.CommunityMaps:  MainMenuManager.Instance?.OnCommunityMaps(); break;
+            case Action.Heroes:         UIManager.Instance?.ShowCharSelect();        break;
+            case Action.CharSelectBack: UIManager.Instance?.HideCharSelect();        break;
+            case Action.Records:        MainMenuManager.Instance?.OnRecords();       break;
+            case Action.DifficultyBack: MainMenuManager.Instance?.OnDifficultyBack(); break;
         }
     }
 }

@@ -24,12 +24,13 @@ public class SpeedPad : MonoBehaviour
         pc.moveSpeed = Mathf.Min(pc.moveSpeed + boostAmount, maxBoostedSpeed);
 
         var sr = pc.GetComponent<SpriteRenderer>();
-        if (sr) sr.color = new Color(1f, 0.85f, 0.1f);
+        Color origC = sr ? sr.color : Color.white;   // root is hidden (alpha 0) by CharacterRunner
+        if (sr) sr.color = new Color(1f, 0.85f, 0.1f, origC.a);   // preserve alpha → no stray box
 
         yield return new WaitForSeconds(duration);
 
         pc.moveSpeed = orig;
-        if (sr) sr.color = Color.white;
+        if (sr) sr.color = origC;
         pc.isBoosted = false;
     }
 
@@ -40,12 +41,13 @@ public class SpeedPad : MonoBehaviour
         ai.speed = Mathf.Min(ai.speed + boostAmount, maxBoostedSpeed);
 
         var sr = ai.GetComponent<SpriteRenderer>();
-        if (sr) sr.color = new Color(1f, 0.85f, 0.1f); // same golden glow as player
+        Color origC = sr ? sr.color : Color.white;   // root is hidden (alpha 0) by CharacterRunner
+        if (sr) sr.color = new Color(1f, 0.85f, 0.1f, origC.a);   // preserve alpha → no white box over bot
 
         yield return new WaitForSeconds(duration);
 
         ai.speed = orig;
-        if (sr) sr.color = Color.white; // sprite colour is baked into texture — white = original
+        if (sr) sr.color = origC;
         ai.isBoosted = false;
     }
 }

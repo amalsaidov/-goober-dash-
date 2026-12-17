@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// The kinds of block the level editor can place. Each maps 1:1 to a spawn
+/// routine in <see cref="RuntimeLevelBuilder"/> (which mirrors the hand-authored
+/// helpers in SceneSetup.cs — Gnd/Plt/Mov/Spd/Bnc/Wll/Kz/CP/Fin).
+/// New values must be ADDED AT THE END so old saved levels keep their indices.
+/// </summary>
+public enum BlockType
+{
+    Ground = 0,       // solid ground (Gnd)
+    Platform = 1,     // solid floating platform (Plt)
+    MovingH = 2,      // horizontally moving platform (Mov, vertical=false)
+    MovingV = 3,      // vertically moving platform (Mov, vertical=true)
+    Bounce = 4,       // bounce pad, launches player up (Bnc)
+    Speed = 5,        // speed boost pad (Spd)
+    Wall = 6,         // wall-jump surface (Wll)
+    Kill = 7,         // kill zone / hazard, respawns player (Kz)
+    Checkpoint = 8,   // checkpoint (CP)
+    Finish = 9        // finish line (Fin)
+}
+
+/// <summary>
+/// One placed block. Plain serializable struct-like class so Unity's
+/// <c>JsonUtility</c> can round-trip it. w/h are the block's world size; for
+/// point-like blocks (checkpoint, finish) h is the height and w the width.
+/// </summary>
+[Serializable]
+public class BlockData
+{
+    public int type;        // (BlockType) stored as int for forward-compat
+    public float x, y;      // world centre
+    public float w = 2f;    // width  (world units)
+    public float h = 1f;    // height (world units)
+    public float speed = 2f;      // moving platforms: oscillation speed
+    public float distance = 3.2f; // moving platforms: travel distance
+    public string colorHex = "";  // optional override "RRGGBB"; empty = default per type
+
+    public BlockType Type
+    {
+        get => (BlockType)type;
+        set => type = (int)value;
+    }
+
+    public BlockData() { }
+
+    public BlockData(BlockType t, float x, float y, float w, float h)
+    {
+        type = (int)t; this.x = x; this.y = y; this.w = w; this.h = h;
+    }
+
+    public Vector3 Pos => new Vector3(x, y, 0f);
+    public Vector3 Size => new Vector3(w, h, 1f);
+}
+
+/// <summary>
+/// A complete, serializable custom level. Saved as JSON to
+/// <c>Application.persistentDataPath/GooberLevels/*.json</c> and shareable as a
+/// single base64 string via <see cref="LevelIO"/>.
+/// </summary>
+[Serializable]
+public class LevelData
+{
+    public const int CURRENT_VERSION = 1;
+
+    public int version = CURRENT_VERSION;
+    public string name = "Untitled";
+    public string author = "";
+    public float startX = -12f;   // where players spawn
+    public float startY = -2f;
+    public List<BlockData> blocks = new List<BlockData>();
+
+    public Vector3 StartPos => new Vector3(startX, startY, 0f);
+
+    public LevelData Clone()
+    {
+        // JSON round-trip = deep copy, no shared references.
+        return JsonUtility.FromJson<LevelData>(JsonUtility.ToJson(this));
+    }
+
+    /// <summary>True if the level has at least a start and a finish — the
+    /// minimum to be playable.</summary>
+    public bool IsPlayable(out string reason)
+    {
+        bool hasFinish = false;
+        foreach (var b in blocks)
+            if (b.Type == BlockType.Finish) { hasFinish = true; break; }
+
+        if (blocks.Count == 0) { reason = "Level is empty"; return false; }
+        if (!hasFinish) { reason = "No finish line placed"; return false; }
+        reason = "";
+        return true;
+    }
+}

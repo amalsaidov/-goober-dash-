@@ -71,9 +71,17 @@ public class SceneSetup : Editor
         };
     }
 
-    // Returns true when the scene has no game objects yet (needs Setup)
+    // Returns true when the scene has no game objects yet (needs Setup).
+    // Scoped to the game scene only: SampleScene (its real file) or an unsaved
+    // "Untitled" scene (path==""), which Setup() redirects onto SampleScene.
+    // This prevents the auto-builder from hijacking other scenes — e.g. the
+    // standalone Level Editor scene — when entering Play Mode or after compile.
     static bool SceneNeedsSetup()
-        => Object.FindAnyObjectByType<RaceManager>() == null;
+    {
+        var active = EditorSceneManager.GetActiveScene();
+        bool isGameScene = active.name == "SampleScene" || string.IsNullOrEmpty(active.path);
+        return isGameScene && Object.FindAnyObjectByType<RaceManager>() == null;
+    }
 
     // ── World Palette — STANDARD (colorful) ────────────────────
     // WorldThemeManager converts to greyscale at runtime for B&W mode.
@@ -170,9 +178,10 @@ public class SceneSetup : Editor
         Physics2D.IgnoreLayerCollision(playerLayer, playerLayer, true);
 
         SetupCamera();
-        BuildSky();
-        BuildMountains();
-        BuildClouds();
+        // Night-town pixel-art backdrop replaces the procedural blue sky/mountains/clouds
+        // so gameplay matches the art direction. (Stars/moon live in the image.)
+        BuildWorldBackdrop();
+        new GameObject("SakuraPetals").AddComponent<SakuraPetals>();  // ambient falling petals
         BuildTrack();
         BuildWaypoints();
         SpawnPlayers();
@@ -186,7 +195,7 @@ public class SceneSetup : Editor
         if (!saved)
             Debug.LogError("[SceneSetup] ❌ SAVE FAILED — check console for errors");
         else
-            Debug.Log($"✅ GOOBER DASH {VERSION} — Scene saved. A/D | Space×2 | Shift=dash | Wall slide+jump: press into wall while falling");
+            Debug.Log($"✅ SAKURA DASH {VERSION} — Scene saved. A/D | Space×2 | Shift=dash | Wall slide+jump: press into wall while falling");
     }
 
     // ── Clear ──────────────────────────────────────────────────
@@ -239,7 +248,7 @@ public class SceneSetup : Editor
         var cam = camGO.AddComponent<Camera>();
         cam.orthographic = true;
         cam.orthographicSize = 6f;
-        cam.backgroundColor = SKY_MID; // WorldThemeManager updates this at runtime
+        cam.backgroundColor = new Color(0.02f, 0.03f, 0.09f); // deep night (fills any backdrop gaps)
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.transform.position = new Vector3(0, 0, -10);
         var cf = camGO.AddComponent<CameraFollow>();
@@ -248,7 +257,22 @@ public class SceneSetup : Editor
         cf.baseSize = 6f;
     }
 
-    // ── Background ─────────────────────────────────────────────
+    // Night-town pixel-art backdrop (world space, follows camera, covers viewport).
+    static void BuildWorldBackdrop()
+    {
+        var tex = Resources.Load<Texture2D>("Backgrounds/sunset_town");
+        if (tex != null) tex.filterMode = FilterMode.Point;   // crisp, not blurry (perf audit #6)
+        var go = new GameObject("WorldBackdrop");
+        go.transform.position = new Vector3(0, 0, 9f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        if (tex != null)
+            sr.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
+                                      new Vector2(0.5f, 0.5f), 100f);
+        sr.sortingOrder = -50;   // behind every gameplay element
+        go.AddComponent<CameraBackdrop>();
+    }
+
+    // ── Background (legacy procedural sky — unused; night-town backdrop replaces it) ──
     static void BuildSky()
     {
         // Cover full map width (x=-9 to x=192) and full height (y=-3 to y=22)
@@ -484,8 +508,11 @@ public class SceneSetup : Editor
     }
 
     // ── Players ────────────────────────────────────────────────
+    static int _charIdx;   // cycles character sets across player/bot slots
+
     static void SpawnPlayers()
     {
+        _charIdx = 0;
         Color[] cols = {
             new Color(.95f,.22f,.22f), new Color(.22f,.85f,.22f),
             new Color(1.0f,.60f,.10f), new Color(.72f,.18f,.88f),
@@ -602,6 +629,11 @@ public class SceneSetup : Editor
         col.sharedMaterial = mat;
         var rp = go.AddComponent<RacePlayer>();
         rp.isHuman = isHuman;
+        // VISUAL: pixel-art character (run-cycle sprite) from Kris's art. Added AFTER the
+        // BoxCollider2D so the collider stays sized to the 1x1 white sprite (gameplay unchanged).
+        // Each slot gets one of the 5 character sets, cycling.
+        var cr = go.AddComponent<CharacterRunner>();
+        cr.setIndex = _charIdx++;
         return go;
     }
 
@@ -625,6 +657,9 @@ public class SceneSetup : Editor
         new GameObject("WorldThemeManager").AddComponent<WorldThemeManager>();
         var pm = new GameObject("PauseManager");
         pm.AddComponent<PauseManager>();
+
+        // Elegant intro overlay — self-contained, plays once per session.
+        new GameObject("GooberIntro").AddComponent<SplashController>();
 
         // ── NetworkManager (Unity NGO) ──────────────────────────────────────
         var nmGO = new GameObject("NetworkManager");
@@ -671,34 +706,44 @@ public class SceneSetup : Editor
         var sc = cgo.AddComponent<CanvasScaler>();
         sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         sc.referenceResolution = new Vector2(1920, 1080);
+        // 0.5 = balance width/height so a portrait phone isn't absurdly stretched
+        // (match=0 made the UI a tiny strip in a huge empty vertical canvas).
+        sc.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        // Game is landscape-only: match HEIGHT (1.0) so the full 1080-tall UI always fits
+        // vertically and nothing (bars, buttons, panels) clips off the top/bottom on wide phones.
+        sc.matchWidthOrHeight = 1.0f;
         cgo.AddComponent<GraphicRaycaster>();
 
         // MenuAnimator lives on the canvas so it can run coroutines on panels
         cgo.AddComponent<MenuAnimator>();
 
         var ui = cgo.AddComponent<UIManager>();
-        // HUD pills — dark chips floating in corners, accent left stripe
-        ui.playerCountText = HudChip(cgo.transform,"Players","Players:8",
-            new Vector2(0,1), new Vector2(14,-14), new Vector2(220,46), 28, UI_CYAN);
-        ui.roundText       = HudChip(cgo.transform,"Round","Round 1",
-            new Vector2(.5f,1), new Vector2(0,-14), new Vector2(240,46), 28, UI_GOLD);
-        ui.timerText       = HudChip(cgo.transform,"Timer","75s",
-            new Vector2(1,1), new Vector2(-14,-14), new Vector2(120,46), 30, UI_ACCENT);
-        ui.positionText    = HudChip(cgo.transform,"Pos","1st",
-            new Vector2(1,1), new Vector2(-14,-68), new Vector2(120,40), 26, UI_GREEN);
 
-        // Countdown overlay — full-screen dim + giant number
+        // HUD lives under one root so it can be hidden in the menu and shown only in-game
+        var hudRoot = new GameObject("HudRoot", typeof(RectTransform));
+        hudRoot.transform.SetParent(cgo.transform, false);
+        var hudRt = hudRoot.GetComponent<RectTransform>();
+        hudRt.anchorMin = Vector2.zero; hudRt.anchorMax = Vector2.one;
+        hudRt.offsetMin = hudRt.offsetMax = Vector2.zero;
+        ui.hudRoot = hudRoot;
+
+        // HUD pills — dark chips floating in corners, accent left stripe
+        ui.playerCountText = HudChip(hudRoot.transform,"Players","Players:8",
+            new Vector2(0,1), new Vector2(14,-14), new Vector2(220,46), 28, UI_CYAN);
+        ui.roundText       = HudChip(hudRoot.transform,"Round","Round 1",
+            new Vector2(.5f,1), new Vector2(0,-14), new Vector2(240,46), 28, UI_GOLD);
+        ui.timerText       = HudChip(hudRoot.transform,"Timer","75s",
+            new Vector2(1,1), new Vector2(-14,-14), new Vector2(120,46), 30, UI_ACCENT);
+        ui.positionText    = HudChip(hudRoot.transform,"Pos","1st",
+            new Vector2(1,1), new Vector2(-14,-68), new Vector2(120,40), 26, UI_GREEN);
+        hudRoot.SetActive(false);   // hidden until a race begins
+
+        // Countdown overlay — full-screen dim + soft glowing disc + giant number
         var cdp = Pan(cgo.transform,"CDP", new Color(0f,0f,0.04f,0.72f), Vector2.zero, Vector2.one);
-        // Glow ring behind number
-        var cdGlow = Pan(cdp.transform,"CDGlow", new Color(UI_ACCENT.r*.12f,UI_ACCENT.g*.12f,UI_ACCENT.b*.12f,1f),
-                         new Vector2(.5f,.5f), new Vector2(.5f,.5f));
-        cdGlow.GetComponent<RectTransform>().sizeDelta = new Vector2(320,320);
-        // Outer ring
-        var cdRing = Pan(cdp.transform,"CDRing", new Color(UI_ACCENT.r,UI_ACCENT.g,UI_ACCENT.b,0.18f),
-                         new Vector2(.5f,.5f), new Vector2(.5f,.5f));
-        cdRing.GetComponent<RectTransform>().sizeDelta = new Vector2(360,360);
+        Glow(cdp.transform, 520f, new Color(UI_ACCENT.r, UI_ACCENT.g, UI_ACCENT.b, 0.20f));
+        Glow(cdp.transform, 300f, new Color(UI_ACCENT.r, UI_ACCENT.g, UI_ACCENT.b, 0.38f));
         ui.countdownPanel = cdp;
-        var cdT = T(cdp.transform,"CDT","3", new Vector2(.5f,.5f), Vector2.zero, new Vector2(300,200), 140, TextAnchor.MiddleCenter);
+        var cdT = T(cdp.transform,"CDT","3", new Vector2(.5f,.5f), Vector2.zero, new Vector2(360,240), 190, TextAnchor.MiddleCenter);
         cdT.color = UI_TEXT_PRI;
         var cdOl = cdT.gameObject.AddComponent<Outline>();
         cdOl.effectColor = new Color(UI_ACCENT.r,UI_ACCENT.g,UI_ACCENT.b,0.6f);
@@ -730,8 +775,11 @@ public class SceneSetup : Editor
         ui.difficultyPanel.SetActive(false);
 
         // ── Main menu ───────────────────────────────────────────
-        ui.mainMenuPanel = BuildMainMenuPanel(cgo.transform);
+        ui.mainMenuPanel = BuildMainMenuPanelV2(cgo.transform);
         ui.mainMenuPanel.SetActive(false); // shown by RaceManager.FindPlayers()
+
+        ui.charSelectPanel = BuildCharSelectPanel(cgo.transform);
+        ui.charSelectPanel.SetActive(false);
 
         // ── Settings panel ──────────────────────────────────────
         ui.settingsPanel = BuildSettingsPanel(cgo.transform);
@@ -752,8 +800,15 @@ public class SceneSetup : Editor
         ui.lobbyPanel = BuildLobbyPanel(cgo.transform);
         ui.lobbyPanel.SetActive(false);
 
+        // ── Loading screen (covers the menu→game transition) ─────
+        ui.loadingPanel = BuildLoadingPanel(cgo.transform);
+        ui.loadingPanel.SetActive(false);
+
         // ── Onboarding / splash screen ───────────────────────────
         BuildOnboardingPanel(cgo.transform);
+
+        // ── Pixel-art night-town background (behind every panel) ──
+        BuildMenuBackground(cgo.transform);
 
         // ── Wire localization keys to all static UI texts ────────
         PostLocalize(cgo.transform);
@@ -763,8 +818,63 @@ public class SceneSetup : Editor
         tcGO.AddComponent<TouchControlsOverlay>();
 
         // ── Debug overlay — top-left corner HUD (` to toggle) ────
+        // Off by default (it cluttered the mobile screen); GameSettings/backtick re-enables.
         var dbgGO = new GameObject("DebugOverlay");
         dbgGO.AddComponent<DebugOverlay>();
+        dbgGO.SetActive(false);
+    }
+
+    // Full-screen pixel-art night-town background, covering the screen without
+    // distortion (EnvelopeParent), with a soft dark scrim for text readability.
+    // Pushed behind all panels; the menu/onboarding panels are semi-transparent
+    // so it shows through.
+    static void BuildMenuBackground(Transform canvasRoot)
+    {
+        var tex = Resources.Load<Texture2D>("Backgrounds/sunset_town");
+
+        var bgGO = new GameObject("MenuBackground", typeof(RectTransform), typeof(RawImage));
+        bgGO.transform.SetParent(canvasRoot, false);
+        var rt = bgGO.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 0.5f);
+        rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot     = new Vector2(0.5f, 0.5f);
+        var raw = bgGO.GetComponent<RawImage>();
+        if (tex != null) tex.filterMode = FilterMode.Point;   // crisp pixel-art backdrop
+        raw.texture = tex;
+        raw.raycastTarget = false;
+        var arf = bgGO.AddComponent<AspectRatioFitter>();
+        arf.aspectMode  = AspectRatioFitter.AspectMode.EnvelopeParent;
+        arf.aspectRatio = (tex != null && tex.height > 0) ? (float)tex.width / tex.height : 1.777f;
+
+        // Dark scrim above the image, below the panels.
+        var scrim = Pan(canvasRoot, "BgScrim", new Color(0.02f, 0.03f, 0.08f, 0.45f),
+                        Vector2.zero, Vector2.one);
+        scrim.GetComponent<Image>().raycastTarget = false;
+
+        // Show the backdrop only while a menu is up (hidden during the race so the
+        // game world is visible instead of being covered by this full-screen image).
+        var backdrop = bgGO.AddComponent<MenuBackdrop>();
+        backdrop.image = raw;
+        backdrop.scrim = scrim.GetComponent<Image>();
+
+        // Order: background at very back, scrim just above it, panels on top.
+        bgGO.transform.SetAsFirstSibling();   // index 0
+        scrim.transform.SetSiblingIndex(1);   // index 1
+    }
+
+    // SAKURA DASH styled logo (cream + outline, pre-rendered PNG) as a title image.
+    static void AddLogo(Transform parent, Vector2 anchor, Vector2 anchoredPos, float width)
+    {
+        var tex = Resources.Load<Texture2D>("UI/sakura_logo");
+        float aspect = (tex != null && tex.height > 0) ? (float)tex.width / tex.height : 2.076f;
+        var go = new GameObject("GameLogo", typeof(RectTransform), typeof(RawImage));
+        go.transform.SetParent(parent, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = anchor; rt.anchorMax = anchor; rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = anchoredPos;
+        rt.sizeDelta = new Vector2(width, width / aspect);
+        var raw = go.GetComponent<RawImage>();
+        raw.texture = tex; raw.raycastTarget = false;
     }
 
     // ── Attach LocalizedText to all static UI strings ──────────
@@ -777,6 +887,9 @@ public class SceneSetup : Editor
             { "MM_Sub",              "menu.subtitle"    },
             { "MM_Play_Lbl",         "menu.play"        },
             { "MM_Multi_Lbl",        "menu.multiplayer" },
+            { "MM_Heroes_Lbl",       "menu.heroes"      },
+            { "MM_Maps_Lbl",         "menu.maps"        },
+            { "MM_Records_Lbl",      "menu.records"     },
             { "MM_Settings_Lbl",     "menu.settings"    },
             // Settings
             { "ST_Title",            "settings.title"   },
@@ -863,7 +976,7 @@ public class SceneSetup : Editor
                 new Vector2(1920,3), new Color(UI_GOLD.r,UI_GOLD.g,UI_GOLD.b,0.55f));
 
         // Title
-        var title = T(panel.transform,"DiffTitle","GOOBER DASH",
+        var title = T(panel.transform,"DiffTitle","SAKURA DASH",
                       new Vector2(0.5f,1f), new Vector2(0,-58), new Vector2(900,100), 90, TextAnchor.UpperCenter);
         title.color = UI_GOLD;
         var olD = title.gameObject.AddComponent<Outline>();
@@ -874,83 +987,109 @@ public class SceneSetup : Editor
                     new Vector2(0.5f,1f), new Vector2(0,-164), new Vector2(700,46), 34, TextAnchor.UpperCenter);
         sub.color = UI_TEXT_SEC; sub.fontStyle = FontStyle.Normal;
 
-        // 4 cards in 2×2 grid — dark surface with accent header
-        var defs = new (int idx, string name, Color accent, Vector2 pos, string d1, string d2, string icon)[]
+        // 4 difficulty cards in ONE row across the screen (landscape), tall & bold
+        var defs = new (int idx, string name, Color accent, int pips, string d1, string d2)[]
         {
-            (0,"EASY",   UI_GREEN,  new Vector2(-230, 110), "Bots play like beginners",  "Falls off edges, gets stuck",         "●"),
-            (1,"NORMAL", UI_ACCENT, new Vector2( 230, 110), "Balanced competition",      "Occasional fumbles — fair fight",     "◆"),
-            (2,"HARD",   UI_ORANGE, new Vector2(-230,-110), "Sharp & experienced play",  "Rare mistakes, reads gaps early",     "▲"),
-            (3,"ULTRA",  UI_RED,    new Vector2( 230,-110), "PERFECT professional play", "Never fails, uses every shortcut ☠", "★"),
+            (0,"EASY",   UI_GREEN,  1, "Beginner bots",  "Fall off, get stuck"),
+            (1,"NORMAL", UI_ACCENT, 2, "Balanced race",  "Fair fight, small slips"),
+            (2,"HARD",   UI_ORANGE, 3, "Sharp bots",     "Rarely miss, read gaps"),
+            (3,"ULTRA",  UI_RED,    4, "Flawless pros",  "Never fail, every shortcut"),
         };
 
-        foreach (var d in defs)
+        const float CW = 430f, CH = 380f, CGAP = 24f;
+        float x0 = -(1.5f * CW + 1.5f * CGAP);   // centre x of the leftmost card
+        for (int i = 0; i < defs.Length; i++)
         {
+            var d = defs[i];
+            var pos = new Vector2(x0 + i * (CW + CGAP), -24f);
+
             // Card outer glow
             var glow = new GameObject("DiffGlow_"+d.name);
             glow.transform.SetParent(panel.transform,false);
-            glow.AddComponent<UnityEngine.UI.Image>().color = new Color(d.accent.r,d.accent.g,d.accent.b,0.18f);
+            var glowImg = glow.AddComponent<UnityEngine.UI.Image>(); glowImg.color = new Color(d.accent.r,d.accent.g,d.accent.b,0.16f);
+            glowImg.sprite = RoundSprite(); glowImg.type = UnityEngine.UI.Image.Type.Sliced; glowImg.raycastTarget = false;
             var grt = glow.GetComponent<RectTransform>();
             grt.anchorMin = grt.anchorMax = grt.pivot = new Vector2(0.5f,0.5f);
-            grt.anchoredPosition = d.pos; grt.sizeDelta = new Vector2(408,204);
+            grt.anchoredPosition = pos; grt.sizeDelta = new Vector2(CW+18, CH+18);
 
             // Card surface
             var btnGO = new GameObject("DiffBtn_"+d.name);
             btnGO.transform.SetParent(panel.transform,false);
             var img = btnGO.AddComponent<UnityEngine.UI.Image>();
-            img.color = UI_BG_CARD;
+            img.color = UI_BG_CARD; img.sprite = RoundSprite(); img.type = UnityEngine.UI.Image.Type.Sliced;
             var btn = btnGO.AddComponent<UnityEngine.UI.Button>();
             btn.targetGraphic = img;
             var cols = btn.colors;
             cols.normalColor      = UI_BG_CARD;
-            cols.highlightedColor = new Color(d.accent.r*0.22f, d.accent.g*0.22f, d.accent.b*0.22f, 1f);
+            cols.highlightedColor = new Color(d.accent.r*0.30f, d.accent.g*0.30f, d.accent.b*0.30f, 1f);
             cols.pressedColor     = new Color(UI_BG_CARD.r*0.8f, UI_BG_CARD.g*0.8f, UI_BG_CARD.b*0.8f);
             cols.fadeDuration     = 0.08f;
             btn.colors = cols;
             var brt = btnGO.GetComponent<RectTransform>();
             brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f,0.5f);
-            brt.anchoredPosition = d.pos; brt.sizeDelta = new Vector2(400,196);
+            brt.anchoredPosition = pos; brt.sizeDelta = new Vector2(CW, CH);
 
-            // Accent header stripe (full width, top)
+            // Accent header block (top)
             var hdr = new GameObject("Hdr"); hdr.transform.SetParent(btnGO.transform,false);
-            hdr.AddComponent<UnityEngine.UI.Image>().color = new Color(d.accent.r,d.accent.g,d.accent.b,0.28f);
+            var hdrImg = hdr.AddComponent<UnityEngine.UI.Image>(); hdrImg.color = new Color(d.accent.r,d.accent.g,d.accent.b,0.30f);
+            hdrImg.sprite = RoundSprite(); hdrImg.type = UnityEngine.UI.Image.Type.Sliced; hdrImg.raycastTarget = false;
             var hrt = hdr.GetComponent<RectTransform>();
             hrt.anchorMin = new Vector2(0,1); hrt.anchorMax = new Vector2(1,1);
-            hrt.offsetMin = new Vector2(0,-58); hrt.offsetMax = Vector2.zero;
+            hrt.offsetMin = new Vector2(0,-100); hrt.offsetMax = Vector2.zero;
 
             // Top accent line
             var line = new GameObject("Line"); line.transform.SetParent(btnGO.transform,false);
             line.AddComponent<UnityEngine.UI.Image>().color = d.accent;
             var lrt = line.GetComponent<RectTransform>();
             lrt.anchorMin = new Vector2(0,1); lrt.anchorMax = new Vector2(1,1);
-            lrt.offsetMin = new Vector2(0,-3); lrt.offsetMax = Vector2.zero;
+            lrt.offsetMin = new Vector2(0,-5); lrt.offsetMax = Vector2.zero;
 
-            // Icon + title side by side in header
-            T(btnGO.transform,"Icon",d.icon,
-              new Vector2(0f,1f), new Vector2(22,-30), new Vector2(38,44), 32, TextAnchor.MiddleLeft)
-              .color = d.accent;
+            // Title centred in the header
             var tn = T(btnGO.transform,"BtnTitle",d.name,
-                       new Vector2(0f,1f), new Vector2(54,-12), new Vector2(300,56), 46, TextAnchor.UpperLeft);
-            tn.fontStyle = FontStyle.Bold; tn.color = UI_TEXT_PRI;
+                       new Vector2(0.5f,1f), new Vector2(0,-50), new Vector2(CW-20,88), 54, TextAnchor.MiddleCenter);
+            tn.fontStyle = FontStyle.Bold; tn.color = Color.white;
+            tn.verticalOverflow = VerticalWrapMode.Overflow; tn.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            // Divider
-            var div = new GameObject("Div"); div.transform.SetParent(btnGO.transform,false);
-            var divImg = div.AddComponent<UnityEngine.UI.Image>();
-            divImg.color = new Color(1,1,1,0.07f);
-            var drt = div.GetComponent<RectTransform>();
-            drt.anchorMin = new Vector2(0.04f,0.5f); drt.anchorMax = new Vector2(0.96f,0.5f);
-            drt.offsetMin = new Vector2(0,12); drt.offsetMax = new Vector2(0,13);
+            // Difficulty pips (filled up to this level)
+            for (int p = 0; p < 4; p++)
+            {
+                var pip = new GameObject("Pip"+p); pip.transform.SetParent(btnGO.transform,false);
+                pip.AddComponent<UnityEngine.UI.Image>().color =
+                    p < d.pips ? d.accent : new Color(1,1,1,0.12f);
+                var prt = pip.GetComponent<RectTransform>();
+                prt.anchorMin = prt.anchorMax = prt.pivot = new Vector2(0.5f,1f);
+                prt.sizeDelta = new Vector2(46,12);
+                prt.anchoredPosition = new Vector2((p-1.5f)*58f, -128f);
+            }
 
-            // Description lines
+            // Description lines (centred in the body)
             var d1T = T(btnGO.transform,"D1",d.d1,
-                        new Vector2(0.5f,0f), new Vector2(0,64), new Vector2(368,38), 26, TextAnchor.LowerCenter);
-            d1T.color = UI_TEXT_PRI; d1T.fontStyle = FontStyle.Normal;
+                        new Vector2(0.5f,0.5f), new Vector2(0,-18), new Vector2(CW-36,46), 32, TextAnchor.MiddleCenter);
+            d1T.color = Color.white; d1T.fontStyle = FontStyle.Bold;
 
             var d2T = T(btnGO.transform,"D2",d.d2,
-                        new Vector2(0.5f,0f), new Vector2(0,26), new Vector2(368,34), 22, TextAnchor.LowerCenter);
+                        new Vector2(0.5f,0.5f), new Vector2(0,-74), new Vector2(CW-36,44), 24, TextAnchor.UpperCenter);
             d2T.color = UI_TEXT_SEC; d2T.fontStyle = FontStyle.Normal;
 
             var db = btnGO.AddComponent<DifficultyButton>();
             db.diffIndex = d.idx;
+        }
+
+        // BACK button (top-left) → main menu
+        {
+            var backGO = new GameObject("DiffBack", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Button), typeof(MenuButton));
+            backGO.transform.SetParent(panel.transform,false);
+            var bkRt = backGO.GetComponent<RectTransform>();
+            bkRt.anchorMin = bkRt.anchorMax = bkRt.pivot = new Vector2(0,1);
+            bkRt.anchoredPosition = new Vector2(40,-36); bkRt.sizeDelta = new Vector2(170,72);
+            var bkImg = backGO.GetComponent<UnityEngine.UI.Image>(); bkImg.color = new Color(1,1,1,0.10f);
+            bkImg.sprite = RoundSprite(); bkImg.type = UnityEngine.UI.Image.Type.Sliced;
+            backGO.GetComponent<UnityEngine.UI.Button>().targetGraphic = bkImg;
+            backGO.GetComponent<MenuButton>().action = MenuButton.Action.DifficultyBack;
+            backGO.AddComponent<ButtonHover>();
+            var bkLbl = T(backGO.transform,"DiffBack_Lbl","< BACK",
+                          new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(170,56), 30, TextAnchor.MiddleCenter);
+            bkLbl.color = Color.white; bkLbl.fontStyle = FontStyle.Bold; bkLbl.raycastTarget = false;
         }
 
         return panel;
@@ -959,7 +1098,8 @@ public class SceneSetup : Editor
     // ── Main Menu Panel ────────────────────────────────────────
     static GameObject BuildMainMenuPanel(Transform root)
     {
-        var panel = Pan(root, "MainMenuPanel", UI_BG_DEEP, Vector2.zero, Vector2.one);
+        // Semi-transparent so the pixel-art night-town background shows through.
+        var panel = Pan(root, "MainMenuPanel", new Color(0.00f, 0.02f, 0.06f, 0.34f), Vector2.zero, Vector2.one);
 
         // Vignette — radial darkness from edges
         var vig = Pan(panel.transform, "MM_Vig",
@@ -988,13 +1128,8 @@ public class SceneSetup : Editor
                             new Vector2(0.5f,0.5f), new Vector2(0.5f,0.5f));
         SetAP(glowInner.GetComponent<RectTransform>(), new Vector2(0,195), new Vector2(620,120));
 
-        // Title text
-        var titleT = T(panel.transform,"MM_Title","GOOBER DASH",
-                       new Vector2(0.5f,1f), new Vector2(0,-60), new Vector2(1200,148), 120, TextAnchor.UpperCenter);
-        titleT.color = UI_GOLD;
-        var olT = titleT.gameObject.AddComponent<Outline>();
-        olT.effectColor    = new Color(0.6f, 0.25f, 0f, 0.50f);
-        olT.effectDistance = new Vector2(4,-4);
+        // Title — SAKURA DASH styled logo image
+        AddLogo(panel.transform, new Vector2(0.5f,1f), new Vector2(0,-20), 500f);
 
         // Gold dividers flanking subtitle
         UIHLine(panel.transform, new Vector2(0.5f,1f), new Vector2(-220,-218),
@@ -1004,22 +1139,33 @@ public class SceneSetup : Editor
 
         // Subtitle
         var subT = T(panel.transform,"MM_Sub","RACE  \u00b7  JUMP  \u00b7  WIN",
-                     new Vector2(0.5f,1f), new Vector2(0,-226), new Vector2(700,38), 26, TextAnchor.UpperCenter);
+                     new Vector2(0.5f,1f), new Vector2(0,-290), new Vector2(700,38), 26, TextAnchor.UpperCenter);
         subT.color = UI_TEXT_SEC;
         subT.fontStyle = FontStyle.Normal;
 
         // ── Buttons (wider, more space between) ───────────────────────
         MakeAccentBtn(panel.transform,"MM_Play","\u25b6  P L A Y",
                       MenuButton.Action.Play, UI_GREEN,
-                      new Vector2(0, 130), new Vector2(540,90));
+                      new Vector2(0, 186), new Vector2(560,84));
 
         MakeAccentBtn(panel.transform,"MM_Multi","\u25c6  M U L T I P L A Y E R",
                       MenuButton.Action.Multiplayer, UI_CYAN,
-                      new Vector2(0, 20), new Vector2(540,90));
+                      new Vector2(0, 92), new Vector2(560,84));
+
+        MakeAccentBtn(panel.transform,"MM_Create","+  C R E A T E   M A P",
+                      MenuButton.Action.Create, UI_ORANGE,
+                      new Vector2(0, -2), new Vector2(560,84));
+
+        MakeAccentBtn(panel.transform,"MM_Community","\u2605  C O M M U N I T Y   M A P S",
+                      MenuButton.Action.CommunityMaps, UI_GOLD,
+                      new Vector2(0, -96), new Vector2(560,84));
 
         MakeAccentBtn(panel.transform,"MM_Settings","\u2699  S E T T I N G S",
                       MenuButton.Action.Settings, UI_ACCENT,
-                      new Vector2(0,-90), new Vector2(540,90));
+                      new Vector2(0,-190), new Vector2(560,84));
+
+        // ── Character roster (pick your runner) ───────────────────────
+        BuildRosterRow(panel.transform);
 
         // Bottom accent line
         UIHLine(panel.transform, new Vector2(0.5f,0f), new Vector2(0,1),
@@ -1031,6 +1177,283 @@ public class SceneSetup : Editor
         ver.color = UI_TEXT_DIM;
         ver.fontStyle = FontStyle.Normal;
 
+        return panel;
+    }
+
+    // Row of selectable character portraits on the main menu (mockup #2 roster).
+    static void BuildRosterRow(Transform panel)
+    {
+        var lbl = T(panel, "MM_Roster", "CHOOSE YOUR RUNNER",
+                    new Vector2(0.5f,0.5f), new Vector2(0,-270), new Vector2(600,30), 20, TextAnchor.MiddleCenter);
+        lbl.color = UI_GOLD;
+
+        int n = CharacterRunner.SETS.Length;
+        string[] names = { "REN", "HANA", "GORO", "YUKI", "KENJI" };
+        float cw = 104f, ch = 118f, gap = 16f;
+        float total = n*cw + (n-1)*gap;
+        float x0 = -total/2f + cw/2f;
+        int cur = CharacterRunner.PlayerChoice >= 0 ? CharacterRunner.PlayerChoice : 0;
+
+        for (int i = 0; i < n; i++)
+        {
+            float x = x0 + i*(cw+gap);
+            var card = new GameObject("MM_Char"+i, typeof(RectTransform), typeof(Image));
+            card.transform.SetParent(panel, false);
+            var crt = card.GetComponent<RectTransform>();
+            crt.anchorMin = crt.anchorMax = new Vector2(0.5f,0.5f);
+            crt.pivot = new Vector2(0.5f,0.5f);
+            crt.anchoredPosition = new Vector2(x, -348);
+            crt.sizeDelta = new Vector2(cw, ch);
+            var bg = card.GetComponent<Image>();
+
+            var tex = Resources.Load<Texture2D>("Characters/"+CharacterRunner.SETS[i]+"_0");
+            var po = new GameObject("portrait", typeof(RectTransform), typeof(RawImage));
+            po.transform.SetParent(card.transform, false);
+            var prt = po.GetComponent<RectTransform>();
+            prt.anchorMin = prt.anchorMax = new Vector2(0.5f,0.5f);
+            prt.pivot = new Vector2(0.5f,0.5f);
+            float ar = (tex != null && tex.width > 0) ? (float)tex.height/tex.width : 0.8f;
+            float pw = cw-18f, ph = pw*ar;
+            if (ph > ch-14f) { ph = ch-14f; pw = (ar>0?ph/ar:pw); }
+            prt.sizeDelta = new Vector2(pw, ph);
+            prt.anchoredPosition = Vector2.zero;
+            var raw = po.GetComponent<RawImage>();
+            raw.texture = tex; raw.raycastTarget = false;
+
+            var nm = T(card.transform, "name", names[i % names.Length],
+                       new Vector2(0.5f,0f), new Vector2(0,-14), new Vector2(cw+20,22), 16, TextAnchor.UpperCenter);
+            nm.fontStyle = FontStyle.Normal;
+            var arrow = T(card.transform, "arrow", "▼",
+                          new Vector2(0.5f,1f), new Vector2(0,18), new Vector2(40,24), 20, TextAnchor.LowerCenter);
+            arrow.color = UI_GOLD;
+
+            var pick = card.AddComponent<CharacterPick>();
+            pick.index = i; pick.bg = bg;
+            pick.nameLabel = nm; pick.arrow = arrow.gameObject;
+            pick.SetSelected(i == cur);
+        }
+    }
+
+    static readonly string[] HERO_NAMES = { "REN", "HANA", "GORO", "YUKI", "KENJI" };
+
+    // Small icon button anchored anywhere (used for the settings gear).
+    static GameObject IconBtn(Transform parent, string name, string icon, MenuButton.Action action,
+                              Color col, Vector2 anchor, Vector2 pos, Vector2 size, bool arialIcon)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(MenuButton));
+        go.transform.SetParent(parent, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = anchor; rt.pivot = anchor; rt.anchoredPosition = pos; rt.sizeDelta = size;
+        var img = go.GetComponent<Image>(); img.color = col;
+        go.GetComponent<Button>().targetGraphic = img;
+        go.GetComponent<MenuButton>().action = action;
+        go.AddComponent<ButtonHover>();
+        var t = T(go.transform, "i", icon, new Vector2(0.5f,0.5f), Vector2.zero, size,
+                  Mathf.RoundToInt(size.y*0.52f), TextAnchor.MiddleCenter);
+        t.color = Color.white;
+        if (arialIcon) t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        return go;
+    }
+
+    // Landscape main menu (Kris mockup): hero center, profile top-left,
+    // coins+settings top-right, bottom action bar (HEROES/MAPS/VERSUS/RECORDS/PLAY).
+    static GameObject BuildMainMenuPanelV2(Transform root)
+    {
+        var PINK = new Color(233/255f, 30/255f, 99/255f, 1f);
+        var panel = Pan(root, "MainMenuPanel", new Color(0f, 0.01f, 0.04f, 0.10f), Vector2.zero, Vector2.one);
+
+        // ── Center hero (selected character, standing) ────────────────
+        var heroGO = new GameObject("MM_Hero", typeof(RectTransform), typeof(RawImage), typeof(MenuHero));
+        heroGO.transform.SetParent(panel.transform, false);
+        var heroRt = heroGO.GetComponent<RectTransform>();
+        heroRt.anchorMin = heroRt.anchorMax = new Vector2(0.5f,0f); heroRt.pivot = new Vector2(0.5f,0f);
+        heroRt.anchoredPosition = new Vector2(0,172); heroRt.sizeDelta = new Vector2(360,600);
+        heroGO.GetComponent<RawImage>().raycastTarget = false;
+        var hMH = heroGO.GetComponent<MenuHero>(); hMH.keepAspect = true; hMH.targetHeight = 600f; hMH.rimGlow = true;
+
+        AddLogo(panel.transform, new Vector2(0.5f,1f), new Vector2(0,-22), 340f);
+
+        // ── Top-left profile: circular avatar + ring + level + name + XP ──
+        var circTex = Resources.Load<Texture2D>("UI/circle_mask");
+        Sprite circSpr = circTex != null ? Sprite.Create(circTex, new Rect(0,0,circTex.width,circTex.height), new Vector2(0.5f,0.5f)) : null;
+
+        var maskGO = new GameObject("MM_Avatar", typeof(RectTransform), typeof(Image), typeof(Mask));
+        maskGO.transform.SetParent(panel.transform, false);
+        var mRt = maskGO.GetComponent<RectTransform>(); mRt.anchorMin = mRt.anchorMax = new Vector2(0,1); mRt.pivot = new Vector2(0,1); mRt.anchoredPosition = new Vector2(28,-22); mRt.sizeDelta = new Vector2(92,92);
+        var mImg = maskGO.GetComponent<Image>(); mImg.sprite = circSpr; mImg.color = new Color(0.06f,0.07f,0.16f,1f);
+        maskGO.GetComponent<Mask>().showMaskGraphic = true;
+        var avc = new GameObject("MM_AvatarImg", typeof(RectTransform), typeof(RawImage), typeof(MenuHero));
+        avc.transform.SetParent(maskGO.transform, false);
+        var avcRt = avc.GetComponent<RectTransform>(); avcRt.anchorMin = avcRt.anchorMax = new Vector2(0.5f,0.5f); avcRt.pivot = new Vector2(0.5f,0.5f); avcRt.anchoredPosition = new Vector2(0,-14);
+        avc.GetComponent<RawImage>().raycastTarget = false;
+        var avMH = avc.GetComponent<MenuHero>(); avMH.keepAspect = true; avMH.targetHeight = 116f;
+
+        var ring = new GameObject("MM_Ring", typeof(RectTransform), typeof(RawImage));
+        ring.transform.SetParent(panel.transform, false);
+        var rRt = ring.GetComponent<RectTransform>(); rRt.anchorMin = rRt.anchorMax = new Vector2(0,1); rRt.pivot = new Vector2(0,1); rRt.anchoredPosition = new Vector2(22,-16); rRt.sizeDelta = new Vector2(104,104);
+        var rRaw = ring.GetComponent<RawImage>(); rRaw.texture = Resources.Load<Texture2D>("UI/avatar_ring"); rRaw.raycastTarget = false;
+
+        var badge = new GameObject("MM_Lvl", typeof(RectTransform), typeof(Image));
+        badge.transform.SetParent(panel.transform, false);
+        var bRt = badge.GetComponent<RectTransform>(); bRt.anchorMin = bRt.anchorMax = new Vector2(0,1); bRt.pivot = new Vector2(0.5f,0.5f); bRt.anchoredPosition = new Vector2(62,-112); bRt.sizeDelta = new Vector2(40,40);
+        var bImg = badge.GetComponent<Image>(); bImg.sprite = circSpr; bImg.color = UI_GOLD;
+        var lvlT = T(badge.transform,"lvl","8",new Vector2(0.5f,0.5f),Vector2.zero,new Vector2(40,40),22,TextAnchor.MiddleCenter); lvlT.color = new Color(0.12f,0.06f,0f); lvlT.fontStyle = FontStyle.Bold;
+
+        var nameT = T(panel.transform,"MM_Name","Amal",new Vector2(0,1),new Vector2(140,-26),new Vector2(320,38),30,TextAnchor.UpperLeft); nameT.color = Color.white; nameT.fontStyle = FontStyle.Bold;
+        var nSh = nameT.gameObject.AddComponent<Shadow>(); nSh.effectColor = new Color(0,0,0,0.6f); nSh.effectDistance = new Vector2(0,-2);
+
+        var xpTrack = Pan(panel.transform,"MM_Xp",new Color(0,0,0,0.5f),new Vector2(0,1),new Vector2(0,1));
+        var xrt = xpTrack.GetComponent<RectTransform>(); xrt.pivot = new Vector2(0,1); xrt.anchoredPosition = new Vector2(140,-76); xrt.sizeDelta = new Vector2(250,18);
+        var xpFill = Pan(xpTrack.transform,"f",UI_CYAN,new Vector2(0,0),new Vector2(0,1));
+        var xf = xpFill.GetComponent<RectTransform>(); xf.pivot = new Vector2(0,0.5f); xf.anchorMin = new Vector2(0,0); xf.anchorMax = new Vector2(0,1); xf.offsetMin = Vector2.zero; xf.offsetMax = Vector2.zero; xf.sizeDelta = new Vector2(155,0);
+
+        // ── Top-right coins + settings gear ───────────────────────────
+        var setGo = new GameObject("MM_Settings", typeof(RectTransform), typeof(Image), typeof(Button), typeof(MenuButton));
+        setGo.transform.SetParent(panel.transform, false);
+        var sgRt = setGo.GetComponent<RectTransform>(); sgRt.anchorMin = sgRt.anchorMax = new Vector2(1,1); sgRt.pivot = new Vector2(1,1); sgRt.anchoredPosition = new Vector2(-28,-24); sgRt.sizeDelta = new Vector2(64,64);
+        var sgImg = setGo.GetComponent<Image>(); sgImg.color = new Color(1,1,1,0f);
+        setGo.GetComponent<Button>().targetGraphic = sgImg;
+        setGo.GetComponent<MenuButton>().action = MenuButton.Action.Settings;
+        setGo.AddComponent<ButtonHover>();
+        var gi = new GameObject("gear", typeof(RectTransform), typeof(RawImage)); gi.transform.SetParent(setGo.transform, false);
+        var giRt = gi.GetComponent<RectTransform>(); giRt.anchorMin = giRt.anchorMax = new Vector2(0.5f,0.5f); giRt.pivot = new Vector2(0.5f,0.5f); giRt.sizeDelta = new Vector2(52,52); giRt.anchoredPosition = Vector2.zero;
+        var giRaw = gi.GetComponent<RawImage>(); giRaw.texture = Resources.Load<Texture2D>("UI/gear"); giRaw.raycastTarget = false;
+
+        // divider between coins and gear
+        var cDiv = T(panel.transform,"MM_CDiv","|",new Vector2(1,1),new Vector2(-82,-20),new Vector2(20,56),34,TextAnchor.UpperCenter); cDiv.color = new Color(1,1,1,0.3f);
+        var coinIc = new GameObject("MM_CoinIc", typeof(RectTransform), typeof(RawImage)); coinIc.transform.SetParent(panel.transform, false);
+        var ciRt = coinIc.GetComponent<RectTransform>(); ciRt.anchorMin = ciRt.anchorMax = new Vector2(1,1); ciRt.pivot = new Vector2(1,0.5f); ciRt.anchoredPosition = new Vector2(-228,-46); ciRt.sizeDelta = new Vector2(44,44);
+        var ciRaw = coinIc.GetComponent<RawImage>(); ciRaw.texture = Resources.Load<Texture2D>("UI/ic_coin"); ciRaw.raycastTarget = false;
+        var coinT = T(panel.transform,"MM_Coins","1 250",new Vector2(1,1),new Vector2(-104,-24),new Vector2(118,48),30,TextAnchor.UpperRight); coinT.color = Color.white; coinT.fontStyle = FontStyle.Bold;
+
+        // ── Bottom action bar: one dark bar, icon+label items, pink PLAY ──
+        var bar = Pan(panel.transform,"MM_Bar", new Color(0.03f,0.03f,0.06f,0.92f), new Vector2(0,0), new Vector2(1,0));
+        var barRt = bar.GetComponent<RectTransform>(); barRt.pivot = new Vector2(0.5f,0); barRt.offsetMin = Vector2.zero; barRt.offsetMax = new Vector2(0,148);
+        var edge = Pan(bar.transform,"MM_BarEdge", new Color(PINK.r,PINK.g,PINK.b,0.95f), new Vector2(0,1), new Vector2(1,1));
+        var eRt = edge.GetComponent<RectTransform>(); eRt.pivot = new Vector2(0.5f,1); eRt.sizeDelta = new Vector2(0,4); eRt.anchoredPosition = Vector2.zero;
+
+        const float IC = 70f, LBLSZ = 42f, GAP = 86f;
+        float bx = 72f;
+        void BarItem(string nm, string tex, string lbl, MenuButton.Action act, float lblW) {
+            var go = new GameObject(nm, typeof(RectTransform), typeof(Image), typeof(Button), typeof(MenuButton));
+            go.transform.SetParent(bar.transform, false);
+            float w = IC + 20 + lblW;
+            var rt = go.GetComponent<RectTransform>(); rt.anchorMin = rt.anchorMax = new Vector2(0,0.5f); rt.pivot = new Vector2(0,0.5f); rt.anchoredPosition = new Vector2(bx,0); rt.sizeDelta = new Vector2(w,110);
+            var bg = go.GetComponent<Image>(); bg.color = new Color(1,1,1,0f);
+            go.GetComponent<Button>().targetGraphic = bg;
+            go.GetComponent<MenuButton>().action = act;
+            go.AddComponent<ButtonHover>();
+            var ic = new GameObject("ic", typeof(RectTransform), typeof(RawImage)); ic.transform.SetParent(go.transform, false);
+            var icRt = ic.GetComponent<RectTransform>(); icRt.anchorMin = icRt.anchorMax = new Vector2(0,0.5f); icRt.pivot = new Vector2(0,0.5f); icRt.anchoredPosition = new Vector2(0,0); icRt.sizeDelta = new Vector2(IC,IC);
+            var icR = ic.GetComponent<RawImage>(); icR.texture = Resources.Load<Texture2D>(tex); icR.raycastTarget = false;
+            var t = T(go.transform, nm+"_Lbl", lbl, new Vector2(0,0.5f), new Vector2(IC+20,0), new Vector2(lblW+40,52), (int)LBLSZ, TextAnchor.MiddleLeft);
+            t.color = Color.white; t.fontStyle = FontStyle.Bold; t.raycastTarget = false;
+            bx += w + GAP;
+            var dv = T(bar.transform, nm+"_Div", "/", new Vector2(0,0.5f), new Vector2(bx-GAP/2-6,2), new Vector2(30,64), 48, TextAnchor.MiddleCenter);
+            dv.color = new Color(1,1,1,0.22f); dv.raycastTarget = false;
+        }
+        BarItem("MM_Heroes",  "UI/ic_heroes",  "HEROES",  MenuButton.Action.Heroes,        180);
+        BarItem("MM_Maps",    "UI/ic_maps",    "MAPS",    MenuButton.Action.CommunityMaps, 130);
+        BarItem("MM_Records", "UI/ic_records", "RECORDS", MenuButton.Action.Records,       205);
+
+        // PLAY — pink angled panel with racing stripes
+        var play = new GameObject("MM_Play", typeof(RectTransform), typeof(RawImage), typeof(Button), typeof(MenuButton));
+        play.transform.SetParent(bar.transform, false);
+        var plRt = play.GetComponent<RectTransform>(); plRt.anchorMin = plRt.anchorMax = new Vector2(1,0.5f); plRt.pivot = new Vector2(1,0.5f); plRt.anchoredPosition = new Vector2(0,0); plRt.sizeDelta = new Vector2(520,148);
+        var plRaw = play.GetComponent<RawImage>(); plRaw.texture = Resources.Load<Texture2D>("UI/play_panel");
+        play.GetComponent<Button>().targetGraphic = plRaw;
+        play.GetComponent<MenuButton>().action = MenuButton.Action.Play;
+        play.AddComponent<ButtonHover>();
+        var pic = new GameObject("MM_PlayIc", typeof(RectTransform), typeof(RawImage)); pic.transform.SetParent(play.transform, false);
+        var picRt = pic.GetComponent<RectTransform>(); picRt.anchorMin = picRt.anchorMax = new Vector2(0.5f,0.5f); picRt.pivot = new Vector2(0.5f,0.5f); picRt.anchoredPosition = new Vector2(44,2); picRt.sizeDelta = new Vector2(52,52);
+        var picR = pic.GetComponent<RawImage>(); picR.texture = Resources.Load<Texture2D>("UI/ic_play"); picR.raycastTarget = false;
+        var plLbl = T(play.transform,"MM_Play_Lbl","PLAY", new Vector2(0.5f,0.5f), new Vector2(96,0), new Vector2(280,60), 48, TextAnchor.MiddleLeft);
+        plLbl.color = Color.white; plLbl.fontStyle = FontStyle.Bold; plLbl.raycastTarget = false;
+
+        var ver = T(panel.transform,"MM_Ver", VERSION,
+                    new Vector2(0,0), new Vector2(10,6), new Vector2(300,18), 12, TextAnchor.LowerLeft);
+        ver.color = new Color(1,1,1,0.25f); ver.fontStyle = FontStyle.Normal; ver.raycastTarget = false;
+        return panel;
+    }
+
+    // Character-select overlay opened by HEROES.
+    static GameObject BuildCharSelectPanel(Transform root)
+    {
+        var panel = Pan(root, "CharSelectPanel", new Color(0f, 0.015f, 0.05f, 0.92f), Vector2.zero, Vector2.one);
+
+        var title = T(panel.transform,"CS_Title","CHOOSE YOUR HERO",
+                      new Vector2(0.5f,1f), new Vector2(0,-60), new Vector2(900,64), 48, TextAnchor.UpperCenter);
+        title.color = UI_GOLD; title.fontStyle = FontStyle.Bold;
+
+        int n = CharacterRunner.SETS.Length;
+        float cw = 220f, ch = 300f, gap = 28f;
+        float total = n*cw + (n-1)*gap;
+        float x0 = -total/2f + cw/2f;
+        int cur = CharacterRunner.PlayerChoice >= 0 ? CharacterRunner.PlayerChoice : 0;
+
+        for (int i = 0; i < n; i++)
+        {
+            float x = x0 + i*(cw+gap);
+            var card = new GameObject("CS_Char"+i, typeof(RectTransform), typeof(Image));
+            card.transform.SetParent(panel.transform, false);
+            var ccrt = card.GetComponent<RectTransform>();
+            ccrt.anchorMin = ccrt.anchorMax = new Vector2(0.5f,0.5f); ccrt.pivot = new Vector2(0.5f,0.5f);
+            ccrt.anchoredPosition = new Vector2(x, 10); ccrt.sizeDelta = new Vector2(cw, ch);
+            var bg = card.GetComponent<Image>();
+
+            var tex = Resources.Load<Texture2D>("Characters/"+CharacterRunner.SETS[i]+"_0");
+            var po = new GameObject("portrait", typeof(RectTransform), typeof(RawImage));
+            po.transform.SetParent(card.transform, false);
+            var pprt = po.GetComponent<RectTransform>();
+            pprt.anchorMin = pprt.anchorMax = new Vector2(0.5f,0.5f); pprt.pivot = new Vector2(0.5f,0.5f);
+            float ar = (tex != null && tex.width > 0) ? (float)tex.height/tex.width : 0.8f;
+            float pw = cw-36f, ph = pw*ar;
+            if (ph > ch-40f) { ph = ch-40f; pw = (ar>0?ph/ar:pw); }
+            pprt.sizeDelta = new Vector2(pw, ph); pprt.anchoredPosition = new Vector2(0,16);
+            var raw = po.GetComponent<RawImage>(); raw.texture = tex; raw.raycastTarget = false;
+
+            var nm = T(card.transform,"name",HERO_NAMES[i % HERO_NAMES.Length],
+                       new Vector2(0.5f,0f), new Vector2(0,-6), new Vector2(cw,34), 24, TextAnchor.UpperCenter);
+            nm.fontStyle = FontStyle.Bold;
+            var arrow = T(card.transform,"arrow","▼",
+                          new Vector2(0.5f,1f), new Vector2(0,26), new Vector2(50,32), 26, TextAnchor.LowerCenter);
+            arrow.color = UI_GOLD;
+
+            var pick = card.AddComponent<CharacterPick>();
+            pick.index = i; pick.bg = bg; pick.nameLabel = nm; pick.arrow = arrow.gameObject;
+            pick.SetSelected(i == cur);
+        }
+
+        MakeAccentBtn(panel.transform,"CS_Back","←  BACK", MenuButton.Action.CharSelectBack, UI_ACCENT,
+                      Vector2.zero, new Vector2(300,88));
+        var backRt = panel.transform.Find("CS_Back").GetComponent<RectTransform>();
+        backRt.anchorMin = backRt.anchorMax = new Vector2(0.5f,0); backRt.pivot = new Vector2(0.5f,0.5f); backRt.anchoredPosition = new Vector2(0,72);
+        return panel;
+    }
+
+    // Opaque loading screen shown between the menu and the game (so the game
+    // world only appears once play actually begins — no mixing with the menu).
+    static GameObject BuildLoadingPanel(Transform root)
+    {
+        var panel = Pan(root, "LoadingPanel", new Color(0.02f, 0.03f, 0.08f, 1f), Vector2.zero, Vector2.one);
+        AddLogo(panel.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 210), 460f);
+
+        var lab = T(panel.transform, "LD_Txt", "LOADING",
+                    new Vector2(0.5f, 0.5f), new Vector2(0, -120), new Vector2(620, 50), 32, TextAnchor.MiddleCenter);
+        lab.color = UI_GOLD; lab.fontStyle = FontStyle.Normal;
+
+        var track = Pan(panel.transform, "LD_Track", new Color(1f, 1f, 1f, 0.10f),
+                        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+        var trt = track.GetComponent<RectTransform>();
+        trt.sizeDelta = new Vector2(560, 12); trt.anchoredPosition = new Vector2(0, -175);
+
+        var fill = Pan(track.transform, "LD_Fill", UI_GOLD, new Vector2(0, 0), new Vector2(0, 1));
+        var frt = fill.GetComponent<RectTransform>();
+        frt.anchorMin = new Vector2(0, 0); frt.anchorMax = new Vector2(0, 1); frt.pivot = new Vector2(0, 0.5f);
+        frt.offsetMin = Vector2.zero; frt.offsetMax = Vector2.zero; frt.sizeDelta = new Vector2(0, 0);
+
+        var ls = panel.AddComponent<LoadingScreen>();
+        ls.fill = frt; ls.label = lab; ls.trackWidth = 560f;
         return panel;
     }
 
@@ -1499,7 +1922,8 @@ public class SceneSetup : Editor
     // hides it and shows MainMenu on first touch / tap.
     static void BuildOnboardingPanel(Transform canvasRoot)
     {
-        var panel = Pan(canvasRoot, "OnboardingPanel", UI_BG_DEEP, Vector2.zero, Vector2.one);
+        // Semi-transparent so the pixel-art night-town background shows through on first launch.
+        var panel = Pan(canvasRoot, "OnboardingPanel", new Color(0.00f, 0.02f, 0.06f, 0.24f), Vector2.zero, Vector2.one);
 
         // ── Layer 1: deep space gradient illusion ──────────────────────────────
         // Bottom-fade: darker at the very bottom (ground)
@@ -1589,14 +2013,8 @@ public class SceneSetup : Editor
                             new Vector2(0.5f,0.5f), new Vector2(0.5f,0.5f));
         SetAP(glowInner.GetComponent<RectTransform>(), new Vector2(0,170), new Vector2(640,130));
 
-        // Game title — large and bold
-        var title = T(panel.transform,"OB_Title","GOOBER DASH",
-                      new Vector2(0.5f,0.5f), new Vector2(0,170), new Vector2(1200,148),
-                      120, TextAnchor.MiddleCenter);
-        title.color = UI_GOLD;
-        var olTitle = title.gameObject.AddComponent<Outline>();
-        olTitle.effectColor = new Color(0.7f,0.28f,0f,0.55f);
-        olTitle.effectDistance = new Vector2(4,-4);
+        // Game title — SAKURA DASH styled logo image
+        AddLogo(panel.transform, new Vector2(0.5f,0.5f), new Vector2(0,250), 560f);
 
         // Gold dividers flanking tagline
         UIHLine(panel.transform, new Vector2(0.5f,0.5f), new Vector2(-235,68),
@@ -1697,7 +2115,7 @@ public class SceneSetup : Editor
         var phGO = new GameObject("Placeholder"); phGO.transform.SetParent(go.transform, false);
         var phT  = phGO.AddComponent<Text>();
         phT.text = placeholder;
-        phT.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        phT.font = UIFont();
         phT.fontSize = 22; phT.alignment = TextAnchor.MiddleCenter;
         phT.color = new Color(0.40f, 0.50f, 0.65f, 0.75f); phT.fontStyle = FontStyle.Italic;
         var phRt = phGO.GetComponent<RectTransform>();
@@ -1707,7 +2125,7 @@ public class SceneSetup : Editor
         // Text
         var tGO = new GameObject("Text"); tGO.transform.SetParent(go.transform, false);
         var tT  = tGO.AddComponent<Text>();
-        tT.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        tT.font = UIFont();
         tT.fontSize = 22; tT.alignment = TextAnchor.MiddleCenter; tT.color = Color.white;
         var tRt = tGO.GetComponent<RectTransform>();
         tRt.anchorMin = Vector2.zero; tRt.anchorMax = Vector2.one;
@@ -1731,14 +2149,14 @@ public class SceneSetup : Editor
 
         // Shadow / drop-offset layer (slightly larger, darker, behind)
         var shadow = new GameObject(name + "_Shadow"); shadow.transform.SetParent(go.transform, false);
-        shadow.AddComponent<Image>().color = new Color(accent.r * 0.28f, accent.g * 0.28f, accent.b * 0.28f, 0.80f);
+        var shImg = shadow.AddComponent<Image>(); shImg.color = new Color(0,0,0,0.40f); shImg.sprite = RoundSprite(); shImg.type = Image.Type.Sliced; shImg.raycastTarget = false;
         var shRt = shadow.GetComponent<RectTransform>();
         shRt.anchorMin = Vector2.zero; shRt.anchorMax = Vector2.one;
         shRt.offsetMin = new Vector2(0, -6); shRt.offsetMax = new Vector2(0, -6);
 
         // Bottom-edge depth band (darker stripe at the bottom, like a pressed pill)
         var bot = new GameObject(name + "_BotEdge"); bot.transform.SetParent(go.transform, false);
-        bot.AddComponent<Image>().color = new Color(accent.r * 0.45f, accent.g * 0.45f, accent.b * 0.45f, 1f);
+        var botImg = bot.AddComponent<Image>(); botImg.color = new Color(0,0,0,0.22f); botImg.sprite = RoundSprite(); botImg.type = Image.Type.Sliced; botImg.raycastTarget = false;
         var botRt = bot.GetComponent<RectTransform>();
         botRt.anchorMin = new Vector2(0,0); botRt.anchorMax = new Vector2(1,0);
         botRt.pivot = new Vector2(0.5f,0);
@@ -1747,7 +2165,7 @@ public class SceneSetup : Editor
 
         // Main fill — full accent color
         var img = go.AddComponent<Image>();
-        img.color = accent;
+        img.color = Color.white; img.sprite = RoundSprite(); img.type = Image.Type.Sliced;
         var btn = go.AddComponent<Button>();
         btn.targetGraphic = img;
         var bc = btn.colors;
@@ -1763,7 +2181,7 @@ public class SceneSetup : Editor
 
         // Top highlight — bright thin strip for sheen
         var hi = new GameObject(name + "_Hi"); hi.transform.SetParent(go.transform, false);
-        hi.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.18f);
+        var hiImg = hi.AddComponent<Image>(); hiImg.color = new Color(1f,1f,1f,0.15f); hiImg.sprite = RoundSprite(); hiImg.type = Image.Type.Sliced; hiImg.raycastTarget = false;
         var hiRt = hi.GetComponent<RectTransform>();
         hiRt.anchorMin = new Vector2(0,1); hiRt.anchorMax = new Vector2(1,1);
         hiRt.pivot = new Vector2(0.5f,1);
@@ -1774,11 +2192,14 @@ public class SceneSetup : Editor
         var lblGO = new GameObject(name + "_Lbl"); lblGO.transform.SetParent(go.transform, false);
         var lbl = lblGO.AddComponent<Text>();
         lbl.text = label.TrimStart('\u25b6','\u25c6','\u2699','\u2190','\u2302','\u21ba','\u21c4',' ');
-        lbl.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        lbl.font = UIFont();
         lbl.fontSize  = Mathf.Clamp(Mathf.RoundToInt(size.y * 0.46f), 24, 52);
         lbl.fontStyle = FontStyle.Bold;
         lbl.alignment = TextAnchor.MiddleCenter;
         lbl.color = Color.white;
+        lbl.horizontalOverflow = HorizontalWrapMode.Overflow;   // never truncate-cull the label
+        lbl.verticalOverflow   = VerticalWrapMode.Overflow;
+        lbl.raycastTarget = false;
         var sh = lblGO.AddComponent<Shadow>();
         sh.effectColor = new Color(0f, 0f, 0f, 0.60f);
         sh.effectDistance = new Vector2(0, -3);
@@ -1915,7 +2336,7 @@ public class SceneSetup : Editor
         var lbl = lgo.AddComponent<Text>();
         lbl.text = text; lbl.fontSize = fontSize; lbl.color = UI_TEXT_PRI;
         lbl.fontStyle = FontStyle.Bold; lbl.alignment = TextAnchor.MiddleLeft;
-        lbl.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        lbl.font = UIFont();
         var sh = lgo.AddComponent<Shadow>();
         sh.effectColor = new Color(0,0,0,0.8f); sh.effectDistance = new Vector2(1,-1);
         var lrt = lgo.GetComponent<RectTransform>();
@@ -1946,15 +2367,19 @@ public class SceneSetup : Editor
     {
         var go = GO(n, p, s); go.layer = groundLayer;
         Sr(go, c, 0); go.AddComponent<BoxCollider2D>();
-        // Top light strip
+        // Stone texture (visual only, over the base color) — natural stone tint, not the zone green
+        TileOverlay(n+"_tex", p, s, new Color(0.72f, 0.75f, 0.82f), false, 0);
+        // Top light strip — light stone cap
         var top = GO(n+"_t", new Vector3(p.x, p.y+s.y*.42f, p.z-.05f), new Vector3(s.x, s.y*.18f,1));
-        Sr(top, Lighter(c,.12f), 1);
+        Sr(top, new Color(0.88f, 0.90f, 0.96f), 1);
     }
 
     static void Plt(string n, Vector3 p, Vector3 s, Color body, Color top)
     {
         var go = GO(n, p, s); go.layer = groundLayer;
         Sr(go, body, 0); go.AddComponent<BoxCollider2D>();
+        // Wood texture (visual only, over the base color) — natural wood tint
+        TileOverlay(n+"_tex", p, s, new Color(0.96f, 0.90f, 0.82f), true, 0);
         var t = GO(n+"_t", new Vector3(p.x, p.y+s.y*.42f, p.z-.05f), new Vector3(s.x, s.y*.24f,1));
         Sr(t, top, 1);
     }
@@ -2066,7 +2491,10 @@ public class SceneSetup : Editor
         var t = go.AddComponent<Text>();
         t.text = content; t.fontSize = fs; t.color = Color.white;
         t.fontStyle = FontStyle.Bold; t.alignment = align;
-        t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        // Never let a line get culled when it's a hair taller than its box (uGUI Truncate
+        // hides the whole line) — overflow downward instead. Caused missing titles (2026-12-17).
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.font = UIFont();
         var sh = go.AddComponent<Shadow>();
         sh.effectColor = new Color(0,0,0,.9f); sh.effectDistance = new Vector2(2,-2);
         var rt = t.GetComponent<RectTransform>();
@@ -2091,6 +2519,95 @@ public class SceneSetup : Editor
         var px = new Color[16]; for (int i=0;i<16;i++) px[i]=c;
         tex.SetPixels(px); tex.Apply();
         return Sprite.Create(tex, new Rect(0,0,4,4), new Vector2(.5f,.5f), 4);
+    }
+
+    // Shared rounded-rect 9-slice sprite (white, tint per use) for the unified UI kit.
+    static Sprite _roundSp;
+    static Sprite RoundSprite()
+    {
+        if (_roundSp != null) return _roundSp;
+        var tex = Resources.Load<Texture2D>("UI/ui_round");
+        if (tex == null) return null;
+        _roundSp = Sprite.Create(tex, new Rect(0,0,tex.width,tex.height),
+                                 new Vector2(.5f,.5f), 100f, 0,
+                                 SpriteMeshType.FullRect, new Vector4(17,17,17,17));
+        return _roundSp;
+    }
+
+    // Tileable pixel textures (stone for ground, wood for platforms). Visual-only
+    // overlay children so the base collider sprite is untouched (gameplay unchanged).
+    static Sprite _stoneSprite, _woodSprite;
+    static Sprite LoadTile(string resPath, ref Sprite cache)
+    {
+        if (cache != null) return cache;
+        var tex = Resources.Load<Texture2D>(resPath);
+        if (tex == null) return null;
+        tex.filterMode = FilterMode.Point;
+        tex.wrapMode   = TextureWrapMode.Repeat;
+        cache = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
+                              new Vector2(0.5f, 0.5f), tex.width, 0, SpriteMeshType.FullRect);
+        return cache;
+    }
+    static void TileOverlay(string n, Vector3 p, Vector3 s, Color tint, bool wood, int order)
+    {
+        var tile = wood ? LoadTile("Textures/wood", ref _woodSprite)
+                        : LoadTile("Textures/stone", ref _stoneSprite);
+        if (tile == null) return;
+        var go = new GameObject(n);
+        go.transform.position   = new Vector3(p.x, p.y, p.z - 0.03f);
+        go.transform.localScale = Vector3.one;
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite    = tile;
+        sr.drawMode  = SpriteDrawMode.Tiled;
+        sr.tileMode  = SpriteTileMode.Continuous;
+        sr.size      = new Vector2(s.x, s.y);
+        sr.color     = tint;
+        sr.sortingOrder = order;
+    }
+
+    // UI font — proper game font (TitanOne) instead of Arial; falls back if missing.
+    static Font _uiFont;
+    static Font UIFont()
+    {
+        if (_uiFont != null) return _uiFont;
+        // RussoOne: bold, sporty, matches Kris's reference better than rounded TitanOne,
+        // and has Latin+Cyrillic (ready for Russian). English labels for now (Kris 2026-12-17).
+        _uiFont = Resources.Load<Font>("Fonts/RussoOne");
+        if (_uiFont == null) _uiFont = Resources.Load<Font>("Fonts/TitanOne");
+        if (_uiFont == null) _uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        return _uiFont;
+    }
+
+    // Soft radial disc (for glows behind UI like the countdown number).
+    static Sprite _disc;
+    static Sprite Disc()
+    {
+        if (_disc != null) return _disc;
+        int n = 128;
+        var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+        var px = new Color[n * n];
+        float c = (n - 1) / 2f;
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
+                float a = Mathf.Clamp01(1f - d); a *= a;
+                px[y * n + x] = new Color(1f, 1f, 1f, a);
+            }
+        tex.SetPixels(px); tex.Apply();
+        _disc = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+        return _disc;
+    }
+
+    static void Glow(Transform parent, float size, Color col)
+    {
+        var go = new GameObject("Glow", typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(size, size);
+        var img = go.GetComponent<Image>();
+        img.sprite = Disc(); img.color = col; img.raycastTarget = false;
     }
 
     // Shared white sprite — color is stored in SpriteRenderer.color so
