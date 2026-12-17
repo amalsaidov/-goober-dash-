@@ -865,9 +865,9 @@ public class SceneSetup : Editor
     }
 
     // SAKURA DASH styled logo (cream + outline, pre-rendered PNG) as a title image.
-    static void AddLogo(Transform parent, Vector2 anchor, Vector2 anchoredPos, float width)
+    static void AddLogo(Transform parent, Vector2 anchor, Vector2 anchoredPos, float width, string res = "UI/sakura_logo2")
     {
-        var tex = Resources.Load<Texture2D>("UI/sakura_logo");
+        var tex = Resources.Load<Texture2D>(res);
         float aspect = (tex != null && tex.height > 0) ? (float)tex.width / tex.height : 2.076f;
         var go = new GameObject("GameLogo", typeof(RectTransform), typeof(RawImage));
         go.transform.SetParent(parent, false);
@@ -1256,11 +1256,12 @@ public class SceneSetup : Editor
         heroGO.transform.SetParent(panel.transform, false);
         var heroRt = heroGO.GetComponent<RectTransform>();
         heroRt.anchorMin = heroRt.anchorMax = new Vector2(0.5f,0f); heroRt.pivot = new Vector2(0.5f,0f);
-        heroRt.anchoredPosition = new Vector2(0,172); heroRt.sizeDelta = new Vector2(360,600);
+        heroRt.anchoredPosition = new Vector2(40,160); heroRt.sizeDelta = new Vector2(280,690);
         heroGO.GetComponent<RawImage>().raycastTarget = false;
-        var hMH = heroGO.GetComponent<MenuHero>(); hMH.keepAspect = true; hMH.targetHeight = 600f; hMH.rimGlow = true;
+        var hMH = heroGO.GetComponent<MenuHero>(); hMH.keepAspect = true; hMH.targetHeight = 690f; hMH.rimGlow = true;
 
-        AddLogo(panel.transform, new Vector2(0.5f,1f), new Vector2(0,-22), 340f);
+        // Logo v2 (reference style), left of the hero
+        AddLogo(panel.transform, new Vector2(0f,1f), new Vector2(430,-170), 660f, "UI/sakura_logo2");
 
         // ── Top-left profile: circular avatar + ring + level + name + XP ──
         var circTex = Resources.Load<Texture2D>("UI/circle_mask");
@@ -2431,7 +2432,7 @@ public class SceneSetup : Editor
     static void CP(string n, Vector3 p)
     {
         var go = GO(n, p, new Vector3(0.4f, 9f, 1));
-        Sr(go, new Color(1f,1f,.3f,.20f), -1);
+        Sr(go, new Color(1f,1f,.3f,0f), -1);   // invisible trigger (was a tall yellow/green bar)
         var c = go.AddComponent<BoxCollider2D>(); c.isTrigger = true;
         go.AddComponent<Checkpoint>();
     }

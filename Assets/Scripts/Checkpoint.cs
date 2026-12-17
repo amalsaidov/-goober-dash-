@@ -15,7 +15,7 @@ public class Checkpoint : MonoBehaviour
         {
             used = true;
             pc.UpdateSpawnPoint(transform.position + Vector3.up * 2f);
-            if (sr) sr.color = new Color(0.2f, 1f, 0.4f, 0.6f);
+            if (sr) sr.color = new Color(0.2f, 1f, 0.4f, 0.10f);   // faint: the tall bright bars looked like glitches
         }
     }
 }
