@@ -137,6 +137,11 @@ layered mountains, wet reflective stone. Deep night-blue + sakura-pink + warm la
     `MakeAccentBtn` at runtime. So to change a menu label, edit the value in `LocalizationManager._t`
     (EN+RU), not just the `MakeAccentBtn` arg. New buttons need a key there + an entry in `PostLocalize`'s `nameMap`.
     Cyrillic renders fine in TitanOne (RU localization works).
+  12. (2026-12-17, iter 7, VER 20261217u) **Unified SAKURA UI KIT** on every screen (Kris: menus must match the main page).
+     Editor side: `K_*` colours + `KitTitle/KitSub/KitPanel/KitBack/KitRound` in SceneSetup; `MakeAccentBtn` = pink primary
+     (green/gold accents) or glass+pink-rim secondary. Runtime side: `Assets/Scripts/UIKit.cs` (same palette, RussoOne,
+     rounded sprite) used by CommunityMaps + LevelEditor. ⚠️ RussoOne lacks ▶ ← ★ ⌂ ↺ glyphs → never put them in labels.
+     Settings = 2-column, main menu hidden while open. MULTI back in the bottom bar (`UI/ic_multi.png`).
 - 🖼️ **AI image generation now WORKS** (2026-12-17) — OpenAI `gpt-image-2.6-flare` via
   `/Users/mac/goober-diag/gen_image.py` (`gen "<prompt>" out.png …` — prompt FIRST; `edit out.png "<prompt>" ref…` —
   out FIRST; `--transparent` needs output_format=png, already set). Clean subject cutouts via **rembg** venv
