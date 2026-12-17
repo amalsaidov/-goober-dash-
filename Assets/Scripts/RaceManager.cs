@@ -139,6 +139,13 @@ public class RaceManager : MonoBehaviour
     void StartRace()
     {
         racing = true; _raceStart = Time.time;
+        // Route map for bots from whatever track is loaded (built-in or a community map).
+        var anyBot = FindAnyObjectByType<AIPlayer>();
+        if (anyBot != null)
+        {
+            var brb = anyBot.GetComponent<Rigidbody2D>();
+            NavGraph.Build(anyBot.speed, Mathf.Abs(Physics2D.gravity.y) * (brb != null ? brb.gravityScale : 3.6f));
+        }
         timer  = roundDuration;
         finished.Clear();
         foreach (var p in players) p.OnRaceStart();
@@ -257,6 +264,12 @@ public class RaceManager : MonoBehaviour
     // ── Return to Main Menu ──────────────────────────────────────────────────
     public void ReturnToMainMenu()
     {
+        if (LevelSession.LevelToPlay != null)
+        {   // racing a community map → back to the maps browser (reloading restores the built-in track)
+            LevelSession.LevelToPlay = null;
+            UnityEngine.SceneManagement.SceneManager.LoadScene("CommunityMaps");
+            return;
+        }
         UIManager.Instance?.HideEndScreen();
         ReviveAllPlayers();
         round = 1;

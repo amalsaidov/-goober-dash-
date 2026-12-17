@@ -252,13 +252,21 @@ public class CommunityMapsController : MonoBehaviour
             LevelSession.ReturnScene = "CommunityMaps";
             LoadScene("LevelEditor");
         });
-        RowButton(row, "PLAY", rx, 160, GREEN, () =>
+        rx = RowButton(row, "SOLO", rx, 130, GREEN, () =>
         {
             var lvl = loader(); if (lvl == null) return;
             LevelSession.EditingLevel = lvl;
             LevelSession.PlayImmediately = true;
             LevelSession.ReturnScene = "CommunityMaps";
             LoadScene("LevelEditor");
+        });
+        // RACE = the real game (8 racers, rounds, eliminations) on this map, bots find their own way
+        RowButton(row, "RACE", rx, 150, new Color(233/255f, 30/255f, 99/255f), () =>
+        {
+            var lvl = loader(); if (lvl == null) return;
+            if (!LevelValidator.CanPublish(lvl, out string why)) { Debug.LogWarning("[CommunityMaps] " + why); return; }
+            LevelSession.LevelToPlay = lvl;
+            LoadScene("SampleScene");
         });
     }
 
@@ -291,7 +299,7 @@ public class CommunityMapsController : MonoBehaviour
     // ────────────────────────────────────────────────────────── actions
     void OnCreateNew()
     {
-        LevelSession.EditingLevel = new LevelData { name = "My Level" };
+        LevelSession.EditingLevel = DefaultLevels.Starter();
         LevelSession.PlayImmediately = false;
         LevelSession.ReturnScene = "CommunityMaps";
         LoadScene("LevelEditor");

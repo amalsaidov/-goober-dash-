@@ -16,6 +16,14 @@ public class RacePlayer : MonoBehaviour
         if (sr) originalColor = sr.color;
     }
 
+    /// Move the racer's start (used when a community map replaces the built-in track).
+    public void SetSpawn(Vector3 p)
+    {
+        spawnPoint = p; transform.position = p;
+        var rb = GetComponent<Rigidbody2D>(); if (rb) rb.linearVelocity = Vector2.zero;
+        var pc = GetComponent<PlayerController>(); if (pc) pc.UpdateSpawnPoint(p);
+    }
+
     public void OnRaceStart()
     {
         var ai = GetComponent<AIPlayer>();

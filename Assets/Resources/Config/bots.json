@@ -1,0 +1,7 @@
+{
+  "nicknames": ["kenta_07","Mika~","ShadowFox","yuuki","DashKing","sakura.chan","tofu_boy","N1nja","Rin","momo123","xXRyuXx","haruto","LunaPop","kaze","Nyan_","speedyGonz","daiki_jp","Aoi","tsuki","mochi","Hikaru","b4nana","zen","Kiko","RAMEN_LORD","pikapika","senpai","Yoru","neko_neko","Akira"],
+  "personaWeightsEasy":   [0.20, 0.40, 0.30, 0.05, 0.05],
+  "personaWeightsNormal": [0.10, 0.25, 0.40, 0.15, 0.10],
+  "personaWeightsHard":   [0.05, 0.10, 0.35, 0.30, 0.20],
+  "personaWeightsUltra":  [0.00, 0.05, 0.25, 0.45, 0.25]
+}

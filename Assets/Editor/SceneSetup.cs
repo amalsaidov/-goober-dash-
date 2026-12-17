@@ -182,7 +182,14 @@ public class SceneSetup : Editor
         // so gameplay matches the art direction. (Stars/moon live in the image.)
         BuildWorldBackdrop();
         new GameObject("SakuraPetals").AddComponent<SakuraPetals>();  // ambient falling petals
-        BuildTrack();
+        {
+            // Group the built-in course under one "Track" root so a community map can replace it at runtime.
+            var before = new System.Collections.Generic.HashSet<GameObject>(UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects());
+            BuildTrack();
+            var trackRoot = new GameObject("Track");
+            foreach (var r in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+                if (r != trackRoot && !before.Contains(r)) r.transform.SetParent(trackRoot.transform, true);
+        }
         BuildWaypoints();
         SpawnPlayers();
         CreateManagers();

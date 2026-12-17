@@ -9,6 +9,18 @@ using UnityEngine;
 /// </summary>
 public static class DefaultLevels
 {
+    /// Starting point for "CREATE NEW" / "New": a short playable run (start → gap → finish),
+    /// so a new map is never an empty black void.
+    public static LevelData Starter()
+    {
+        var L = new LevelData { name = "My Level", startX = -12f, startY = -2f };
+        L.blocks.Add(new BlockData(BlockType.Ground, -6f, -3f, 16f, 1f));
+        L.blocks.Add(new BlockData(BlockType.Kill,    3f, -7f, 4f, 3f));
+        L.blocks.Add(new BlockData(BlockType.Ground,  9f, -3f, 8f, 1f));
+        L.blocks.Add(new BlockData(BlockType.Finish, 12f, 0f, 0.5f, 6f));
+        return L;
+    }
+
     public static LevelData Gauntlet()
     {
         var L = new LevelData { name = "The Gauntlet", author = "Built-in", startX = -12f, startY = -2f };

@@ -69,6 +69,7 @@ public class LevelEditorController : MonoBehaviour
     Text statusText;
     Text counterText;
     GameObject inspectorBar;
+    GameObject palRoot;
     Text inspectorLabel;
     GameObject modalRoot;
     Text testBtnLabel;
@@ -738,6 +739,7 @@ public class LevelEditorController : MonoBehaviour
         testMode = true;
         if (testBtnLabel) testBtnLabel.text = "STOP";
         if (inspectorBar) inspectorBar.SetActive(false);
+        if (palRoot) palRoot.SetActive(false);          // full-screen play test (palette overlapped the D-pad)
         if (highlight) highlight.SetActive(false);
         if (startMarker) startMarker.SetActive(false);
         HideHandles();
@@ -758,6 +760,7 @@ public class LevelEditorController : MonoBehaviour
     {
         testMode = false;
         if (testBtnLabel) testBtnLabel.text = "TEST";
+        if (palRoot) palRoot.SetActive(true);
         TouchControlsOverlay.Instance?.SetVisible(false);
         if (testPlayer) Destroy(testPlayer);
         grid.show = true;
@@ -798,6 +801,9 @@ public class LevelEditorController : MonoBehaviour
         pc.groundCheck = gc.transform;
         pc.groundLayer = LayerMask.GetMask("Ground");
         pc.canControl = true;
+        // the real pixel-art hero (menu choice) instead of a blue box
+        var cr = go.AddComponent<CharacterRunner>();
+        cr.setIndex = Mathf.Max(0, CharacterRunner.PlayerChoice);
         pc.enabled = true;
 
         return go;
@@ -856,7 +862,7 @@ public class LevelEditorController : MonoBehaviour
         brand.fontSize = 26; brand.color = C_TextPri; brand.fontStyle = FontStyle.Normal;
 
         float x = 300;
-        x = AddBar(top, "New",    x, () => GuardUnsaved("Start a new map?", () => { level = new LevelData { name = "New Level" }; selected = -1; history.Clear(); BuildPreview(); FocusCameraOnLevel(); MarkClean(); SetStatus("New blank level."); }));
+        x = AddBar(top, "New",    x, () => GuardUnsaved("Start a new map?", () => { level = DefaultLevels.Starter(); selected = -1; history.Clear(); BuildPreview(); FocusCameraOnLevel(); MarkClean(); SetStatus("New blank level."); }));
         x = AddBar(top, "Save",   x, ShowSaveModal);
         x = AddBar(top, "Load",   x, ShowLoadModal);
         x = AddBar(top, "Share",  x, ShowShareModal);
@@ -885,7 +891,7 @@ public class LevelEditorController : MonoBehaviour
 
         // ── left palette ─────────────────────────────────────────
         // Left strip below the toolbar: x 0..PAL_W, y bottom..(top-BAR_H).
-        var pal = Panel(canvas.transform, "Palette", new Vector2(0, 0), new Vector2(0, 1),
+        var pal = palRoot = Panel(canvas.transform, "Palette", new Vector2(0, 0), new Vector2(0, 1),
             new Vector2(0, 0), new Vector2(PAL_W, -BAR_H), C_BgCard);
         EdgeLine(pal, Edge.Right, C_Accent, 2f);   // accent edge
 

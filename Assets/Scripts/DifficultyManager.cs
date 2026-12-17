@@ -120,8 +120,24 @@ public class DifficultyManager : MonoBehaviour
 
         // Single-player / offline fallback
         var p = Presets[(int)d];
-        foreach (var ai in FindObjectsByType<AIPlayer>(FindObjectsSortMode.None))
-            ai.ApplyPreset(p);
+        var bots = FindObjectsByType<AIPlayer>(FindObjectsSortMode.None);
+        foreach (var ai in bots) ai.ApplyPreset(p);
+        // Personas + human-looking nicknames come from the (future remote) bot config.
+        Repos.Config.GetBotConfig(cfg =>
+        {
+            float[] w = d == Diff.Easy ? cfg.personaWeightsEasy : d == Diff.Normal ? cfg.personaWeightsNormal
+                      : d == Diff.Hard ? cfg.personaWeightsHard : cfg.personaWeightsUltra;
+            var pool = new System.Collections.Generic.List<string>(cfg.nicknames);
+            foreach (var ai in bots)
+            {
+                ai.AssignPersona(AIPlayer.RandomPersona(w, (int)d));
+                string nick = pool.Count > 0 ? pool[Random.Range(0, pool.Count)] : ai.name;
+                pool.Remove(nick);
+                var tagGO = GameObject.Find("NTag_" + ai.name);
+                var tag = tagGO != null ? tagGO.GetComponent<PlayerNameTag>() : null;
+                if (tag != null) tag.SetTag(nick, new Color(0.96f, 0.92f, 0.79f));
+            }
+        });
         UIManager.Instance?.HideDifficultyPanel();
         RaceManager.Instance?.BeginRace();
     }

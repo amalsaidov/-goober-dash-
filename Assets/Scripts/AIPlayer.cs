@@ -42,6 +42,148 @@ public class AIPlayer : MonoBehaviour
     private bool   jumpQueued;
     private float  jumpQueueTimer;
 
+    // ── Personality (so bots don't all look like bots) ────────────────────
+    public enum Persona { AFK, Noob, Normal, Pro, Speedy }
+    public Persona persona = Persona.Normal;
+    float _speedMul = 1f, _startDelay, _idleUntil, _nextIdleCheck, _funJumpAt, _wrongWayUntil, _takeoffJitter, _hesitateUntil;
+    bool  _skipAirJump;
+
+    public void AssignPersona(Persona p)
+    {
+        persona = p;
+        switch (p)
+        {
+            case Persona.AFK:    _speedMul = 0.92f; _startDelay = Random.Range(2.5f, 8f); mistakeChance = Mathf.Max(mistakeChance, 0.15f); reactionDelay = Random.Range(0.18f, 0.3f); break;
+            case Persona.Noob:   _speedMul = 0.86f; _startDelay = Random.Range(0.3f, 1.2f); mistakeChance = Mathf.Max(mistakeChance, 0.28f); reactionDelay = Random.Range(0.22f, 0.38f); break;
+            case Persona.Normal: _speedMul = 1.00f; _startDelay = Random.Range(0.1f, 0.5f); reactionDelay = Random.Range(0.12f, 0.2f); break;
+            case Persona.Pro:    _speedMul = 1.05f; _startDelay = Random.Range(0.0f, 0.2f); mistakeChance = Mathf.Min(mistakeChance, 0.03f); reactionDelay = Random.Range(0.06f, 0.1f); dashCooldownMin = 2.5f; dashCooldownMax = 5f; break;
+            case Persona.Speedy: _speedMul = 1.12f; _startDelay = Random.Range(0.0f, 0.3f); mistakeChance = Mathf.Max(mistakeChance, 0.12f); reactionDelay = Random.Range(0.08f, 0.14f); dashCooldownMin = 2f; dashCooldownMax = 4f; break;
+        }
+    }
+
+    /// Random persona weighted by difficulty (easy lobbies get more AFK/noobs, hard more pros).
+    public static Persona RandomPersona(float[] weights, int diff)
+    {
+        if (weights == null || weights.Length < 5) return RandomPersona(diff);
+        float sum = 0f; foreach (var x in weights) sum += x;
+        float r = Random.value * sum, acc = 0f;
+        for (int i = 0; i < 5; i++) { acc += weights[i]; if (r <= acc) return (Persona)i; }
+        return Persona.Normal;
+    }
+
+    public static Persona RandomPersona(int diff)
+    {
+        float[][] w = {
+            new[] { 0.20f, 0.40f, 0.30f, 0.05f, 0.05f },   // Easy
+            new[] { 0.10f, 0.25f, 0.40f, 0.15f, 0.10f },   // Normal
+            new[] { 0.05f, 0.10f, 0.35f, 0.30f, 0.20f },   // Hard
+            new[] { 0.00f, 0.05f, 0.25f, 0.45f, 0.25f },   // Ultra
+        };
+        var ww = w[Mathf.Clamp(diff, 0, 3)];
+        float r = Random.value, acc = 0f;
+        for (int i = 0; i < ww.Length; i++) { acc += ww[i]; if (r <= acc) return (Persona)i; }
+        return Persona.Normal;
+    }
+
+    // ── Route-following (NavGraph) ────────────────────────────────────────
+    int   _navDir = 1;           // desired horizontal direction this frame (-1, 0, 1)
+    NavGraph.Edge _flight;       // edge we're currently flying along
+    bool  _airJumpUsed;
+    float _raceT;
+    Collider2D _col;
+
+    bool NavActive => NavGraph.Current != null && NavGraph.Current.surfaces.Count > 0;
+
+    void NavUpdate()
+    {
+        var g = NavGraph.Current;
+        float now = Time.time;
+        _raceT += Time.deltaTime;
+        if (_col == null) _col = GetComponent<Collider2D>();
+        Vector2 feet = _col != null ? new Vector2(_col.bounds.center.x, _col.bounds.min.y) : (Vector2)transform.position;
+
+        // AFK at the start / random mid-race zone-outs
+        if (_raceT < _startDelay) { _navDir = 0; return; }
+        if (persona == Persona.AFK && now > _nextIdleCheck)
+        {
+            _nextIdleCheck = now + 6f;
+            if (isGrounded && Random.value < 0.25f) _idleUntil = now + Random.Range(1f, 2.5f);
+        }
+        if (now < _idleUntil) { _navDir = 0; return; }
+        if (now < _hesitateUntil) { _navDir = 0; return; }
+
+        if (isGrounded)
+        {
+            _flight = null; _airJumpUsed = false;
+            var s = g.SurfaceAt(feet);
+            if (s == null) { _navDir = g.finishX >= feet.x ? 1 : -1; return; }
+            if (s.goal || s.best == null)
+            {
+                _navDir = Mathf.Abs(g.finishX - feet.x) < 0.2f ? 1 : (g.finishX > feet.x ? 1 : -1);
+                MaybeFunJump(now);
+                return;
+            }
+            var e = s.best;
+            // noobs sometimes run the wrong way for a moment and turn back
+            if (persona == Persona.Noob && now > _wrongWayUntil + 8f && Random.value < 0.002f) _wrongWayUntil = now + Random.Range(0.6f, 1.2f);
+            if (now < _wrongWayUntil) { _navDir = -e.dir; return; }
+
+            float tx = e.takeoffX + _takeoffJitter;
+            float d = tx - feet.x;
+            if (e.kind == 0)
+            {
+                _navDir = e.dir;            // walk / run off the edge
+                if (Mathf.Abs(d) < 0.6f) { _flight = e; }
+            }
+            else if (Mathf.Abs(d) > 0.25f) _navDir = d > 0 ? 1 : -1;   // run to the takeoff spot
+            else
+            {
+                // at the takeoff spot: (sometimes hesitate before a big double-jump), then jump
+                if (e.kind == 2 && (persona == Persona.Noob || persona == Persona.Normal) && Random.value < 0.25f && _hesitateUntil < now - 2f)
+                { _hesitateUntil = now + Random.Range(0.3f, 0.8f); _navDir = 0; return; }
+                if (!jumpQueued && jumpCooldown <= 0f)
+                {
+                    bool botch = mistakeChance > 0f && Random.value < mistakeChance * 0.5f;
+                    _takeoffJitter = botch ? Random.Range(-0.9f, 0.6f) * e.dir : 0f;
+                    _skipAirJump = Random.value < mistakeChance * 0.4f;
+                    jumpQueued = true; jumpQueueTimer = reactionDelay * 0.5f;
+                    _flight = e;
+                }
+                _navDir = e.dir;
+            }
+            if (!jumpQueued) MaybeDash(e);
+        }
+        else
+        {
+            // airborne: steer toward the landing point; double-jump when the plan says so
+            if (_flight != null)
+            {
+                float lx = _flight.landX;
+                _navDir = Mathf.Abs(lx - feet.x) < 0.25f ? 0 : (lx > feet.x ? 1 : -1);
+                bool need = _flight.kind == 2 || (feet.y < _flight.to.y + 0.2f && rb.linearVelocity.y < 0f);
+                if (need && !_airJumpUsed && !_skipAirJump && jumpsRemaining > 0 && rb.linearVelocity.y < 1.5f && !jumpQueued)
+                { jumpQueued = true; jumpQueueTimer = reactionDelay * 0.3f; _airJumpUsed = true; }
+            }
+            else _navDir = g.finishX >= feet.x ? 1 : -1;
+        }
+    }
+
+    void MaybeFunJump(float now)
+    {
+        if (persona == Persona.Pro) return;
+        if (now > _funJumpAt) { _funJumpAt = now + Random.Range(4f, 12f); if (Random.value < 0.35f && isGrounded && !jumpQueued) { jumpQueued = true; jumpQueueTimer = 0f; } }
+    }
+
+    void MaybeDash(NavGraph.Edge e)
+    {
+        if (persona == Persona.AFK || persona == Persona.Noob) return;
+        if (!isDashing && dashCooldownTimer <= 0 && isGrounded && jumpCooldown <= 0 && _navDir != 0)
+        {
+            float room = Mathf.Abs(e.takeoffX - transform.position.x);
+            if (room > 5f) StartCoroutine(DoDash());
+        }
+    }
+
     // ── Stuck detection ───────────────────────────────────────────────────
     private float   stuckTimer;
     private Vector3 lastStuckPos;
@@ -102,6 +244,7 @@ public class AIPlayer : MonoBehaviour
 
     public void ResetWaypoint()
     {
+        _raceT = 0f; _flight = null; _idleUntil = 0f; _hesitateUntil = 0f; _takeoffJitter = 0f;
         currentWaypoint = 0;
         isDashing       = false;
         jumpQueued      = false;
@@ -113,7 +256,8 @@ public class AIPlayer : MonoBehaviour
 
     void Update()
     {
-        if (!canMove || waypoints == null || waypoints.Length == 0) return;
+        if (!canMove) return;
+        if (!NavActive && (waypoints == null || waypoints.Length == 0)) return;
 
         bool wasGrounded = isGrounded;
         isGrounded = Physics2D.OverlapCircle(
@@ -125,6 +269,14 @@ public class AIPlayer : MonoBehaviour
 
         jumpCooldown      -= Time.deltaTime;
         dashCooldownTimer -= Time.deltaTime;
+
+        if (NavActive)
+        {
+            NavUpdate();
+            ExecuteQueuedJump();
+            StuckCheck();
+            return;
+        }
 
         // ── Ultra: wall-shaft shortcut logic ────────────────────────────
         if (useWallJump) UpdateShaftBehavior();
@@ -197,7 +349,12 @@ public class AIPlayer : MonoBehaviour
             }
         }
 
-        // ── Execute queued jump ──────────────────────────────────────────
+        ExecuteQueuedJump();
+        StuckCheck();
+    }
+
+    void ExecuteQueuedJump()
+    {
         if (jumpQueued)
         {
             jumpQueueTimer -= Time.deltaTime;
@@ -213,8 +370,10 @@ public class AIPlayer : MonoBehaviour
                 }
             }
         }
+    }
 
-        // ── Stuck detection ──────────────────────────────────────────────
+    void StuckCheck()
+    {
         if (stuckRecoveryTime > 0)
         {
             stuckTimer -= Time.deltaTime;
@@ -292,7 +451,7 @@ public class AIPlayer : MonoBehaviour
     {
         isDashing = true;
         dashCooldownTimer = Random.Range(dashCooldownMin, dashCooldownMax);
-        float dashVel = Mathf.Min(speed * 2.2f, maxVelocity);
+        float dashVel = Mathf.Min(speed * 2.2f, maxVelocity) * (NavActive && _navDir < 0 ? -1f : 1f);
         rb.linearVelocity = new Vector2(dashVel, rb.linearVelocity.y);
 
         sr.color = new Color(
@@ -325,7 +484,8 @@ public class AIPlayer : MonoBehaviour
         }
         else if (!isDashing)
         {
-            rb.linearVelocity = new Vector2(speed * CatchUpBoost(), rb.linearVelocity.y);
+            float runVx = NavActive ? _navDir * speed * _speedMul : speed * CatchUpBoost();
+            rb.linearVelocity = new Vector2(runVx, rb.linearVelocity.y);
         }
 
         float vx = Mathf.Clamp(rb.linearVelocity.x, -maxVelocity, maxVelocity);
