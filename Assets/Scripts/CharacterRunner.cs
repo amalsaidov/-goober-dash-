@@ -6,14 +6,25 @@ using UnityEngine;
 /// feet-aligned, pivot bottom-center), shows them on a child SpriteRenderer that is
 /// counter-scaled to undo the player root's non-uniform scale (0.88 x 1.38), animates
 /// the run cycle while moving, and flips to face travel direction. Hides the plain root box.
+///
+/// Pose sprites (optional, per set): Resources/Characters/&lt;set&gt;_&lt;pose&gt; for
+/// idle / jump / fall / double_jump / dash / wall_slide / land / hurt / victory.
+/// They are baked at the SAME pixel density as the run frames (run frame = 220 px tall),
+/// so one ppu keeps every pose at its natural relative size. A set without a pose
+/// falls back to the run frames, so the other characters keep working unchanged.
+/// State is derived from PlayerController / AIPlayer / RacePlayer, so bots animate too.
 public class CharacterRunner : MonoBehaviour
 {
     public static readonly string[] SETS =
         { "hoodie", "flowers", "mechanic", "athlete", "courier" };
 
+    static readonly string[] POSES =
+        { "idle", "jump", "fall", "double_jump", "dash", "wall_slide", "land", "hurt", "victory" };
+
     public int   setIndex    = 0;
-    public float worldHeight = 1.9f;   // on-screen height in world units
+    public float worldHeight = 1.9f;   // on-screen height of a run frame, world units
     public float fps         = 11f;
+    [Range(0f, 1f)] public float squashKeep = 0.3f;   // share of the root's squash/stretch kept on the art
 
     // Character the human player picked in the menu (-1 = use the slot default).
     public static int PlayerChoice = -1;
@@ -22,16 +33,31 @@ public class CharacterRunner : MonoBehaviour
     Rigidbody2D    _rb;
     Transform      _t;
     Sprite[]       _frames;
+    readonly Dictionary<string, Sprite> _poses = new Dictionary<string, Sprite>();
     float          _anim;
+
+    PlayerController _pc;
+    AIPlayer         _ai;
+    RacePlayer       _race;
+    Vector3          _baseScale;
+    int              _face = 1;
+
+    // transient poses
+    bool    _wasGrounded = true;
+    float   _prevVy, _minAirVy;
+    float   _landT, _airJumpT, _hurtT;
 
     void Awake()
     {
         _root = GetComponent<SpriteRenderer>();
         _rb   = GetComponent<Rigidbody2D>();
+        _pc   = GetComponent<PlayerController>();
+        _ai   = GetComponent<AIPlayer>();
+        _race = GetComponent<RacePlayer>();
+        _baseScale = transform.localScale;
 
         // The human player uses the menu-selected character if one was chosen.
-        var rp = GetComponent<RacePlayer>();
-        if (rp != null && rp.isHuman && PlayerChoice >= 0) setIndex = PlayerChoice;
+        if (_race != null && _race.isHuman && PlayerChoice >= 0) setIndex = PlayerChoice;
 
         LoadFrames();
         if (_frames == null || _frames.Length == 0) return;
@@ -42,12 +68,8 @@ public class CharacterRunner : MonoBehaviour
         var go = new GameObject("CharSprite");
         _t = go.transform;
         _t.SetParent(transform, false);
-
-        // Undo the root's non-uniform scale so the character isn't stretched.
-        Vector3 ps = transform.localScale;
-        _t.localScale = new Vector3(ps.x != 0 ? 1f / ps.x : 1f,
-                                    ps.y != 0 ? 1f / ps.y : 1f, 1f);
         _t.localPosition = new Vector3(0f, -0.5f, 0f);   // feet at collider bottom
+        ApplyScale();
 
         _sr = go.AddComponent<SpriteRenderer>();
         _sr.sprite = _frames[0];
@@ -59,16 +81,28 @@ public class CharacterRunner : MonoBehaviour
     {
         string set = SETS[Mathf.Abs(setIndex) % SETS.Length];
         var list = new List<Sprite>();
+        float ppu = 0f;
         for (int i = 0; i < 4; i++)
         {
             var tex = Resources.Load<Texture2D>("Characters/" + set + "_" + i);
             if (tex == null) continue;
             tex.filterMode = FilterMode.Point;   // crisp pixel-art (no bilinear blur when scaled)
-            float ppu = tex.height / worldHeight;
+            ppu = tex.height / worldHeight;
             list.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                                    new Vector2(0.5f, 0f), ppu));
         }
         _frames = list.ToArray();
+
+        _poses.Clear();
+        if (ppu <= 0f) return;
+        foreach (var pose in POSES)
+        {
+            var tex = Resources.Load<Texture2D>("Characters/" + set + "_" + pose);
+            if (tex == null) continue;
+            tex.filterMode = FilterMode.Point;
+            _poses[pose] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
+                                         new Vector2(0.5f, 0f), ppu);
+        }
     }
 
     /// Switch character at runtime (called when the player picks one in the menu).
@@ -83,27 +117,85 @@ public class CharacterRunner : MonoBehaviour
         }
     }
 
+    bool Grounded()
+    {
+        if (_pc != null) return _pc.IsGrounded;
+        if (_ai != null) return _ai.IsGrounded;
+        return _rb == null || Mathf.Abs(_rb.linearVelocity.y) < 0.05f;
+    }
+
+    Sprite Pose(string key) => _poses.TryGetValue(key, out var s) ? s : null;
+
     void Update()
     {
         if (_sr == null || _frames.Length == 0) return;
 
-        float vx = _rb != null ? _rb.linearVelocity.x : 0f;
+        Vector2 v = _rb != null ? _rb.linearVelocity : Vector2.zero;
+        bool grounded  = Grounded();
+        bool dashing   = (_pc != null && _pc.IsDashing) || (_ai != null && _ai.IsDashing);
+        bool wall      = _pc != null && _pc.IsWallSliding;
+        bool finished  = _race != null && _race.hasFinished;
+        float now      = Time.time;
 
-        if (Mathf.Abs(vx) > 0.1f)                 // face travel direction
-        {
-            var s = _t.localScale;
-            float m = Mathf.Abs(s.x);
-            s.x = vx >= 0 ? m : -m;
-            _t.localScale = s;
-        }
+        // ── transient events ─────────────────────────────────────────────
+        if (_race != null && now - _race.lastRespawnTime < 0.05f) _hurtT = now + 0.45f; // fell / hit -> respawned
+        if (!grounded) _minAirVy = Mathf.Min(_minAirVy, v.y);
+        if (!_wasGrounded && grounded && _minAirVy < -7f) _landT = now + 0.12f;      // hard landing
+        if (grounded) _minAirVy = 0f;
+        if (!grounded && !wall && v.y - _prevVy > 5f && _prevVy < 6f) _airJumpT = now + 0.35f; // mid-air jump
+        _wasGrounded = grounded; _prevVy = v.y;
 
-        int frame;
-        if (Mathf.Abs(vx) > 0.3f)                 // animate while running
+        // ── facing ───────────────────────────────────────────────────────
+        if (wall && _pc != null && _pc.WallDir != 0) _face = -_pc.WallDir;   // back to the wall
+        else if (Mathf.Abs(v.x) > 0.1f) _face = v.x >= 0 ? 1 : -1;
+
+        // ── pick a sprite ────────────────────────────────────────────────
+        Sprite pick = null;
+        if (now < _hurtT)                              pick = Pose("hurt");
+        else if (finished && grounded)                 pick = Pose("victory");
+        else if (dashing)                              pick = Pose("dash");
+        else if (wall)                                 pick = Pose("wall_slide");
+        else if (!grounded)
         {
-            _anim += Time.deltaTime * fps;
-            frame = ((int)_anim) % _frames.Length;
+            if (now < _airJumpT)                       pick = Pose("double_jump");
+            else if (v.y > 0.5f)                       pick = Pose("jump");
+            else                                       pick = Pose("fall");
         }
-        else frame = 0;
-        _sr.sprite = _frames[frame];
+        else if (now < _landT)                         pick = Pose("land");
+        else if (Mathf.Abs(v.x) <= 0.3f)               pick = Pose("idle");
+
+        if (pick == null)
+        {
+            int frame;
+            if (Mathf.Abs(v.x) > 0.3f)                 // animate while running
+            {
+                _anim += Time.deltaTime * fps;
+                frame = ((int)_anim) % _frames.Length;
+            }
+            else frame = 0;
+            pick = _frames[frame];
+        }
+        _sr.sprite = pick;
+    }
+
+    // Root scale is squashed/stretched by PlayerController each frame; undo it on the art
+    // (keeping a little for juice) so the drawn poses are never distorted.
+    void LateUpdate()
+    {
+        if (_t == null) return;
+        ApplyScale();
+        // PlayerController re-tints the root box every frame (BaseColor, wall/jump flashes),
+        // which restores its alpha -> a coloured square behind the art. Keep it hidden.
+        if (_root != null && _root.color.a > 0f) { var c = _root.color; c.a = 0f; _root.color = c; }
+    }
+
+    void ApplyScale()
+    {
+        Vector3 rs = transform.localScale;
+        float rx = rs.x != 0 ? rs.x : 1f, ry = rs.y != 0 ? rs.y : 1f;
+        float dx = _baseScale.x != 0 ? rx / _baseScale.x : 1f;
+        float dy = _baseScale.y != 0 ? ry / _baseScale.y : 1f;
+        float kx = Mathf.Lerp(1f, dx, squashKeep), ky = Mathf.Lerp(1f, dy, squashKeep);
+        _t.localScale = new Vector3(_face * kx / rx, ky / ry, 1f);
     }
 }

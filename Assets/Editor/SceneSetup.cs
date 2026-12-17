@@ -971,105 +971,107 @@ public class SceneSetup : Editor
     {
         var panel = Pan(canvasRoot, "DiffPanel", UI_BG_DEEP, Vector2.zero, Vector2.one);
 
-        // Top glow strip
-        UIHLine(panel.transform, new Vector2(0.5f,1f), new Vector2(0,-1),
-                new Vector2(1920,3), new Color(UI_GOLD.r,UI_GOLD.g,UI_GOLD.b,0.55f));
 
-        // Title
-        var title = T(panel.transform,"DiffTitle","SAKURA DASH",
-                      new Vector2(0.5f,1f), new Vector2(0,-58), new Vector2(900,100), 90, TextAnchor.UpperCenter);
-        title.color = UI_GOLD;
-        var olD = title.gameObject.AddComponent<Outline>();
-        olD.effectColor = new Color(0.6f,0.25f,0f,0.50f); olD.effectDistance = new Vector2(3,-3);
+        // Title = the real SAKURA DASH logo (same as main menu) instead of plain gold text
+        AddLogo(panel.transform, new Vector2(0.5f,1f), new Vector2(0,-22), 360f);
 
         // Subtitle
         var sub = T(panel.transform,"DiffSub","SELECT DIFFICULTY",
-                    new Vector2(0.5f,1f), new Vector2(0,-164), new Vector2(700,46), 34, TextAnchor.UpperCenter);
-        sub.color = UI_TEXT_SEC; sub.fontStyle = FontStyle.Normal;
+                    new Vector2(0.5f,1f), new Vector2(0,-206), new Vector2(900,50), 38, TextAnchor.UpperCenter);
+        sub.color = new Color(0.96f,0.92f,0.79f,1f); sub.fontStyle = FontStyle.Normal;
+        var subOl = sub.gameObject.AddComponent<Outline>();
+        subOl.effectColor = new Color(0.11f,0.06f,0.19f,0.9f); subOl.effectDistance = new Vector2(2,-2);
 
-        // 4 difficulty cards in ONE row across the screen (landscape), tall & bold
-        var defs = new (int idx, string name, Color accent, int pips, string d1, string d2)[]
+        // 4 difficulty cards: AI-generated sakura card frames (Resources/UI/card_<key>, 560x830, 9-sliced)
+        // + REN in a pose that matches the difficulty. Object names (DiffBtn_*/D1/D2) are kept for PostLocalize.
+        var defs = new (int idx, string name, string key, string pose, Color accent, int pips, string d1, string d2)[]
         {
-            (0,"EASY",   UI_GREEN,  1, "Beginner bots",  "Fall off, get stuck"),
-            (1,"NORMAL", UI_ACCENT, 2, "Balanced race",  "Fair fight, small slips"),
-            (2,"HARD",   UI_ORANGE, 3, "Sharp bots",     "Rarely miss, read gaps"),
-            (3,"ULTRA",  UI_RED,    4, "Flawless pros",  "Never fail, every shortcut"),
+            (0,"EASY",   "easy",   "idle",        UI_GREEN,  1, "Beginner bots",  "Fall off, get stuck"),
+            (1,"NORMAL", "normal", "run_a",       UI_ACCENT, 2, "Balanced race",  "Fair fight, small slips"),
+            (2,"HARD",   "hard",   "dash",        UI_ORANGE, 3, "Sharp bots",     "Rarely miss, read gaps"),
+            (3,"ULTRA",  "ultra",  "double_jump", UI_RED,    4, "Flawless pros",  "Never fail, every shortcut"),
         };
 
-        const float CW = 430f, CH = 380f, CGAP = 24f;
+        const float CW = 380f, CH = 563f, CGAP = 34f;
         float x0 = -(1.5f * CW + 1.5f * CGAP);   // centre x of the leftmost card
         for (int i = 0; i < defs.Length; i++)
         {
             var d = defs[i];
-            var pos = new Vector2(x0 + i * (CW + CGAP), -24f);
+            var pos = new Vector2(x0 + i * (CW + CGAP), -78f);
 
-            // Card outer glow
-            var glow = new GameObject("DiffGlow_"+d.name);
-            glow.transform.SetParent(panel.transform,false);
-            var glowImg = glow.AddComponent<UnityEngine.UI.Image>(); glowImg.color = new Color(d.accent.r,d.accent.g,d.accent.b,0.16f);
-            glowImg.sprite = RoundSprite(); glowImg.type = UnityEngine.UI.Image.Type.Sliced; glowImg.raycastTarget = false;
-            var grt = glow.GetComponent<RectTransform>();
-            grt.anchorMin = grt.anchorMax = grt.pivot = new Vector2(0.5f,0.5f);
-            grt.anchoredPosition = pos; grt.sizeDelta = new Vector2(CW+18, CH+18);
-
-            // Card surface
             var btnGO = new GameObject("DiffBtn_"+d.name);
             btnGO.transform.SetParent(panel.transform,false);
             var img = btnGO.AddComponent<UnityEngine.UI.Image>();
-            img.color = UI_BG_CARD; img.sprite = RoundSprite(); img.type = UnityEngine.UI.Image.Type.Sliced;
+            var cardSp = CardSprite(d.key);
+            if (cardSp != null) { img.sprite = cardSp; img.type = UnityEngine.UI.Image.Type.Sliced; img.color = Color.white; }
+            else { img.sprite = RoundSprite(); img.type = UnityEngine.UI.Image.Type.Sliced; img.color = UI_BG_CARD; }
             var btn = btnGO.AddComponent<UnityEngine.UI.Button>();
             btn.targetGraphic = img;
             var cols = btn.colors;
-            cols.normalColor      = UI_BG_CARD;
-            cols.highlightedColor = new Color(d.accent.r*0.30f, d.accent.g*0.30f, d.accent.b*0.30f, 1f);
-            cols.pressedColor     = new Color(UI_BG_CARD.r*0.8f, UI_BG_CARD.g*0.8f, UI_BG_CARD.b*0.8f);
+            cols.normalColor      = new Color(0.90f,0.90f,0.90f,1f);
+            cols.highlightedColor = Color.white;
+            cols.selectedColor    = Color.white;
+            cols.pressedColor     = new Color(0.70f,0.70f,0.70f,1f);
             cols.fadeDuration     = 0.08f;
             btn.colors = cols;
+            btnGO.AddComponent<ButtonHover>();
             var brt = btnGO.GetComponent<RectTransform>();
             brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f,0.5f);
             brt.anchoredPosition = pos; brt.sizeDelta = new Vector2(CW, CH);
 
-            // Accent header block (top)
-            var hdr = new GameObject("Hdr"); hdr.transform.SetParent(btnGO.transform,false);
-            var hdrImg = hdr.AddComponent<UnityEngine.UI.Image>(); hdrImg.color = new Color(d.accent.r,d.accent.g,d.accent.b,0.30f);
-            hdrImg.sprite = RoundSprite(); hdrImg.type = UnityEngine.UI.Image.Type.Sliced; hdrImg.raycastTarget = false;
-            var hrt = hdr.GetComponent<RectTransform>();
-            hrt.anchorMin = new Vector2(0,1); hrt.anchorMax = new Vector2(1,1);
-            hrt.offsetMin = new Vector2(0,-100); hrt.offsetMax = Vector2.zero;
-
-            // Top accent line
-            var line = new GameObject("Line"); line.transform.SetParent(btnGO.transform,false);
-            line.AddComponent<UnityEngine.UI.Image>().color = d.accent;
-            var lrt = line.GetComponent<RectTransform>();
-            lrt.anchorMin = new Vector2(0,1); lrt.anchorMax = new Vector2(1,1);
-            lrt.offsetMin = new Vector2(0,-5); lrt.offsetMax = Vector2.zero;
-
-            // Title centred in the header
+            // Title (below the frame's header strip), accent-coloured outline
             var tn = T(btnGO.transform,"BtnTitle",d.name,
-                       new Vector2(0.5f,1f), new Vector2(0,-50), new Vector2(CW-20,88), 54, TextAnchor.MiddleCenter);
+                       new Vector2(0.5f,1f), new Vector2(0,-46), new Vector2(CW-20,72), 56, TextAnchor.MiddleCenter);
             tn.fontStyle = FontStyle.Bold; tn.color = Color.white;
             tn.verticalOverflow = VerticalWrapMode.Overflow; tn.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var tOl = tn.gameObject.AddComponent<Outline>();
+            tOl.effectColor = new Color(d.accent.r*0.55f,d.accent.g*0.55f,d.accent.b*0.55f,1f); tOl.effectDistance = new Vector2(3,-3);
 
             // Difficulty pips (filled up to this level)
             for (int p = 0; p < 4; p++)
             {
                 var pip = new GameObject("Pip"+p); pip.transform.SetParent(btnGO.transform,false);
-                pip.AddComponent<UnityEngine.UI.Image>().color =
-                    p < d.pips ? d.accent : new Color(1,1,1,0.12f);
+                var pipImg = pip.AddComponent<UnityEngine.UI.Image>();
+                pipImg.sprite = RoundSprite(); pipImg.type = UnityEngine.UI.Image.Type.Sliced; pipImg.raycastTarget = false;
+                pipImg.color = p < d.pips ? d.accent : new Color(1,1,1,0.16f);
                 var prt = pip.GetComponent<RectTransform>();
                 prt.anchorMin = prt.anchorMax = prt.pivot = new Vector2(0.5f,1f);
-                prt.sizeDelta = new Vector2(46,12);
-                prt.anchoredPosition = new Vector2((p-1.5f)*58f, -128f);
+                prt.sizeDelta = new Vector2(48,14);
+                prt.anchoredPosition = new Vector2((p-1.5f)*60f, -126f);
             }
 
-            // Description lines (centred in the body)
+            // REN pose (soft accent glow behind it)
+            var glow = new GameObject("PoseGlow"); glow.transform.SetParent(btnGO.transform,false);
+            var gImg = glow.AddComponent<UnityEngine.UI.Image>(); gImg.sprite = Disc(); gImg.raycastTarget = false;
+            gImg.color = new Color(d.accent.r,d.accent.g,d.accent.b,0.35f);
+            var glrt = glow.GetComponent<RectTransform>();
+            glrt.anchorMin = glrt.anchorMax = glrt.pivot = new Vector2(0.5f,0.5f);
+            glrt.anchoredPosition = new Vector2(0,10); glrt.sizeDelta = new Vector2(300,300);
+
+            var poseTex = Resources.Load<Texture2D>("Characters/ren_"+d.pose);
+            if (poseTex != null)
+            {
+                var pose = new GameObject("Pose", typeof(RectTransform), typeof(RawImage));
+                pose.transform.SetParent(btnGO.transform,false);
+                var pr = pose.GetComponent<RawImage>(); pr.texture = poseTex; pr.raycastTarget = false;
+                float box = 230f, s = box / Mathf.Max(poseTex.width, poseTex.height);
+                var prt2 = pose.GetComponent<RectTransform>();
+                prt2.anchorMin = prt2.anchorMax = prt2.pivot = new Vector2(0.5f,0.5f);
+                prt2.anchoredPosition = new Vector2(0,10); prt2.sizeDelta = new Vector2(poseTex.width*s, poseTex.height*s);
+            }
+
+            // Description lines (bottom of the card)
             var d1T = T(btnGO.transform,"D1",d.d1,
-                        new Vector2(0.5f,0.5f), new Vector2(0,-18), new Vector2(CW-36,46), 32, TextAnchor.MiddleCenter);
+                        new Vector2(0.5f,0f), new Vector2(0,108), new Vector2(CW-40,44), 32, TextAnchor.MiddleCenter);
             d1T.color = Color.white; d1T.fontStyle = FontStyle.Bold;
+            d1T.resizeTextForBestFit = true; d1T.resizeTextMinSize = 20; d1T.resizeTextMaxSize = 32;
+            d1T.horizontalOverflow = HorizontalWrapMode.Wrap; d1T.verticalOverflow = VerticalWrapMode.Truncate;
 
             var d2T = T(btnGO.transform,"D2",d.d2,
-                        new Vector2(0.5f,0.5f), new Vector2(0,-74), new Vector2(CW-36,44), 24, TextAnchor.UpperCenter);
-            d2T.color = UI_TEXT_SEC; d2T.fontStyle = FontStyle.Normal;
+                        new Vector2(0.5f,0f), new Vector2(0,56), new Vector2(CW-40,40), 23, TextAnchor.MiddleCenter);
+            d2T.color = new Color(d.accent.r*0.5f+0.5f, d.accent.g*0.5f+0.5f, d.accent.b*0.5f+0.5f, 0.9f); d2T.fontStyle = FontStyle.Normal;
+            d2T.resizeTextForBestFit = true; d2T.resizeTextMinSize = 16; d2T.resizeTextMaxSize = 23;
+            d2T.horizontalOverflow = HorizontalWrapMode.Wrap; d2T.verticalOverflow = VerticalWrapMode.Truncate;
 
             var db = btnGO.AddComponent<DifficultyButton>();
             db.diffIndex = d.idx;
@@ -1082,12 +1084,19 @@ public class SceneSetup : Editor
             var bkRt = backGO.GetComponent<RectTransform>();
             bkRt.anchorMin = bkRt.anchorMax = bkRt.pivot = new Vector2(0,1);
             bkRt.anchoredPosition = new Vector2(40,-36); bkRt.sizeDelta = new Vector2(170,72);
-            var bkImg = backGO.GetComponent<UnityEngine.UI.Image>(); bkImg.color = new Color(1,1,1,0.10f);
+            // Sakura-pink rim + dark night-glass fill (matches the card frames / PLAY panel)
+            var bkImg = backGO.GetComponent<UnityEngine.UI.Image>(); bkImg.color = new Color(0.93f,0.20f,0.45f,1f);
             bkImg.sprite = RoundSprite(); bkImg.type = UnityEngine.UI.Image.Type.Sliced;
+            var bkFill = new GameObject("Fill", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            bkFill.transform.SetParent(backGO.transform,false);
+            var bfImg = bkFill.GetComponent<UnityEngine.UI.Image>(); bfImg.sprite = RoundSprite();
+            bfImg.type = UnityEngine.UI.Image.Type.Sliced; bfImg.color = new Color(0.07f,0.05f,0.15f,0.92f); bfImg.raycastTarget = false;
+            var bfRt = bkFill.GetComponent<RectTransform>(); bfRt.anchorMin = Vector2.zero; bfRt.anchorMax = Vector2.one;
+            bfRt.offsetMin = new Vector2(4,4); bfRt.offsetMax = new Vector2(-4,-4);
             backGO.GetComponent<UnityEngine.UI.Button>().targetGraphic = bkImg;
             backGO.GetComponent<MenuButton>().action = MenuButton.Action.DifficultyBack;
             backGO.AddComponent<ButtonHover>();
-            var bkLbl = T(backGO.transform,"DiffBack_Lbl","< BACK",
+            var bkLbl = T(backGO.transform,"DiffBack_Lbl","\u2039  BACK",
                           new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(170,56), 30, TextAnchor.MiddleCenter);
             bkLbl.color = Color.white; bkLbl.fontStyle = FontStyle.Bold; bkLbl.raycastTarget = false;
         }
@@ -2519,6 +2528,16 @@ public class SceneSetup : Editor
         var px = new Color[16]; for (int i=0;i<16;i++) px[i]=c;
         tex.SetPixels(px); tex.Apply();
         return Sprite.Create(tex, new Rect(0,0,4,4), new Vector2(.5f,.5f), 4);
+    }
+
+    // AI-generated difficulty card frame (Resources/UI/card_<key>.png, 560x830) as a 9-slice sprite:
+    // borders keep the glowing frame + header strip crisp; ppu 140 renders them at ~0.7x on a 380x563 card.
+    static Sprite CardSprite(string key)
+    {
+        var tex = Resources.Load<Texture2D>("UI/card_" + key);
+        if (tex == null) return null;
+        return Sprite.Create(tex, new Rect(0,0,tex.width,tex.height), new Vector2(.5f,.5f), 140f, 0,
+                             SpriteMeshType.FullRect, new Vector4(70,70,70,120));
     }
 
     // Shared rounded-rect 9-slice sprite (white, tint per use) for the unified UI kit.

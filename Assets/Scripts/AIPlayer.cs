@@ -37,6 +37,8 @@ public class AIPlayer : MonoBehaviour
     private float  reactionDelay  = 0.12f;
     private float  dashCooldownTimer;
     private bool   isDashing;
+    public  bool   IsDashing  => isDashing;   // read by CharacterRunner (pose sprites)
+    public  bool   IsGrounded => isGrounded;
     private bool   jumpQueued;
     private float  jumpQueueTimer;
 

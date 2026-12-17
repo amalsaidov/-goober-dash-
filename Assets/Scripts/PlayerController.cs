@@ -39,6 +39,9 @@ public class PlayerController : MonoBehaviour
     private Color _assignedColor = Color.white;  // color set by SceneSetup, theme-aware base
     private bool isGrounded, wasGrounded;
     public  bool IsGrounded => isGrounded;
+    public  bool IsDashing => isDashing;          // read by CharacterRunner (pose sprites)
+    public  bool IsWallSliding => isWallSliding;
+    public  int  WallDir => wallDir;
     private float moveInput;
     private float coyoteTimer, jumpBufferTimer;
     private Vector3 originalScale;

@@ -74,8 +74,11 @@ public class RacePlayer : MonoBehaviour
     }
 
     /// <summary>Teleport to last known spawn point and zero velocity (used by KillZone).</summary>
+    [System.NonSerialized] public float lastRespawnTime = -99f;   // CharacterRunner shows the 'hurt' pose
+
     public void Respawn()
     {
+        lastRespawnTime = Time.time;
         transform.position = spawnPoint;
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
