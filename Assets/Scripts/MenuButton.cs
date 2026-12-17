@@ -16,7 +16,9 @@ public class MenuButton : MonoBehaviour
         // Maps system
         Create, CommunityMaps,
         // New landscape menu
-        Heroes, Records, CharSelectBack, DifficultyBack
+        Heroes, Records, CharSelectBack, DifficultyBack,
+        // Settings ▸ touch-controls layout editor (appended: enum values are serialized as ints)
+        CustomizeControls
     }
 
     public Action action;
@@ -53,6 +55,7 @@ public class MenuButton : MonoBehaviour
             case Action.CharSelectBack: UIManager.Instance?.HideCharSelect();        break;
             case Action.Records:        MainMenuManager.Instance?.OnRecords();       break;
             case Action.DifficultyBack: MainMenuManager.Instance?.OnDifficultyBack(); break;
+            case Action.CustomizeControls: TouchControlsOverlay.Ensure().BeginEdit();  break;
         }
     }
 }

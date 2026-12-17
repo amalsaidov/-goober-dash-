@@ -344,6 +344,7 @@ public class LevelEditorController : MonoBehaviour
 
     void EditUpdate()
     {
+        ReadPointer();
         HandleZoom();
         HandlePan();
         HandleTouch();
@@ -352,20 +353,68 @@ public class LevelEditorController : MonoBehaviour
         UpdateHandles();   // keep handle size/position correct across zoom & pan
     }
 
-    bool PointerOverUI()
+    // ── Unified pointer: mouse OR one-finger touch ─────────────────────────
+    // Touch rules (phone): finger on a block/handle = move/resize it; finger on empty canvas =
+    // TAP places a block, DRAG pans the camera; a second finger cancels and becomes pinch-zoom.
+    bool ptrDown, ptrHeld, ptrUp, ptrIsTouch, prevTouchHeld, touchMulti;
+    Vector2 ptrPos;
+    float lastTouchTime = -10f;
+    bool touchGesture, touchMoved;
+    Vector2 touchStartPos, touchPanLast;
+    readonly List<RaycastResult> uiHits = new List<RaycastResult>();
+
+    void ReadPointer()
     {
-        return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+        ptrDown = ptrHeld = ptrUp = false;
+        var ts = Touchscreen.current;
+        int active = 0; bool anyReleased = false; Vector2 first = ptrPos;
+        if (ts != null)
+            foreach (var t in ts.touches)
+            {
+                if (t.press.isPressed) { if (active == 0) first = t.position.ReadValue(); active++; }
+                if (t.press.wasReleasedThisFrame) anyReleased = true;
+            }
+        if (active > 0 || anyReleased || prevTouchHeld)
+        {
+            ptrIsTouch = true; lastTouchTime = Time.unscaledTime;
+            if (active >= 2) touchMulti = true;
+            bool held = active == 1 && !touchMulti;
+            if (active == 0) touchMulti = false;
+            ptrPos = first;
+            ptrDown = held && !prevTouchHeld;
+            ptrUp   = !held && prevTouchHeld;
+            ptrHeld = held;
+            prevTouchHeld = held;
+            return;
+        }
+        // mouse (ignored right after touches: browsers synthesize mouse clicks from taps)
+        if (Mouse.current == null || Time.unscaledTime - lastTouchTime < 0.6f) return;
+        ptrIsTouch = false;
+        ptrPos  = Mouse.current.position.ReadValue();
+        ptrDown = Mouse.current.leftButton.wasPressedThisFrame;
+        ptrHeld = Mouse.current.leftButton.isPressed;
+        ptrUp   = Mouse.current.leftButton.wasReleasedThisFrame;
     }
 
-    Vector3 PointerWorld()
+    bool PointerOverUI() => PointerOverUI(ptrPos);
+
+    bool PointerOverUI(Vector2 screen)
     {
-        Vector2 p = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-        if (Mouse.current == null && Touchscreen.current != null && Touchscreen.current.touches.Count > 0)
-            p = Touchscreen.current.touches[0].position.ReadValue();
+        var es = EventSystem.current;
+        if (es == null) return false;
+        uiHits.Clear();
+        es.RaycastAll(new PointerEventData(es) { position = screen }, uiHits);
+        return uiHits.Count > 0;
+    }
+
+    Vector3 ScreenWorld(Vector2 p)
+    {
         Vector3 w = cam.ScreenToWorldPoint(new Vector3(p.x, p.y, 10f));
         w.z = 0;
         return w;
     }
+
+    Vector3 PointerWorld() => ScreenWorld(ptrPos);
 
     static float Snap(float v) => Mathf.Round(v / SNAP) * SNAP;
 
@@ -381,7 +430,7 @@ public class LevelEditorController : MonoBehaviour
 
     void HandlePan()
     {
-        if (Mouse.current == null) return;
+        if (Mouse.current == null || ptrIsTouch) return;
         bool panBtn = Mouse.current.rightButton.isPressed || Mouse.current.middleButton.isPressed;
         if (panBtn && !panning)
         {
@@ -436,9 +485,29 @@ public class LevelEditorController : MonoBehaviour
 
     void HandlePointer()
     {
-        if (Mouse.current == null) return;
+        // touch on empty canvas: drag = pan, tap (on release) = place
+        if (touchGesture)
+        {
+            if (ptrHeld)
+            {
+                if ((ptrPos - touchStartPos).magnitude > Screen.height * 0.025f) touchMoved = true;
+                if (touchMoved)
+                {
+                    Vector3 d = ScreenWorld(touchPanLast) - ScreenWorld(ptrPos);
+                    cam.transform.position += new Vector3(d.x, d.y, 0);
+                }
+                touchPanLast = ptrPos;
+                return;
+            }
+            if (ptrUp)
+            {
+                touchGesture = false;
+                if (!touchMoved && !touchMulti) PlaceBlock(ScreenWorld(touchStartPos));
+                return;
+            }
+        }
 
-        if (Mouse.current.leftButton.wasPressedThisFrame && !PointerOverUI())
+        if (ptrDown && !PointerOverUI())
         {
             Vector3 w = PointerWorld();
 
@@ -475,6 +544,11 @@ public class LevelEditorController : MonoBehaviour
                 pendingDirty = false;
                 UpdateHighlight();
             }
+            else if (ptrIsTouch)
+            {
+                touchGesture = true; touchMoved = false;
+                touchStartPos = touchPanLast = ptrPos;
+            }
             else
             {
                 PlaceBlock(w);
@@ -482,12 +556,12 @@ public class LevelEditorController : MonoBehaviour
         }
 
         // resize drag
-        if (Mouse.current.leftButton.isPressed && resizing && selected >= 0)
+        if (ptrHeld && resizing && selected >= 0)
         {
             ApplyResizeDrag(resizeHandle, PointerWorld());
         }
         // move drag
-        else if (Mouse.current.leftButton.isPressed && dragging && selected >= 0)
+        else if (ptrHeld && dragging && selected >= 0)
         {
             Vector3 w = PointerWorld();
             var b = level.blocks[selected];
@@ -500,7 +574,7 @@ public class LevelEditorController : MonoBehaviour
             highlight.transform.position = new Vector3(b.x, b.y, -0.1f);
         }
 
-        if (Mouse.current.leftButton.wasReleasedThisFrame && (dragging || resizing))
+        if (ptrUp && (dragging || resizing))
         {
             // commit one undo step only if the drag actually changed something
             if (pendingDirty && pendingSnapshot != null) history.PushSnapshot(pendingSnapshot);
@@ -670,6 +744,11 @@ public class LevelEditorController : MonoBehaviour
         Destroy(previewRoot);
         previewRoot = RuntimeLevelBuilder.Build(level, true, "TestLevel");
         testPlayer = SpawnTestPlayer(level.StartPos);
+        if (Touchscreen.current != null)
+        {   // phone: on-screen D-pad/jump/dash so the test goober can actually move
+            var tc = TouchControlsOverlay.Ensure();
+            tc.SetVisible(true); tc.SetPauseVisible(false);
+        }
         SetStatus("TEST - A/D move, Space jump (x2), Shift dash. Stop to edit.");
     }
 
@@ -677,6 +756,7 @@ public class LevelEditorController : MonoBehaviour
     {
         testMode = false;
         if (testBtnLabel) testBtnLabel.text = "TEST";
+        TouchControlsOverlay.Instance?.SetVisible(false);
         if (testPlayer) Destroy(testPlayer);
         grid.show = true;
         if (startMarker) startMarker.SetActive(true);

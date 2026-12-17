@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
+using System.Collections.Generic;
 
 /// <summary>
 /// Builds an on-screen virtual gamepad (Left / Right / Jump / Dash) and writes
@@ -23,6 +24,16 @@ public class TouchControlsOverlay : MonoBehaviour
 
     GameObject _controls;   // the on-screen buttons — shown only during gameplay
 
+    // ── Layout customization (Settings ▸ CONTROLS LAYOUT): drag to move, -/+ to resize, saved ──
+    readonly Dictionary<string, RectTransform> _btns = new Dictionary<string, RectTransform>();
+    readonly Dictionary<string, Vector2> _defPos = new Dictionary<string, Vector2>();
+    readonly Dictionary<string, Vector2> _defSize = new Dictionary<string, Vector2>();
+    bool _editing, _wasVisible;
+    RectTransform _sel;
+    GameObject _editDim, _editBar;
+    Canvas _canvas;
+    public bool IsEditing => _editing;
+
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
     void Awake()
@@ -32,9 +43,25 @@ public class TouchControlsOverlay : MonoBehaviour
         SetVisible(false);   // hidden in menus; RaceManager shows it in-game
     }
 
+    /// Hide the pause button where there is no PauseManager (map-editor test mode).
+    public void SetPauseVisible(bool v)
+    {
+        var t = _controls != null ? _controls.transform.Find("TC_Pause") : null;
+        if (t != null) t.gameObject.SetActive(v);
+    }
+
+    /// Make sure an overlay exists (scenes other than SampleScene, e.g. the map editor).
+    public static TouchControlsOverlay Ensure()
+    {
+        if (Instance != null) return Instance;
+        var go = new GameObject("TouchControls");
+        return go.AddComponent<TouchControlsOverlay>();
+    }
+
     /// Show/hide the on-screen control buttons (follows the HUD).
     public void SetVisible(bool v)
     {
+        if (_editing) { _wasVisible = v; return; }
         if (_controls != null) _controls.SetActive(v);
     }
 
@@ -67,6 +94,7 @@ public class TouchControlsOverlay : MonoBehaviour
         cgo.transform.SetParent(transform, false);
 
         var canvas = cgo.AddComponent<Canvas>();
+        _canvas = canvas;
         canvas.renderMode  = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 200; // above all game UI
 
@@ -146,6 +174,8 @@ public class TouchControlsOverlay : MonoBehaviour
         rt.pivot     = new Vector2(0.5f, 0.5f);
         rt.sizeDelta = size;
         rt.anchoredPosition = pos;
+        _btns[objName] = rt; _defPos[objName] = pos; _defSize[objName] = size;
+        LoadLayout(objName, rt);
 
         // Round sakura-rim button (Resources/UI/tc_btn) — falls back to a tinted box if missing.
         var img = go.AddComponent<Image>();
@@ -161,17 +191,29 @@ public class TouchControlsOverlay : MonoBehaviour
         var trigger = go.AddComponent<EventTrigger>();
 
         var downE = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-        downE.callback.AddListener(_ => { onDown(); Press(rt, img, true); });
+        downE.callback.AddListener(_ => { if (_editing) { Select(rt); return; } onDown(); Press(rt, img, true); });
         trigger.triggers.Add(downE);
 
         var upE = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
-        upE.callback.AddListener(_ => { onUp(); Press(rt, img, false); });
+        upE.callback.AddListener(_ => { if (_editing) { SaveLayout(); return; } onUp(); Press(rt, img, false); });
         trigger.triggers.Add(upE);
 
         // Safety: finger slides off button → treat as release
         var exitE = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-        exitE.callback.AddListener(_ => { onUp(); Press(rt, img, false); });
+        exitE.callback.AddListener(_ => { if (_editing) return; onUp(); Press(rt, img, false); });
         trigger.triggers.Add(exitE);
+
+        // Layout editing: drag the button around
+        var dragE = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
+        dragE.callback.AddListener(e =>
+        {
+            if (!_editing) return;
+            var pe = (PointerEventData)e;
+            float k = _canvas != null && _canvas.scaleFactor > 0 ? _canvas.scaleFactor : 1f;
+            rt.anchoredPosition += pe.delta / k;
+            ClampOnScreen(rt);
+        });
+        trigger.triggers.Add(dragE);
 
         // Icon (white PNG glyph — the old unicode glyphs didn't exist in the WebGL font)
         var icTex = Resources.Load<Texture2D>(iconRes);
@@ -188,6 +230,147 @@ public class TouchControlsOverlay : MonoBehaviour
     }
 
     // Pressed feedback: shrink + brighten while held.
+    // ── Layout editor ────────────────────────────────────────────────────
+    static string Key(string n) => "tc_layout_" + n;
+
+    void LoadLayout(string n, RectTransform rt)
+    {
+        if (!PlayerPrefs.HasKey(Key(n) + "_x")) return;
+        rt.anchoredPosition = new Vector2(PlayerPrefs.GetFloat(Key(n) + "_x"), PlayerPrefs.GetFloat(Key(n) + "_y"));
+        float sc = Mathf.Clamp(PlayerPrefs.GetFloat(Key(n) + "_s", 1f), 0.6f, 1.8f);
+        rt.sizeDelta = _defSize[n] * sc;
+    }
+
+    void SaveLayout()
+    {
+        foreach (var kv in _btns)
+        {
+            var rt = kv.Value;
+            PlayerPrefs.SetFloat(Key(kv.Key) + "_x", rt.anchoredPosition.x);
+            PlayerPrefs.SetFloat(Key(kv.Key) + "_y", rt.anchoredPosition.y);
+            PlayerPrefs.SetFloat(Key(kv.Key) + "_s", rt.sizeDelta.x / Mathf.Max(1f, _defSize[kv.Key].x));
+        }
+        PlayerPrefs.Save();
+    }
+
+    void ClampOnScreen(RectTransform rt)
+    {
+        var parent = rt.parent as RectTransform;
+        if (parent == null) return;
+        Vector2 ps = parent.rect.size, a = rt.anchorMin, half = rt.sizeDelta * 0.5f;
+        // anchoredPosition is relative to the anchor point; convert to parent-local bounds
+        float minX = -a.x * ps.x + half.x, maxX = (1 - a.x) * ps.x - half.x;
+        float minY = -a.y * ps.y + half.y, maxY = (1 - a.y) * ps.y - half.y;
+        var p = rt.anchoredPosition;
+        rt.anchoredPosition = new Vector2(Mathf.Clamp(p.x, minX, maxX), Mathf.Clamp(p.y, minY, maxY));
+    }
+
+    void Select(RectTransform rt)
+    {
+        _sel = rt;
+        foreach (var b in _btns.Values)
+        {
+            var im = b.GetComponent<Image>();
+            if (im) im.color = b == rt ? new Color(1f, 0.55f, 0.75f, 1f) : new Color(1f, 1f, 1f, 0.82f);
+        }
+    }
+
+    void Resize(float f)
+    {
+        if (_sel == null) return;
+        string n = _sel.name.StartsWith("TC_") ? _sel.name.Substring(3) : _sel.name;
+        if (!_defSize.TryGetValue(n, out var d)) return;
+        float cur = _sel.sizeDelta.x / d.x;
+        float next = Mathf.Clamp(cur * f, 0.6f, 1.8f);
+        _sel.sizeDelta = d * next;
+        ClampOnScreen(_sel);
+        SaveLayout();
+    }
+
+    void ResetLayout()
+    {
+        foreach (var kv in _btns) { kv.Value.anchoredPosition = _defPos[kv.Key]; kv.Value.sizeDelta = _defSize[kv.Key]; }
+        SaveLayout();
+    }
+
+    /// Opens the layout editor over everything (called from Settings).
+    public void BeginEdit()
+    {
+        if (_editing) return;
+        _editing = true;
+        _wasVisible = _controls != null && _controls.activeSelf;
+        if (_controls) _controls.SetActive(true);
+        if (_editDim == null) BuildEditUI();
+        _editDim.SetActive(true); _editBar.SetActive(true);
+        Select(null);
+    }
+
+    public void EndEdit()
+    {
+        if (!_editing) return;
+        SaveLayout();
+        _editing = false;
+        Select(null);
+        foreach (var b in _btns.Values) { var im = b.GetComponent<Image>(); if (im) im.color = new Color(1f, 1f, 1f, 0.82f); }
+        if (_editDim) _editDim.SetActive(false);
+        if (_editBar) _editBar.SetActive(false);
+        if (_controls) _controls.SetActive(_wasVisible);
+    }
+
+    void BuildEditUI()
+    {
+        var root = _controls.transform.parent;
+        // dim the game/menu behind; blocks taps from reaching it
+        _editDim = new GameObject("TC_EditDim", typeof(RectTransform), typeof(Image));
+        _editDim.transform.SetParent(root, false);
+        _editDim.transform.SetSiblingIndex(0);
+        var dim = _editDim.GetComponent<Image>(); dim.color = new Color(0.04f, 0.03f, 0.10f, 0.985f);
+        var drt = _editDim.GetComponent<RectTransform>(); drt.anchorMin = Vector2.zero; drt.anchorMax = Vector2.one; drt.offsetMin = drt.offsetMax = Vector2.zero;
+
+        var title = MakeLabel(_editDim.transform, "CONTROLS LAYOUT", 60, new Vector2(0, -40), new Vector2(1400, 90));
+        UIKit.Title(title);
+        var hint = MakeLabel(_editDim.transform, "Drag a button to move it  ·  tap it, then  - / +  to resize", 28, new Vector2(0, -132), new Vector2(1600, 44));
+        hint.color = UIKit.Muted;
+
+        // action bar (top center, below the hint — the controls live at the bottom corners)
+        _editBar = new GameObject("TC_EditBar", typeof(RectTransform));
+        _editBar.transform.SetParent(root, false);
+        var brt = _editBar.GetComponent<RectTransform>();
+        brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 1f); brt.pivot = new Vector2(0.5f, 1f);
+        brt.anchoredPosition = new Vector2(0, -200); brt.sizeDelta = new Vector2(900, 90);
+        MakeBarBtn("-", new Vector2(-330, 0), new Vector2(110, 84), false, () => Resize(1f / 1.12f));
+        MakeBarBtn("+",      new Vector2(-200, 0), new Vector2(110, 84), false, () => Resize(1.12f));
+        MakeBarBtn("RESET",  new Vector2(0, 0),    new Vector2(230, 84), false, ResetLayout);
+        MakeBarBtn("DONE",   new Vector2(270, 0),  new Vector2(260, 84), true,  EndEdit);
+    }
+
+    Text MakeLabel(Transform parent, string text, int size, Vector2 pos, Vector2 box)
+    {
+        var go = new GameObject("Lbl", typeof(RectTransform), typeof(Text));
+        go.transform.SetParent(parent, false);
+        var t = go.GetComponent<Text>(); t.font = UIKit.Font(); t.text = text; t.fontSize = size;
+        t.alignment = TextAnchor.UpperCenter; t.color = UIKit.Cream; t.raycastTarget = false;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        var rt = go.GetComponent<RectTransform>(); rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = pos; rt.sizeDelta = box;
+        return t;
+    }
+
+    void MakeBarBtn(string label, Vector2 pos, Vector2 size, bool primary, UnityEngine.Events.UnityAction onClick)
+    {
+        var go = new GameObject("TC_Edit_" + label, typeof(RectTransform), typeof(Image), typeof(Button));
+        go.transform.SetParent(_editBar.transform, false);
+        var rt = go.GetComponent<RectTransform>(); rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = pos; rt.sizeDelta = size;
+        go.GetComponent<Button>().onClick.AddListener(onClick);
+        var lg = new GameObject("Text", typeof(RectTransform), typeof(Text));
+        lg.transform.SetParent(go.transform, false);
+        var t = lg.GetComponent<Text>(); t.text = label; t.fontSize = label.Length == 1 ? 46 : 32; t.alignment = TextAnchor.MiddleCenter;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        var lrt = lg.GetComponent<RectTransform>(); lrt.anchorMin = Vector2.zero; lrt.anchorMax = Vector2.one; lrt.offsetMin = lrt.offsetMax = Vector2.zero;
+        UIKit.StyleButton(go, primary);
+    }
+
     static void Press(RectTransform rt, Image img, bool down)
     {
         rt.localScale = down ? new Vector3(0.9f, 0.9f, 1f) : Vector3.one;

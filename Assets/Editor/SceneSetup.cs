@@ -889,6 +889,7 @@ public class SceneSetup : Editor
             { "MM_Sub",              "menu.subtitle"    },
             { "MM_Play_Lbl",         "menu.play"        },
             { "MM_Multi_Lbl",        "menu.multiplayer" },
+            { "ST_TouchLayout_Lbl",  "settings.touchlayout" },
             { "MM_Heroes_Lbl",       "menu.heroes"      },
             { "MM_Maps_Lbl",         "menu.maps"        },
             { "MM_Records_Lbl",      "menu.records"     },
@@ -1557,7 +1558,7 @@ public class SceneSetup : Editor
         }
 
         // ── CONTROLS card ── read-only reference
-        var ctrlCard = MakeCard(panel.transform, "ST_Ctrl", new Vector2(0, -232), new Vector2(1680, 76));
+        var ctrlCard = MakeCard(panel.transform, "ST_Ctrl", new Vector2(-290, -232), new Vector2(1100, 76));
         CardTopLine(ctrlCard.transform);
         var ctrlData = new (string k, string d)[]
         {
@@ -1568,7 +1569,7 @@ public class SceneSetup : Editor
         };
         for (int i = 0; i < ctrlData.Length; i++)
         {
-            float x = -600f + i * 400f;
+            float x = -412f + i * 275f;
             var kt = T(ctrlCard.transform, "CK" + i, ctrlData[i].k,
                        new Vector2(0.5f, 0.5f), new Vector2(x, 12f), new Vector2(190, 28),
                        19, TextAnchor.MiddleCenter);
@@ -1577,6 +1578,10 @@ public class SceneSetup : Editor
               new Vector2(0.5f, 0.5f), new Vector2(x, -14f), new Vector2(190, 24),
               16, TextAnchor.MiddleCenter).color = K_MUTED;
         }
+
+        // Touch-controls layout editor (move / resize the on-screen buttons)
+        MakeAccentBtn(panel.transform, "ST_TouchLayout", "CONTROLS LAYOUT", MenuButton.Action.CustomizeControls,
+                      UI_GREEN, new Vector2(560, -232), new Vector2(520, 76));
 
         KitBack(panel.transform, "ST_Back", MenuButton.Action.SettingsBack);
 
@@ -2339,6 +2344,12 @@ public class SceneSetup : Editor
         Plt(n, p, s, body, top);
         var go = GameObject.Find(n);
         go.layer = groundLayer;
+        // visuals were separate roots → the plank moved but its wood texture/top strip stayed behind
+        foreach (var child in new[] { n + "_tex", n + "_t" })
+        {
+            var c = GameObject.Find(child);
+            if (c != null) c.transform.SetParent(go.transform, true);
+        }
         var mp = go.AddComponent<MovingPlatform>();
         mp.speed = spd; mp.distance = vert ? 2.2f : 3.2f; mp.vertical = vert;
     }

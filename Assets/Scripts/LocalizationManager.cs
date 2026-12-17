@@ -53,6 +53,7 @@ public class LocalizationManager : MonoBehaviour
                                           "\u0418\u0413\u0420\u0410\u0422\u042c" }},
         { "menu.multiplayer",    new[] { "MULTI",
                                           "\u041c\u0423\u041b\u042c\u0422\u0418" }},
+        { "settings.touchlayout", new[] { "CONTROLS LAYOUT", "РАСКЛАДКА КНОПОК" }},
         { "menu.heroes",         new[] { "HEROES",
                                           "\u0413\u0415\u0420\u041e\u0418" }},
         { "menu.maps",           new[] { "MAPS",

@@ -76,11 +76,11 @@ public static class RuntimeLevelBuilder
     }
 
     // Visual-only tiled texture over a block (collider stays on the base sprite).
-    static void TexOverlay(Transform parent, BlockData b, bool wood, Color tint)
+    static GameObject TexOverlay(Transform parent, BlockData b, bool wood, Color tint)
     {
         var tile = wood ? LoadTile("Textures/wood", ref _wood)
                         : LoadTile("Textures/stone", ref _stone);
-        if (tile == null) return;
+        if (tile == null) return null;
         var go = new GameObject("tex");
         go.transform.SetParent(parent, false);
         go.transform.position = new Vector3(b.x, b.y, b.Pos.z - 0.03f);
@@ -92,6 +92,7 @@ public static class RuntimeLevelBuilder
         sr.size = new Vector2(b.w, b.h);
         sr.color = tint;
         sr.sortingOrder = 0;
+        return go;
     }
 
     static readonly Color TEX_STONE = new Color(0.72f, 0.75f, 0.82f);
@@ -150,8 +151,11 @@ public static class RuntimeLevelBuilder
             case BlockType.MovingH:
             case BlockType.MovingV:
                 go = Solid(parent, b, Col(b, C_PLAT), true);
-                if (interactive) TexOverlay(parent, b, true, TEX_WOOD);
-                TopStrip(go, b, C_PLAT_TOP);
+                var movTex = interactive ? TexOverlay(parent, b, true, TEX_WOOD) : null;
+                var movTop = TopStrip(go, b, C_PLAT_TOP);
+                // attach visuals to the moving plank so they travel with it (were left behind)
+                if (movTex != null) movTex.transform.SetParent(go.transform, true);
+                if (movTop != null) movTop.transform.SetParent(go.transform, true);
                 if (interactive)
                 {
                     var mp = go.AddComponent<MovingPlatform>();
@@ -222,9 +226,9 @@ public static class RuntimeLevelBuilder
         return go;
     }
 
-    static void TopStrip(GameObject go, BlockData b, Color top)
+    static GameObject TopStrip(GameObject go, BlockData b, Color top)
     {
-        if (go == null) return;
+        if (go == null) return null;
         var t = new GameObject("top");
         t.transform.SetParent(go.transform.parent, false);
         t.transform.position = new Vector3(b.x, b.y + b.h * .42f, -0.05f);
@@ -233,6 +237,7 @@ public static class RuntimeLevelBuilder
         sr.sprite = White;
         sr.color = top;
         sr.sortingOrder = 1;
+        return t;
     }
 
     static Color Col(BlockData b, Color fallback)

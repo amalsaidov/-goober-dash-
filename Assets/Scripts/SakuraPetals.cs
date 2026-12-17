@@ -5,7 +5,7 @@ using UnityEngine;
 /// recycle to the top. Follows the camera so petals are always on screen.
 public class SakuraPetals : MonoBehaviour
 {
-    public int count = 42;
+    public int count = 12;   // Kris: the petal rain was too much — keep it a light accent
 
     Camera _cam;
     Transform[] _p;
@@ -17,6 +17,7 @@ public class SakuraPetals : MonoBehaviour
         _cam = Camera.main;
         if (_petal == null) _petal = MakePetal();
 
+        count = Mathf.Min(count, 12);
         _p = new Transform[count];
         _sway = new float[count];
         _speed = new float[count];
@@ -29,9 +30,9 @@ public class SakuraPetals : MonoBehaviour
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = _petal;
             sr.color = new Color(1f, Random.Range(0.55f, 0.75f), Random.Range(0.78f, 0.9f),
-                                 Random.Range(0.5f, 0.9f));
+                                 Random.Range(0.35f, 0.6f));
             sr.sortingOrder = 40;              // in front of world, behind the UI overlay
-            go.transform.localScale = Vector3.one * Random.Range(0.08f, 0.2f);
+            go.transform.localScale = Vector3.one * Random.Range(0.07f, 0.14f);
             _p[i] = go.transform;
             _sway[i] = Random.value * 6.28f;
             _speed[i] = Random.Range(0.7f, 1.8f);
