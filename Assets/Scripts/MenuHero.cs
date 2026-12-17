@@ -43,7 +43,8 @@ public class MenuHero : MonoBehaviour
         var hp = _img as HeroPuppet; if (hp != null) { hp.breath = hp.sway = hp.tilt = hp.yaw = hp.nod = hp.hair = 0f; hp.SetVerticesDirty(); }
         var size = new Vector2(targetHeight * RT_W / RT_H, targetHeight);
         _img.rectTransform.sizeDelta = size;
-        if (_glow != null)
+        if (_glow != null) _glow.enabled = false;            // 3D toon shader has its own pink rim
+        if (false)
         {
             _glow.material = null; _glow.texture = st.Texture;
             var gr = _glow.rectTransform; var hr = _img.rectTransform;
@@ -184,6 +185,7 @@ public class MenuHero : MonoBehaviour
         _shown = c;
         var set = CharacterRunner.SETS[c % CharacterRunner.SETS.Length];
         if (Try3D(set)) return;
+        if (_glow != null) _glow.enabled = true;
         var tex = Resources.Load<Texture2D>("Characters/" + set + "_0");
         if (rimGlow)
         {

@@ -30,8 +30,10 @@ public static class WebGLBuild
 
         try
         {
-            // Disabled compression => plays off a plain static host (GitHub Pages) with no special headers.
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+            // Gzip + JS decompression fallback: GitHub Pages can't send Content-Encoding for our files,
+            // so the loader inflates them itself. ~100 MB → ~30 MB download on phones.
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+            PlayerSettings.WebGL.decompressionFallback = true;
             PlayerSettings.WebGL.dataCaching = true;
             // NOTE: do NOT use .None — it turns normally-caught internal throws (URP/NGO
             // control flow) into a fatal "Uncaught exception from main loop → Halting" → black screen.
