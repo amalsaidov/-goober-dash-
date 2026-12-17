@@ -80,18 +80,18 @@ public class LevelEditorController : MonoBehaviour
     Button startToolButton;
 
     // ── design palette (shared Goober Dash spec) ────────────────
-    static readonly Color C_BgDeep   = new Color(0.039f, 0.055f, 0.102f);        // #0A0E1A
-    static readonly Color C_BgCard   = new Color(0.071f, 0.102f, 0.180f);        // #121A2E
-    static readonly Color C_BgRaised = new Color(0.106f, 0.153f, 0.259f);        // #1B2742
-    static readonly Color C_Accent   = new Color(0.231f, 0.510f, 0.965f);        // #3B82F6
+    static readonly Color C_BgDeep   = new Color(0.05f, 0.035f, 0.11f);          // kit night
+    static readonly Color C_BgCard   = new Color(0.07f, 0.05f, 0.15f, 0.94f);    // kit glass
+    static readonly Color C_BgRaised = new Color(0.16f, 0.11f, 0.26f);          // kit raised
+    static readonly Color C_Accent   = new Color(233/255f, 30/255f, 99/255f);    // kit sakura pink
     static readonly Color C_Cyan     = new Color(0.133f, 0.827f, 0.933f);        // #22D3EE
     static readonly Color C_Gold     = new Color(1.000f, 0.780f, 0.051f);        // #FFC70D
     static readonly Color C_Green    = new Color(0.133f, 0.773f, 0.369f);        // #22C55E
     static readonly Color C_Orange   = new Color(1.000f, 0.549f, 0.153f);        // #FF8C27
     static readonly Color C_Red      = new Color(0.937f, 0.267f, 0.329f);        // #EF4444
-    static readonly Color C_TextPri  = new Color(0.918f, 0.941f, 1.000f);        // #EAF0FF
-    static readonly Color C_TextSec  = new Color(0.624f, 0.690f, 0.800f);        // #9FB0CC
-    static readonly Color C_TextDim  = new Color(0.353f, 0.420f, 0.522f);        // #5A6B85
+    static readonly Color C_TextPri  = new Color(0.96f, 0.92f, 0.79f);          // kit cream
+    static readonly Color C_TextSec  = new Color(0.72f, 0.66f, 0.82f);          // kit lilac
+    static readonly Color C_TextDim  = new Color(0.55f, 0.48f, 0.66f);          // kit dim
 
     // Representative swatch colour for each block type (palette chips).
     static Color BlockSwatch(BlockType t)
@@ -115,7 +115,7 @@ public class LevelEditorController : MonoBehaviour
     // ════════════════════════════════════════════════════════════
     void Awake()
     {
-        font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        font = UIKit.Font();
         InitCamera();
         BuildUI();
 
@@ -660,7 +660,7 @@ public class LevelEditorController : MonoBehaviour
         if (warns.Count > 0) ShowToast("Warning: " + warns[0], C_Gold);
 
         testMode = true;
-        if (testBtnLabel) testBtnLabel.text = "Stop";
+        if (testBtnLabel) testBtnLabel.text = "STOP";
         if (inspectorBar) inspectorBar.SetActive(false);
         if (highlight) highlight.SetActive(false);
         if (startMarker) startMarker.SetActive(false);
@@ -676,7 +676,7 @@ public class LevelEditorController : MonoBehaviour
     void StopTest()
     {
         testMode = false;
-        if (testBtnLabel) testBtnLabel.text = "Test";
+        if (testBtnLabel) testBtnLabel.text = "TEST";
         if (testPlayer) Destroy(testPlayer);
         grid.show = true;
         if (startMarker) startMarker.SetActive(true);
@@ -767,11 +767,11 @@ public class LevelEditorController : MonoBehaviour
         EdgeLine(top, Edge.Bottom, C_Accent, 2f);   // accent underline
 
         // Brand mark (gold ◆ + wordmark)
-        var brand = MakeText(top.transform, "◆ LEVEL  EDITOR", new Vector2(24, 0), new Vector2(360, BAR_H), TextAnchor.MiddleLeft);
+        var brand = MakeText(top.transform, "LEVEL EDITOR", new Vector2(24, 0), new Vector2(360, BAR_H), TextAnchor.MiddleLeft);
         var brt0 = brand.GetComponent<RectTransform>();
         brt0.anchorMin = new Vector2(0, 0.5f); brt0.anchorMax = new Vector2(0, 0.5f); brt0.pivot = new Vector2(0, 0.5f);
         brt0.anchoredPosition = new Vector2(24, 0);
-        brand.fontSize = 26; brand.color = C_Gold; brand.fontStyle = FontStyle.Bold;
+        brand.fontSize = 26; brand.color = C_TextPri; brand.fontStyle = FontStyle.Normal;
 
         float x = 300;
         x = AddBar(top, "New",    x, () => { level = new LevelData { name = "New Level" }; selected = -1; history.Clear(); BuildPreview(); FocusCameraOnLevel(); SetStatus("New blank level."); });
@@ -779,13 +779,13 @@ public class LevelEditorController : MonoBehaviour
         x = AddBar(top, "Load",   x, ShowLoadModal);
         x = AddBar(top, "Share",  x, ShowShareModal);
         x += 10;   // group gap before edit-history controls
-        x = AddBar(top, "» Undo", x, Undo);
+        x = AddBar(top, "Undo", x, Undo);
         x = AddBar(top, "Redo",   x, Redo);
         x += 10;   // group gap before the primary action
-        var testBtn = MakeButton(top.transform, "▶ Test", new Vector2(x, -14), new Vector2(150, 60), () => { if (testMode) StopTest(); else StartTest(); }, C_Green);
+        var testBtn = MakeButton(top.transform, "TEST", new Vector2(x, -14), new Vector2(150, 60), () => { if (testMode) StopTest(); else StartTest(); }, C_Accent);
         testBtnLabel = testBtn.GetComponentInChildren<Text>();
         x += 162;
-        MakeButton(top.transform, "Exit", new Vector2(x, -14), new Vector2(120, 60), ExitEditor, C_Red);
+        MakeButton(top.transform, "EXIT", new Vector2(x, -14), new Vector2(120, 60), ExitEditor, C_BgRaised);
 
         // Live object counter "N / 300" pinned to the far right of the toolbar.
         counterText = MakeText(top.transform, "", new Vector2(-24, 0), new Vector2(160, 40), TextAnchor.MiddleRight);
@@ -839,7 +839,7 @@ public class LevelEditorController : MonoBehaviour
         palHdr2.fontSize = 18; palHdr2.color = C_TextSec; palHdr2.fontStyle = FontStyle.Bold;
         py -= 34;
 
-        startToolButton = MakeButton(pal.transform, "▶ Start", new Vector2(14, py), new Vector2(PAL_W - 28, 52),
+        startToolButton = MakeButton(pal.transform, "START", new Vector2(14, py), new Vector2(PAL_W - 28, 52),
             () => { tool = Tool.SetStart; HighlightPalette(); SetStatus("Click to set player start."); },
             C_Green);
         var srt2 = startToolButton.GetComponent<RectTransform>();
@@ -892,7 +892,7 @@ public class LevelEditorController : MonoBehaviour
 
     float AddBar(GameObject parent, string label, float x, UnityEngine.Events.UnityAction onClick)
     {
-        var b = MakeButton(parent.transform, label, new Vector2(x, -14), new Vector2(118, 60), onClick, C_BgRaised);
+        var b = MakeButton(parent.transform, label.ToUpperInvariant(), new Vector2(x, -14), new Vector2(118, 60), onClick, C_BgRaised);
         return x + 128;
     }
 
@@ -1003,7 +1003,7 @@ public class LevelEditorController : MonoBehaviour
         if (valid)
         {
             var b = level.blocks[selected];
-            inspectorLabel.text = $"◆ {b.Type}   {b.w:0.0} x {b.h:0.0}";
+            inspectorLabel.text = $"{b.Type}   {b.w:0.0} x {b.h:0.0}";
             bool moving = b.Type == BlockType.MovingH || b.Type == BlockType.MovingV;
             if (_spdMinus) _spdMinus.SetActive(moving);
             if (_spdPlus) _spdPlus.SetActive(moving);
@@ -1080,7 +1080,7 @@ public class LevelEditorController : MonoBehaviour
         var ttrt = tt.GetComponent<RectTransform>();
         ttrt.anchorMin = new Vector2(0.5f, 1); ttrt.anchorMax = new Vector2(0.5f, 1); ttrt.pivot = new Vector2(0.5f, 1);
         ttrt.anchoredPosition = new Vector2(0, -28);
-        tt.fontSize = 44; tt.color = C_Gold; tt.fontStyle = FontStyle.Bold;
+        tt.fontSize = 44; tt.color = C_TextPri; tt.fontStyle = FontStyle.Normal; UIKit.Title(tt);
         card = cardGO.transform;
         return modalRoot;
     }
@@ -1187,7 +1187,7 @@ public class LevelEditorController : MonoBehaviour
         go.transform.SetParent(parent, false);
         var t = go.AddComponent<Text>();
         t.text = content; t.font = font; t.fontSize = 24; t.color = C_TextPri;
-        t.alignment = align; t.fontStyle = FontStyle.Bold;
+        t.alignment = align; t.fontStyle = FontStyle.Normal;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         var rt = t.GetComponent<RectTransform>();
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
@@ -1201,7 +1201,7 @@ public class LevelEditorController : MonoBehaviour
         var go = new GameObject("Btn_" + label);
         go.transform.SetParent(parent, false);
         var img = go.AddComponent<Image>();
-        img.color = col;
+        UIKit.Rounded(img, col);
         var btn = go.AddComponent<Button>();
         btn.targetGraphic = img;
         if (onClick != null) btn.onClick.AddListener(onClick);
@@ -1213,7 +1213,7 @@ public class LevelEditorController : MonoBehaviour
         // subtle bottom edge for depth (added before the label so it sits behind)
         var sh = new GameObject("Shadow");
         sh.transform.SetParent(go.transform, false);
-        sh.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.28f);
+        sh.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0f);   // kit: rounded, no flat bottom bar
         var shrt = sh.GetComponent<RectTransform>();
         shrt.anchorMin = new Vector2(0, 0); shrt.anchorMax = new Vector2(1, 0);
         shrt.offsetMin = new Vector2(0, -3); shrt.offsetMax = new Vector2(0, 3);
@@ -1222,7 +1222,8 @@ public class LevelEditorController : MonoBehaviour
         var trt = txt.GetComponent<RectTransform>();
         trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
         trt.offsetMin = trt.offsetMax = Vector2.zero;
-        txt.fontSize = 24; txt.color = C_TextPri;
+        txt.fontSize = 24; txt.color = Color.white;
+        var tol = txt.gameObject.AddComponent<Outline>(); tol.effectColor = new Color(UIKit.Ink.r, UIKit.Ink.g, UIKit.Ink.b, 0.85f); tol.effectDistance = new Vector2(2, -2);
         return btn;
     }
 
@@ -1231,7 +1232,7 @@ public class LevelEditorController : MonoBehaviour
         var go = new GameObject("Input");
         go.transform.SetParent(parent, false);
         var img = go.AddComponent<Image>();
-        img.color = C_BgDeep;
+        UIKit.Rounded(img, C_BgRaised);
         var rt = go.GetComponent<RectTransform>();
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = pos; rt.sizeDelta = new Vector2(680, 60);

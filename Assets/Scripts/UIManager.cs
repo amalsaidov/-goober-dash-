@@ -167,6 +167,7 @@ public class UIManager : MonoBehaviour
 
     public void ShowSettings()
     {
+        mainMenuPanel?.SetActive(false);   // don't let the menu ghost through the settings scrim
         if (MenuAnimator.Instance) MenuAnimator.Instance.PanelIn(settingsPanel);
         else settingsPanel?.SetActive(true);
     }
@@ -175,6 +176,7 @@ public class UIManager : MonoBehaviour
     {
         if (MenuAnimator.Instance) MenuAnimator.Instance.PanelOut(settingsPanel);
         else settingsPanel?.SetActive(false);
+        if (hudRoot == null || !hudRoot.activeInHierarchy) mainMenuPanel?.SetActive(true);
     }
 
     // ── Difficulty ─────────────────────────────────────────────────────────

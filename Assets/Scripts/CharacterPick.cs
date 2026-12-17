@@ -10,8 +10,8 @@ public class CharacterPick : MonoBehaviour, IPointerClickHandler
     public Image      bg;            // card background: raycast target + highlight
     public GameObject arrow;         // ▼ indicator shown above the chosen card
     public Text       nameLabel;     // character name under the card
-    public Color normal   = new Color(0f, 0.02f, 0.06f, 0.55f);
-    public Color selected = new Color(1f, 0.78f, 0.30f, 0.95f);
+    public Color normal   = new Color(0.45f, 0.32f, 0.60f, 0.55f);   // dim lilac rim
+    public Color selected = new Color(233/255f, 30/255f, 99/255f, 1f); // kit pink rim
 
     public void OnPointerClick(PointerEventData e)
     {
@@ -31,7 +31,7 @@ public class CharacterPick : MonoBehaviour, IPointerClickHandler
         if (bg != null) bg.color = on ? selected : normal;
         if (arrow != null) arrow.SetActive(on);
         if (nameLabel != null)
-            nameLabel.color = on ? new Color(1f, 0.85f, 0.42f) : new Color(0.78f, 0.80f, 0.90f);
-        transform.localScale = on ? Vector3.one * 1.1f : Vector3.one;
+            nameLabel.color = on ? new Color(0.96f, 0.92f, 0.79f) : new Color(0.72f, 0.66f, 0.82f);
+        transform.localScale = on ? Vector3.one * 1.06f : Vector3.one;
     }
 }

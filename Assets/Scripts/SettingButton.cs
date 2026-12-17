@@ -13,10 +13,10 @@ public class SettingButton : MonoBehaviour
     public int       valueIndex;
 
     // ── Colors ──────────────────────────────────────────────────
-    static readonly Color SEL_BG    = new Color(0.18f, 0.48f, 0.90f, 1f);  // electric blue
-    static readonly Color SEL_HI    = new Color(0.28f, 0.60f, 1.00f, 1f);
-    static readonly Color UNSEL_BG  = new Color(0.05f, 0.08f, 0.16f, 1f);  // very dark
-    static readonly Color UNSEL_HI  = new Color(0.09f, 0.14f, 0.26f, 1f);
+    static readonly Color SEL_BG    = new Color(233/255f, 30/255f, 99/255f, 1f);  // kit sakura pink
+    static readonly Color SEL_HI    = new Color(1.00f, 0.32f, 0.58f, 1f);
+    static readonly Color UNSEL_BG  = new Color(0.16f, 0.11f, 0.26f, 1f);  // kit glass
+    static readonly Color UNSEL_HI  = new Color(0.24f, 0.17f, 0.36f, 1f);
 
     void Start()
     {
@@ -103,7 +103,7 @@ public class SettingButton : MonoBehaviour
         }
 
         var lbl = GetComponentInChildren<Text>();
-        if (lbl) lbl.color = sel ? Color.white : new Color(0.38f, 0.52f, 0.72f);
+        if (lbl) lbl.color = sel ? Color.white : new Color(0.72f, 0.66f, 0.82f);
     }
 
     public static void RefreshAll()

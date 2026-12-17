@@ -23,8 +23,8 @@ public class CommunityMapsController : MonoBehaviour
     GameObject modalRoot;
 
     // ── palette (shared Goober Dash design spec) ────────────────────────
-    static readonly Color BG      = new Color(0.039f, 0.055f, 0.102f);  // #0A0E1A deep navy
-    static readonly Color CARD    = new Color(0.071f, 0.102f, 0.180f);  // #121A2E surface
+    static readonly Color BG      = new Color(0.03f, 0.02f, 0.08f);     // kit night
+    static readonly Color CARD    = new Color(0.07f, 0.05f, 0.15f, 0.92f); // kit glass
     static readonly Color RAISED  = new Color(0.106f, 0.153f, 0.259f);  // #1B2742 elevated
     static readonly Color ACCENT  = new Color(0.231f, 0.510f, 0.965f);  // #3B82F6 primary blue
     static readonly Color CYAN    = new Color(0.133f, 0.827f, 0.933f);  // #22D3EE secondary
@@ -32,13 +32,13 @@ public class CommunityMapsController : MonoBehaviour
     static readonly Color GREEN   = new Color(0.133f, 0.773f, 0.369f);  // #22C55E play/go
     static readonly Color ORANGE  = new Color(1.000f, 0.549f, 0.153f);  // #FF8C27 create
     static readonly Color RED     = new Color(0.937f, 0.267f, 0.329f);  // #EF4444 back/delete
-    static readonly Color TEXT    = new Color(0.918f, 0.941f, 1.000f);  // #EAF0FF primary text
-    static readonly Color TEXT2   = new Color(0.624f, 0.690f, 0.800f);  // #9FB0CC secondary text
-    static readonly Color DIM     = new Color(0.353f, 0.420f, 0.522f);  // #5A6B85 dim/meta
+    static readonly Color TEXT    = new Color(0.96f, 0.92f, 0.79f);     // kit cream
+    static readonly Color TEXT2   = new Color(0.72f, 0.66f, 0.82f);     // kit muted lilac
+    static readonly Color DIM     = new Color(0.93f, 0.20f, 0.45f);     // kit pink (dividers)
 
     void Awake()
     {
-        font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        font = UIKit.Font();
         InitCamera();
         InitEventSystem();
         BuildUI();
@@ -99,11 +99,11 @@ public class CommunityMapsController : MonoBehaviour
 
         // soft raised header band behind the title/action area for depth
         Panel(canvas.transform, "HeaderBand", new Vector2(0, 1), new Vector2(1, 1),
-              new Vector2(0, -300), new Vector2(0, 0), new Color(CARD.r, CARD.g, CARD.b, 0.55f));
+              new Vector2(0, -300), new Vector2(0, 0), new Color(0, 0, 0, 0));
 
         // screen title (H1, gold, outlined)
-        var title = Text(canvas.transform, "COMMUNITY  MAPS", 60, TextAnchor.UpperCenter, GOLD, FontStyle.Bold);
-        AddOutline(title, new Color(0, 0, 0, 0.6f), new Vector2(3, -3));
+        var title = Text(canvas.transform, "COMMUNITY MAPS", 64, TextAnchor.UpperCenter, TEXT);
+        UIKit.Title(title);
         var trt = title.GetComponent<RectTransform>();
         trt.anchorMin = new Vector2(0, 1); trt.anchorMax = new Vector2(1, 1); trt.pivot = new Vector2(0.5f, 1);
         trt.offsetMin = new Vector2(0, -116); trt.offsetMax = new Vector2(0, -36);
@@ -121,7 +121,12 @@ public class CommunityMapsController : MonoBehaviour
         float bx = 0;
         bx = BarButton(bar, "+  CREATE NEW", bx, 268, ORANGE, OnCreateNew);
         bx = BarButton(bar, "IMPORT  CODE", bx, 236, ACCENT, ShowImportModal);
-        BarButtonRight(bar, "BACK", 176, RED, OnBack);
+        {
+            var back = MakeButton(canvas.transform, "\u2039  BACK", new Vector2(190, 76), RED, 30, OnBack);
+            var brt = back.GetComponent<RectTransform>();
+            brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 1);
+            brt.anchoredPosition = new Vector2(40, -36);
+        }
 
         // thin divider under the header area
         Panel(canvas.transform, "Divider", new Vector2(0, 1), new Vector2(1, 1),
@@ -176,7 +181,7 @@ public class CommunityMapsController : MonoBehaviour
         // built-in map(s)
         AddSectionHeader("FEATURED");
         AddRow("Sakura Sprint", "Built-in  ·  Easy", GREEN, GREEN, true, () => DefaultLevels.Sprint());
-        AddRow("The Gauntlet", "Built-in  ·  Hard", GOLD, GOLD, true, () => DefaultLevels.Gauntlet());
+        AddRow("The Gauntlet", "Built-in  ·  Hard", new Color(1f,0.55f,0.15f), new Color(1f,0.55f,0.15f), true, () => DefaultLevels.Gauntlet());
 
         // player library
         var names = LevelIO.List();
@@ -186,7 +191,7 @@ public class CommunityMapsController : MonoBehaviour
             foreach (var n in names)
             {
                 string captured = n;
-                AddRow(captured, "Made by you", CYAN, CYAN, false, () => LevelIO.Load(captured));
+                AddRow(captured, "Made by you", UIKit.Pink, UIKit.Pink, false, () => LevelIO.Load(captured));
             }
         }
         else
@@ -211,7 +216,9 @@ public class CommunityMapsController : MonoBehaviour
     void AddRow(string title, string meta, Color metaColor, Color stripColor, bool builtIn, Func<LevelData> loader)
     {
         var row = Panel(listContent, "Row_" + title, Vector2.zero, Vector2.one,
-                        Vector2.zero, Vector2.zero, CARD);
+                        Vector2.zero, Vector2.zero, new Color(UIKit.Pink.r, UIKit.Pink.g, UIKit.Pink.b, 0.55f));
+        UIKit.Rounded(row.GetComponent<Image>(), new Color(UIKit.Pink.r, UIKit.Pink.g, UIKit.Pink.b, 0.55f));
+        UIKit.Inset(row.transform, "Fill", CARD, 3f);
         var le = row.AddComponent<LayoutElement>();
         le.preferredHeight = 96; le.minHeight = 96;
 
@@ -227,7 +234,7 @@ public class CommunityMapsController : MonoBehaviour
         nrt.anchoredPosition = new Vector2(32, 16); nrt.sizeDelta = new Vector2(720, 40);
 
         // meta (small, colored by source)
-        var metaT = Text(row.transform, "◆  " + meta, 18, TextAnchor.MiddleLeft,
+        var metaT = Text(row.transform, meta, 20, TextAnchor.MiddleLeft,
                          new Color(metaColor.r, metaColor.g, metaColor.b, 0.85f));
         var mrt = metaT.GetComponent<RectTransform>();
         mrt.anchorMin = new Vector2(0, 0.5f); mrt.anchorMax = new Vector2(0, 0.5f); mrt.pivot = new Vector2(0, 0.5f);
@@ -236,8 +243,8 @@ public class CommunityMapsController : MonoBehaviour
         // right-aligned action buttons (Play is the primary/green action)
         float rx = -20;
         if (!builtIn)
-            rx = RowButton(row, "Delete", rx, 130, RED, () => { string nm = title; LevelIO.Delete(nm); Populate(); });
-        rx = RowButton(row, "Edit", rx, 130, ACCENT, () =>
+            rx = RowButton(row, "DELETE", rx, 130, RED, () => { string nm = title; LevelIO.Delete(nm); Populate(); });
+        rx = RowButton(row, "EDIT", rx, 130, ACCENT, () =>
         {
             var lvl = loader(); if (lvl == null) return;
             LevelSession.EditingLevel = lvl;
@@ -245,7 +252,7 @@ public class CommunityMapsController : MonoBehaviour
             LevelSession.ReturnScene = "CommunityMaps";
             LoadScene("LevelEditor");
         });
-        RowButton(row, "▶  Play", rx, 160, GREEN, () =>
+        RowButton(row, "PLAY", rx, 160, GREEN, () =>
         {
             var lvl = loader(); if (lvl == null) return;
             LevelSession.EditingLevel = lvl;
@@ -258,11 +265,12 @@ public class CommunityMapsController : MonoBehaviour
     void AddEmptyState()
     {
         var card = Panel(listContent, "Empty", Vector2.zero, Vector2.one,
-                         Vector2.zero, Vector2.zero, new Color(CARD.r, CARD.g, CARD.b, 0.6f));
+                         Vector2.zero, Vector2.zero, new Color(CARD.r, CARD.g, CARD.b, 0.75f));
+        UIKit.Rounded(card.GetComponent<Image>(), new Color(CARD.r, CARD.g, CARD.b, 0.75f));
         var le = card.AddComponent<LayoutElement>();
         le.preferredHeight = 320; le.minHeight = 320;
 
-        var glyph = Text(card.transform, "★", 72, TextAnchor.UpperCenter, GOLD, FontStyle.Bold);
+        var glyph = Text(card.transform, "", 72, TextAnchor.UpperCenter, GOLD, FontStyle.Bold);   // (★ is not in the kit font)
         var grt = glyph.GetComponent<RectTransform>();
         grt.anchorMin = new Vector2(0, 1); grt.anchorMax = new Vector2(1, 1); grt.pivot = new Vector2(0.5f, 1);
         grt.offsetMin = new Vector2(0, -116); grt.offsetMax = new Vector2(0, -40);
@@ -307,7 +315,7 @@ public class CommunityMapsController : MonoBehaviour
 
         // gold accent strip along the top of the modal
         Panel(box.transform, "ModalStrip", new Vector2(0, 1), new Vector2(1, 1),
-              new Vector2(0, -5), new Vector2(0, 0), GOLD);
+              new Vector2(0, -5), new Vector2(0, 0), UIKit.Pink);
 
         var hdr = Text(box.transform, "IMPORT  MAP  CODE", 34, TextAnchor.UpperCenter, GOLD, FontStyle.Bold);
         var hrt = hdr.GetComponent<RectTransform>();
@@ -408,6 +416,7 @@ public class CommunityMapsController : MonoBehaviour
         var t = Text(go.transform, label, fontSize, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
         var rt = t.GetComponent<RectTransform>();
         rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+        UIKit.StyleButton(go, color == ORANGE || color == GREEN);
         return go;
     }
 
