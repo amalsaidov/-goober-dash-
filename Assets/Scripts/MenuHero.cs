@@ -17,7 +17,7 @@ public class MenuHero : MonoBehaviour
     RawImage _spr, _shadow;
     int _shown = -999;
 
-    Texture2D _idle, _victory, _jump, _land;
+    Texture2D _idle, _victory, _jump, _land, _breathT;
     Texture2D[] _run;
     float _ppu;           // screen units per sprite pixel (from the idle pose → every pose has the same pixel size)
 
@@ -70,12 +70,14 @@ public class MenuHero : MonoBehaviour
         Build();
         _run = new Texture2D[4];
         for (int i = 0; i < 4; i++) _run[i] = Load(set + "_" + i);
-        _idle    = Load(set + "_idle") ?? _run[0];
+        // Kris: stand still, FACING THE PLAYER, just breathe — front portrait + its 1-step breath frame.
+        _idle    = Load("menu_" + set + "_idle") ?? Load(set + "_idle") ?? _run[0];
+        _breathT = Load("menu_" + set + "_breath");
         _victory = Load(set + "_victory");
         _jump    = Load(set + "_jump");
         _land    = Load(set + "_land");
         float h = targetHeight > 0f ? targetHeight : _img.rectTransform.rect.height;
-        _ppu = _idle != null ? h * 0.74f / _idle.height : 1f;
+        _ppu = _idle != null ? h * 0.78f / _idle.height : 1f;
         _act = Act.Idle; _next = CaptureMode.Now + Random.Range(2.5f, 4f);
         Show(_idle, 0f, false);
     }
@@ -105,7 +107,7 @@ public class MenuHero : MonoBehaviour
         if (!rimGlow || _spr == null || _idle == null) return;
 
         float now = CaptureMode.Now;
-        if (_act == Act.Idle && now >= _next) StartAct(now);
+        // no jumps / actions in the lobby any more (Kris 2026-12-17) — idle breathing only
         float t = now - _actT;
 
         switch (_act)
@@ -130,7 +132,9 @@ public class MenuHero : MonoBehaviour
                 else EndAct(now);
                 break;
             default:
-                Show(_idle, Breath(now), false);
+                // inhale (shoulders/head up one step) ~1.2 s, exhale ~1.6 s — stepped like pixel-art idles
+                bool inhale = (now % 2.8f) < 1.2f;
+                Show(inhale && _breathT != null ? _breathT : _idle, 0f, false);
                 break;
         }
     }
