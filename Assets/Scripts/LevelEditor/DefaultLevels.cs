@@ -147,4 +147,104 @@ public static class DefaultLevels
 
         return L;
     }
+
+    // ── Shared helpers for the new built-in maps ────────────────────────────
+    // Jump budget (bots + player): single jump ≈ 2.7 up / 5 across, double ≈ 4.8 up.
+    static LevelData Make(string name, float sx, float sy) => new LevelData { name = name, author = "Built-in", startX = sx, startY = sy };
+    static void Add(LevelData L, BlockType t, float x, float y, float w, float h) => L.blocks.Add(new BlockData(t, x, y, w, h));
+    static void AddMov(LevelData L, float x, float y, float w, bool vert, float spd, float dist)
+    { var b = new BlockData(vert ? BlockType.MovingV : BlockType.MovingH, x, y, w, 0.4f); b.speed = spd; b.distance = dist; L.blocks.Add(b); }
+
+    /// Easy-ish: long flat runs, pads and short pits along the river bridge.
+    public static LevelData MoonBridge()
+    {
+        var L = Make("Moonlit Bridge", -12f, -2f);
+        Add(L, BlockType.Ground, -6f, -3f, 16f, 1f);
+        Add(L, BlockType.Speed,  -3f, -2.65f, 4f, 0.22f);
+        Add(L, BlockType.Ground, 7.5f, -3f, 7f, 1f);           // pit 2→4
+        Add(L, BlockType.Ground, 17.5f, -2f, 8f, 1f);          // small step up
+        Add(L, BlockType.Bounce, 20f, -1.35f, 2f, 0.3f);
+        Add(L, BlockType.Platform, 25f, 1.2f, 3f, 0.42f);
+        Add(L, BlockType.Ground, 31f, -2f, 6f, 1f);
+        Add(L, BlockType.Checkpoint, 30f, 1f, 0.4f, 7f);
+        Add(L, BlockType.Ground, 39.5f, -1f, 6f, 1f);
+        Add(L, BlockType.Ground, 47.5f, -2f, 6f, 1f);
+        Add(L, BlockType.Speed,  47.5f, -1.65f, 3f, 0.22f);
+        Add(L, BlockType.Ground, 58f, -2f, 10f, 1f);
+        Add(L, BlockType.Kill,   26f, -9f, 90f, 4f);
+        Add(L, BlockType.Finish, 61f, 1f, 0.5f, 6f);
+        return L;
+    }
+
+    /// Normal: hop across lantern-lit rooftops of different heights.
+    public static LevelData Rooftops()
+    {
+        var L = Make("Lantern Rooftops", -12f, -2f);
+        Add(L, BlockType.Ground, -9f, -3f, 10f, 1f);
+        Add(L, BlockType.Platform, -0.5f, -1f, 3f, 0.42f);
+        Add(L, BlockType.Platform, 4.5f, 1f, 3f, 0.42f);
+        Add(L, BlockType.Ground,  11f, 0f, 5f, 1f);
+        Add(L, BlockType.Platform, 17f, 2f, 2.5f, 0.42f);
+        Add(L, BlockType.Ground,  23f, 1f, 6f, 1f);
+        Add(L, BlockType.Checkpoint, 22f, 4f, 0.4f, 7f);
+        AddMov(L, 30f, 1.5f, 3f, false, 1.6f, 2.5f);
+        Add(L, BlockType.Ground,  37f, 2f, 6f, 1f);
+        Add(L, BlockType.Platform, 43f, 4f, 2.5f, 0.42f);
+        Add(L, BlockType.Platform, 48f, 5.5f, 2.5f, 0.42f);
+        Add(L, BlockType.Ground,  55f, 4f, 7f, 1f);
+        Add(L, BlockType.Speed,   55f, 4.65f, 3f, 0.22f);
+        Add(L, BlockType.Ground,  65f, 3f, 8f, 1f);
+        Add(L, BlockType.Kill,    28f, -9f, 100f, 4f);
+        Add(L, BlockType.Finish,  67f, 6f, 0.5f, 6f);
+        return L;
+    }
+
+    /// Hard: zig-zag climb to the shrine, then a fast descent to the gate.
+    public static LevelData ShrineAscent()
+    {
+        var L = Make("Shrine Ascent", -12f, -2f);
+        Add(L, BlockType.Ground, -8f, -3f, 12f, 1f);
+        Add(L, BlockType.Platform, 0.5f, -0.8f, 3f, 0.42f);
+        Add(L, BlockType.Platform, 5f, 1.4f, 2.5f, 0.42f);
+        Add(L, BlockType.Platform, 9.5f, 3.6f, 2.5f, 0.42f);
+        Add(L, BlockType.Platform, 14f, 5.8f, 2.5f, 0.42f);
+        Add(L, BlockType.Ground,  20f, 7f, 6f, 1f);
+        Add(L, BlockType.Checkpoint, 19f, 10f, 0.4f, 6f);
+        Add(L, BlockType.Platform, 26f, 9.5f, 2.2f, 0.42f);     // big double-jump step
+        Add(L, BlockType.Ground,  32f, 11f, 6f, 1f);
+        Add(L, BlockType.Speed,   32f, 11.65f, 3f, 0.22f);
+        Add(L, BlockType.Platform, 39f, 9f, 2.5f, 0.42f);
+        Add(L, BlockType.Platform, 44f, 7f, 2.5f, 0.42f);
+        Add(L, BlockType.Ground,  50f, 5f, 6f, 1f);
+        Add(L, BlockType.Checkpoint, 49f, 8f, 0.4f, 6f);
+        Add(L, BlockType.Platform, 56f, 3f, 2.5f, 0.42f);
+        Add(L, BlockType.Ground,  63f, 1f, 8f, 1f);
+        Add(L, BlockType.Kill,    28f, -9f, 100f, 4f);
+        Add(L, BlockType.Finish,  66f, 4f, 0.5f, 6f);
+        return L;
+    }
+
+    /// Normal-hard: start high on the cliff and drop through the bamboo ledges.
+    public static LevelData BambooDrop()
+    {
+        var L = Make("Bamboo Drop", -12f, 8f);
+        Add(L, BlockType.Ground, -9f, 7f, 10f, 1f);
+        Add(L, BlockType.Speed,  -7f, 7.65f, 3f, 0.22f);
+        Add(L, BlockType.Platform, 0f, 5f, 3f, 0.42f);
+        Add(L, BlockType.Platform, 5f, 3f, 3f, 0.42f);
+        Add(L, BlockType.Ground,  11f, 1f, 5f, 1f);
+        Add(L, BlockType.Bounce,  12.5f, 1.65f, 1.6f, 0.3f);
+        Add(L, BlockType.Platform, 17f, 3f, 2.5f, 0.42f);
+        Add(L, BlockType.Ground,  23f, 0f, 6f, 1f);
+        Add(L, BlockType.Checkpoint, 22f, 3f, 0.4f, 6f);
+        AddMov(L, 29.5f, -0.5f, 3f, true, 1.4f, 1.5f);
+        Add(L, BlockType.Ground,  35f, -2f, 5f, 1f);
+        Add(L, BlockType.Platform, 40.5f, -0.5f, 2.5f, 0.42f);
+        Add(L, BlockType.Ground,  47f, -3f, 8f, 1f);
+        Add(L, BlockType.Speed,   47f, -2.65f, 4f, 0.22f);
+        Add(L, BlockType.Ground,  57f, -3f, 8f, 1f);
+        Add(L, BlockType.Kill,    25f, -10f, 100f, 4f);
+        Add(L, BlockType.Finish,  60f, 0f, 0.5f, 6f);
+        return L;
+    }
 }

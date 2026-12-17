@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// "CHOOSE A MAP" screen between PLAY and difficulty. Cards show a mini preview drawn from the map's
+/// own blocks. Map list = classic track + built-in maps + the player's maps (via Repos.Maps, so it
+/// will list backend maps once that repository is remote).
+public class MapSelectPanel : MonoBehaviour
+{
+    static MapSelectPanel _inst;
+    GameObject _root;
+    RectTransform _content;
+
+    public static void Show()
+    {
+        if (_inst == null)
+        {
+            var canvas = GameObject.Find("GameCanvas");
+            if (canvas == null) { Fallback(); return; }
+            _inst = new GameObject("MapSelectPanel", typeof(RectTransform)).AddComponent<MapSelectPanel>();
+            _inst.transform.SetParent(canvas.transform, false);
+            _inst.Build();
+        }
+        _inst.Populate();
+        _inst._root.SetActive(true);
+        _inst.transform.SetAsLastSibling();
+        UIManager.Instance?.HideMainMenu();
+    }
+
+    static void Fallback() { UIManager.Instance?.HideMainMenu(); UIManager.Instance?.ShowDifficultyPanel(); }
+
+    static RectTransform RT(GameObject g) => g.GetComponent<RectTransform>();
+    static GameObject UI(string n, Transform p, params Type[] t)
+    {
+        var l = new List<Type> { typeof(RectTransform) }; l.AddRange(t);
+        var g = new GameObject(n, l.ToArray()); g.transform.SetParent(p, false); return g;
+    }
+    static Text Label(Transform p, string s, int size, Color c, TextAnchor a)
+    {
+        var t = UI("T", p, typeof(Text)).GetComponent<Text>();
+        t.font = UIKit.Font(); t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.raycastTarget = false;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        return t;
+    }
+
+    void Build()
+    {
+        var rt = RT(gameObject); rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
+        _root = gameObject;
+        var scrim = gameObject.AddComponent<Image>(); scrim.color = UIKit.Scrim;
+
+        var title = Label(transform, "CHOOSE A MAP", 72, UIKit.Cream, TextAnchor.MiddleCenter); UIKit.Title(title);
+        var trt = RT(title.gameObject); trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 1f); trt.anchoredPosition = new Vector2(0, -95); trt.sizeDelta = new Vector2(1200, 100);
+        var sub = Label(transform, "Bots learn every map on their own", 28, UIKit.Muted, TextAnchor.MiddleCenter);
+        var srt = RT(sub.gameObject); srt.anchorMin = srt.anchorMax = new Vector2(0.5f, 1f); srt.anchoredPosition = new Vector2(0, -160); srt.sizeDelta = new Vector2(1200, 40);
+
+        // back
+        var back = UI("Back", transform, typeof(Image), typeof(Button));
+        var brt = RT(back); brt.anchorMin = brt.anchorMax = new Vector2(0, 1); brt.pivot = new Vector2(0, 1); brt.anchoredPosition = new Vector2(40, -40); brt.sizeDelta = new Vector2(200, 80);
+        var bl = Label(back.transform, "BACK", 32, UIKit.Cream, TextAnchor.MiddleCenter); var blr = RT(bl.gameObject); blr.anchorMin = Vector2.zero; blr.anchorMax = Vector2.one; blr.offsetMin = blr.offsetMax = Vector2.zero;
+        UIKit.StyleButton(back, false);
+        back.GetComponent<Button>().onClick.AddListener(() => { _root.SetActive(false); UIManager.Instance?.ShowMainMenu(); });
+
+        // horizontal scroller
+        var view = UI("View", transform, typeof(Image), typeof(Mask), typeof(ScrollRect));
+        var vrt = RT(view); vrt.anchorMin = new Vector2(0, 0); vrt.anchorMax = new Vector2(1, 1); vrt.offsetMin = new Vector2(40, 60); vrt.offsetMax = new Vector2(-40, -210);
+        view.GetComponent<Image>().color = new Color(1, 1, 1, 0.003f); view.GetComponent<Mask>().showMaskGraphic = false;
+        var content = UI("Content", view.transform, typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
+        _content = RT(content); _content.anchorMin = new Vector2(0, 0); _content.anchorMax = new Vector2(0, 1); _content.pivot = new Vector2(0, 0.5f); _content.offsetMin = _content.offsetMax = Vector2.zero;
+        var hl = content.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 34; hl.padding = new RectOffset(20, 20, 20, 20); hl.childAlignment = TextAnchor.MiddleLeft; hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
+        content.GetComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        var sr = view.GetComponent<ScrollRect>(); sr.content = _content; sr.horizontal = true; sr.vertical = false; sr.movementType = ScrollRect.MovementType.Clamped; sr.scrollSensitivity = 40;
+    }
+
+    void Populate()
+    {
+        for (int i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
+        var green = new Color(0.30f, 0.85f, 0.45f); var blue = new Color(0.45f, 0.75f, 1f); var orange = new Color(1f, 0.6f, 0.2f); var red = new Color(1f, 0.35f, 0.35f); var pink = new Color(1f, 0.45f, 0.7f);
+        Card("Night Town", "CLASSIC", pink, null, null);
+        Card("Sakura Sprint", "EASY", green, DefaultLevels.Sprint(), null);
+        Card("Moonlit Bridge", "EASY", green, DefaultLevels.MoonBridge(), null);
+        Card("Lantern Rooftops", "NORMAL", blue, DefaultLevels.Rooftops(), null);
+        Card("Bamboo Drop", "NORMAL", blue, DefaultLevels.BambooDrop(), null);
+        Card("Shrine Ascent", "HARD", red, DefaultLevels.ShrineAscent(), null);
+        Card("The Gauntlet", "HARD", orange, DefaultLevels.Gauntlet(), null);
+        Repos.Maps.List(list =>
+        {
+            foreach (var m in list)
+            {
+                string id = m.id;
+                Repos.Maps.Get(id, lvl => { if (lvl != null && LevelValidator.CanPublish(lvl, out _)) Card(m.name, "YOUR MAP", UIKit.Cream, lvl, null); });
+            }
+        });
+        _content.anchoredPosition = Vector2.zero;
+    }
+
+    void Card(string name, string tag, Color accent, LevelData level, Action extra)
+    {
+        bool current = CustomMapRace.Current == null ? level == null : (level != null && CustomMapRace.Current.name == level.name);
+        var card = UI("Card_" + name, _content, typeof(Image), typeof(Button), typeof(LayoutElement));
+        var le = card.GetComponent<LayoutElement>(); le.preferredWidth = 420; le.preferredHeight = 560;
+        UIKit.Rounded(card.GetComponent<Image>(), current ? UIKit.Pink : new Color(accent.r, accent.g, accent.b, 0.55f));
+        var fill = UIKit.Inset(card.transform, "Fill", UIKit.Glass, current ? 6f : 3f);
+        card.GetComponent<Button>().targetGraphic = fill;
+
+        // preview window
+        var prev = UI("Preview", card.transform, typeof(Image), typeof(Mask));
+        var prt = RT(prev); prt.anchorMin = new Vector2(0, 1); prt.anchorMax = new Vector2(1, 1); prt.pivot = new Vector2(0.5f, 1); prt.offsetMin = new Vector2(22, -300); prt.offsetMax = new Vector2(-22, -22);
+        UIKit.Rounded(prev.GetComponent<Image>(), new Color(0.05f, 0.07f, 0.20f, 1f));
+        DrawPreview(prev.transform, level, new Vector2(376, 278), accent);
+
+        var nm = Label(card.transform, name.ToUpperInvariant(), 34, UIKit.Cream, TextAnchor.MiddleLeft);
+        var nrt = RT(nm.gameObject); nrt.anchorMin = nrt.anchorMax = new Vector2(0, 1); nrt.pivot = new Vector2(0, 1); nrt.anchoredPosition = new Vector2(28, -320); nrt.sizeDelta = new Vector2(370, 48);
+        nm.horizontalOverflow = HorizontalWrapMode.Wrap; nm.resizeTextForBestFit = true; nm.resizeTextMinSize = 20; nm.resizeTextMaxSize = 34;
+
+        var chip = UI("Tag", card.transform, typeof(Image));
+        var crt = RT(chip); crt.anchorMin = crt.anchorMax = new Vector2(0, 1); crt.pivot = new Vector2(0, 1); crt.anchoredPosition = new Vector2(28, -382); crt.sizeDelta = new Vector2(170, 44);
+        UIKit.Rounded(chip.GetComponent<Image>(), new Color(accent.r, accent.g, accent.b, 0.25f));
+        var ct = Label(chip.transform, tag, 22, accent, TextAnchor.MiddleCenter); var ctr = RT(ct.gameObject); ctr.anchorMin = Vector2.zero; ctr.anchorMax = Vector2.one; ctr.offsetMin = ctr.offsetMax = Vector2.zero;
+
+        var go = Label(card.transform, current ? "SELECTED" : "TAP TO PLAY", 26, current ? UIKit.Pink : UIKit.Muted, TextAnchor.MiddleCenter);
+        var grt = RT(go.gameObject); grt.anchorMin = new Vector2(0, 0); grt.anchorMax = new Vector2(1, 0); grt.pivot = new Vector2(0.5f, 0); grt.anchoredPosition = new Vector2(0, 30); grt.sizeDelta = new Vector2(0, 50);
+
+        card.GetComponent<Button>().onClick.AddListener(() =>
+        {
+            CustomMapRace.Apply(level);
+            _root.SetActive(false);
+            UIManager.Instance?.ShowDifficultyPanel();
+        });
+    }
+
+    static Color BlockCol(BlockType t, Color accent)
+    {
+        switch (t)
+        {
+            case BlockType.Kill: return new Color(0.9f, 0.2f, 0.25f, 0.35f);
+            case BlockType.Bounce: return new Color(1f, 0.85f, 0.2f);
+            case BlockType.Speed: return new Color(0.3f, 0.95f, 0.5f);
+            case BlockType.Finish: return new Color(1f, 0.85f, 0.3f);
+            case BlockType.Checkpoint: return new Color(0.5f, 0.8f, 1f, 0.6f);
+            case BlockType.MovingH: case BlockType.MovingV: return new Color(1f, 0.55f, 0.75f);
+            default: return new Color(0.86f, 0.88f, 0.95f);
+        }
+    }
+
+    static void DrawPreview(Transform parent, LevelData level, Vector2 size, Color accent)
+    {
+        if (level == null || level.blocks == null || level.blocks.Count == 0)
+        {
+            var t = Label(parent, "THE ORIGINAL\nNIGHT TOWN RUN", 30, UIKit.Cream, TextAnchor.MiddleCenter);
+            var r = RT(t.gameObject); r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero;
+            var bg = Resources.Load<Texture2D>("Backgrounds/night_town");
+            if (bg != null) { var ri = UI("Bg", parent, typeof(RawImage)).GetComponent<RawImage>(); ri.texture = bg; ri.raycastTarget = false; var br = RT(ri.gameObject); br.anchorMin = Vector2.zero; br.anchorMax = Vector2.one; br.offsetMin = br.offsetMax = Vector2.zero; ri.transform.SetAsFirstSibling(); }
+            return;
+        }
+        float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
+        foreach (var b in level.blocks)
+        {
+            if (b.Type == BlockType.Kill) continue;
+            x0 = Mathf.Min(x0, b.x - b.w / 2); x1 = Mathf.Max(x1, b.x + b.w / 2);
+            y0 = Mathf.Min(y0, b.y - b.h / 2); y1 = Mathf.Max(y1, b.y + b.h / 2);
+        }
+        x0 = Mathf.Min(x0, level.startX - 1); y0 -= 1; y1 += 1;
+        float sc = Mathf.Min((size.x - 24) / Mathf.Max(1, x1 - x0), (size.y - 24) / Mathf.Max(1, y1 - y0));
+        Vector2 off = new Vector2(-(x0 + x1) / 2f, -(y0 + y1) / 2f);
+        foreach (var b in level.blocks)
+        {
+            if (b.Type == BlockType.Kill || b.Type == BlockType.Checkpoint) continue;
+            var im = UI("b", parent, typeof(Image)).GetComponent<Image>(); im.raycastTarget = false;
+            im.color = BlockCol(b.Type, accent);
+            var r = RT(im.gameObject); r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
+            r.anchoredPosition = new Vector2((b.x + off.x) * sc, (b.y + off.y) * sc);
+            r.sizeDelta = new Vector2(Mathf.Max(3, b.w * sc), Mathf.Max(3, b.h * sc));
+        }
+        var st = UI("start", parent, typeof(Image)).GetComponent<Image>(); st.color = UIKit.Pink; st.raycastTarget = false;
+        var sr = RT(st.gameObject); sr.anchorMin = sr.anchorMax = new Vector2(0.5f, 0.5f);
+        sr.anchoredPosition = new Vector2((level.startX + off.x) * sc, (level.startY + off.y) * sc); sr.sizeDelta = new Vector2(10, 14);
+    }
+}

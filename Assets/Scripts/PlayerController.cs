@@ -263,7 +263,7 @@ public class PlayerController : MonoBehaviour
         {
             transform.localScale = new Vector3(originalScale.x * 1.5f, originalScale.y * 0.55f, 1f);
             float fallSpeed = Mathf.Abs(rb.linearVelocity.y);
-            if (fallSpeed > 5f) CameraFollow.Instance?.Shake(fallSpeed * 0.02f, 0.15f);
+            // (no camera shake on landing — it fired on almost every jump and made the screen feel jittery)
         }
     }
 

@@ -16,6 +16,10 @@ public class MainMenuManager : MonoBehaviour
         var ui = UIManager.Instance;
         if (ui == null) return;
 
+        // Offline: pick a map first (multiplayer lobbies keep the classic track for now)
+        var nm = Unity.Netcode.NetworkManager.Singleton;
+        if (nm == null || !nm.IsListening) { MapSelectPanel.Show(); return; }
+
         if (MenuAnimator.Instance != null)
             MenuAnimator.Instance.Transition(ui.mainMenuPanel, ui.difficultyPanel);
         else

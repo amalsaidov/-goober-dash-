@@ -174,7 +174,7 @@ public class RaceManager : MonoBehaviour
     public void PlayerFinished(RacePlayer player)
     {
         if (!racing) return;
-        finished.Add(player);
+        finished.Add(player); Debug.Log($"[Finish] {player.name} t={Time.time - _raceStart:F1}");
 
         if (player.isHuman) GameStats.OnFinish(finished.Count, Time.time - _raceStart);
         if (player.isHuman)

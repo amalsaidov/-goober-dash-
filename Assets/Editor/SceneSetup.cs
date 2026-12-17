@@ -186,7 +186,7 @@ public class SceneSetup : Editor
             // Group the built-in course under one "Track" root so a community map can replace it at runtime.
             var before = new System.Collections.Generic.HashSet<GameObject>(UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects());
             BuildTrack();
-            var trackRoot = new GameObject("Track");
+            var trackRoot = new GameObject("ClassicTrack");
             foreach (var r in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
                 if (r != trackRoot && !before.Contains(r)) r.transform.SetParent(trackRoot.transform, true);
         }

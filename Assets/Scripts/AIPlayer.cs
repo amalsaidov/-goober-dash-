@@ -94,11 +94,44 @@ public class AIPlayer : MonoBehaviour
 
     bool NavActive => NavGraph.Current != null && NavGraph.Current.surfaces.Count > 0;
 
+    // ── Human-like noise ──────────────────────────────────────────────────
+    float _noiseSeed = -1f, _lookBackUntil, _nextLookBack, _rageUntil, _rageNext, _lastSeenRespawn = -99f;
+    RacePlayer _rp;
+
+    /// Speed that drifts like a person's thumb on the stick (0.86–1.06 of base), different per bot.
+    float HumanSpeed()
+    {
+        if (_noiseSeed < 0f) _noiseSeed = Random.value * 100f;
+        float n = Mathf.PerlinNoise(_noiseSeed, Time.time * 0.35f);
+        return Mathf.Lerp(0.86f, 1.06f, n);
+    }
+
+    void HumanQuirks(float now)
+    {
+        if (_rp == null) _rp = GetComponent<RacePlayer>();
+        // just fell → frustrated jump-spam for a moment
+        if (_rp != null && _rp.lastRespawnTime > _lastSeenRespawn)
+        {
+            _lastSeenRespawn = _rp.lastRespawnTime;
+            if (persona != Persona.Pro && Random.value < 0.6f) _rageUntil = now + Random.Range(0.8f, 1.6f);
+        }
+        if (now < _rageUntil && isGrounded && now > _rageNext && !jumpQueued)
+        { _rageNext = now + Random.Range(0.25f, 0.45f); jumpQueued = true; jumpQueueTimer = 0f; }
+        // glance back at the others now and then
+        if (now > _nextLookBack)
+        {
+            _nextLookBack = now + Random.Range(7f, 16f);
+            if (isGrounded && (persona == Persona.Noob || persona == Persona.Normal || persona == Persona.AFK) && Random.value < 0.35f)
+                _lookBackUntil = now + Random.Range(0.18f, 0.35f);
+        }
+    }
+
     void NavUpdate()
     {
         var g = NavGraph.Current;
         float now = Time.time;
         _raceT += Time.deltaTime;
+        HumanQuirks(now);
         if (_col == null) _col = GetComponent<Collider2D>();
         Vector2 feet = _col != null ? new Vector2(_col.bounds.center.x, _col.bounds.min.y) : (Vector2)transform.position;
 
@@ -128,6 +161,9 @@ public class AIPlayer : MonoBehaviour
             if (persona == Persona.Noob && now > _wrongWayUntil + 8f && Random.value < 0.002f) _wrongWayUntil = now + Random.Range(0.6f, 1.2f);
             if (now < _wrongWayUntil) { _navDir = -e.dir; return; }
 
+            if (now < _lookBackUntil) { _navDir = -e.dir; return; }
+            // people hop on flat ground for no reason
+            if (e.kind == 0 || Mathf.Abs(e.takeoffX - feet.x) > 3f) MaybeFunJump(now);
             float tx = e.takeoffX + _takeoffJitter;
             float d = tx - feet.x;
             if (e.kind == 0)
@@ -144,7 +180,8 @@ public class AIPlayer : MonoBehaviour
                 if (!jumpQueued && jumpCooldown <= 0f)
                 {
                     bool botch = mistakeChance > 0f && Random.value < mistakeChance * 0.5f;
-                    _takeoffJitter = botch ? Random.Range(-0.9f, 0.6f) * e.dir : 0f;
+                    float j = persona == Persona.Pro ? 0.12f : 0.35f;   // nobody jumps from the exact same pixel
+                    _takeoffJitter = botch ? Random.Range(-0.9f, 0.6f) * e.dir : Random.Range(-j, j * 0.5f) * e.dir;
                     _skipAirJump = Random.value < mistakeChance * 0.4f;
                     jumpQueued = true; jumpQueueTimer = reactionDelay * 0.5f;
                     _flight = e;
@@ -171,7 +208,13 @@ public class AIPlayer : MonoBehaviour
     void MaybeFunJump(float now)
     {
         if (persona == Persona.Pro) return;
-        if (now > _funJumpAt) { _funJumpAt = now + Random.Range(4f, 12f); if (Random.value < 0.35f && isGrounded && !jumpQueued) { jumpQueued = true; jumpQueueTimer = 0f; } }
+        if (_funJumpAt == 0f) { _funJumpAt = now + Random.Range(1f, 6f); return; }
+        if (now > _funJumpAt)
+        {
+            float chance = persona == Persona.Noob ? 0.55f : persona == Persona.Speedy ? 0.45f : 0.3f;
+            _funJumpAt = now + Random.Range(3f, 9f);
+            if (Random.value < chance && isGrounded && !jumpQueued) { jumpQueued = true; jumpQueueTimer = 0f; }
+        }
     }
 
     void MaybeDash(NavGraph.Edge e)
@@ -244,7 +287,7 @@ public class AIPlayer : MonoBehaviour
 
     public void ResetWaypoint()
     {
-        _raceT = 0f; _flight = null; _idleUntil = 0f; _hesitateUntil = 0f; _takeoffJitter = 0f;
+        _raceT = 0f; _flight = null; _idleUntil = 0f; _hesitateUntil = 0f; _takeoffJitter = 0f; _funJumpAt = 0f; _rageUntil = 0f; _lookBackUntil = 0f;
         currentWaypoint = 0;
         isDashing       = false;
         jumpQueued      = false;
@@ -484,7 +527,7 @@ public class AIPlayer : MonoBehaviour
         }
         else if (!isDashing)
         {
-            float runVx = NavActive ? _navDir * speed * _speedMul : speed * CatchUpBoost();
+            float runVx = NavActive ? _navDir * speed * _speedMul * HumanSpeed() : speed * CatchUpBoost();
             rb.linearVelocity = new Vector2(runVx, rb.linearVelocity.y);
         }
 

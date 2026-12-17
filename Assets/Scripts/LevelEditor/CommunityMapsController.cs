@@ -182,6 +182,11 @@ public class CommunityMapsController : MonoBehaviour
         AddSectionHeader("FEATURED");
         AddRow("Sakura Sprint", "Built-in  ·  Easy", GREEN, GREEN, true, () => DefaultLevels.Sprint());
         AddRow("The Gauntlet", "Built-in  ·  Hard", new Color(1f,0.55f,0.15f), new Color(1f,0.55f,0.15f), true, () => DefaultLevels.Gauntlet());
+        var BLUE2 = new Color(0.45f, 0.75f, 1f); var PINK2 = new Color(1f, 0.45f, 0.7f); var RED2 = new Color(1f, 0.35f, 0.35f);
+        AddRow("Moonlit Bridge",   "Built-in  ·  Easy",   GREEN, GREEN, true, () => DefaultLevels.MoonBridge());
+        AddRow("Lantern Rooftops", "Built-in  ·  Normal", BLUE2, BLUE2, true, () => DefaultLevels.Rooftops());
+        AddRow("Bamboo Drop",      "Built-in  ·  Normal", PINK2, PINK2, true, () => DefaultLevels.BambooDrop());
+        AddRow("Shrine Ascent",    "Built-in  ·  Hard",   RED2, RED2, true, () => DefaultLevels.ShrineAscent());
 
         // player library
         var names = LevelIO.List();

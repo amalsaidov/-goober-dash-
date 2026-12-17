@@ -24,7 +24,7 @@ public class BouncePad : MonoBehaviour
             if (c.normal.y < -0.5f)
             {
                 rb.linearVelocity = new Vector2(rb.linearVelocity.x, bounceForce);
-                CameraFollow.Instance?.Shake(0.4f, 0.18f);
+                CameraFollow.Instance?.Shake(0.12f, 0.12f);
                 StartCoroutine(SquashAnim());
                 return;
             }
