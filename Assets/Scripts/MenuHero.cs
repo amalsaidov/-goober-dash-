@@ -19,6 +19,18 @@ public class MenuHero : MonoBehaviour
 
     Texture2D _idle, _victory, _jump, _land, _breathT, _blinkT, _breathBlinkT;
     float _blinkAt = 2f, _blinkEnd = -1f; bool _double;
+
+    // Small idle "acting beats" every 5–10 s (Kris: look around, fix the hoodie, nod — no jumping).
+    // Each beat = sequence of (frame name, seconds); frames are menu_<set>_<name>.png.
+    static readonly (string f, float d)[][] BEATS =
+    {
+        new[] { ("lookl", 1.1f), ("idle", 0.35f), ("lookr", 1.1f), ("idle", 0.2f) },   // looks around
+        new[] { ("tug", 0.16f), ("idle", 0.12f), ("tug", 0.16f), ("idle", 0.1f) },     // tugs hoodie strings
+        new[] { ("nod", 0.18f), ("idle", 0.14f), ("nod", 0.18f) },                     // nods
+        new[] { ("lookr", 1.6f), ("blink", 0.13f), ("lookr", 0.6f) },                  // glances away, blinks
+    };
+    readonly System.Collections.Generic.Dictionary<string, Texture2D> _beatTex = new System.Collections.Generic.Dictionary<string, Texture2D>();
+    int _beat = -1, _lastBeat = -1; float _beatT, _beatNext = 4f;
     Texture2D[] _run;
     float _ppu;           // screen units per sprite pixel (from the idle pose → every pose has the same pixel size)
 
@@ -76,6 +88,10 @@ public class MenuHero : MonoBehaviour
         _breathT = Load("menu_" + set + "_breath");
         _blinkT = Load("menu_" + set + "_blink");
         _breathBlinkT = Load("menu_" + set + "_breathblink");
+        _beatTex.Clear();
+        foreach (var n in new[] { "lookl", "lookr", "tug", "nod", "blink" })
+        { var bt = Load("menu_" + set + "_" + n); if (bt != null) _beatTex[n] = bt; }
+        _beat = -1; _beatNext = CaptureMode.Now + Random.Range(3f, 5f);
         _victory = Load(set + "_victory");
         _jump    = Load(set + "_jump");
         _land    = Load(set + "_land");
@@ -135,6 +151,8 @@ public class MenuHero : MonoBehaviour
                 else EndAct(now);
                 break;
             default:
+                if (_beat < 0 && now >= _beatNext) StartBeat(now);
+                if (_beat >= 0 && PlayBeat(now)) break;
                 // inhale (shoulders/head up one step) ~1.2 s, exhale ~1.6 s — stepped like pixel-art idles
                 bool inhale = (now % 2.8f) < 1.2f;
                 // blink every 3–6 s for ~0.13 s (sometimes a double blink)
@@ -154,6 +172,33 @@ public class MenuHero : MonoBehaviour
 
     // classic pixel-art idle: body rises one pixel on the in-breath, holds, falls (stepped, not scaled)
     float Breath(float now) { return (Mathf.Sin(now * 2.4f) > 0.15f ? 1f : 0f) * _ppu; }
+
+    void StartBeat(float now)
+    {
+        var ok = new System.Collections.Generic.List<int>();
+        for (int i = 0; i < BEATS.Length; i++)
+        {
+            bool all = true;
+            foreach (var st in BEATS[i]) if (st.f != "idle" && !_beatTex.ContainsKey(st.f)) { all = false; break; }
+            if (all && i != _lastBeat) ok.Add(i);
+        }
+        if (ok.Count == 0) { _beatNext = now + 8f; return; }
+        _beat = ok[Random.Range(0, ok.Count)]; _lastBeat = _beat; _beatT = now;
+    }
+
+    // returns true while the beat is still showing a frame
+    bool PlayBeat(float now)
+    {
+        float t = now - _beatT;
+        foreach (var st in BEATS[_beat])
+        {
+            if (t < st.d) { Show(st.f == "idle" ? _idle : _beatTex[st.f], 0f, false); return true; }
+            t -= st.d;
+        }
+        _beat = -1; _beatNext = now + Random.Range(5f, 10f);
+        _blinkAt = Mathf.Max(_blinkAt, now + 1.2f);
+        return false;
+    }
 
     void StartAct(float now)
     {
