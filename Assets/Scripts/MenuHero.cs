@@ -17,7 +17,8 @@ public class MenuHero : MonoBehaviour
     RawImage _spr, _shadow;
     int _shown = -999;
 
-    Texture2D _idle, _victory, _jump, _land, _breathT;
+    Texture2D _idle, _victory, _jump, _land, _breathT, _blinkT, _breathBlinkT;
+    float _blinkAt = 2f, _blinkEnd = -1f; bool _double;
     Texture2D[] _run;
     float _ppu;           // screen units per sprite pixel (from the idle pose → every pose has the same pixel size)
 
@@ -73,6 +74,8 @@ public class MenuHero : MonoBehaviour
         // Kris: stand still, FACING THE PLAYER, just breathe — front portrait + its 1-step breath frame.
         _idle    = Load("menu_" + set + "_idle") ?? Load(set + "_idle") ?? _run[0];
         _breathT = Load("menu_" + set + "_breath");
+        _blinkT = Load("menu_" + set + "_blink");
+        _breathBlinkT = Load("menu_" + set + "_breathblink");
         _victory = Load(set + "_victory");
         _jump    = Load(set + "_jump");
         _land    = Load(set + "_land");
@@ -134,7 +137,17 @@ public class MenuHero : MonoBehaviour
             default:
                 // inhale (shoulders/head up one step) ~1.2 s, exhale ~1.6 s — stepped like pixel-art idles
                 bool inhale = (now % 2.8f) < 1.2f;
-                Show(inhale && _breathT != null ? _breathT : _idle, 0f, false);
+                // blink every 3–6 s for ~0.13 s (sometimes a double blink)
+                if (now >= _blinkAt && _blinkEnd < 0f) _blinkEnd = now + 0.13f;
+                bool closed = _blinkEnd > 0f && now < _blinkEnd;
+                if (_blinkEnd > 0f && now >= _blinkEnd)
+                {
+                    _blinkEnd = -1f;
+                    if (!_double && Random.value < 0.25f) { _double = true; _blinkAt = now + 0.18f; }
+                    else { _double = false; _blinkAt = now + Random.Range(3f, 6f); }
+                }
+                Texture2D f = inhale ? (closed ? _breathBlinkT : _breathT) : (closed ? _blinkT : _idle);
+                Show(f != null ? f : (inhale && _breathT != null ? _breathT : _idle), 0f, false);
                 break;
         }
     }
