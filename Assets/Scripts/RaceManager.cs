@@ -121,6 +121,14 @@ public class RaceManager : MonoBehaviour
 
         foreach (var p in players) p.ResetForRound();
 
+        // Build the bots' route map during the countdown, a few ms per frame (no freeze on phones).
+        var anyBot = FindAnyObjectByType<AIPlayer>();
+        if (anyBot != null)
+        {
+            var brb = anyBot.GetComponent<Rigidbody2D>();
+            StartCoroutine(NavGraph.BuildAsync(anyBot.speed, Mathf.Abs(Physics2D.gravity.y) * (brb != null ? brb.gravityScale : 3.6f)));
+        }
+
         yield return new WaitForSeconds(0.5f);
 
         for (int i = 3; i >= 1; i--)
@@ -139,13 +147,6 @@ public class RaceManager : MonoBehaviour
     void StartRace()
     {
         racing = true; _raceStart = Time.time;
-        // Route map for bots from whatever track is loaded (built-in or a community map).
-        var anyBot = FindAnyObjectByType<AIPlayer>();
-        if (anyBot != null)
-        {
-            var brb = anyBot.GetComponent<Rigidbody2D>();
-            NavGraph.Build(anyBot.speed, Mathf.Abs(Physics2D.gravity.y) * (brb != null ? brb.gravityScale : 3.6f));
-        }
         timer  = roundDuration;
         if (CustomMapRace.Current != null || LevelSession.LevelToPlay != null)
             timer = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(CustomMapRace.Current ?? LevelSession.LevelToPlay) * 1.6f + 30f) / 15f) * 15f);

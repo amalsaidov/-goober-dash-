@@ -5,7 +5,7 @@ using UnityEngine;
 /// recycle to the top. Follows the camera so petals are always on screen.
 public class SakuraPetals : MonoBehaviour
 {
-    public int count = 12;   // Kris: the petal rain was too much — keep it a light accent
+    public int count = 9;    // Kris: the petal rain was too much — keep it a light accent
 
     Camera _cam;
     Transform[] _p;
@@ -17,7 +17,7 @@ public class SakuraPetals : MonoBehaviour
         _cam = Camera.main;
         if (_petal == null) _petal = MakePetal();
 
-        count = Mathf.Min(count, 12);
+        count = Mathf.Min(count, 9); _off = new Vector3[count];
         _p = new Transform[count];
         _sway = new float[count];
         _speed = new float[count];
@@ -42,29 +42,41 @@ public class SakuraPetals : MonoBehaviour
         SetLevel(GameSettings.Instance != null ? GameSettings.Instance.petals : 1);
     }
 
+    // Petals live in CAMERA space (offset from the camera) so the screen is always evenly covered
+    // while you run — before, they stayed behind in the world and only filled in when you stopped.
+    Vector3[] _off;
+    Vector3 _lastCam;
+
     void Place(int i, bool anyY)
     {
-        Vector3 c = _cam != null ? _cam.transform.position : Vector3.zero;
+        if (_off == null || _off.Length != count) _off = new Vector3[count];
         float h = _cam != null ? _cam.orthographicSize : 6f;
         float w = h * (_cam != null ? _cam.aspect : 1.6f);
-        float y = anyY ? c.y + Random.Range(-h, h) : c.y + h + Random.Range(0.2f, 2f);
-        _p[i].position = new Vector3(c.x + Random.Range(-w, w), y, 5f);
+        float y = anyY ? Random.Range(-h, h) : h + Random.Range(0.2f, 1.5f);
+        _off[i] = new Vector3(Random.Range(-w, w), y, 0f);
     }
 
     void Update()
     {
         if (_cam == null) { _cam = Camera.main; if (_cam == null) return; }
-        float h = _cam.orthographicSize;
+        if (_off == null) return;
+        float h = _cam.orthographicSize, w = h * _cam.aspect;
         Vector3 c = _cam.transform.position;
+        Vector3 camDelta = c - _lastCam; _lastCam = c;
+        if (camDelta.sqrMagnitude > 25f) camDelta = Vector3.zero;   // teleport (respawn) — ignore
         for (int i = 0; i < count; i++)
         {
-            Vector3 p = _p[i].position;
+            if (!_p[i].gameObject.activeSelf) continue;
             _sway[i] += Time.deltaTime * 2f;
-            p.y -= _speed[i] * Time.deltaTime;
-            p.x += Mathf.Sin(_sway[i]) * 0.7f * Time.deltaTime;
-            _p[i].position = p;
+            var o = _off[i];
+            o.y -= _speed[i] * Time.deltaTime;
+            o.x += Mathf.Sin(_sway[i]) * 0.7f * Time.deltaTime - camDelta.x * 0.35f;   // light parallax drift
+            if (o.x < -w - 0.5f) o.x += 2f * w + 1f;                                // wrap sideways
+            if (o.x >  w + 0.5f) o.x -= 2f * w + 1f;
+            _off[i] = o;
+            if (o.y < -h - 0.6f) Place(i, false);
+            _p[i].position = new Vector3(c.x + _off[i].x, c.y + _off[i].y, 5f);
             _p[i].Rotate(0, 0, _spin[i] * Time.deltaTime);
-            if (p.y < c.y - h - 0.6f) Place(i, false);
         }
     }
 

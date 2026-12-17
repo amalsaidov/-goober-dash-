@@ -51,15 +51,31 @@ public class NavGraph
         return false;
     }
 
+    /// True while a graph is being built in the background (bots wait instead of running blind).
+    public static bool Building;
+
     public static NavGraph Build(float runSpeed, float gravity)
     {
         var g = new NavGraph { runSpeed = runSpeed, gravity = gravity };
-        g.DoBuild();
+        var it = g.DoBuild(null); while (it.MoveNext()) { }
         Current = g;
         return g;
     }
 
-    void DoBuild()
+    /// Spread the work over frames (~6 ms each) so phones never freeze — run it during the countdown.
+    public static System.Collections.IEnumerator BuildAsync(float runSpeed, float gravity)
+    {
+        Building = true; Current = null;
+        var g = new NavGraph { runSpeed = runSpeed, gravity = gravity };
+        var sw = new System.Diagnostics.Stopwatch(); sw.Start();
+        var it = g.DoBuild(sw);
+        int frames = 0; float t0 = Time.realtimeSinceStartup;
+        while (it.MoveNext()) { frames++; yield return null; sw.Restart(); }
+        Current = g; Building = false;
+        Debug.Log($"[NavGraph] built over {frames} frames in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms");
+    }
+
+    System.Collections.IEnumerator DoBuild(System.Diagnostics.Stopwatch sw)
     {
         _groundMask = LayerMask.GetMask("Ground");
         var fin = Object.FindAnyObjectByType<FinishLine>();
@@ -111,8 +127,17 @@ public class NavGraph
 
         var edges = new List<Edge>();
         foreach (var a in surfaces)
+        {
             foreach (var b in surfaces)
-                if (a != b) TryLink(a, b, edges);
+            {
+                if (a == b) continue;
+                // only nearby surfaces can be linked by one move (keeps this ~linear instead of n²)
+                float hd = Mathf.Max(0f, Mathf.Max(b.x0 - a.x1, a.x0 - b.x1));
+                if (hd > 11f || b.y - a.y > 5.5f || a.y - b.y > 30f) continue;
+                TryLink(a, b, edges);
+            }
+            if (sw != null && sw.ElapsedMilliseconds > 6) yield return null;
+        }
 
         // Dijkstra backwards from goal surfaces
         foreach (var s in surfaces) if (s.goal) s.cost = 0f;
@@ -151,7 +176,7 @@ public class NavGraph
         {
             Edge bestE = null; float bestT = float.MaxValue;
             // try takeoff points along a
-            for (float tx = a.x0; tx <= a.x1 + 0.01f; tx += Mathf.Max(0.5f, (a.x1 - a.x0) / 12f))
+            for (float tx = a.x0; tx <= a.x1 + 0.01f; tx += Mathf.Max(0.6f, (a.x1 - a.x0) / 6f))
             {
                 float edgeX = dir > 0 ? a.x1 : a.x0;
                 if (kind == 0 && Mathf.Abs(tx - edgeX) > 0.01f) continue;   // drops leave from the edge
@@ -178,8 +203,8 @@ public class NavGraph
             vy -= gravity * dt; vy = Mathf.Max(vy, -24f);
             x += vx * dt; y += vy * dt; time += dt;
             // hit something solid on the way (head bump / wall)?
-            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.6f, halfH * 1.6f), a.col, b.col)) return false;
-            if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 1.8f, halfH * 1.8f))) return false;
+            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 2.1f, halfH * 2.05f), a.col, b.col)) return false;
+            if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 2.4f, halfH * 2.2f))) return false;
             if (vy <= 0f && y - halfH <= b.y + 0.05f && prev.y - halfH >= b.y - 0.05f)
             {
                 if (x >= b.x0 - 0.1f && x <= b.x1 + 0.1f) { landX = Mathf.Clamp(x, b.x0, b.x1); return true; }

@@ -145,7 +145,9 @@ public class AIPlayer : MonoBehaviour
         if (now < _idleUntil) { _navDir = 0; return; }
         if (now < _hesitateUntil) { _navDir = 0; return; }
 
-        if (isGrounded)
+        // right after takeoff the ground check still overlaps for a frame or two — don't drop the plan
+        bool justJumped = _flight != null && (jumpQueued || rb.linearVelocity.y > 1f);
+        if (isGrounded && !justJumped)
         {
             _flight = null; _airJumpUsed = false;
             var s = g.SurfaceAt(feet);
@@ -183,7 +185,7 @@ public class AIPlayer : MonoBehaviour
                     float j = persona == Persona.Pro ? 0.12f : 0.35f;   // nobody jumps from the exact same pixel
                     _takeoffJitter = botch ? Random.Range(-0.9f, 0.6f) * e.dir : Random.Range(-j, j * 0.5f) * e.dir;
                     _skipAirJump = Random.value < mistakeChance * 0.4f;
-                    jumpQueued = true; jumpQueueTimer = reactionDelay * 0.5f;
+                    jumpQueued = true; jumpQueueTimer = persona == Persona.Noob ? 0.05f : 0f;   // jump ON the spot, not after running past it
                     _flight = e;
                 }
                 _navDir = e.dir;
@@ -198,8 +200,11 @@ public class AIPlayer : MonoBehaviour
                 float lx = _flight.landX;
                 _navDir = Mathf.Abs(lx - feet.x) < 0.25f ? 0 : (lx > feet.x ? 1 : -1);
                 bool need = _flight.kind == 2 || (feet.y < _flight.to.y + 0.2f && rb.linearVelocity.y < 0f);
-                if (need && !_airJumpUsed && !_skipAirJump && jumpsRemaining > 0 && rb.linearVelocity.y < 1.5f && !jumpQueued)
-                { jumpQueued = true; jumpQueueTimer = reactionDelay * 0.3f; _airJumpUsed = true; }
+                if (need && !_airJumpUsed && !_skipAirJump && jumpsRemaining > 0 && rb.linearVelocity.y < 1.5f && !jumpQueued && !isGrounded)
+                {   // planned double jump fires exactly when the model said (same rule as NavGraph.Flight)
+                    rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.88f);
+                    jumpsRemaining--; _airJumpUsed = true; jumpCooldown = 0.2f;
+                }
             }
             else _navDir = g.finishX >= feet.x ? 1 : -1;
         }
@@ -300,6 +305,7 @@ public class AIPlayer : MonoBehaviour
     void Update()
     {
         if (!canMove) return;
+        if (NavGraph.Building) { return; }   // route map still being computed (first moments of a race)
         if (!NavActive && (waypoints == null || waypoints.Length == 0)) return;
 
         bool wasGrounded = isGrounded;
@@ -415,8 +421,22 @@ public class AIPlayer : MonoBehaviour
         }
     }
 
+    float _dbgT; Vector3 _dbgPos;
     void StuckCheck()
     {
+        // diagnostics: report a bot that hasn't progressed in 3 s
+        if (BotSim.Active && NavActive && Time.time > _dbgT)
+        {
+            if (_dbgT > 0f && Vector3.Distance(transform.position, _dbgPos) < 1f && _raceT > _startDelay + 3f && Time.time > _idleUntil + 3f)
+            {
+                var g = NavGraph.Current; var col = GetComponent<Collider2D>();
+                Vector2 feet = col != null ? new Vector2(col.bounds.center.x, col.bounds.min.y) : (Vector2)transform.position;
+                var s = g.SurfaceAt(feet);
+                Debug.Log($"[BotStuck] {name} {persona} pos=({feet.x:F1},{feet.y:F2}) grounded={isGrounded} surf={(s != null ? $"{s.x0:F1}..{s.x1:F1}@{s.y:F2} cost={s.cost:F0}" : "none")} edge={(s != null && s.best != null ? $"k{s.best.kind} tx={s.best.takeoffX:F1} d{s.best.dir} -> {s.best.to.x0:F1}..{s.best.to.x1:F1}@{s.best.to.y:F2}" : "-")} navDir={_navDir} vy={rb.linearVelocity.y:F1}");
+            }
+            _dbgT = Time.time + 3f; _dbgPos = transform.position;
+        }
+
         if (stuckRecoveryTime > 0)
         {
             stuckTimer -= Time.deltaTime;
@@ -527,7 +547,8 @@ public class AIPlayer : MonoBehaviour
         }
         else if (!isDashing)
         {
-            float runVx = NavActive ? _navDir * speed * _speedMul * HumanSpeed() : speed * CatchUpBoost();
+            float navSpeed = _flight != null ? speed * Mathf.Max(1f, _speedMul) : speed * _speedMul * HumanSpeed();   // full speed while executing a jump
+            float runVx = NavGraph.Building ? 0f : NavActive ? _navDir * navSpeed : speed * CatchUpBoost();
             rb.linearVelocity = new Vector2(runVx, rb.linearVelocity.y);
         }
 

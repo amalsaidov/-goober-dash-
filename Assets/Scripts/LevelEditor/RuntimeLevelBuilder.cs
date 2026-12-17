@@ -133,7 +133,9 @@ public static class RuntimeLevelBuilder
         var root = new GameObject(rootName);
         if (level == null) return root;
 
-        if (interactive) AddAmbience(root.transform);   // night-town + petals only when playing
+        // night-town + petals only when playing, and only if the scene doesn't already have them
+        // (the main race scene does — adding a second set doubled the petals)
+        if (interactive && Object.FindAnyObjectByType<SakuraPetals>() == null) AddAmbience(root.transform);
 
         foreach (var b in level.blocks)
             BuildBlock(root.transform, b, interactive);
@@ -183,7 +185,7 @@ public static class RuntimeLevelBuilder
                 if (b.h <= 1.2f) Spikes(parent, b);     // small hazards on the course = visible spikes
                 break;
             case BlockType.Checkpoint:
-                go = Trigger(parent, b, new Color(1f, 1f, 0.3f, 0.20f));
+                go = Trigger(parent, b, new Color(1f, 1f, 0.3f, interactive ? 0f : 0.20f));   // invisible in play
                 if (interactive) go.AddComponent<Checkpoint>();
                 break;
             case BlockType.Finish:
