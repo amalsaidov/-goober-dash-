@@ -18,6 +18,20 @@ public class CharacterRunner : MonoBehaviour
     public static readonly string[] SETS =
         { "hoodie", "flowers", "mechanic", "athlete", "courier" };
 
+    // Per-hero motion personality (same art pipeline, different body language):
+    //   fps multiplier · run bob (units) · forward lean (deg) · idle breathe amp · idle sway (deg) · victory hop (units)
+    struct Style { public float fps, bob, lean, breathe, sway, hop; }
+    static readonly Style[] STYLES =
+    {
+        new Style { fps = 1.00f, bob = 0.040f, lean = 3f, breathe = 0.015f, sway = 0f,   hop = 0.20f }, // REN   — balanced all-rounder
+        new Style { fps = 0.92f, bob = 0.075f, lean = 1f, breathe = 0.020f, sway = 2.5f, hop = 0.32f }, // HANA  — light, bouncy, sways
+        new Style { fps = 0.82f, bob = 0.025f, lean = 1f, breathe = 0.028f, sway = 0f,   hop = 0.08f }, // GORO  — heavy, slow, big breaths
+        new Style { fps = 1.22f, bob = 0.050f, lean = 7f, breathe = 0.012f, sway = 0f,   hop = 0.28f }, // YUKI  — sprinter, leans hard
+        new Style { fps = 1.12f, bob = 0.035f, lean = 5f, breathe = 0.010f, sway = 1f,   hop = 0.15f }, // KENJI — hurried courier
+    };
+    Style _style = STYLES[0];
+    bool _running, _idle, _victory;
+
     static readonly string[] POSES =
         { "idle", "jump", "fall", "double_jump", "dash", "wall_slide", "land", "hurt", "victory" };
 
@@ -80,6 +94,7 @@ public class CharacterRunner : MonoBehaviour
     void LoadFrames()
     {
         string set = SETS[Mathf.Abs(setIndex) % SETS.Length];
+        _style = STYLES[Mathf.Abs(setIndex) % STYLES.Length];
         var list = new List<Sprite>();
         float ppu = 0f;
         for (int i = 0; i < 4; i++)
@@ -109,6 +124,7 @@ public class CharacterRunner : MonoBehaviour
     public void SetCharacter(int idx)
     {
         setIndex = Mathf.Abs(idx) % SETS.Length;
+        _style = STYLES[setIndex % STYLES.Length];
         LoadFrames();
         if (_sr != null && _frames != null && _frames.Length > 0)
         {
@@ -169,13 +185,16 @@ public class CharacterRunner : MonoBehaviour
             int frame;
             if (Mathf.Abs(v.x) > 0.3f)                 // animate while running
             {
-                _anim += Time.deltaTime * fps;
+                _anim += Time.deltaTime * fps * _style.fps;
                 frame = ((int)_anim) % _frames.Length;
             }
             else frame = 0;
             pick = _frames[frame];
         }
         _sr.sprite = pick;
+        _running = pick != null && System.Array.IndexOf(_frames, pick) >= 0 && Mathf.Abs(v.x) > 0.3f;
+        _idle    = grounded && Mathf.Abs(v.x) <= 0.3f && !finished && now >= _hurtT && now >= _landT;
+        _victory = finished && grounded;
     }
 
     // Root scale is squashed/stretched by PlayerController each frame; undo it on the art
@@ -184,9 +203,34 @@ public class CharacterRunner : MonoBehaviour
     {
         if (_t == null) return;
         ApplyScale();
+        ApplyStyle();
         // PlayerController re-tints the root box every frame (BaseColor, wall/jump flashes),
         // which restores its alpha -> a coloured square behind the art. Keep it hidden.
         if (_root != null && _root.color.a > 0f) { var c = _root.color; c.a = 0f; _root.color = c; }
+    }
+
+    // Body language on top of the sprite: run bob + lean, idle breathing/sway, victory hop.
+    void ApplyStyle()
+    {
+        float t = Time.time + setIndex * 0.37f;
+        float y = -0.5f, rot = 0f, sy = 1f;
+        if (_running)
+        {
+            y += Mathf.Abs(Mathf.Sin(_anim * Mathf.PI)) * _style.bob;
+            rot = -_style.lean * _face;
+        }
+        else if (_victory)
+        {
+            y += Mathf.Abs(Mathf.Sin(t * 5.5f)) * _style.hop;
+        }
+        else if (_idle)
+        {
+            sy = 1f + Mathf.Sin(t * 2.2f) * _style.breathe;
+            rot = Mathf.Sin(t * 1.3f) * _style.sway;
+        }
+        _t.localPosition = new Vector3(0f, y, 0f);
+        _t.localRotation = Quaternion.Euler(0f, 0f, rot);
+        if (sy != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x, ls.y * sy, ls.z); }
     }
 
     void ApplyScale()
