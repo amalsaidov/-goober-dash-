@@ -327,6 +327,7 @@ public static class ZoneDressing
 
     /// One texture over the whole map: rock darkens with depth (dithered steps) and gets a dark rim
     /// on sides/undersides, so caves read as hollow spaces cut into solid mountain.
+    static Texture2D _shadeTex;
     static void BuildShade(Transform parent)
     {
         int W = _gw, Hh = _gh;
@@ -347,7 +348,8 @@ public static class ZoneDressing
                     int j = ny * W + nx; if (dist[j] > d) { dist[j] = d; q.Enqueue(j); }
                 }
         }
-        var tex = new Texture2D(W, Hh, TextureFormat.RGBA32, false);
+        if (_shadeTex != null) { if (Application.isPlaying) Object.Destroy(_shadeTex); else Object.DestroyImmediate(_shadeTex); }   // one shade texture per map, not one leaked per race
+        var tex = _shadeTex = new Texture2D(W, Hh, TextureFormat.RGBA32, false);
         tex.filterMode = FilterMode.Point; tex.wrapMode = TextureWrapMode.Clamp;
         var px = new Color32[W * Hh];
         int[] bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
