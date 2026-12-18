@@ -271,7 +271,7 @@ public class NavGraph
             float tgt = Mathf.Clamp(x, b.x0 + 0.2f, b.x1 - 0.2f);
             // going DOWN to a surface that overlaps a's span: first get past a's edge, don't sink through a
             if (b.y < a.y - 0.5f && y - halfH > b.y + 0.1f)
-                tgt = dir > 0 ? Mathf.Max(tgt, a.x1 + halfW + 0.15f) : Mathf.Min(tgt, a.x0 - halfW - 0.15f);
+                tgt = dir > 0 ? Mathf.Max(tgt, a.x1 + halfW + 0.5f) : Mathf.Min(tgt, a.x0 - halfW - 0.5f);
             // while still below the target's top, wait at its lip instead of running under it (you can't jump up through a platform)
             if (y - halfH < b.y + 0.1f) { float lip = dir > 0 ? b.x0 - halfW - 0.12f : b.x1 + halfW + 0.12f; tgt = dir > 0 ? Mathf.Min(tgt, lip) : Mathf.Max(tgt, lip); }
             float vx = Mathf.Abs(tgt - x) < 0.05f ? 0f : Mathf.Sign(tgt - x) * runSpeed;
