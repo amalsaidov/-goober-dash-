@@ -1,7 +1,7 @@
 # Pilot LONG map "Sakura Pilgrimage" (review #6): ~385 tiles, 6 acts, always left→right, no reversals.
 # Town → roofs|cellar → outskirts rice terraces → bamboo grove → shrine ruins (wall-kick climb) → cave gate.
 import json, sys
-W, H = 388, 60
+W, H = 772, 72
 rock = [[False]*H for _ in range(W)]
 def fill(x0,x1,y0,y1,v=True):
     for x in range(x0,x1):
@@ -28,14 +28,14 @@ def zone(theme,x0,x1,y0,y1): zones.append(dict(theme=theme,x0=x0,y0=y0,x1=x1,y1=
 
 # ── ACT 1 NIGHT TOWN (0-60), street y=10: teach run / hop / pits
 fill(0,60,0,10)
-carve(8,11,8,10); spikes(8,11,8)
+carve(8,12,8,10); spikes(8,12,8)
 fill(14,16,10,12); fill(16,18,10,14)
 carve(18,22,8,10); spikes(18,22,8)
 fill(22,24,10,12)
 fill(27,33,14,15); spikes(29,31,10)                 # beam overhead + spikes: LOW hop
 cp(36,10)
 carve(40,44,8,10); spikes(40,44,8)
-fill(47,49,10,12); carve(52,55,8,10); spikes(52,55,8)
+fill(47,49,10,12); carve(52,56,8,10); spikes(52,56,8)
 plat(50,53,13); plat(55,60,15.5)                    # stairs up to the roofs
 zone("town",0,60,0,32)
 
@@ -104,29 +104,97 @@ fill(297,299,40,42)
 fill(302,306,0,36); fill(306,310,0,32); fill(310,314,0,28); fill(314,318,0,25)
 zone("shrine",252,318,22,56)
 
-# ── ACT 6 CAVE GATE (318-388): into the mountain, last sprint to the finish
-fill(318,388,0,22); fill(330,388,28,40)
-cp(321,25)
-fill(318,330,22,25)
-spikes(337,339,22)
-fill(345,353,26,28); ceilspikes(345,353,26)                         # low ceiling with spikes
-carve(357,361,20,22); spikes(357,361,20)
-speed(364,368,22)
-carve(371,374,20,22); spikes(371,374,20)
-fill(377,388,22,23)
-B(FIN,384,26,0.5,6)
-zone("cave",318,388,18,40)
+def mush(x,top): B(BOUNCE,x,top+0.15,2.0,0.3)
 
-# ── shortcut: from the upper ruins a zipline drops to the cave gate (lands at the start of the last act, not at FIN)
+# ── ACT 6 ICE PASS (318-420), floor y=25 → wall-kick → 37
+fill(318,420,0,25)
+cp(321,25)
+carve(324,328,19,25); spikes(324,328,19)
+carve(334,338,19,25); spikes(334,338,19)
+fill(341,343,25,27)
+carve(346,356,17,25); spikes(346,356,17)
+plat(346,348,24.6); B(MOVH,351,24.6,3,0.4,speed=2.0,distance=2.0); plat(354,356,24.6)
+cp(360,25)
+fill(368,404,0,37)
+chimney(368,25,37,+1)
+cp(371,37)
+carve(374,380,31,37); spikes(374,380,31); crumble(374,380,37)
+carve(386,390,31,37); spikes(386,390,31)
+fill(394,396,37,39)
+carve(400,404,31,37); spikes(400,404,31)
+fill(404,420,0,33)
+zone("ice",318,420,15,64)
+
+# ── ACT 7 CRIMSON FORTRESS (420-520), floor 33 → wall-kick → 45
+fill(420,520,0,33)
+cp(423,33)
+carve(426,440,25,33); spikes(426,440,25)
+crumble(426,429,33); crumble(430,433,33); crumble(434,437,33); crumble(438,440,33)   # rotten drawbridge
+spikes(444,446,33); fill(448,450,33,35)
+fill(454,464,37,38); ceilspikes(454,464,37)                                          # low spiked gate
+cp(467,33)
+carve(470,482,25,33); spikes(470,482,25)
+B(MOVH,473,32.6,3,0.4,speed=2.2,distance=1.2); plat(475.5,476.5,32.6); B(MOVH,479,32.6,3,0.4,speed=2.2,distance=1.2)
+fill(498,520,0,45)
+chimney(498,33,45,+1)
+cp(501,45)
+carve(503,507,39,45); spikes(503,507,39); crumble(503,507,45)
+fill(510,512,45,47)
+carve(513,517,39,45); spikes(513,517,39)
+zone("crimson",420,520,23,68)
+
+# ── ACT 8 GROTTO (520-620): step down 45 → 33, mushrooms, a floating staircase, crumbling leaves
+fill(520,528,0,45); fill(528,534,0,41); fill(534,540,0,37); fill(540,620,0,33)
+cp(543,33)
+mush(551,33); fill(554,556,33,37)                                                    # mushroom over the root wall
+carve(560,564,27,33); spikes(560,564,27)
+carve(569,573,27,33); spikes(569,573,27)
+cp(576,33)
+carve(580,592,25,33); spikes(580,592,25)
+plat(580,583,35); plat(584,587,37.5); plat(588,592,39)                               # floating leaf stairs
+fill(592,620,0,39)
+carve(598,602,33,39); spikes(598,602,33); crumble(598,602,39)
+carve(608,612,33,39); spikes(608,612,33)
+fill(616,620,0,39)
+zone("grotto",520,620,22,66)
+
+# ── ACT 9 OLD MINE (620-700): drop to 33 into a tunnel (ceiling 39), boost over gaps
+fill(620,700,0,33); fill(626,700,39,56)
+cp(623,33)
+spikes(630,632,33)
+carve(636,640,27,33); spikes(636,640,27)
+speed(643,647,33)
+carve(650,655,27,33); spikes(650,655,27)                                             # boosted long gap
+fill(659,665,37,39); ceilspikes(659,665,37)
+carve(669,673,27,33); spikes(669,673,27); crumble(669,673,33)
+cp(676,33)
+fill(679,681,33,35)
+carve(685,689,27,33); spikes(685,689,27)
+zone("mine",620,700,25,56)
+
+# ── ACT 10 CAVE GATE (700-772): last sprint to the finish, floor 33, ceiling 39
+fill(700,772,0,33); fill(700,772,39,56)
+cp(703,33)
+spikes(709,711,33)
+fill(716,724,37,39); ceilspikes(716,724,37)
+carve(728,732,31,33); spikes(728,732,31)
+speed(735,739,33)
+carve(742,746,31,33); spikes(742,746,31)
+carve(750,754,31,33); spikes(750,754,31)
+fill(760,772,33,34)
+B(FIN,768,37,0.5,4)
+zone("cave",700,772,25,56)
+
+# ── shortcut: from the upper ruins a zipline drops to the cave gate (lands at the start of the ice pass)
 wind(299.4,301,42,52,lift=12.5); plat(300,304,50)
-zipline(303.5,50.6,327,26)
+zipline(303.5,50.6,331,26.6)
 
 # coins, power-ups
 for x,y in [(9.5,11.2),(20,11.4),(30,11.6),(42,11.4),(67,19.4),(80,19.4),(86,19.4),(92,19.2),(75,5.6),(80.5,5.6),
             (121,13.6),(132,15.6),(153,22.6),(151,26),(151,29),(167,18),(191,30),(203,32),(215,31),(238,29.6),
-            (259,29.6),(277,36),(292,41.6),(312,30),(338,24),(359,23.6),(372,23.4)]:
+            (259,29.6),(277,36),(292,41.6),(312,30),(326,27),(351,27),(377,39),(388,39),(402,39),(433,35.5),(477,35),(505,47.5),(515,47),(551,38),(586,40),(600,41.5),(638,35),(652,35.5),(671,35.5),(687,35),(730,35),(744,35),(752,35)]:
     coin(x,y)
-B(SHIELD,5,11.4,1,1); B(BOOST,62,19.4,1,1); B(SHIELD,186,29.4,1,1); B(BOOST,231,29.4,1,1); B(SHIELD,252.5,29.4,1,1); B(BOOST,324,23.4,1,1)
+B(SHIELD,5,11.4,1,1); B(BOOST,62,19.4,1,1); B(SHIELD,186,29.4,1,1); B(BOOST,231,29.4,1,1); B(SHIELD,252.5,29.4,1,1); B(BOOST,322,26.4,1,1); B(SHIELD,424,34.4,1,1); B(BOOST,544,34.4,1,1); B(SHIELD,624,34.4,1,1); B(BOOST,704,34.4,1,1)
 
 # frame
 B(WALL,-0.275,30,0.55,60); B(WALL,W+0.275,30,0.55,60)
@@ -146,6 +214,6 @@ for y in range(H-1,-1,-1):
             for j in range(y0,y+1): used[i][j]=True
         blocks.append(dict(type=GROUND,x=(x+e+1)/2,y=(y0+y+1)/2,w=e+1-x,h=y+1-y0,speed=2.0,distance=3.2,colorHex=""))
         x=e+1
-L=dict(version=1,name="Sakura Pilgrimage XL",author="Built-in",startX=3.0,startY=11.0,theme="night",parSeconds=63,blocks=blocks+extra,zones=zones)
+L=dict(version=1,name="Sakura Pilgrimage XXL",author="Built-in",startX=3.0,startY=11.0,theme="night",parSeconds=161,blocks=blocks+extra,zones=zones)
 json.dump(L,open(sys.argv[1],'w'))
 print(len(blocks),"rock blocks,",len(extra),"extras")

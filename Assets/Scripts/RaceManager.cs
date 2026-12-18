@@ -168,7 +168,7 @@ public class RaceManager : MonoBehaviour
         // Review 2026-12-19: hand maps showed ~20:00 on 1-minute courses (EstimateSeconds sums blocks in list
         // order). Use the measured par time when the map has one.
         if (lvl != null && lvl.parSeconds > 0f && !BotSim.Active)
-            timer = Mathf.Clamp(Mathf.Ceil(lvl.parSeconds * 2.2f / 5f) * 5f, 90f, 300f);
+            timer = Mathf.Clamp(Mathf.Ceil(lvl.parSeconds * 2.2f / 5f) * 5f, 90f, 480f);
         else if (lvl != null)
             timer = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(lvl) * 1.6f + 30f) / 15f) * 15f);
         _best.Clear(); _firstFinishCut = false;
