@@ -285,7 +285,7 @@ public static class ZoneDressing
                 if (r < 0.6f) { need = 1.4f; halfW = 0.75f; glow = new Color(0.6f, 0.85f, 1f, 0.28f); return "crystal_ice_" + (r < 0.3f ? 0 : 1); }
                 need = 0.5f; halfW = 0.65f; return "snowpile";
             case "crimson":
-                need = 1.4f; halfW = 0.75f; glow = new Color(1f, 0.3f, 0.4f, 0.3f); return "crystal_red_" + (r < 0.5f ? 0 : 1);
+                need = 1.4f; halfW = 0.75f; glow = new Color(1f, 0.72f, 0.3f, 0.3f); return "crystal_red_" + (r < 0.5f ? 0 : 1);
             case "cave":
                 if (r < 0.45f) { need = 1.4f; halfW = 0.75f; glow = new Color(0.75f, 0.5f, 1f, 0.3f); return "crystal_cave_" + (r < 0.22f ? 0 : 1); }
                 if (r < 0.75f) { need = 0.7f; halfW = 0.4f; glow = new Color(0.6f, 0.9f, 1f, 0.18f); return "mushroom_" + (int)(r * 10 % 3); }
