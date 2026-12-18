@@ -13,12 +13,22 @@ public class RacerBody : MonoBehaviour
     /// Shove received from others; controllers add it to their velocity. Decays fast.
     [System.NonSerialized] public float ExtVx;
 
-    Rigidbody2D _rb; bool _human; float _stompCd, _bumpCd;
+    Rigidbody2D _rb; bool _human; float _stompCd, _bumpCd, _bonkCd;
+    PlayerController _pc; AIPlayer _ai; CharacterRunner _cr; RacerBuffs _buffs;
+    public static readonly System.Collections.Generic.List<RacerBody> All = new System.Collections.Generic.List<RacerBody>();
+    /// race stats for the results screen: the human's dash hits given / taken
+    public static int Bonks, Bonked;
+    public bool IsHuman => _human;
+    public bool Dashing => (_pc != null && _pc.isActiveAndEnabled && _pc.IsDashing) || (_ai != null && _ai.isActiveAndEnabled && _ai.IsDashing);
+    public float BonkedAt = -9f;   // when I was last bonked (bots: revenge window)
+    void OnEnable() { All.Add(this); }
+    void OnDisable() { All.Remove(this); }
     static bool _matrixSet;
 
     void Awake()
     {
         _rb = GetComponent<Rigidbody2D>();
+        _pc = GetComponent<PlayerController>(); _ai = GetComponent<AIPlayer>(); _cr = GetComponent<CharacterRunner>(); _buffs = GetComponent<RacerBuffs>();
         var rp = GetComponent<RacePlayer>(); _human = rp != null && rp.isHuman;
         int pl = LayerMask.NameToLayer("Player");
         if (!_human) gameObject.layer = BotLayer;
@@ -33,7 +43,7 @@ public class RacerBody : MonoBehaviour
 
     void FixedUpdate()
     {
-        _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime;
+        _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
         ExtVx = Mathf.MoveTowards(ExtVx, 0f, 14f * Time.fixedDeltaTime);   // slower decay = the shoved one keeps sliding (Kris: more push inertia)
     }
 
@@ -56,13 +66,14 @@ public class RacerBody : MonoBehaviour
         }
         if (d.y < -0.45f) return;
         float dir = Mathf.Sign(d.x);              // +1: I'm to the right of them
-        bool dash = Mathf.Abs(other.IntentVx) > 12f;
+        bool dash = other.Dashing;   // explicit dash flag (a boosted run at >12 u/s used to count as a dash hit)
         // they press into me → I get shoved along (by inertia: a walk pushes, a dash throws)
         if (Mathf.Sign(other.IntentVx) == dir && Mathf.Abs(other.IntentVx) > 0.5f)
         {
             float push = dash ? other.IntentVx * 1.6f : other.IntentVx * 0.95f;
             if (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx)) ExtVx = push;
-            if (dash) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, 6.5f));  // knocked up and away
+            if (dash && _bonkCd <= 0f && TryShieldBounce(other)) return;
+            if (dash) { _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, 6.5f)); Bonk(other); }  // knocked up and away
             else if (Mathf.Abs(_rb.linearVelocity.y) < 0.1f && Mathf.Abs(ExtVx) > 5f && _bumpCd <= 0f)
             { _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 3.2f); _bumpCd = 0.6f; }   // a little stumble-hop: funnier shoves
         }
@@ -72,6 +83,36 @@ public class RacerBody : MonoBehaviour
             float drag = -IntentVx * 0.45f;
             if (Mathf.Abs(drag) > Mathf.Abs(ExtVx) || Mathf.Sign(drag) != Mathf.Sign(ExtVx)) ExtVx = drag;
         }
+    }
+
+    /// A dash hit: the victim (me) shows the hurt pose; if the human is involved → bonk sound, shake, 50 ms hit-stop.
+    void Bonk(RacerBody attacker)
+    {
+        if (_bonkCd > 0f) return;
+        _bonkCd = 0.5f; BonkedAt = Time.time;
+        if (_buffs == null) _buffs = GetComponent<RacerBuffs>();
+        if (_cr != null) _cr.Hurt(0.3f);
+        if (_human || attacker._human)
+        {
+            if (attacker._human) Bonks++; else Bonked++;
+            Sfx.Play("bonk", 0.9f, 0.08f, 0.08f);
+            CameraFollow.Instance?.Shake(0.12f, 0.12f);
+            HitStop.Do(0.05f);
+        }
+    }
+
+    /// Shield up → the attacker bounces off me instead, and my shield pops.
+    bool TryShieldBounce(RacerBody attacker)
+    {
+        if (_buffs == null) _buffs = GetComponent<RacerBuffs>();
+        if (_buffs == null || !_buffs.Shielded) return false;
+        _buffs.PopShield();
+        _bonkCd = 0.5f;
+        attacker.ExtVx = -attacker.IntentVx * 0.9f;
+        attacker._rb.linearVelocity = new Vector2(attacker._rb.linearVelocity.x, Mathf.Max(attacker._rb.linearVelocity.y, 6f));
+        if (attacker._cr != null) attacker._cr.Hurt(0.3f);
+        if (_human || attacker._human) { Sfx.Play("shield_pop"); CameraFollow.Instance?.Shake(0.12f, 0.12f); HitStop.Do(0.05f); }
+        return true;
     }
 
     public static float Ext(Component c) { var b = c.GetComponent<RacerBody>(); return b != null ? b.ExtVx : 0f; }

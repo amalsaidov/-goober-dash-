@@ -102,6 +102,7 @@ public class CameraBackdrop : MonoBehaviour
             if (_ovActive >= 0 && i != _ovActive && _ov[_ovActive].color.a >= 0.99f) target = 0f;
             c.a = Mathf.MoveTowards(c.a, target, Time.deltaTime * 0.7f);       // ~1.4 s soft cross-fade
             _ov[i].color = c;
+            _ov[i].enabled = c.a > 0.003f;   // perf: a transparent full-screen quad still costs fill-rate on phones
         }
     }
 

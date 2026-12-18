@@ -6,7 +6,9 @@ using UnityEngine;
 public class Sfx : MonoBehaviour
 {
     static Sfx _i;
-    AudioSource _one, _music, _loop;
+    AudioSource _one, _ui, _music, _loop;
+    // countdown / fanfare / UI: own source, never pitch-jittered (a shared pitch re-tuned the fanfare)
+    static readonly HashSet<string> UI = new HashSet<string> { "beep", "go", "finish", "click", "checkpoint" };
     readonly Dictionary<string, AudioClip> _clips = new Dictionary<string, AudioClip>();
     readonly Dictionary<string, float> _last = new Dictionary<string, float>();
 
@@ -25,7 +27,8 @@ public class Sfx : MonoBehaviour
     {
         _one = gameObject.AddComponent<AudioSource>(); _one.playOnAwake = false;
         _loop = gameObject.AddComponent<AudioSource>(); _loop.playOnAwake = false; _loop.loop = true; _loop.volume = 0f;
-        _music = gameObject.AddComponent<AudioSource>(); _music.playOnAwake = false; _music.loop = true; _music.volume = 0.32f;
+        _ui = gameObject.AddComponent<AudioSource>(); _ui.playOnAwake = false;
+        _music = gameObject.AddComponent<AudioSource>(); _music.playOnAwake = false; _music.loop = true; _music.volume = 0.45f;
         _music.clip = Resources.Load<AudioClip>("Audio/music");
         ApplyMusic();
     }
@@ -51,6 +54,7 @@ public class Sfx : MonoBehaviour
         if (_i._last.TryGetValue(name, out var l) && now - l < minGap) return;
         _i._last[name] = now;
         var c = _i.Clip(name); if (c == null) return;
+        if (UI.Contains(name)) { _i._ui.PlayOneShot(c, vol * 0.8f); return; }
         _i._one.pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
         _i._one.PlayOneShot(c, vol * 0.8f);
     }

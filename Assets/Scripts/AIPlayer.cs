@@ -223,7 +223,7 @@ public class AIPlayer : MonoBehaviour
                 }
                 _navDir = e.dir;
             }
-            if (!jumpQueued) MaybeDash(e);
+            if (!jumpQueued) { MaybeDash(e); MaybeJostle(e); }
         }
         else
         {
@@ -260,6 +260,31 @@ public class AIPlayer : MonoBehaviour
             _funJumpAt = now + Random.Range(3f, 9f);
             if (Random.value < chance && isGrounded && !jumpQueued) { jumpQueued = true; jumpQueueTimer = 0f; }
         }
+    }
+
+    // Kris wants chaos + laughs from pushing: bots shove the human on purpose sometimes — more often near a
+    // ledge, and as revenge right after being bonked. (Bots don't collide with each other, so only the human.)
+    float _jostleCd;
+    void MaybeJostle(NavGraph.Edge e)
+    {
+        if (BotSim.Active || persona == Persona.AFK) return;
+        _jostleCd -= Time.deltaTime;
+        if (isDashing || dashCooldownTimer > 0 || !isGrounded || jumpCooldown > 0 || _jostleCd > 0f) return;
+        if (_body == null) _body = GetComponent<RacerBody>();
+        RacerBody target = null;
+        foreach (var rb in RacerBody.All)
+            if (rb != null && rb.IsHuman) { target = rb; break; }
+        if (target == null) return;
+        Vector2 d = target.transform.position - transform.position;
+        int dir = _navDir != 0 ? _navDir : (d.x >= 0 ? 1 : -1);
+        if (Mathf.Abs(d.y) > 0.5f || d.x * dir < 1.0f || d.x * dir > 2.4f) return;
+        bool revenge = _body != null && Time.time - _body.BonkedAt < 1.2f;
+        bool ledge = e != null && Mathf.Abs(e.takeoffX - target.transform.position.x) < 3f;
+        float chance = persona == Persona.Pro || persona == Persona.Speedy ? 0.35f : persona == Persona.Normal ? 0.15f : 0.08f;
+        if (ledge) chance = Mathf.Max(chance, 0.6f);
+        if (revenge) chance = Mathf.Max(chance, 0.4f);
+        _jostleCd = Random.value < chance ? 6f : 1.5f;   // decide again in a bit either way
+        if (_jostleCd >= 6f) StartCoroutine(DoDash());
     }
 
     void MaybeDash(NavGraph.Edge e)

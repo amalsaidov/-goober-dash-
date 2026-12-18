@@ -138,6 +138,9 @@ public class CharacterRunner : MonoBehaviour
     }
 
     /// Switch character at runtime (called when the player picks one in the menu).
+    /// show the hurt pose for a moment (dash hit)
+    public void Hurt(float seconds) { _hurtT = Mathf.Max(_hurtT, Time.time + seconds); }
+
     public void SetCharacter(int idx)
     {
         setIndex = Mathf.Abs(idx) % SETS.Length;

@@ -189,7 +189,7 @@ public class PlayerController : MonoBehaviour
             _walkedOff = false; _jumpT = Time.time; _cutPending = false;
             jumpBufferTimer    = 0f;
             isWallSliding      = false;
-            StartCoroutine(WallJumpFlash()); Sfx.Play("jump");
+            StartCoroutine(WallJumpFlash()); Sfx.Play("jump", 0.45f);
         }
         // ── Normal / coyote jump ─────────────────────────────────────────────
         else if (jumpBufferTimer > 0 && coyoteTimer > 0 && jumpsRemaining > 0)
@@ -197,7 +197,7 @@ public class PlayerController : MonoBehaviour
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
             jumpBufferTimer   = 0;
             coyoteTimer       = 0;
-            jumpsRemaining--; Sfx.Play("jump");
+            jumpsRemaining--; Sfx.Play("jump", 0.45f);
             _walkedOff = false; _jumpT = Time.time; _cutPending = false;
         }
         // ── Double jump (in air) ─────────────────────────────────────────────
@@ -205,7 +205,7 @@ public class PlayerController : MonoBehaviour
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.9f);
             jumpsRemaining--;
-            StartCoroutine(DoubleJumpFlash()); Sfx.Play("djump");
+            StartCoroutine(DoubleJumpFlash()); Sfx.Play("djump", 0.5f);
             _jumpT = Time.time; _cutPending = false;
         }
 
@@ -290,6 +290,7 @@ public class PlayerController : MonoBehaviour
         if (_body == null) _body = GetComponent<RacerBody>();
         if (_body != null) _body.IntentVx = dir * dashForce;
         StartCoroutine(DashFlash());
+        Sfx.Play("dash", 0.6f);
     }
 
     // ── Visuals ──────────────────────────────────────────────────────────────

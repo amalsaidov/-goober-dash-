@@ -33,8 +33,11 @@ d = t(0.28); f = np.where(d < 0.07, 988, 1319); save("coin", sq(f, d, 0.5) * env
 d = t(0.5);  save("shield", (sine(np.linspace(300, 900, d.size), d) + 0.5 * sine(np.linspace(600, 1800, d.size), d) + 0.3 * tri(np.linspace(450, 1350, d.size), d)) * env(d.size, 0.02, 0.3), 0.6)
 d = t(0.35); save("shield_pop", (lp(noise(d.size), 0.5) * 0.6 + sine(np.linspace(1200, 300, d.size), d)) * env(d.size, 0.001, 0.3), 0.6)
 d = t(0.6);  save("boost", (sq(np.linspace(200, 900, d.size), d, 0.5) * 0.4 + lp(noise(d.size), 0.3) * 0.4) * env(d.size, 0.01, 0.35), 0.55)
-d = t(1.2);  w = lp(noise(d.size), 0.05) * (0.6 + 0.4 * np.sin(2 * np.pi * 1.3 * d)); save("wind", w * env(d.size, 0.3, 0.4), 0.5)
-d = t(0.5);  save("zip", (lp(noise(d.size), 0.15) * 0.5 + sq(np.linspace(180, 260, d.size), d, 0.5) * 0.15) * env(d.size, 0.02, 0.2), 0.5)
+def loopable(x, xf=0.25):
+    """crossfade the tail into the head so a looping AudioSource never pulses to silence"""
+    X = int(SR * xf); y = x.copy(); y[:X] = x[:X] * np.linspace(0, 1, X) + x[-X:] * np.linspace(1, 0, X); return y[:-X]
+d = t(1.45); w = lp(noise(d.size), 0.05) * (0.75 + 0.25 * np.sin(2 * np.pi * (1 / 1.2) * d)); save("wind", loopable(w), 0.5)
+d = t(0.75); save("zip", loopable(lp(noise(d.size), 0.15) * 0.5 + sq(220, d, 0.5) * 0.12), 0.5)
 d = t(0.45); save("death", (sq(np.linspace(600, 90, d.size), d, 0.5) * 0.6 + lp(noise(d.size), 0.4) * 0.3 * np.exp(-d * 8)) * env(d.size, 0.001, 0.2), 0.6)
 d = t(0.35); save("crumble", lp(noise(d.size), 0.12) * (np.abs(np.sin(2 * np.pi * 18 * d)) ** 2) * env(d.size, 0.001, 0.25), 0.55)
 d = t(0.18); save("bounce", sine(np.linspace(180, 620, d.size), d) * env(d.size, 0.001, 0.12) + 0.2 * sq(np.linspace(180, 620, d.size), d, 0.5) * env(d.size, 0.001, 0.12), 0.65)
@@ -82,4 +85,7 @@ for b in range(bars * 4):
 # seamless loop: crossfade the tail into the head
 X = int(SR * 0.3); mus[:X] = mus[:X] * np.linspace(0, 1, X) + mus[-X:] * np.linspace(1, 0, X); mus = mus[:-X]
 save("music", lp(mus, 0.55), 0.7)
+# ── added 2026-12-19 (review): shove + dash (after the music so its rng stream is unchanged) ──
+d = t(0.22); save("bonk", (sine(np.linspace(220, 70, d.size), d) * 0.9 + lp(noise(d.size), 0.35) * 0.5 * np.exp(-d * 30) + sq(np.linspace(440, 160, d.size), d, 0.5) * 0.15) * env(d.size, 0.001, 0.15), 0.75)
+d = t(0.24); save("dash", (lp(noise(d.size), 0.25) * np.linspace(1, 0.2, d.size) * 0.7 + sine(np.linspace(900, 300, d.size), d) * 0.2) * env(d.size, 0.003, 0.15), 0.5)
 print("audio ok", len(os.listdir(OUT)))

@@ -519,6 +519,12 @@ public class RacerBuffs : MonoBehaviour
         UIManager.Instance?.ShowMessage("SHIELD!", new Color(0.5f, 0.9f, 1f));
     }
 
+    public void PopShield()
+    {
+        if (!_shield) return;
+        _shield = false; _invuln = 0.6f; if (_bubble) _bubble.enabled = false;
+    }
+
     public void GiveBoost()
     {
         if (_pc == null) return;

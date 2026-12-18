@@ -172,7 +172,7 @@ public class RaceManager : MonoBehaviour
         else if (lvl != null)
             timer = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(lvl) * 1.6f + 30f) / 15f) * 15f);
         _best.Clear(); _firstFinishCut = false;
-        finished.Clear();
+        finished.Clear(); if (round <= 1) RacerBody.Bonks = RacerBody.Bonked = 0;
         foreach (var p in players) p.OnRaceStart();
     }
 
@@ -263,6 +263,7 @@ public class RaceManager : MonoBehaviour
             string sub     = playerWon ? (loc?.Get("msg.wintext")  ?? "You beat everyone!")
                                        : (ru ? $"Раунд {round}  ·  место #{place}  ·  попробуй ещё!"
                                              : $"Round {round}  ·  place #{place}  ·  try again!");
+            if (RacerBody.Bonks + RacerBody.Bonked > 0) sub += ru ? $"\nТолчки: {RacerBody.Bonks} · тебя толкнули: {RacerBody.Bonked}" : $"\nBONKS {RacerBody.Bonks} · BONKED {RacerBody.Bonked}";
             Color  col     = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
 
             yield return new WaitForSeconds(1.5f);
