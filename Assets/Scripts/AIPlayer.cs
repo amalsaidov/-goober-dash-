@@ -8,6 +8,7 @@ public class AIPlayer : MonoBehaviour
     [HideInInspector] public bool  canMove  = false;
     [HideInInspector] public float speed    = 6f;
     RacerBody _body;
+    float _resetT; Vector3 _resetPos;
     [HideInInspector] public bool  isBoosted = false;
 
     // ── Difficulty-set intelligence parameters ────────────────────────────
@@ -447,6 +448,21 @@ public class AIPlayer : MonoBehaviour
                 Debug.Log($"[BotStuck] {name} {persona} pos=({feet.x:F1},{feet.y:F2}) grounded={isGrounded} surf={(s != null ? $"{s.x0:F1}..{s.x1:F1}@{s.y:F2} cost={s.cost:F0}" : "none")} edge={(s != null && s.best != null ? $"k{s.best.kind} tx={s.best.takeoffX:F1} d{s.best.dir} -> {s.best.to.x0:F1}..{s.best.to.x1:F1}@{s.best.to.y:F2}" : "-")} navDir={_navDir} vy={rb.linearVelocity.y:F1}");
             }
             _dbgT = Time.time + 3f; _dbgPos = transform.position;
+        }
+
+        // hard reset: no real progress for 8 s (wedged, looping a jump, lost) → go back to the
+        // last checkpoint like a player hitting "respawn". Not for AFK zone-outs.
+        if (NavActive && _raceT > _startDelay + 4f && Time.time > _idleUntil + 2f)
+        {
+            if (Time.time > _resetT)
+            {
+                if (_resetT > 0f && Vector3.Distance(transform.position, _resetPos) < 2f)
+                {
+                    var rp = GetComponent<RacePlayer>();
+                    if (rp != null && !rp.hasFinished) { if (BotSim.Active) Debug.Log($"[BotReset] {name} at ({transform.position.x:F1},{transform.position.y:F1})"); rp.Respawn(); ResetWaypoint(); }
+                }
+                _resetT = Time.time + 8f; _resetPos = transform.position;
+            }
         }
 
         if (stuckRecoveryTime > 0)
