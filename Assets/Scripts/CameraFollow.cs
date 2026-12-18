@@ -34,10 +34,11 @@ public class CameraFollow : MonoBehaviour
         {
             var rb = rp.GetComponent<Rigidbody2D>();
             if (rb != null) rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            if (rp.GetComponent<RacerBody>() == null) rp.gameObject.AddComponent<RacerBody>();   // bump into each other
         }
     }
 
-    Vector3 _vel; float _look;
+    Vector3 _vel; float _look; float _camY = float.MinValue;
     float _smoothSpeed;
 
     void LateUpdate()
@@ -50,6 +51,12 @@ public class CameraFollow : MonoBehaviour
         // Follow
         if (targetRb != null && targetRb.interpolation == RigidbodyInterpolation2D.None) targetRb.interpolation = RigidbodyInterpolation2D.Interpolate;
         Vector3 desired = target.position + offset;
+        // Vertical dead-zone: don't bob with every jump. Re-centre on landing at a new height,
+        // or when the runner leaves a band around the current view centre.
+        bool grounded = targetRb != null && Mathf.Abs(targetRb.linearVelocity.y) < 0.05f;
+        if (grounded || Mathf.Abs(desired.y - _camY) > 2.6f || _camY == float.MinValue)
+            _camY = Mathf.MoveTowards(_camY == float.MinValue ? desired.y : _camY, desired.y, (grounded ? 8f : 14f) * Time.deltaTime + Mathf.Max(0f, Mathf.Abs(desired.y - _camY) - 2.6f));
+        desired.y = _camY;
         // Look a little ahead in the run direction, and follow with a critically-damped spring
         // (frame-rate independent, no stepping) instead of Lerp(…, k*dt).
         if (targetRb != null)

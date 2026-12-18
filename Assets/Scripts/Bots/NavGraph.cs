@@ -158,7 +158,7 @@ public class NavGraph
         int reach = 0; foreach (var s in surfaces) if (s.cost < float.MaxValue) reach++;
         var rp = Object.FindAnyObjectByType<AIPlayer>();
         var st = rp != null ? SurfaceAt(new Vector2(rp.transform.position.x, rp.transform.position.y - halfH)) : null;
-        Debug.Log($"[NavGraph] surfaces={surfaces.Count} edges={edges.Count} reachable={reach} startReach={(st != null && st.cost < float.MaxValue)} startCost={(st != null ? st.cost : -1f):F1}");
+        Debug.Log($"[NavGraph] surfaces={surfaces.Count} edges={edges.Count} reachable={reach} startReach={(st != null && st.cost < float.MaxValue)} startCost={(st != null ? st.cost : -1f):F1} startEdge={(st != null && st.best != null ? $"k{st.best.kind} tx={st.best.takeoffX:F1} d{st.best.dir} -> {st.best.to.x0:F1}..{st.best.to.x1:F1}@{st.best.to.y:F2}" : "-")} startSurf={(st != null ? $"{st.x0:F1}..{st.x1:F1}@{st.y:F2}" : "-")}");
     }
 
     void TryLink(Surface a, Surface b, List<Edge> edges)
@@ -198,6 +198,8 @@ public class NavGraph
         for (int i = 0; i < 90; i++)
         {
             float tgt = Mathf.Clamp(x, b.x0 + 0.2f, b.x1 - 0.2f);
+            // while still below the target's top, wait at its lip instead of running under it (you can't jump up through a platform)
+            if (y - halfH < b.y + 0.1f) { float lip = dir > 0 ? b.x0 - halfW - 0.12f : b.x1 + halfW + 0.12f; tgt = dir > 0 ? Mathf.Min(tgt, lip) : Mathf.Max(tgt, lip); }
             float vx = Mathf.Abs(tgt - x) < 0.05f ? 0f : Mathf.Sign(tgt - x) * runSpeed;
             if (!usedAir && vy < 1.5f) { vy = airJumpV; usedAir = true; }
             vy -= gravity * dt; vy = Mathf.Max(vy, -24f);
@@ -205,12 +207,16 @@ public class NavGraph
             // hit something solid on the way (head bump / wall)?
             // the target only counts as "not an obstacle" once we're coming down onto its top —
             // platforms are solid, you can't jump up through them from below
-            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 2.1f, halfH * 2.05f), a.col, b.col)) return false;
+            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.95f), a.col, b.col)) return false;
             if ((prev.y - halfH) < b.y - 0.15f && (y - halfH) < b.y - 0.15f && b.col != null && b.col.bounds.Intersects(new Bounds(new Vector3(x, y, b.col.bounds.center.z), new Vector3(halfW * 1.8f, halfH * 1.85f, 10f)))) return false;
-            if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 2.4f, halfH * 2.2f))) return false;
+            if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.9f))) return false;
             if (vy <= 0f && y - halfH <= b.y + 0.05f && prev.y - halfH >= b.y - 0.05f)
             {
-                if (x >= b.x0 - 0.1f && x <= b.x1 + 0.1f) { landX = Mathf.Clamp(x, b.x0, b.x1); return true; }
+                if (x >= b.x0 - 0.1f && x <= b.x1 + 0.1f)
+                {   // aim into the platform, not at its lip (spikes / gaps sit right next to the edges)
+                    float m = Mathf.Min(1.0f, (b.x1 - b.x0) * 0.5f);
+                    landX = Mathf.Clamp(x, b.x0 + m, b.x1 - m); return true;
+                }
                 return false;
             }
             if (y < Mathf.Min(a.y, b.y) - 2f) return false;

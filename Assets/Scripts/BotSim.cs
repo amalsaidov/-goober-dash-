@@ -41,21 +41,21 @@ public class BotSim : MonoBehaviour
             DifficultyManager.Instance.Select((DifficultyManager.Diff)diff);
             float limit = MapGen.EstimateSeconds(lvl) * 2.5f + 40f;
             yield return new WaitUntil(() => RaceManager.Instance != null && RaceManager.Instance.IsRacing);
-            Time.timeScale = 6f;
+            Time.timeScale = 1f; Time.captureDeltaTime = 1f / 60f;   // exact 60 fps game time, as fast as the CPU allows
             float t0 = Time.time;
             var bots = FindObjectsByType<AIPlayer>(FindObjectsSortMode.None);
             while (Time.time - t0 < limit)
             {
                 if (!RaceManager.Instance.IsRacing) break;
                 if (bots.All(b => b == null || !b.gameObject.activeInHierarchy || b.GetComponent<RacePlayer>().hasFinished)) break;
-                yield return new WaitForSecondsRealtime(0.25f);
+                yield return null;
             }
             int fin = bots.Count(b => b != null && b.GetComponent<RacePlayer>().hasFinished);
             Debug.Log($"[BOTSIM] map={lvl.name} finished={fin}/{bots.Length} gameTime={Time.time - t0:F0}s est={MapGen.EstimateSeconds(lvl):F0}s");
             foreach (var b in bots)
                 if (b != null && !b.GetComponent<RacePlayer>().hasFinished)
                     Debug.Log($"[BOTSIM]   stuck {b.name} {b.persona} at x={b.transform.position.x:F1} y={b.transform.position.y:F1}");
-            Time.timeScale = 1f;
+            Time.timeScale = 1f; Time.captureDeltaTime = 0f;
             RaceManager.Instance.ReturnToMainMenu();
             yield return new WaitForSecondsRealtime(0.5f);
         }

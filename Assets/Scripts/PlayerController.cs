@@ -237,31 +237,28 @@ public class PlayerController : MonoBehaviour
         if (isWallSliding)
         {
             // Squish flat against wall, stretch tall — classic wall-cling look
-            transform.localScale = Vector3.Lerp(transform.localScale,
-                new Vector3(originalScale.x * 0.55f, originalScale.y * 1.35f, 1f), Time.deltaTime * 20f);
+            transform.localScale = originalScale;
             if (!isBoosted) sr.color = Color.Lerp(BaseColor(), Color.green, 0.45f); // lime tint
         }
         else if (!isGrounded && rb.linearVelocity.y > 0.5f)
         {
-            transform.localScale = Vector3.Lerp(transform.localScale,
-                new Vector3(originalScale.x * 0.75f, originalScale.y * 1.3f, 1f), s);
+            transform.localScale = originalScale;
             if (!isBoosted) sr.color = BaseColor();
         }
         else if (!isGrounded && rb.linearVelocity.y < -0.5f)
         {
-            transform.localScale = Vector3.Lerp(transform.localScale,
-                new Vector3(originalScale.x * 1.15f, originalScale.y * 0.85f, 1f), s);
+            transform.localScale = originalScale;
             if (!isBoosted) sr.color = BaseColor();
         }
         else
         {
-            transform.localScale = Vector3.Lerp(transform.localScale, originalScale, Time.deltaTime * 20f);
+            transform.localScale = originalScale;
             if (!isBoosted) sr.color = BaseColor();
         }
 
         if (!wasGrounded && isGrounded)
         {
-            transform.localScale = new Vector3(originalScale.x * 1.5f, originalScale.y * 0.55f, 1f);
+            transform.localScale = originalScale;
             float fallSpeed = Mathf.Abs(rb.linearVelocity.y);
             // (no camera shake on landing — it fired on almost every jump and made the screen feel jittery)
         }
@@ -270,7 +267,7 @@ public class PlayerController : MonoBehaviour
     System.Collections.IEnumerator WallJumpFlash()
     {
         sr.color = new Color(0.4f, 1f, 0.5f);
-        transform.localScale = new Vector3(originalScale.x * 1.4f, originalScale.y * 0.65f, 1f);
+        transform.localScale = originalScale;
         yield return new WaitForSeconds(0.1f);
         sr.color = BaseColor();
     }
@@ -278,7 +275,7 @@ public class PlayerController : MonoBehaviour
     System.Collections.IEnumerator DoubleJumpFlash()
     {
         sr.color = new Color(1f, 1f, 0.3f);
-        transform.localScale = new Vector3(originalScale.x * 1.3f, originalScale.y * 0.7f, 1f);
+        transform.localScale = originalScale;
         yield return new WaitForSeconds(0.12f);
         sr.color = BaseColor();
     }
@@ -286,7 +283,7 @@ public class PlayerController : MonoBehaviour
     System.Collections.IEnumerator DashFlash()
     {
         sr.color = new Color(0.6f, 0.9f, 1f);
-        transform.localScale = new Vector3(originalScale.x * 1.6f, originalScale.y * 0.5f, 1f);
+        transform.localScale = originalScale;
         yield return new WaitForSeconds(dashDuration);
         sr.color = BaseColor();
     }

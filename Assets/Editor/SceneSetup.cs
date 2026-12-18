@@ -751,6 +751,7 @@ public class SceneSetup : Editor
             new Vector2(.5f,1), new Vector2(250,-14), new Vector2(220,58), 28, MUTED);
         ui.positionText    = HudChip(hudRoot.transform,"Pos","1st",
             new Vector2(1,1), new Vector2(-18,-14), new Vector2(190,92), 50, SAKURA);
+        if (false)   // Kris: no progress bar
         {
             var tr = new GameObject("RaceTrack", typeof(RectTransform), typeof(Image));
             tr.transform.SetParent(hudRoot.transform, false);

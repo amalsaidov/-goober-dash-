@@ -45,7 +45,7 @@ public class DifficultyManager : MonoBehaviour
     {
         // 0 ── EASY  (same speed as player — just plays poorly)
         new Preset {
-            speedMin = 7.0f,  speedMax = 7.0f,   // identical to player
+            speedMin = 8.0f,  speedMax = 8.0f,   // identical to player
             reactMin = 0.35f, reactMax = 0.60f,  // slow reactions
             dashCDMin = 18f,  dashCDMax = 30f,   // rarely dashes
 
@@ -59,7 +59,7 @@ public class DifficultyManager : MonoBehaviour
         },
         // 1 ── NORMAL
         new Preset {
-            speedMin = 7.0f,  speedMax = 7.0f,
+            speedMin = 8.0f,  speedMax = 8.0f,
             reactMin = 0.09f, reactMax = 0.18f,
             dashCDMin = 6f,   dashCDMax = 10f,
 
@@ -73,7 +73,7 @@ public class DifficultyManager : MonoBehaviour
         },
         // 2 ── HARD
         new Preset {
-            speedMin = 7.0f,  speedMax = 7.0f,
+            speedMin = 8.0f,  speedMax = 8.0f,
             reactMin = 0.02f, reactMax = 0.06f,
             dashCDMin = 3f,   dashCDMax = 6f,
 
@@ -87,7 +87,7 @@ public class DifficultyManager : MonoBehaviour
         },
         // 3 ── ULTRA ☠  (same speed — wins through PERFECT play only)
         new Preset {
-            speedMin = 7.0f,  speedMax = 7.0f,
+            speedMin = 8.0f,  speedMax = 8.0f,
             reactMin = 0.00f, reactMax = 0.005f,
             dashCDMin = 2.5f, dashCDMax = 5f,
 

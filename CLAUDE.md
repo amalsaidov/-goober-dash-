@@ -52,6 +52,15 @@ layered mountains, wet reflective stone. Deep night-blue + sakura-pink + warm la
   characters + portrait row + big PLAY) = CHARACTER SELECT after Play. Current menu is centered (Kris liked it) over
   the night-town bg — evolve toward the mockups.
 
+## Bots, maps, data layer (2026-12-18)
+- **Smart bots** = `Scripts/Bots/NavGraph.cs` (route graph built from the active level's solid Ground-layer colliders; edges = walk/drop/jump/double-jump validated by a ballistic sim with body-size boxes; spikes (small KillZones) split surfaces; Dijkstra from the FinishLine). Built **async during the 3-2-1 countdown** (`NavGraph.BuildAsync`, ~6 ms/frame) — a sync build froze phones at GO!. `AIPlayer.NavUpdate` follows it; falls back to waypoints if no graph.
+  - ⚠️ Checkpoints/finish/kill triggers live on the Ground layer → all solid checks must ignore triggers (`NavGraph.SolidAt`).
+  - Personas (AFK/Noob/Normal/Pro/Speedy) + human quirks (speed drift, fun hops, look-back, rage-jumps) in AIPlayer; weights + nicknames from `Resources/Config/bots.json` via `Repos.Config`.
+- **BotSim test-stand**: `Editor/BotSimBuild.Build` → macOS standalone `~/Library/GooberBuilds/botsim/BotSim.app`; run `"…/Contents/MacOS/Sakura Dash" -batchmode -nographics -botsim [-botsimmap N] -logFile x.log` → `[BOTSIM] map=… finished=k/7`, `[Miss]`, `[Fall]`, `[BotStuck]` lines. Exact 60 fps via `Time.captureDeltaTime`. `Editor/NavGraphTest.Run` (batch) checks reachability + dumps map JSON to `~/goober-diag/maps/`.
+- **Maps**: `LevelEditor/MapGen.cs` builds courses from a plan string (`R:/L:` segment runs, `T` tower+turnaround, `W` well down); 5 built-ins in `DefaultLevels.Parkour()` with `theme` (night/sunset/dawn/mist/oni → `CustomMapRace.ApplyTheme`). PLAY → `MapSelectPanel` → `CustomMapRace.Apply(level)` swaps the `ClassicTrack` root for the map in place. Community Maps → RACE does the same via `LevelSession.LevelToPlay`.
+- **Data layer**: `Scripts/Data/Repositories.cs` (`Repos.Maps/Profile/Config`, local impls now, async callback API) + `Docs/BACKEND_CONTRACT.md` for the future backend/admin panel.
+- Camera: SmoothDamp + rigidbody interpolation on all racers; no landing shake. Petals live in camera space.
+
 ## Tech stack / architecture
 - **Unity 6000.0.79f1**, URP, **new Input System only** (`activeInputHandler=1`).
 - The **entire gameplay scene is generated in code** by `Assets/Editor/SceneSetup.cs` (`[InitializeOnLoad]`).

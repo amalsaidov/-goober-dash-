@@ -266,7 +266,7 @@ public static class DefaultLevels
           "R:climb,stairs,pillars | T | L:pits,spikes | W | L:pillars,spikes,pits | T | R:sprint,pits,pillars,spikes,pits,pits | W | R:pits,climb");
         M("Shrine Spiral",   4404, MapGen.Diff.Hard,   "dawn",
           "R:pits,pillars,spikes,pits | T | L:spikes,pillars,pits,climb,pits | T | R:pillars,spikes,mover,pits,pillars,pits | T | L:spikes,pits,pillars,pits,spikes,pits,pillars");
-        M("Oni Gauntlet",    5505, MapGen.Diff.Insane, "oni",
+        M("Oni Gauntlet",    5501, MapGen.Diff.Insane, "oni",
           "R:spikes,pillars,climb,spikes | W | R:pillars,mover,spikes | T | L:spikes,pillars,climb,pits,spikes | W | L:pillars,spikes,mover | T | R:spikes,pillars,pits,spikes");
         return _parkour;
     }

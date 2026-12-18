@@ -126,7 +126,7 @@ public class RaceManager : MonoBehaviour
         if (anyBot != null)
         {
             var brb = anyBot.GetComponent<Rigidbody2D>();
-            StartCoroutine(NavGraph.BuildAsync(anyBot.speed, Mathf.Abs(Physics2D.gravity.y) * (brb != null ? brb.gravityScale : 3.6f)));
+            StartCoroutine(NavGraph.BuildAsync(Mathf.Min(anyBot.speed, 7f), Mathf.Abs(Physics2D.gravity.y) * (brb != null ? brb.gravityScale : 3.6f)));
         }
 
         yield return new WaitForSeconds(0.5f);

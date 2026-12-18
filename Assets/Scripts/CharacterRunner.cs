@@ -41,7 +41,15 @@ public class CharacterRunner : MonoBehaviour
     [Range(0f, 1f)] public float squashKeep = 0.3f;   // share of the root's squash/stretch kept on the art
 
     // Character the human player picked in the menu (-1 = use the slot default).
-    public static int PlayerChoice = -1;
+    static int _choice = -2;
+    /// The player's hero (remembered between visits). Menu, lobby hero and in-game runner all read this,
+    /// so what you see on the menu is what you play — before, "no choice yet" showed Ren on the menu
+    /// but kept the scene's default (Goro) in the race.
+    public static int PlayerChoice
+    {
+        get { if (_choice == -2) _choice = PlayerPrefs.GetInt("hero_choice", 0); return _choice; }
+        set { _choice = value; PlayerPrefs.SetInt("hero_choice", value); PlayerPrefs.Save(); }
+    }
 
     SpriteRenderer _root, _sr;
     Rigidbody2D    _rb;
@@ -71,7 +79,7 @@ public class CharacterRunner : MonoBehaviour
         _baseScale = transform.localScale;
 
         // The human player uses the menu-selected character if one was chosen.
-        if (_race != null && _race.isHuman && PlayerChoice >= 0) setIndex = PlayerChoice;
+        if (_race != null && _race.isHuman) setIndex = Mathf.Max(0, PlayerChoice);
 
         LoadFrames();
         if (_frames == null || _frames.Length == 0) return;

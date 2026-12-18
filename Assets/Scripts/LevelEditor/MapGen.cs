@@ -68,15 +68,15 @@ public static class MapGen
         float len = 0f; BlockData prev = null;
         foreach (var b in L.blocks)
         {
-            if (b.Type != BlockType.Ground && b.Type != BlockType.Platform) continue;
+            if ((b.Type != BlockType.Ground && b.Type != BlockType.Platform) || b.w < 0.6f) continue;
             if (prev != null) len += Mathf.Abs(b.x - prev.x) + Mathf.Abs(b.y - prev.y) * 1.5f;
             prev = b;
         }
         return len / 3.2f;
     }
 
-    static float Gap(Ctx c) => new[] { 3.0f, 3.6f, 4.1f, 4.5f }[c.D];
-    static float PlatW(Ctx c) => new[] { 3.2f, 2.5f, 1.9f, 1.4f }[c.D];
+    static float Gap(Ctx c) => new[] { 3.0f, 3.6f, 4.1f, 4.3f }[c.D];
+    static float PlatW(Ctx c) => new[] { 3.2f, 2.5f, 1.9f, 1.6f }[c.D];
 
     // ── horizontal segments (all respect c.dir) ─────────────────────────
     static void Segment(Ctx c, string sn)
@@ -130,7 +130,7 @@ public static class MapGen
     {
         int n = c.I(2, 2 + c.D);
         for (int i = 0; i < n; i++)
-            Next(c, c.R(1.2f, 2.4f), c.R(PlatW(c), PlatW(c) + 1f), c.y + c.R(3.0f, c.d == Diff.Insane ? 4.0f : 3.6f), true);
+            Next(c, c.R(1.2f, 2.4f), c.R(Mathf.Max(1.9f, PlatW(c)), Mathf.Max(1.9f, PlatW(c)) + 1f), c.y + c.R(3.0f, 3.6f), true);
     }
 
     static void StairsDown(Ctx c)
@@ -158,7 +158,7 @@ public static class MapGen
     static void Pillars(Ctx c)
     {
         int n = c.I(4, 5 + c.D * 2);
-        float w = Mathf.Max(1.1f, PlatW(c) - 0.4f);
+        float w = Mathf.Max(1.5f, PlatW(c) - 0.3f);
         for (int i = 0; i < n; i++)
             Next(c, c.R(1.8f, Gap(c) * 0.85f), w, c.y + c.R(-1.2f, 1.4f), true);
     }
@@ -197,6 +197,7 @@ public static class MapGen
     {
         float target = Mathf.Max(c.y + 6f, c.maxY + 5.5f) + extra;
         float ax = c.x + c.dir * 3.2f, bx = c.x + c.dir * 7.0f;   // column centres (gap 2.0 between 1.8-wide platforms)
+        float wallX = bx + c.dir * ((c.d >= Diff.Hard ? 1.6f : 2.0f) / 2f + 0.25f);   // flush with the far column: no slot to fall into
         float w = c.d >= Diff.Hard ? 1.6f : 2.0f;
         float y = c.y; int k = 0;
         // short approach floor at the tower foot
@@ -208,6 +209,8 @@ public static class MapGen
             if (k % 4 == 3 && c.d <= Diff.Normal) Add(c, BlockType.Checkpoint, cx, y + 3f, 0.4f, 6f);
             k++;
         }
+        // seal the tower from whatever gets built later beyond it (no drop-off shortcuts)
+        Divider(c, wallX, y + 2.5f);
         // finish on the NEAR column so the way back doesn't pass over the far column
         if (k % 2 == 0) { y += c.d == Diff.Easy ? 1.8f : 2.0f; Platform(c, ax - w / 2f, ax + w / 2f, y); k++; }
         c.dir = -c.dir;
@@ -224,6 +227,7 @@ public static class MapGen
         // bridge to fresh space if we're not at the edge yet
         if (Mathf.Abs(start - c.x) > 0.5f) { while ((c.dir > 0 ? c.x < edge : c.x > edge)) Next(c, c.R(2f, Gap(c) * 0.8f), c.R(PlatW(c), PlatW(c) + 2f), c.y, true); }
         float bottom = depth > 0f ? c.y - depth : Mathf.Max(c.minY, c.y - 30f);
+        Divider(c, c.x + c.dir * 0.6f, c.y - 2.8f);   // inner wall of the shaft, up to just under the entry
         float ax = c.x + c.dir * 3.0f, bx = c.x + c.dir * 7.0f;
         float w = 2.2f; int k = 0; float y = c.y;
         while (y - 2.6f > bottom)
@@ -239,6 +243,13 @@ public static class MapGen
         c.y = y;
         Next(c, 2.0f, c.R(5f, 7f), y, false);
         Add(c, BlockType.Checkpoint, c.x - c.dir * 2f, c.y + 3f, 0.4f, 6f);
+    }
+
+    /// Thin solid wall from below the kill floor up to `top` — blocks walking between regions.
+    static void Divider(Ctx c, float x, float top)
+    {
+        float bot = Mathf.Min(c.minY, top - 4f) - 14f;
+        c.L.blocks.Add(new BlockData(BlockType.Ground, x, (top + bot) / 2f, 0.5f, top - bot));
     }
 
     // ── primitives (top = surface y) ────────────────────────────────────

@@ -53,11 +53,11 @@ public class AIPlayer : MonoBehaviour
         persona = p;
         switch (p)
         {
-            case Persona.AFK:    _speedMul = 0.92f; _startDelay = Random.Range(2.5f, 8f); mistakeChance = Mathf.Max(mistakeChance, 0.15f); reactionDelay = Random.Range(0.18f, 0.3f); break;
-            case Persona.Noob:   _speedMul = 0.86f; _startDelay = Random.Range(0.3f, 1.2f); mistakeChance = Mathf.Max(mistakeChance, 0.28f); reactionDelay = Random.Range(0.22f, 0.38f); break;
+            case Persona.AFK:    _speedMul = 1.00f; _startDelay = Random.Range(2.5f, 8f); mistakeChance = Mathf.Max(mistakeChance, 0.15f); reactionDelay = Random.Range(0.18f, 0.3f); break;
+            case Persona.Noob:   _speedMul = 1.00f; _startDelay = Random.Range(0.3f, 1.2f); mistakeChance = Mathf.Max(mistakeChance, 0.28f); reactionDelay = Random.Range(0.22f, 0.38f); break;
             case Persona.Normal: _speedMul = 1.00f; _startDelay = Random.Range(0.1f, 0.5f); reactionDelay = Random.Range(0.12f, 0.2f); break;
-            case Persona.Pro:    _speedMul = 1.05f; _startDelay = Random.Range(0.0f, 0.2f); mistakeChance = Mathf.Min(mistakeChance, 0.03f); reactionDelay = Random.Range(0.06f, 0.1f); dashCooldownMin = 2.5f; dashCooldownMax = 5f; break;
-            case Persona.Speedy: _speedMul = 1.12f; _startDelay = Random.Range(0.0f, 0.3f); mistakeChance = Mathf.Max(mistakeChance, 0.12f); reactionDelay = Random.Range(0.08f, 0.14f); dashCooldownMin = 2f; dashCooldownMax = 4f; break;
+            case Persona.Pro:    _speedMul = 1.00f; _startDelay = Random.Range(0.0f, 0.2f); mistakeChance = Mathf.Min(mistakeChance, 0.03f); reactionDelay = Random.Range(0.06f, 0.1f); dashCooldownMin = 2.5f; dashCooldownMax = 5f; break;
+            case Persona.Speedy: _speedMul = 1.00f; _startDelay = Random.Range(0.0f, 0.3f); mistakeChance = Mathf.Max(mistakeChance, 0.12f); reactionDelay = Random.Range(0.08f, 0.14f); dashCooldownMin = 2f; dashCooldownMax = 4f; break;
         }
     }
 
@@ -103,7 +103,7 @@ public class AIPlayer : MonoBehaviour
     {
         if (_noiseSeed < 0f) _noiseSeed = Random.value * 100f;
         float n = Mathf.PerlinNoise(_noiseSeed, Time.time * 0.35f);
-        return Mathf.Lerp(0.86f, 1.06f, n);
+        return Mathf.Lerp(0.97f, 1.0f, n);   // never faster than the player — skill, not speed, separates bots
     }
 
     void HumanQuirks(float now)
@@ -149,6 +149,8 @@ public class AIPlayer : MonoBehaviour
         bool justJumped = _flight != null && (jumpQueued || rb.linearVelocity.y > 1f);
         if (isGrounded && !justJumped)
         {
+            if (BotSim.Active && _flight != null && feet.y < _flight.to.y - 1.5f)
+                Debug.Log($"[Miss] {name} {persona} k{_flight.kind} from {_flight.from.x0:F1}..{_flight.from.x1:F1}@{_flight.from.y:F2} tx={_flight.takeoffX:F1} to {_flight.to.x0:F1}..{_flight.to.x1:F1}@{_flight.to.y:F2} landed ({feet.x:F1},{feet.y:F2}) skipAir={_skipAirJump} jit={_takeoffJitter:F2}");
             _flight = null; _airJumpUsed = false;
             var s = g.SurfaceAt(feet);
             if (s == null) { _navDir = g.finishX >= feet.x ? 1 : -1; return; }
@@ -167,6 +169,8 @@ public class AIPlayer : MonoBehaviour
             // people hop on flat ground for no reason
             if (e.kind == 0 || Mathf.Abs(e.takeoffX - feet.x) > 3f) MaybeFunJump(now);
             float tx = e.takeoffX + _takeoffJitter;
+            // never aim the takeoff past the ledge: a jump queued in mid-air is a fall
+            if (e.kind != 0) tx = Mathf.Clamp(tx, e.from.x0 + 0.3f, e.from.x1 - 0.3f);
             float d = tx - feet.x;
             if (e.kind == 0)
             {
@@ -198,6 +202,13 @@ public class AIPlayer : MonoBehaviour
             if (_flight != null)
             {
                 float lx = _flight.landX;
+                // same rule as NavGraph.Flight: below the target's top → hold at its lip, don't go under it
+                if (feet.y < _flight.to.y + 0.1f)
+                {
+                    float hw = GetComponent<Collider2D>() is Collider2D cc ? cc.bounds.extents.x : 0.44f;
+                    float lip = _flight.dir > 0 ? _flight.to.x0 - hw - 0.12f : _flight.to.x1 + hw + 0.12f;
+                    lx = _flight.dir > 0 ? Mathf.Min(lx, lip) : Mathf.Max(lx, lip);
+                }
                 _navDir = Mathf.Abs(lx - feet.x) < 0.25f ? 0 : (lx > feet.x ? 1 : -1);
                 bool need = _flight.kind == 2 || (feet.y < _flight.to.y + 0.2f && rb.linearVelocity.y < 0f);
                 if (need && !_airJumpUsed && !_skipAirJump && jumpsRemaining > 0 && rb.linearVelocity.y < 1.5f && !jumpQueued && !isGrounded)
@@ -228,7 +239,7 @@ public class AIPlayer : MonoBehaviour
         if (!isDashing && dashCooldownTimer <= 0 && isGrounded && jumpCooldown <= 0 && _navDir != 0)
         {
             float room = Mathf.Abs(e.takeoffX - transform.position.x);
-            if (room > 5f) StartCoroutine(DoDash());
+            if (room > 9f) StartCoroutine(DoDash());   // never dash into a takeoff spot
         }
     }
 
@@ -255,7 +266,7 @@ public class AIPlayer : MonoBehaviour
         baseColor = sr.color;
 
         // Default speed = player speed; overridden by ApplyPreset before race starts
-        speed            = 7.0f;
+        speed            = 8.0f;
         reactionDelay    = Random.Range(0.09f, 0.18f);
         dashCooldownTimer = Random.Range(3f, 8f);
         stuckTimer       = stuckRecoveryTime;

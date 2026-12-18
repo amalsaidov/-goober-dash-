@@ -90,12 +90,14 @@ public class RacePlayer : MonoBehaviour
 
     public void SetCheckpoint(Vector3 p)
     {
-        if (_hasCheckpoint && p.x <= _checkpoint.x) return;   // only move forward
+        // courses now turn back and climb, so "forward" isn't +x: the latest checkpoint touched wins
+        if (_hasCheckpoint && (p - _checkpoint).sqrMagnitude < 0.01f) return;
         _checkpoint = p; _hasCheckpoint = true;
     }
 
     public void Respawn()
     {
+        if (BotSim.Active) Debug.Log($"[Fall] {name} died at ({transform.position.x:F1},{transform.position.y:F1})");
         lastRespawnTime = Time.time;
         transform.position = _hasCheckpoint ? _checkpoint : spawnPoint;
         var rb = GetComponent<Rigidbody2D>();
