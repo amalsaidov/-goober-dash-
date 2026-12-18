@@ -259,7 +259,7 @@ public static class DefaultLevels
         void M(string n, int seed, MapGen.Diff d, string theme, string plan) => _parkour.Add(new ParkourMap { level = MapGen.Generate(n, seed, d, plan, theme), diff = d });
         // Five different shapes: switchbacks, spiral, wells, a climb to a rooftop finish, a long gauntlet.
         // Hand-designed maps (Docs/handmaps/*.py → Resources/Maps/*.json). Kris 2026-12-18: maps are made by hand now.
-        foreach (var (file, title) in new[] { ("pilgrimage", "Sakura Pilgrimage"), ("castle", "Oni Castle") })
+        foreach (var (file, title) in new[] { ("pilgrimage", "Sakura Pilgrimage"), ("castle", "Oni Castle"), ("caverns", "Sakura Caverns") })
         {
             var hand = Resources.Load<TextAsset>("Maps/" + file);
             if (hand == null) continue;

@@ -54,9 +54,9 @@ zone("town",82,96,0,32)
 # ── MOUNTAIN x 96..164 (cliff top y=40)
 fill(96,164,0,40)
 B(CP,99,42.5,0.4,5)
-carve(102,107,36,40); spikes(102,107,36); B(ROPE,104.5,46,0.3,5)     # chasm + rope
+carve(102,106,36,40); spikes(102,106,36); B(ROPE,104,46,0.3,5)     # chasm + rope
 carve(110,122,36,40); spikes(110,122,36)                           # bamboo grove: poles of different heights
-fill(112,113,36,41); fill(115,116,36,42); fill(118,119,36,41)
+fill(112,114,36,41); fill(116,118,36,42); fill(120,122,36,41)
 fill(124,130,45,46); ceilspikes(124,130,45); fill(126,128,40,41)   # hanging trunk with spikes: hop the root LOW
 carve(132,134,38,40); spikes(132,134,38)
 carve(136,140,28,40)                                               # shaft down into the cave
@@ -94,6 +94,10 @@ B(WALL,-0.275,25,0.55,50); B(WALL,196.275,27,0.55,54)
 B(KILL,98,-3,210,4)
 
 # rock grid → merged rectangles (greedy: horizontal runs, then extend down rows with the same run)
+def zid(x,y):
+    for k,z in enumerate(zones):
+        if z['x0']<=x+0.5<=z['x1'] and z['y0']<=y+0.5<=z['y1']: return k
+    return -1
 used=[[False]*H for _ in range(W)]
 blocks=[]
 for y in range(H-1,-1,-1):

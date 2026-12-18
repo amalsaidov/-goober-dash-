@@ -47,6 +47,7 @@ public class AIPlayer : MonoBehaviour
     // ── Personality (so bots don't all look like bots) ────────────────────
     public enum Persona { AFK, Noob, Normal, Pro, Speedy }
     public Persona persona = Persona.Normal;
+    float _perchT;
     float _speedMul = 1f, _startDelay, _idleUntil, _nextIdleCheck, _funJumpAt, _wrongWayUntil, _takeoffJitter, _hesitateUntil;
     bool  _skipAirJump;
 
@@ -203,6 +204,14 @@ public class AIPlayer : MonoBehaviour
                 // at the takeoff spot: (sometimes hesitate before a big double-jump), then jump
                 if (e.kind == 2 && (persona == Persona.Noob || persona == Persona.Normal) && Random.value < 0.25f && _hesitateUntil < now - 2f)
                 { _hesitateUntil = now + Random.Range(0.3f, 0.8f); _navDir = 0; return; }
+                // a saw sweeping through the jump path: wait for it to pass
+                if (!jumpQueued && SawBlade.All.Count > 0)
+                {
+                    float topY = Mathf.Max(e.from.y, e.to.y);
+                    var mid = new Vector2((feet.x + e.landX) * 0.5f, topY + 0.8f);
+                    if (SawBlade.Danger(mid, 2.0f, 0.7f) || SawBlade.Danger(new Vector2(e.landX, e.to.y + 0.6f), 1.6f, 0.9f))
+                    { _navDir = 0; return; }
+                }
                 if (!jumpQueued && jumpCooldown <= 0f)
                 {
                     bool botch = mistakeChance > 0f && Random.value < mistakeChance * 0.5f;
@@ -226,7 +235,7 @@ public class AIPlayer : MonoBehaviour
                 if (feet.y < _flight.to.y + 0.1f)
                 {
                     float hw = GetComponent<Collider2D>() is Collider2D cc ? cc.bounds.extents.x : 0.44f;
-                    float lip = _flight.dir > 0 ? _flight.to.x0 - hw - 0.12f : _flight.to.x1 + hw + 0.12f;
+                    float lip = _flight.dir > 0 ? _flight.to.x0 - hw - 0.45f : _flight.to.x1 + hw + 0.45f;   // same margin as NavGraph.Flight
                     lx = _flight.dir > 0 ? Mathf.Min(lx, lip) : Mathf.Max(lx, lip);
                 }
                 _navDir = Mathf.Abs(lx - feet.x) < 0.25f ? 0 : (lx > feet.x ? 1 : -1);
@@ -346,6 +355,9 @@ public class AIPlayer : MonoBehaviour
         if (_footW <= 0f) { var c2 = GetComponent<Collider2D>(); _footW = c2 != null ? c2.bounds.size.x * 0.9f : 0.5f; }
         isGrounded = Physics2D.OverlapBox(
             transform.position + Vector3.down * 0.8f, new Vector2(_footW, 0.3f), 0f, groundLayer);
+        // perched on a ledge corner (rounded collider hangs on the edge, vy = 0, no ground under the box): count as standing
+        if (!isGrounded && Mathf.Abs(rb.linearVelocity.y) < 0.05f) { _perchT += Time.deltaTime; if (_perchT > 0.15f) isGrounded = true; }
+        else _perchT = 0f;
 
         // Reset jumps only on the landing edge (not every grounded frame) — otherwise a bot
         // regains its double-jump for a frame or two right after launch.

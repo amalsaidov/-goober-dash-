@@ -96,6 +96,10 @@ B(WALL,-0.275,25,0.55,50); B(WALL,120.275,26,0.55,52)
 B(KILL,60,-3,140,4)
 
 # rock grid → merged rectangles (greedy: horizontal runs, then extend down rows with the same run)
+def zid(x,y):
+    for k,z in enumerate(zones):
+        if z['x0']<=x+0.5<=z['x1'] and z['y0']<=y+0.5<=z['y1']: return k
+    return -1
 used=[[False]*H for _ in range(W)]
 blocks=[]
 for y in range(H-1,-1,-1):

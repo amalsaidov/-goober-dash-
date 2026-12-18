@@ -96,6 +96,54 @@ public static class RuntimeLevelBuilder
     }
 
     static readonly Color TEX_STONE = new Color(0.72f, 0.75f, 0.82f);
+
+    // Per-zone rock tint (hand maps carry zones; rock rectangles are split at zone borders by the map scripts).
+    static System.Collections.Generic.List<ZoneData> _zones;
+    /// Stone overlay for a rock block, cut at zone borders so each piece gets its zone's tint
+    /// (the collider stays one piece: seams in colliders snag runners).
+    static bool ZonedStone(Transform parent, BlockData b)
+    {
+        float bx0 = b.x - b.w / 2f, bx1 = b.x + b.w / 2f, by0 = b.y - b.h / 2f, by1 = b.y + b.h / 2f;
+        var xs = new System.Collections.Generic.List<float> { bx0, bx1 };
+        var ys = new System.Collections.Generic.List<float> { by0, by1 };
+        if (_zones != null)
+            foreach (var z in _zones)
+            {
+                if (z.x0 > bx0 && z.x0 < bx1) xs.Add(z.x0); if (z.x1 > bx0 && z.x1 < bx1) xs.Add(z.x1);
+                if (z.y0 > by0 && z.y0 < by1) ys.Add(z.y0); if (z.y1 > by0 && z.y1 < by1) ys.Add(z.y1);
+            }
+        xs.Sort(); ys.Sort();
+        bool any = false;
+        for (int i = 0; i + 1 < xs.Count; i++)
+            for (int j = 0; j + 1 < ys.Count; j++)
+            {
+                float w = xs[i + 1] - xs[i], h = ys[j + 1] - ys[j];
+                if (w < 0.01f || h < 0.01f) continue;
+                var cell = new BlockData(BlockType.Ground, (xs[i] + xs[i + 1]) / 2f, (ys[j] + ys[j + 1]) / 2f, w, h);
+                if (TexOverlay(parent, cell, false, StoneTint(cell)) != null) any = true;
+            }
+        return any;
+    }
+
+    static Color StoneTint(BlockData b)
+    {
+        if (_zones == null) return TEX_STONE;
+        foreach (var z in _zones)
+            if (b.x >= z.x0 && b.x <= z.x1 && b.y >= z.y0 && b.y <= z.y1)
+                switch (z.theme)
+                {
+                    case "ice":     return new Color(0.62f, 0.80f, 1.00f);
+                    case "crimson": return new Color(0.95f, 0.50f, 0.56f);
+                    case "grotto":  return new Color(0.55f, 0.86f, 0.66f);
+                    case "mine":    return new Color(0.88f, 0.70f, 0.52f);
+                    case "sakura":  return new Color(0.86f, 0.74f, 0.88f);
+                    case "bamboo":  return new Color(0.66f, 0.84f, 0.66f);
+                    case "cave":    return new Color(0.62f, 0.60f, 0.86f);
+                    case "shrine":  return new Color(0.95f, 0.72f, 0.62f);
+                    case "roofs":   return new Color(0.86f, 0.62f, 0.66f);
+                }
+        return TEX_STONE;
+    }
     static readonly Color TEX_WOOD  = new Color(0.96f, 0.90f, 0.82f);
 
     // Night-town backdrop + ambient petals, matching the main race scene.
@@ -137,8 +185,10 @@ public static class RuntimeLevelBuilder
         // (the main race scene does — adding a second set doubled the petals)
         if (interactive && Object.FindAnyObjectByType<SakuraPetals>() == null) AddAmbience(root.transform);
 
+        _zones = level.zones;
         foreach (var b in level.blocks)
             BuildBlock(root.transform, b, interactive);
+        _zones = null;
 
         return root;
     }
@@ -151,7 +201,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Ground:
                 go = Solid(parent, b, Col(b, C_GROUND), true);
                 // the stone overlay covers the flat sprite completely → don't draw both (halves overdraw; big rock masses on phones)
-                if (interactive && TexOverlay(parent, b, false, TEX_STONE) != null) { var fsr = go.GetComponent<SpriteRenderer>(); if (fsr != null) fsr.enabled = false; }
+                if (interactive && ZonedStone(parent, b)) { var fsr = go.GetComponent<SpriteRenderer>(); if (fsr != null) fsr.enabled = false; }
                 break;
             case BlockType.Platform:   go = Solid(parent, b, Col(b, C_PLAT),   true);  if (interactive) TexOverlay(parent, b, true, TEX_WOOD); TopStrip(go, b, C_PLAT_TOP); break;
             case BlockType.MovingH:
@@ -205,6 +255,15 @@ public static class RuntimeLevelBuilder
                     lr.startColor = lr.endColor = new Color(0.72f, 0.52f, 0.3f);
                 }
                 break;
+            case BlockType.Saw:
+                go = new GameObject("Saw");
+                go.transform.SetParent(parent, false);
+                go.transform.position = b.Pos;
+                go.transform.localScale = new Vector3(b.w, b.w, 1f);
+                var ssr = go.AddComponent<SpriteRenderer>(); ssr.sprite = SawSprite; ssr.sortingOrder = 4;
+                var scc = go.AddComponent<CircleCollider2D>(); scc.isTrigger = true; scc.radius = 0.4f;   // a bit inside the teeth: fair
+                if (interactive) { go.AddComponent<KillZone>(); var sb = go.AddComponent<SawBlade>(); sb.distance = b.distance; sb.speed = b.speed > 0 ? b.speed : 2f; }
+                break;
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -223,6 +282,37 @@ public static class RuntimeLevelBuilder
         if (onGroundLayer) go.layer = GroundLayer;
         go.AddComponent<BoxCollider2D>();
         return go;
+    }
+
+    static Sprite _saw;
+    /// Procedural pixel saw blade: red disc with 12 teeth and a dark hub. 1 unit across at scale 1.
+    static Sprite SawSprite
+    {
+        get
+        {
+            if (_saw != null) return _saw;
+            const int S = 48;
+            var tex = new Texture2D(S, S) { filterMode = FilterMode.Point };
+            var px = new Color[S * S];
+            var body = new Color(0.78f, 0.8f, 0.86f); var edge = new Color(0.9f, 0.16f, 0.24f); var hub = new Color(0.25f, 0.08f, 0.12f);
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float dx = x + 0.5f - S / 2f, dy = y + 0.5f - S / 2f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy) / (S / 2f);
+                    float a = Mathf.Atan2(dy, dx);
+                    float tooth = 0.78f + 0.22f * Mathf.Repeat(a / (Mathf.PI * 2f) * 12f, 1f);   // saw-tooth rim
+                    Color c = Color.clear;
+                    if (r < tooth) c = edge;
+                    if (r < 0.72f) c = body;
+                    if (r < 0.62f && r > 0.56f) c = edge;
+                    if (r < 0.2f) c = hub;
+                    px[y * S + x] = c;
+                }
+            tex.SetPixels(px); tex.Apply();
+            _saw = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(.5f, .5f), S);
+            return _saw;
+        }
     }
 
     static Sprite _spike;
@@ -316,6 +406,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Checkpoint: return new Vector2(0.4f, 9f);
             case BlockType.Finish:   return new Vector2(0.5f, 12f);
             case BlockType.Rope:     return new Vector2(0.3f, 4.5f);
+            case BlockType.Saw:      return new Vector2(1.3f, 1.3f);
         }
         return new Vector2(2f, 1f);
     }
