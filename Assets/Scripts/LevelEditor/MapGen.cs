@@ -94,6 +94,9 @@ public static class MapGen
             case "mover":   MovingCross(c); break;
             case "rope":    RopeGaps(c); break;
             case "ninja":   Chimney(c); break;
+            case "diag":    DiagUp(c); break;
+            case "diagdown":DiagDown(c); break;
+            case "roofs":   Roofs(c); break;
         }
     }
 
@@ -150,6 +153,103 @@ public static class MapGen
         Ground(c, Mathf.Min(e0, e1), Mathf.Max(e0, e1), y0 + H);   // exit ledge flush with the far wall top
         c.x = e1; c.y = y0 + H;
     }
+
+    /// Long diagonal staircase up (the route climbs at ~40°).
+    static void DiagUp(Ctx c)
+    {
+        int n = c.I(7, 9 + c.D);
+        for (int i = 0; i < n; i++)
+            Next(c, c.R(1.4f, Gap(c) * 0.75f), c.R(Mathf.Max(1.8f, PlatW(c)), PlatW(c) + 1.2f), c.y + c.R(1.4f, 2.0f), true);
+    }
+
+    /// Diagonal staircase down — falls are short, the run is fast.
+    static void DiagDown(Ctx c)
+    {
+        int n = c.I(6, 8);
+        for (int i = 0; i < n; i++)
+            Next(c, c.R(1.8f, Gap(c)), c.R(2.2f, 3.4f), c.y - c.R(1.2f, 2.2f), false);
+    }
+
+    /// Rooftops: chunky buildings of different heights with gaps between them.
+    static void Roofs(Ctx c)
+    {
+        int n = c.I(4, 6);
+        for (int i = 0; i < n; i++)
+        {
+            float top = c.y + c.R(-1.6f, 1.8f);
+            float gap = c.R(2.0f, Gap(c));
+            float w = c.R(3.5f, 6.5f);
+            float a = c.x + c.dir * gap, b = a + c.dir * w;
+            float x0 = Mathf.Min(a, b), x1 = Mathf.Max(a, b);
+            Add(c, BlockType.Ground, (x0 + x1) / 2f, top - 3.5f, x1 - x0, 7f);   // a whole building, not a slab
+            c.x = b; c.y = top;
+        }
+    }
+
+    /// Several locations in a row. Each zone = (theme, plan); the zone's area is recorded for its backdrop/tiles.
+    public static LevelData GenerateZones(string name, int seed, Diff d, (string theme, string plan)[] zones)
+    {
+        var c = new Ctx { L = new LevelData { name = name, author = "Built-in", theme = zones[0].theme }, rng = new System.Random(seed), d = d };
+        c.L.startX = -12f; c.L.startY = -2f;
+        c.y = -2.5f;
+        Ground(c, -16f, -2f, c.y); c.x = -2f; c.dir = 1;
+        foreach (var z in zones)
+        {
+            int first = c.L.blocks.Count;
+            RunPlan(c, z.plan);
+            float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+            for (int i = first; i < c.L.blocks.Count; i++)
+            {
+                var b = c.L.blocks[i];
+                if (b.Type != BlockType.Ground && b.Type != BlockType.Platform && b.Type != BlockType.Wall) continue;
+                x0 = Mathf.Min(x0, b.x - b.w / 2f); x1 = Mathf.Max(x1, b.x + b.w / 2f);
+                y0 = Mathf.Min(y0, b.y - b.h / 2f); y1 = Mathf.Max(y1, b.y + b.h / 2f);
+            }
+            if (x1 > x0) c.L.zones.Add(new ZoneData { theme = z.theme, x0 = x0 - 2f, y0 = y0 - 2f, x1 = x1 + 2f, y1 = y1 + 6f });
+        }
+        float fx0 = c.x + c.dir * c.R(2f, 3f);
+        Ground(c, Mathf.Min(fx0, fx0 + c.dir * 12f), Mathf.Max(fx0, fx0 + c.dir * 12f), c.y);
+        Add(c, BlockType.Finish, fx0 + c.dir * 8f, c.y + 3f, 0.5f, 6f);
+        Add(c, BlockType.Kill, (c.minX + c.maxX) / 2f, c.minY - 9f, c.maxX - c.minX + 40f, 4f);
+        return c.L;
+    }
+
+    static void RunPlan(Ctx c, string plan)
+    {
+        foreach (var raw in plan.Split('|'))
+        {
+            var step = raw.Trim(); if (step.Length == 0) continue;
+            var head = step.Split(':')[0].Trim();
+            var body = step.Contains(":") ? step.Substring(step.IndexOf(':') + 1) : "";
+            switch (head)
+            {
+                case "R": case "L":
+                    c.dir = head == "R" ? 1 : -1;
+                    foreach (var segName in body.Split(','))
+                    {
+                        var sn = segName.Trim(); if (sn.Length == 0) continue;
+                        Segment(c, sn); Breather(c);
+                    }
+                    break;
+                case "T": Tower(c, body.Trim() == "" ? 0f : float.Parse(body, System.Globalization.CultureInfo.InvariantCulture)); break;
+                case "W": Well(c, body.Trim() == "" ? 0f : float.Parse(body, System.Globalization.CultureInfo.InvariantCulture)); break;
+            }
+        }
+    }
+
+    public static List<(string name, int seed, Diff d, (string theme, string plan)[] zones)> ZoneCandidates() => new List<(string, int, Diff, (string, string)[])>
+    {
+        ("A Night Market to Shrine", 8101, Diff.Normal, new[] {
+            ("town",   "R:pits,spikes,rope"), ("bamboo", "R:diag,pillars"), ("cave", "R:ninja,spikes,pits"), ("roofs", "L:roofs,rope,roofs"), ("shrine", "L:diag,spikes") }),
+        ("B Bamboo Ascent",          8202, Diff.Normal, new[] {
+            ("bamboo", "R:diag,pits"), ("bamboo", "T"), ("cave", "L:spikes,ninja,pits"), ("shrine", "L:diag,pillars,rope") }),
+        ("C Rooftop Chase",          8303, Diff.Hard, new[] {
+            ("town",   "R:sprint,pits"), ("roofs", "R:roofs,rope,roofs,roofs"), ("roofs", "R:diag"), ("cave", "W"), ("town", "R:pits,spikes,roofs") }),
+        ("D Mountain Pilgrimage",    8404, Diff.Hard, new[] {
+            ("town",   "R:pits,rope"), ("bamboo", "R:diag,spikes"), ("cave", "T"), ("shrine", "L:diag,pillars"), ("shrine", "T"), ("roofs", "R:roofs,diagdown") }),
+        ("E Lantern Caves",          8505, Diff.Normal, new[] {
+            ("town",   "R:pits,stairs"), ("cave", "W"), ("cave", "R:spikes,ninja,pits,rope"), ("bamboo", "R:diag,pits"), ("shrine", "R:roofs,spikes") }),
+    };
 
     static void StairsUp(Ctx c)
     {

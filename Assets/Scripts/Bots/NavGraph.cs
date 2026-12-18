@@ -269,6 +269,9 @@ public class NavGraph
         for (int i = 0; i < 90; i++)
         {
             float tgt = Mathf.Clamp(x, b.x0 + 0.2f, b.x1 - 0.2f);
+            // going DOWN to a surface that overlaps a's span: first get past a's edge, don't sink through a
+            if (b.y < a.y - 0.5f && y - halfH > b.y + 0.1f)
+                tgt = dir > 0 ? Mathf.Max(tgt, a.x1 + halfW + 0.15f) : Mathf.Min(tgt, a.x0 - halfW - 0.15f);
             // while still below the target's top, wait at its lip instead of running under it (you can't jump up through a platform)
             if (y - halfH < b.y + 0.1f) { float lip = dir > 0 ? b.x0 - halfW - 0.12f : b.x1 + halfW + 0.12f; tgt = dir > 0 ? Mathf.Min(tgt, lip) : Mathf.Max(tgt, lip); }
             float vx = Mathf.Abs(tgt - x) < 0.05f ? 0f : Mathf.Sign(tgt - x) * runSpeed;
@@ -278,7 +281,10 @@ public class NavGraph
             // hit something solid on the way (head bump / wall)?
             // the target only counts as "not an obstacle" once we're coming down onto its top —
             // platforms are solid, you can't jump up through them from below
-            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.95f), a.col, b.col)) { LastWhy = $"solid@({x:F1},{y - halfH:F1})"; return false; }
+            // the source/target colliders are only ignored while the body is at/above their top —
+            // a thick rock block must not be fallen THROUGH (hand-made cave maps)
+            float feet = y - halfH;
+            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.95f), feet > a.y - 1.2f ? a.col : null, feet > b.y - 1.2f ? b.col : null)) { LastWhy = $"solid@({x:F1},{y - halfH:F1})"; return false; }
             if ((prev.y - halfH) < b.y - 0.15f && (y - halfH) < b.y - 0.15f && b.col != null && b.col.bounds.Intersects(new Bounds(new Vector3(x, y, b.col.bounds.center.z), new Vector3(halfW * 1.8f, halfH * 1.85f, 10f)))) { LastWhy = $"under-b@({x:F1},{y - halfH:F1})"; return false; }
             if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.9f))) { LastWhy = $"kill@({x:F1},{y - halfH:F1})"; return false; }
             if (vy <= 0f && y - halfH <= b.y + 0.05f && prev.y - halfH >= b.y - 0.05f)

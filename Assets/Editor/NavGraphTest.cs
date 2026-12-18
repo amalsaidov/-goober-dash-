@@ -49,6 +49,37 @@ public static class NavGraphTest
     }
 
     /// Corridor-style candidates (CaveGen) for Kris's review: check finishable, dump JSON for previews.
+    /// Hand-made maps: ~/goober-diag/handmaps/*.json → reachability + path.
+    public static void HandMaps()
+    {
+        string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "goober-diag/handmaps");
+        foreach (var f in System.IO.Directory.GetFiles(dir, "*.json"))
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var lv = JsonUtility.FromJson<LevelData>(System.IO.File.ReadAllText(f));
+            RuntimeLevelBuilder.Build(lv, true, "CustomTrack");
+            Physics2D.SyncTransforms();
+            var g = NavGraph.Build(7f, 9.81f * 3.6f);
+            var st = g.SurfaceAt(new Vector2(lv.startX, lv.startY - 1f));
+            var sb = new System.Text.StringBuilder();
+            foreach (var su in g.surfaces) sb.Append($"\n    {(su.cost < float.MaxValue ? "ok" : "XX")} {su.x0:F1}..{su.x1:F1}@{su.y:F2}{(su.goal ? " GOAL" : "")}{(su.best != null ? $" -> k{su.best.kind} {su.best.to.x0:F0}..{su.best.to.x1:F0}@{su.best.to.y:F1}" : "")}");
+            var whyPairs = System.Environment.GetEnvironmentVariable("WHY");
+            if (!string.IsNullOrEmpty(whyPairs))
+                foreach (var pr in whyPairs.Split(';'))
+                {
+                    var v = System.Array.ConvertAll(pr.Split(','), float.Parse);
+                    NavGraph.Surface s1 = null, s2 = null;
+                    foreach (var su in g.surfaces)
+                    {
+                        if (su.x0 <= v[0] && v[0] <= su.x1 && Mathf.Abs(su.y - v[1]) < 0.2f) s1 = su;
+                        if (su.x0 <= v[2] && v[2] <= su.x1 && Mathf.Abs(su.y - v[3]) < 0.2f) s2 = su;
+                    }
+                    Debug.Log($"[WHY] {pr}: " + (s1 != null && s2 != null ? g.Why(s1, s2) : "no surface"));
+                }
+            Debug.Log($"[HAND] {lv.name} surf={g.surfaces.Count} start={(st != null ? $"{st.x0:F1}..{st.x1:F1}@{st.y:F1} cost={st.cost:F0}" : "none")}{sb}");
+        }
+    }
+
     public static void CaveVariants()
     {
         string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "goober-diag/variants");

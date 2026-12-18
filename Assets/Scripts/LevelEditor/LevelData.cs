@@ -73,6 +73,7 @@ public class LevelData
     public float startY = -2f;
     public string theme = "";      // backdrop mood: night / sunset / dawn / mist / oni (empty = night)
     public List<BlockData> blocks = new List<BlockData>();
+    public List<ZoneData> zones = new List<ZoneData>();   // locations along the route (backdrop / tileset per zone)
 
     public Vector3 StartPos => new Vector3(startX, startY, 0f);
 
@@ -95,4 +96,13 @@ public class LevelData
         reason = "";
         return true;
     }
+}
+
+
+/// One location of a level: the area it covers and its look ("town", "bamboo", "cave", "roofs", "shrine", …).
+[Serializable]
+public class ZoneData
+{
+    public string theme = "town";
+    public float x0, y0, x1, y1;
 }
