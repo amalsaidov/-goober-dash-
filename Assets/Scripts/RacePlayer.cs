@@ -99,6 +99,7 @@ public class RacePlayer : MonoBehaviour
     {
         if (BotSim.Active) Debug.Log($"[Fall] {name} died at ({transform.position.x:F1},{transform.position.y:F1}) t={Time.time:F1} -> {(_hasCheckpoint ? _checkpoint : spawnPoint)}");
         lastRespawnTime = Time.time;
+        if (isHuman) Sfx.Play("death");
         Teleport(_hasCheckpoint ? _checkpoint : spawnPoint);
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;

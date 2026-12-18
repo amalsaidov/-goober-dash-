@@ -31,6 +31,7 @@ public class MenuButton : MonoBehaviour
 
     void OnClick()
     {
+        Sfx.Play("click", 0.7f);
         switch (action)
         {
             case Action.Play:               MainMenuManager.Instance?.OnPlay();         break;

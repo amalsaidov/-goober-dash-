@@ -65,6 +65,7 @@ public class WindColumn : MonoBehaviour
         v.y = Mathf.MoveTowards(v.y, strength, accel * Time.fixedDeltaTime);
         rb.linearVelocity = v;
         pc.RefillAirJump();
+        Sfx.Hold("wind", 0.45f);
     }
 }
 
@@ -119,7 +120,7 @@ public class CrumblePlatform : MonoBehaviour
         {
             _down = true; _t = 0f; _col.enabled = false; transform.position = _home;
             for (int i = 0; i < _srs.Length; i++) { var c = _base[i]; c.a = 0f; _srs[i].color = c; }
-            CrumbleBits(transform.position, transform.lossyScale);
+            CrumbleBits(transform.position, transform.lossyScale); Sfx.Play("crumble", 0.8f);
         }
     }
 
@@ -177,7 +178,7 @@ public class SakuraCoin : MonoBehaviour
         if (pc == null || !pc.isActiveAndEnabled) return;   // bots carry a disabled PlayerController
         _taken = true;
         var c = GetComponent<Collider2D>(); if (c) c.enabled = false;
-        CoinHud.Add(1);
+        CoinHud.Add(1); Sfx.Play("coin", 0.7f, 0.02f, 0.02f);
     }
 
     static Sprite _spr;
@@ -369,7 +370,7 @@ public class Zipline : MonoBehaviour
         if (Vector2.Distance(_rb.position, want) > 2.5f) { Release(false); return; }   // respawned away
         float dt = Time.fixedDeltaTime;
         _v = Mathf.Min(VMAX, _v + ACC * Mathf.Max(0.3f, -dir.y) * dt);
-        _s += _v * dt;
+        _s += _v * dt; Sfx.Hold("zip", 0.35f + 0.3f * _v / VMAX);
         _handle.position = a + dir * Mathf.Min(_s, len);
         if (_s >= len) { _s = len; Release(false); return; }
         Vector2 next = a + dir * _s + Vector2.down * HANG;
@@ -424,6 +425,7 @@ public class PowerUp : MonoBehaviour
         if (pc == null || !pc.isActiveAndEnabled) return;
         if (!pc.TryGetComponent<RacerBuffs>(out var buffs)) buffs = pc.gameObject.AddComponent<RacerBuffs>();
         if (kind == 0) buffs.GiveShield(); else buffs.GiveBoost();
+        Sfx.Play(kind == 0 ? "shield" : "boost");
         _gone = 0f; _sr.enabled = false; _col.enabled = false; _glow.gameObject.SetActive(false);
     }
 
@@ -508,7 +510,7 @@ public class RacerBuffs : MonoBehaviour
         if (_bubble) _bubble.enabled = false;
         if (_rb) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 13f);   // pop up off the spikes
         _pc?.RefillAirJump();
-        CameraFollow.Instance?.Shake(0.15f, 0.15f);
+        CameraFollow.Instance?.Shake(0.15f, 0.15f); Sfx.Play("shield_pop");
         return true;
     }
 

@@ -1610,6 +1610,9 @@ public class SceneSetup : Editor
         KitSection(pg, "FEEL", ref y);
         KitRow(pg, "Camera Shake",     new[]{"ON","OFF"},           SettingButton.SettingId.CameraShake,  ref y);
         KitRow(pg, "Player Trails",    new[]{"ON","OFF"},           SettingButton.SettingId.PlayerTrails, ref y);
+        KitSection(pg, "AUDIO", ref y);
+        KitRow(pg, "Sound",            new[]{"ON","OFF"},           SettingButton.SettingId.Sound,        ref y);
+        KitRow(pg, "Music",            new[]{"ON","OFF"},           SettingButton.SettingId.Music,        ref y);
 
         // CONTROLS
         pg = tabs.pages[1].transform; y = 0;

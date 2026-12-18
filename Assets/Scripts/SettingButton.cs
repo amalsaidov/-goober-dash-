@@ -7,7 +7,8 @@ public class SettingButton : MonoBehaviour
     public enum SettingId
     {
         Quality, CameraShake, PlayerTrails, RoundTime, ElimPerRound, Language, Theme, DebugOverlay,
-        ButtonOpacity, Petals   // appended (serialized as ints)
+        ButtonOpacity, Petals,  // appended (serialized as ints)
+        Sound, Music
     }
 
     public SettingId setting;
@@ -35,6 +36,9 @@ public class SettingButton : MonoBehaviour
             RefreshAll();
             return;
         }
+
+        if (setting == SettingId.Sound) { Sfx.SfxOn = valueIndex == 0; Sfx.Play("click"); RefreshAll(); return; }
+        if (setting == SettingId.Music) { Sfx.MusicOn = valueIndex == 0; RefreshAll(); return; }
 
         var gs = GameSettings.Instance;
         if (gs == null) return;
@@ -67,6 +71,8 @@ public class SettingButton : MonoBehaviour
             ApplyVisual(langSel);
             return;
         }
+        if (setting == SettingId.Sound) { ApplyVisual((valueIndex == 0) == Sfx.SfxOn); return; }
+        if (setting == SettingId.Music) { ApplyVisual((valueIndex == 0) == Sfx.MusicOn); return; }
 
         var gs = GameSettings.Instance;
         if (gs == null) return;

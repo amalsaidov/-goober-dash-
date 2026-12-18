@@ -25,6 +25,7 @@ public class BouncePad : MonoBehaviour
             {
                 rb.linearVelocity = new Vector2(rb.linearVelocity.x, bounceForce);
                 CameraFollow.Instance?.Shake(0.12f, 0.12f);
+                if (col.gameObject.TryGetComponent<PlayerController>(out var bpc) && bpc.isActiveAndEnabled) Sfx.Play("bounce");
                 StartCoroutine(SquashAnim());
                 return;
             }

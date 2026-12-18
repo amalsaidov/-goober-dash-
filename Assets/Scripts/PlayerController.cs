@@ -126,7 +126,8 @@ public class PlayerController : MonoBehaviour
         // OverlapCircle still touches ground for 1-2 frames after launch,
         // so a fast second press re-granted a jump before the player left.
         if (!wasGrounded && isGrounded)
-            jumpsRemaining = 2;
+        { jumpsRemaining = 2; if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
+        if (!isGrounded) _lastAirVy = rb.linearVelocity.y;
 
         // ── Wall detection ───────────────────────────────────────────────────
         // Cast from the SIDE EDGES of the player (not center) so the ray never
@@ -179,7 +180,7 @@ public class PlayerController : MonoBehaviour
             jumpsRemaining     = 2;       // restore double jump after wall jump
             jumpBufferTimer    = 0f;
             isWallSliding      = false;
-            StartCoroutine(WallJumpFlash());
+            StartCoroutine(WallJumpFlash()); Sfx.Play("jump");
         }
         // ── Normal / coyote jump ─────────────────────────────────────────────
         else if (jumpBufferTimer > 0 && coyoteTimer > 0 && jumpsRemaining > 0)
@@ -187,14 +188,14 @@ public class PlayerController : MonoBehaviour
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
             jumpBufferTimer   = 0;
             coyoteTimer       = 0;
-            jumpsRemaining--;
+            jumpsRemaining--; Sfx.Play("jump");
         }
         // ── Double jump (in air) ─────────────────────────────────────────────
         else if (jumpPressed && jumpsRemaining > 0 && !isGrounded && !isWallSliding)
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.9f);
             jumpsRemaining--;
-            StartCoroutine(DoubleJumpFlash());
+            StartCoroutine(DoubleJumpFlash()); Sfx.Play("djump");
         }
 
         // Short hop on release (not right after a wall kick — the kick is a full jump)
@@ -206,6 +207,7 @@ public class PlayerController : MonoBehaviour
         if (transform.position.y < -12f) Respawn();
     }
 
+    float _lastAirVy;
     float _slideVx; bool _onIce, _iceAir; float _iceT;
     bool OnIce()
     {

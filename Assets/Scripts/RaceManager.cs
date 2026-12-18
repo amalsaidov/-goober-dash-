@@ -133,10 +133,10 @@ public class RaceManager : MonoBehaviour
 
         for (int i = 3; i >= 1; i--)
         {
-            UIManager.Instance?.ShowCountdown(i.ToString());
+            UIManager.Instance?.ShowCountdown(i.ToString()); Sfx.Play("beep");
             yield return new WaitForSeconds(1f);
         }
-        UIManager.Instance?.ShowCountdown("GO!");
+        UIManager.Instance?.ShowCountdown("GO!"); Sfx.Play("go");
         yield return new WaitForSeconds(0.6f);
         UIManager.Instance?.HideCountdown();
 
@@ -179,6 +179,7 @@ public class RaceManager : MonoBehaviour
         if (!racing) return;
         finished.Add(player); Debug.Log($"[Finish] {player.name} t={Time.time - _raceStart:F1}");
 
+        if (player.isHuman) Sfx.Play("finish");
         if (player.isHuman) GameStats.OnFinish(finished.Count, Time.time - _raceStart);
         if (player.isHuman)
             UIManager.Instance?.ShowMessage(

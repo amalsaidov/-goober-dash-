@@ -11,7 +11,7 @@ public class SpeedPad : MonoBehaviour
     void OnTriggerEnter2D(Collider2D other)
     {
         PlayerController pc = other.GetComponent<PlayerController>();
-        if (pc != null && !pc.isBoosted) StartCoroutine(BoostPlayer(pc));
+        if (pc != null && !pc.isBoosted) { StartCoroutine(BoostPlayer(pc)); if (pc.isActiveAndEnabled) Sfx.Play("speed"); }
 
         AIPlayer ai = other.GetComponent<AIPlayer>();
         if (ai != null && !ai.isBoosted) StartCoroutine(BoostAI(ai));

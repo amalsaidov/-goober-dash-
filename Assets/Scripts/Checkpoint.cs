@@ -20,10 +20,12 @@ public class Checkpoint : MonoBehaviour
         return _spawn;
     }
 
+    bool _heard;
     void OnTriggerEnter2D(Collider2D other)
     {
         var rp = other.GetComponent<RacePlayer>() ?? other.GetComponentInParent<RacePlayer>();
         if (rp == null) return;
+        if (rp.isHuman && !_heard) { _heard = true; Sfx.Play("checkpoint", 0.8f); }
         rp.SetCheckpoint(SpawnPos());
         var pc = other.GetComponent<PlayerController>();
         if (pc != null)
