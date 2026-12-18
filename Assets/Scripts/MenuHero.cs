@@ -15,7 +15,7 @@ public class MenuHero : MonoBehaviour
 
     RawImage _img;        // the component on this object (avatar) / invisible container (hero)
     RawImage _spr, _shadow;
-    int _shown = -999;
+    int _shown = -999, _shownSkin = -1;
 
     Texture2D _idle, _victory, _jump, _land, _breathT, _blinkT, _breathBlinkT;
     float _blinkAt = 2f, _blinkEnd = -1f; bool _double;
@@ -43,7 +43,7 @@ public class MenuHero : MonoBehaviour
 
     static Texture2D Load(string n)
     {
-        var t = Resources.Load<Texture2D>("Characters/" + n);
+        var t = Skins.Load(n, Skins.Selected);
         if (t != null) { t.filterMode = FilterMode.Point; t.wrapMode = TextureWrapMode.Clamp; }
         return t;
     }
@@ -66,7 +66,7 @@ public class MenuHero : MonoBehaviour
     void Refresh()
     {
         int c = Mathf.Max(0, CharacterRunner.PlayerChoice);
-        _shown = c;
+        _shown = c; _shownSkin = Skins.Selected;
         var set = CharacterRunner.SETS[c % CharacterRunner.SETS.Length];
         if (_img == null) return;
 
@@ -122,7 +122,7 @@ public class MenuHero : MonoBehaviour
     void Update()
     {
         int c = Mathf.Max(0, CharacterRunner.PlayerChoice);
-        if (c != _shown) Refresh();
+        if (c != _shown || Skins.Selected != _shownSkin) Refresh();
         if (!rimGlow || _spr == null || _idle == null) return;
 
         float now = CaptureMode.Now;

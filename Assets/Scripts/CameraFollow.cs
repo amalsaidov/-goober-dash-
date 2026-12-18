@@ -46,6 +46,7 @@ public class CameraFollow : MonoBehaviour
 
     Vector3 _vel; float _look; float _camY = float.MinValue, _camTargetY, _camYVel;
     float _smoothSpeed;
+    PlayerController _pc;
 
     void LateUpdate()
     {
@@ -59,11 +60,18 @@ public class CameraFollow : MonoBehaviour
         Vector3 desired = target.position + offset;
         // Vertical dead-zone: don't bob with every jump. Re-centre on landing at a new height,
         // or when the runner leaves a band around the current view centre.
-        bool grounded = targetRb != null && Mathf.Abs(targetRb.linearVelocity.y) < 0.05f;
+        // Kris 2026-12-19: "the whole screen jerks, especially on a jump in the air", and the runner sat at the very
+        // bottom edge. Old logic called it "grounded" only when |vy| < 0.05 (often false while running on tiles →
+        // the view never re-centred), and in the air it SNAPPED its target 2.6 u at once (a visible lurch on double
+        // jumps). Now: real ground check; in the air a continuous dead-zone drags the target with the runner;
+        // one constant smoothing time (switching it mid-flight also kicked the camera).
+        if (_pc == null || _pc.transform != target) _pc = target.GetComponent<PlayerController>();
+        bool grounded = _pc != null ? _pc.IsGrounded : (targetRb != null && Mathf.Abs(targetRb.linearVelocity.y) < 0.05f);
         if (_camY == float.MinValue) { _camY = _camTargetY = desired.y; }
-        // pick a new vertical target only on landing (or when leaving the band) — then ease to it
-        if (grounded || Mathf.Abs(desired.y - _camTargetY) > 2.6f) _camTargetY = desired.y;
-        _camY = Mathf.SmoothDamp(_camY, _camTargetY, ref _camYVel, grounded ? 0.35f : 0.22f, Mathf.Infinity, Time.deltaTime);
+        if (grounded) _camTargetY = desired.y;
+        else if (desired.y > _camTargetY + 2.2f) _camTargetY = desired.y - 2.2f;
+        else if (desired.y < _camTargetY - 1.4f) _camTargetY = desired.y + 1.4f;
+        _camY = Mathf.SmoothDamp(_camY, _camTargetY, ref _camYVel, 0.28f, Mathf.Infinity, Time.deltaTime);
         desired.y = _camY;
         // Look a little ahead in the run direction, and follow with a critically-damped spring
         // (frame-rate independent, no stepping) instead of Lerp(…, k*dt).
@@ -88,7 +96,7 @@ public class CameraFollow : MonoBehaviour
         // Dynamic zoom — zoom out when moving fast
         if (cam != null && targetRb != null)
         {
-            _smoothSpeed = Mathf.Lerp(_smoothSpeed, Mathf.Abs(targetRb.linearVelocity.x), 1f - Mathf.Exp(-2f * Time.deltaTime));
+            _smoothSpeed = Mathf.Lerp(_smoothSpeed, Mathf.Abs(targetRb.linearVelocity.x), 1f - Mathf.Exp(-0.7f * Time.deltaTime));
             float speed = _smoothSpeed;
             float targetSize = baseSize + Mathf.Clamp(speed * 0.04f, 0, sprintZoomOut * 0.4f);
             cam.orthographicSize = Mathf.Lerp(cam.orthographicSize, targetSize, 1f - Mathf.Exp(-0.8f * Time.deltaTime));

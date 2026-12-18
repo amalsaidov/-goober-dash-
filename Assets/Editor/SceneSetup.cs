@@ -1477,6 +1477,12 @@ public class SceneSetup : Editor
             pick.SetSelected(i == cur);
         }
 
+        // Outfit-colour shop (coins) under the hero cards
+        var shop = new GameObject("CS_Shop", typeof(RectTransform), typeof(SkinShop));
+        shop.transform.SetParent(panel.transform, false);
+        var shrt = shop.GetComponent<RectTransform>(); shrt.anchorMin = shrt.anchorMax = new Vector2(0.5f, 0.5f);
+        shrt.sizeDelta = new Vector2(10, 10); shrt.anchoredPosition = new Vector2(450f, -440f);
+
         KitBack(panel.transform, "CS_Back", MenuButton.Action.CharSelectBack);
         return panel;
     }

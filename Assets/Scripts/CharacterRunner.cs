@@ -51,6 +51,7 @@ public class CharacterRunner : MonoBehaviour
         set { _choice = value; PlayerPrefs.SetInt("hero_choice", value); PlayerPrefs.Save(); }
     }
 
+    int _skin;
     SpriteRenderer _root, _sr;
     Rigidbody2D    _rb;
     Transform      _t;
@@ -67,7 +68,7 @@ public class CharacterRunner : MonoBehaviour
     // transient poses
     bool    _wasGrounded = true;
     float   _prevVy, _minAirVy;
-    float   _landT, _airJumpT, _hurtT;
+    float   _landT, _airJumpT, _hurtT, _airT;
 
     void Awake()
     {
@@ -102,12 +103,13 @@ public class CharacterRunner : MonoBehaviour
     void LoadFrames()
     {
         string set = SETS[Mathf.Abs(setIndex) % SETS.Length];
+        _skin = (_race != null && _race.isHuman) || (_race == null && _pc != null && _pc.isActiveAndEnabled) ? Skins.Selected : 0;
         _style = STYLES[Mathf.Abs(setIndex) % STYLES.Length];
         var list = new List<Sprite>();
         float ppu = 0f;
         for (int i = 0; i < 4; i++)
         {
-            var tex = Resources.Load<Texture2D>("Characters/" + set + "_" + i);
+            var tex = Skins.Load(set + "_" + i, _skin);
             if (tex == null) continue;
             tex.filterMode = FilterMode.Point;   // crisp pixel-art (no bilinear blur when scaled)
             ppu = tex.height / worldHeight;
@@ -120,7 +122,7 @@ public class CharacterRunner : MonoBehaviour
         if (ppu <= 0f) return;
         foreach (var pose in POSES)
         {
-            var tex = Resources.Load<Texture2D>("Characters/" + set + "_" + pose);
+            var tex = Skins.Load(set + "_" + pose, _skin);
             if (tex == null) continue;
             tex.filterMode = FilterMode.Point;
             _poses[pose] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
@@ -163,6 +165,10 @@ public class CharacterRunner : MonoBehaviour
 
         // ── transient events ─────────────────────────────────────────────
         if (_race != null && now - _race.lastRespawnTime < 0.05f) _hurtT = now + 0.45f; // fell / hit -> respawned
+        // Kris 2026-12-19 "walks as if falling": tiny ground-check gaps on bumpy tiles/slopes flashed the fall
+        // pose mid-run. Air poses now need a real jump (rising) or 0.12 s airborne / a clear drop.
+        _airT = grounded ? 0f : _airT + Time.deltaTime;
+        bool airPose = !grounded && (v.y > 2f || _airT > 0.12f || v.y < -4f);
         if (!grounded) _minAirVy = Mathf.Min(_minAirVy, v.y);
         if (!_wasGrounded && grounded && _minAirVy < -7f) _landT = now + 0.12f;      // hard landing
         if (grounded) _minAirVy = 0f;
@@ -179,14 +185,14 @@ public class CharacterRunner : MonoBehaviour
         else if (finished && grounded)                 pick = Pose("victory");
         else if (dashing)                              pick = Pose("dash");
         else if (wall)                                 pick = Pose("wall_slide");
-        else if (!grounded)
+        else if (airPose)
         {
             if (now < _airJumpT)                       pick = Pose("double_jump");
             else if (v.y > 0.5f)                       pick = Pose("jump");
             else                                       pick = Pose("fall");
         }
         // (no 0.12 s "land" pose: the sprite swap on every landing read as a jolt)
-        else if (Mathf.Abs(v.x) <= 0.3f)               pick = Pose("idle");
+        else if (Mathf.Abs(v.x) <= 0.3f && grounded)   pick = Pose("idle");
 
         if (pick == null)
         {

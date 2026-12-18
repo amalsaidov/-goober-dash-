@@ -31,7 +31,7 @@ public class CameraBackdrop : MonoBehaviour
     }
 
     // ── per-zone backdrops (hand maps): two overlay children cross-fade over the map's base backdrop ──
-    SpriteRenderer[] _ov; int _ovActive = -1; string _zoneTheme; float _zoneCheckT;
+    SpriteRenderer[] _ov; int _ovActive = -1; string _zoneTheme, _pendingTheme = "\u0000"; float _zoneCheckT, _pendingT;
     static readonly System.Collections.Generic.Dictionary<string, Sprite> _zoneSprites = new System.Collections.Generic.Dictionary<string, Sprite>();
     static string BgFor(string theme)
     {
@@ -63,10 +63,16 @@ public class CameraBackdrop : MonoBehaviour
         if (_zoneCheckT <= 0f)
         {
             _zoneCheckT = 0.25f;
-            string file = null;
-            if (zones != null)
-                foreach (var z in zones)
-                    if (camPos.x >= z.x0 && camPos.x <= z.x1 && camPos.y >= z.y0 && camPos.y <= z.y1) { file = BgFor(z.theme); break; }
+            // Kris 2026-12-19: the backdrop flipped abruptly and showed the open night sky in tunnels between zones.
+            // Now: the zone under the camera, else the nearest one within 10 u; outside all of them keep what we
+            // have (never snap back to the town sky mid-cave), and only switch after the new zone held for 0.75 s.
+            string file = _zoneTheme;
+            var zd = ZoneDressing.ZoneAt(zones, camPos.x, camPos.y, 10f);
+            if (zd != null) file = BgFor(zd.theme);
+            else if (zones == null || zones.Count == 0) file = null;
+            if (file != _zoneTheme && file != _pendingTheme) { _pendingTheme = file; _pendingT = 0f; }
+            if (file == _zoneTheme) _pendingTheme = "\u0000";
+            else if ((_pendingT += 0.25f) < 0.75f) file = _zoneTheme;
             if (file != _zoneTheme)
             {
                 _zoneTheme = file;
@@ -94,7 +100,7 @@ public class CameraBackdrop : MonoBehaviour
             var c = _ov[i].color;
             float target = i == _ovActive ? 1f : (_ovActive >= 0 ? c.a : 0f);   // the old one stays under the new until covered
             if (_ovActive >= 0 && i != _ovActive && _ov[_ovActive].color.a >= 0.99f) target = 0f;
-            c.a = Mathf.MoveTowards(c.a, target, Time.deltaTime * 1.6f);
+            c.a = Mathf.MoveTowards(c.a, target, Time.deltaTime * 0.7f);       // ~1.4 s soft cross-fade
             _ov[i].color = c;
         }
     }

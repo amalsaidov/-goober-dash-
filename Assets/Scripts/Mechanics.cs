@@ -230,6 +230,14 @@ public static class CoinHud
 
     public static void ResetRace() { _race = 0; if (_label) _label.text = "0"; }
 
+    public static int Coins { get { LoadProfile(); return _profile != null ? _profile.coins : 0; } }
+    public static bool TrySpend(int n)
+    {
+        LoadProfile();
+        if (_profile == null || _profile.coins < n) return false;
+        _profile.coins -= n; Repos.Profile.Save(_profile, _ => { }); RefreshMenu();
+        return true;
+    }
     public static void Add(int n)
     {
         _race += n; _pop = 0.25f;
