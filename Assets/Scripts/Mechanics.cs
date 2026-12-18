@@ -156,15 +156,33 @@ public class FallingBit : MonoBehaviour
 /// Sakura coin: the local player picks it up → +1 coin saved to the profile, shown on the HUD and in the menu.
 public class SakuraCoin : MonoBehaviour
 {
-    Vector3 _home; float _ph; bool _taken;
+    Vector3 _home; float _ph; bool _taken, _gone;
+    static readonly List<SakuraCoin> _all = new List<SakuraCoin>();
     void Start() { _home = transform.position; _ph = _home.x * 0.7f; }
+    void OnEnable() { _all.Add(this); }
+    void OnDestroy() { _all.Remove(this); }
+    /// Review 2026-12-19: coins were destroyed for good — rounds 2-4 and Play Again had none. Now every round
+    /// (RaceManager countdown) brings them all back.
+    public static void ResetAll()
+    {
+        foreach (var c in _all)
+        {
+            if (c == null) continue;
+            c._taken = c._gone = false;
+            if (c.TryGetComponent<SpriteRenderer>(out var sr)) sr.enabled = true;
+            if (c.TryGetComponent<Collider2D>(out var col)) col.enabled = true;
+            if (c._home != Vector3.zero) c.transform.position = c._home;
+            c.transform.localScale = Vector3.one * 0.9f;
+        }
+    }
     void Update()
     {
+        if (_gone) return;
         if (_taken)
         {
             transform.position += Vector3.up * 4f * Time.deltaTime;
             transform.localScale *= 1f - 4f * Time.deltaTime;
-            if (transform.localScale.x < 0.05f) Destroy(gameObject);
+            if (transform.localScale.x < 0.05f) { _gone = true; if (TryGetComponent<SpriteRenderer>(out var sr)) sr.enabled = false; }
             return;
         }
         transform.position = _home + Vector3.up * Mathf.Sin(Time.time * 3f + _ph) * 0.12f;
@@ -504,7 +522,7 @@ public class RacerBuffs : MonoBehaviour
     public void GiveBoost()
     {
         if (_pc == null) return;
-        if (_boostT <= 0f) { _baseSpeed = _pc.moveSpeed; _pc.moveSpeed = Mathf.Min(_pc.moveSpeed + 4.5f, 13.5f); }
+        _pc.orbBonus = 4.5f;
         _boostT = 2.5f;
         UIManager.Instance?.ShowMessage("BOOST!", new Color(1f, 0.7f, 0.25f));
     }
@@ -534,7 +552,7 @@ public class RacerBuffs : MonoBehaviour
         if (_boostT > 0f)
         {
             _boostT -= Time.deltaTime;
-            if (_boostT <= 0f && _pc != null && _baseSpeed > 0f) _pc.moveSpeed = _baseSpeed;
+            if (_boostT <= 0f && _pc != null) _pc.orbBonus = 0f;
         }
     }
 
@@ -542,7 +560,7 @@ public class RacerBuffs : MonoBehaviour
     public void Clear()
     {
         _shield = false; _invuln = 0f; if (_bubble) _bubble.enabled = false;
-        if (_boostT > 0f && _pc != null && _baseSpeed > 0f) _pc.moveSpeed = _baseSpeed;
+        if (_pc != null) _pc.orbBonus = 0f;
         _boostT = 0f;
     }
 }

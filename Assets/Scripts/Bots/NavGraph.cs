@@ -303,6 +303,16 @@ public class NavGraph
         return false;
     }
 
+    /// Estimated seconds left to the finish from these feet (route-aware; MaxValue if unknown, e.g. mid-air
+    /// far above any surface). Used for race positions instead of raw X (wrong on maps that run left/down).
+    public float Remaining(Vector2 feet)
+    {
+        var s = SurfaceAt(feet) ?? Nearest(feet);
+        if (s == null || s.cost == float.MaxValue) return float.MaxValue;
+        float tx = s.best != null ? s.best.takeoffX : (s.goal ? finishX : (s.x0 + s.x1) * 0.5f);
+        return s.cost + Mathf.Abs(feet.x - tx) / runSpeed;
+    }
+
     public Surface SurfaceAt(Vector2 feet)
     {
         Surface best = null; float bd = 0.35f;

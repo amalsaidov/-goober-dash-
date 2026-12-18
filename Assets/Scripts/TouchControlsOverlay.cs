@@ -389,7 +389,8 @@ public class TouchControlsOverlay : MonoBehaviour
 
     static void Press(RectTransform rt, Image img, bool down)
     {
-        rt.localScale = down ? new Vector3(0.9f, 0.9f, 1f) : Vector3.one;
+        // scale only the icon/label, not the button: shrinking the hit rect fired PointerExit → false releases
+        for (int i = 0; i < rt.childCount; i++) rt.GetChild(i).localScale = down ? new Vector3(0.88f, 0.88f, 1f) : Vector3.one;
         var c = img.color; c.a = down ? 1f : (Instance ? Instance._opacity : 0.82f); img.color = c;
     }
 }

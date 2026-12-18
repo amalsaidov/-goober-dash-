@@ -133,6 +133,6 @@ for y in range(H-1,-1,-1):
             for j in range(y0,y+1): used[i][j]=True
         blocks.append(dict(type=GROUND,x=(x+e+1)/2,y=(y0+y+1)/2,w=e+1-x,h=y+1-y0,speed=2.0,distance=3.2,colorHex=""))
         x=e+1
-L=dict(version=1,name="Sakura Pilgrimage v2",author="Built-in",startX=3.0,startY=11.0,theme="night",blocks=blocks+extra,zones=zones)
+L=dict(version=1,name="Sakura Pilgrimage v2",author="Built-in",startX=3.0,startY=11.0,theme="night",parSeconds=62,blocks=blocks+extra,zones=zones)
 json.dump(L,open(sys.argv[1],'w'))
 print(len(blocks),"rock blocks,",len(extra),"extras")

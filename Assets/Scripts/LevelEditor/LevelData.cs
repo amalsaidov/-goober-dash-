@@ -79,6 +79,7 @@ public class LevelData
     public string author = "";
     public float startX = -12f;   // where players spawn
     public float startY = -2f;
+    public float parSeconds = 0f;  // hand maps: fastest-bot time ×1.15 (BotSim); 0 = unknown → estimate
     public string theme = "";      // backdrop mood: night / sunset / dawn / mist / oni (empty = night)
     public List<BlockData> blocks = new List<BlockData>();
     public List<ZoneData> zones = new List<ZoneData>();   // locations along the route (backdrop / tileset per zone)

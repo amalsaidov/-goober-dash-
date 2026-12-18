@@ -103,7 +103,14 @@ public class CharacterRunner : MonoBehaviour
     void LoadFrames()
     {
         string set = SETS[Mathf.Abs(setIndex) % SETS.Length];
-        _skin = (_race != null && _race.isHuman) || (_race == null && _pc != null && _pc.isActiveAndEnabled) ? Skins.Selected : 0;
+        bool me = (_race != null && _race.isHuman) || (_race == null && _pc != null && _pc.isActiveAndEnabled);
+        _skin = me ? Skins.Selected : 0;
+        // a bot wearing YOUR hero gets another outfit colour, so you can always tell yourself apart
+        if (!me && _race != null && Mathf.Abs(setIndex) % SETS.Length == Mathf.Max(0, PlayerChoice) % SETS.Length)
+        {
+            _skin = 1 + (Mathf.Abs(gameObject.name.GetHashCode()) % (Skins.NAMES.Length - 1));
+            if (_skin == Skins.Selected) _skin = _skin % (Skins.NAMES.Length - 1) + 1;
+        }
         _style = STYLES[Mathf.Abs(setIndex) % STYLES.Length];
         var list = new List<Sprite>();
         float ppu = 0f;
@@ -230,8 +237,9 @@ public class CharacterRunner : MonoBehaviour
         float y = -0.5f, rot = 0f, sy = 1f;
         if (_running)
         {
-            y += Mathf.Abs(Mathf.Sin(_anim * Mathf.PI)) * _style.bob;
-            rot = -_style.lean * _face;
+            // review: an 11-13 Hz bob read as shaking/falling → one bob per stride, half the lean
+            y += Mathf.Abs(Mathf.Sin(_anim * Mathf.PI * 0.5f)) * _style.bob;
+            rot = -_style.lean * 0.5f * _face;
         }
         else if (_victory)
         {

@@ -6,6 +6,10 @@ public class PlayerController : MonoBehaviour
     [Header("Movement")]
     public float moveSpeed = 8f;
     const float AIR_CARRY = 1.12f;
+    bool _walkedOff, _cutPending; float _jumpT = -9f;
+    // temporary speed bonuses (speed pad / boost orb). Kept separate so they can't stack into a permanent overwrite.
+    [System.NonSerialized] public float padBonus, orbBonus;
+    public float CurrentSpeed => Mathf.Min(moveSpeed + padBonus + orbBonus, 13.5f);
     RacerBody _body;
     public float jumpForce = 15f;
 
@@ -126,8 +130,11 @@ public class PlayerController : MonoBehaviour
         // Resetting every frame while isGrounded caused 3+ jumps: the
         // OverlapCircle still touches ground for 1-2 frames after launch,
         // so a fast second press re-granted a jump before the player left.
+        // walked off a ledge (no jump): once coyote time is over you only keep the air jump (review: 2 air jumps)
+        if (wasGrounded && !isGrounded && rb.linearVelocity.y <= 0.5f) _walkedOff = true;
+        if (_walkedOff && !isGrounded && coyoteTimer <= 0f) { if (jumpsRemaining > 1) jumpsRemaining = 1; _walkedOff = false; }
         if (!wasGrounded && isGrounded)
-        { jumpsRemaining = 2; if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
+        { jumpsRemaining = 2; _walkedOff = false; if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
         if (!isGrounded) _lastAirVy = rb.linearVelocity.y;
 
         // ── Wall detection ───────────────────────────────────────────────────
@@ -179,6 +186,7 @@ public class PlayerController : MonoBehaviour
             wallJumpLockTimer  = 0.22f;   // briefly override horizontal input
             _wallTouchT        = 0f;
             jumpsRemaining     = 2;       // restore double jump after wall jump
+            _walkedOff = false; _jumpT = Time.time; _cutPending = false;
             jumpBufferTimer    = 0f;
             isWallSliding      = false;
             StartCoroutine(WallJumpFlash()); Sfx.Play("jump");
@@ -190,6 +198,7 @@ public class PlayerController : MonoBehaviour
             jumpBufferTimer   = 0;
             coyoteTimer       = 0;
             jumpsRemaining--; Sfx.Play("jump");
+            _walkedOff = false; _jumpT = Time.time; _cutPending = false;
         }
         // ── Double jump (in air) ─────────────────────────────────────────────
         else if (jumpPressed && jumpsRemaining > 0 && !isGrounded && !isWallSliding)
@@ -197,11 +206,19 @@ public class PlayerController : MonoBehaviour
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.9f);
             jumpsRemaining--;
             StartCoroutine(DoubleJumpFlash()); Sfx.Play("djump");
+            _jumpT = Time.time; _cutPending = false;
         }
 
         // Short hop on release (not right after a wall kick — the kick is a full jump)
-        if (jumpReleased && rb.linearVelocity.y > 0 && !isWallSliding && wallJumpLockTimer <= 0f)
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * 0.5f);
+        // Review: a phone tap is ~0.05 s → the old instant ×0.5 cut gave 57% of the jump. Now a release only
+        // takes effect after 0.15 s of rise, and is softer (×0.65): taps still hop lower, holds go full height.
+        if (jumpReleased && rb.linearVelocity.y > 0 && !isWallSliding && wallJumpLockTimer <= 0f) _cutPending = true;
+        if (_cutPending && Time.time - _jumpT >= 0.15f)
+        {
+            _cutPending = false;
+            if (rb.linearVelocity.y > 0 && !isWallSliding && wallJumpLockTimer <= 0f)
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * 0.65f);
+        }
 
         UpdateVisuals();
 
@@ -238,7 +255,7 @@ public class PlayerController : MonoBehaviour
                 rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
             else
             {
-                float ivx = moveInput * moveSpeed;
+                float ivx = moveInput * CurrentSpeed;
                 if (!isGrounded) ivx *= AIR_CARRY;   // Kris 2026-12-19: jumps reach a bit farther (air speed, not height)
                 // ICE zone: on the ground you don't stop or turn instantly — you slide (top speed unchanged)
                 if (isGrounded && OnIce()) { _slideVx = Mathf.MoveTowards(_slideVx, ivx, (Mathf.Abs(ivx) > 0.1f && Mathf.Sign(ivx) == Mathf.Sign(_slideVx) ? 26f : 12f) * Time.fixedDeltaTime); ivx = _slideVx; }

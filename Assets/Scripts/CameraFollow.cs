@@ -71,13 +71,17 @@ public class CameraFollow : MonoBehaviour
         if (grounded) _camTargetY = desired.y;
         else if (desired.y > _camTargetY + 2.2f) _camTargetY = desired.y - 2.2f;
         else if (desired.y < _camTargetY - 1.4f) _camTargetY = desired.y + 1.4f;
+        // falling fast → lead the view downward a bit (you see where you land)
+        if (!grounded && targetRb != null && targetRb.linearVelocity.y < -10f) _camTargetY = Mathf.Min(_camTargetY, desired.y - 1.5f);
         _camY = Mathf.SmoothDamp(_camY, _camTargetY, ref _camYVel, 0.28f, Mathf.Infinity, Time.deltaTime);
+        // leash: the runner never leaves the frame on long drops/launches (review: lost on drops > ~10 u)
+        _camY = Mathf.Clamp(_camY, desired.y - 3f, desired.y + 3.5f);
         desired.y = _camY;
         // Look a little ahead in the run direction, and follow with a critically-damped spring
         // (frame-rate independent, no stepping) instead of Lerp(…, k*dt).
         if (targetRb != null)
         {   // gentle look-ahead that eases in (direction flips don't yank the view)
-            _look = Mathf.MoveTowards(_look, Mathf.Clamp(targetRb.linearVelocity.x * 0.12f, -1.2f, 1.2f), 1.5f * Time.deltaTime);
+            _look = Mathf.MoveTowards(_look, Mathf.Clamp(targetRb.linearVelocity.x * 0.30f, -3f, 3f), 4f * Time.deltaTime);   // net ~1.5 u ahead after the follow lag
             desired.x += _look;
         }
         // x follows with a spring; y is already eased above (smoothing it twice made landings lurch)

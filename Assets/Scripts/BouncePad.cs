@@ -24,8 +24,8 @@ public class BouncePad : MonoBehaviour
             if (c.normal.y < -0.5f)
             {
                 rb.linearVelocity = new Vector2(rb.linearVelocity.x, bounceForce);
-                CameraFollow.Instance?.Shake(0.12f, 0.12f);
-                if (col.gameObject.TryGetComponent<PlayerController>(out var bpc) && bpc.isActiveAndEnabled) Sfx.Play("bounce");
+                if (col.gameObject.TryGetComponent<PlayerController>(out var bpc) && bpc.isActiveAndEnabled)
+                { Sfx.Play("bounce"); CameraFollow.Instance?.Shake(0.12f, 0.12f); }   // bots bouncing far away no longer shake YOUR camera
                 StartCoroutine(SquashAnim());
                 return;
             }

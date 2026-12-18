@@ -20,8 +20,7 @@ public class SpeedPad : MonoBehaviour
     IEnumerator BoostPlayer(PlayerController pc)
     {
         pc.isBoosted = true;
-        float orig = pc.moveSpeed;
-        pc.moveSpeed = Mathf.Min(pc.moveSpeed + boostAmount, maxBoostedSpeed);
+        pc.padBonus = Mathf.Max(0f, Mathf.Min(pc.moveSpeed + boostAmount, maxBoostedSpeed) - pc.moveSpeed);
 
         var sr = pc.GetComponent<SpriteRenderer>();
         Color origC = sr ? sr.color : Color.white;   // root is hidden (alpha 0) by CharacterRunner
@@ -29,7 +28,7 @@ public class SpeedPad : MonoBehaviour
 
         yield return new WaitForSeconds(duration);
 
-        pc.moveSpeed = orig;
+        pc.padBonus = 0f;
         if (sr) sr.color = origC;
         pc.isBoosted = false;
     }

@@ -131,7 +131,7 @@ public class BotSim : MonoBehaviour
         Debug.Log($"[MECH] after spike #2 (no shield): {_hrb.position} (respawn expected)");
         Put(44.6f, 18.9f); yield return Wait(0.2f);
         SetIn(true, false); float xa = 0; yield return Wait(0.1f); xa = _hrb.position.x; yield return Wait(0.5f);
-        Debug.Log($"[MECH] boost: vx={_hrb.linearVelocity.x:F1} (base 8) moveSpeed={_hpc.moveSpeed:F1}"); SetIn(false, false);
+        Debug.Log($"[MECH] boost: vx={_hrb.linearVelocity.x:F1} (base 8) speed={_hpc.CurrentSpeed:F1}"); SetIn(false, false);
         Put(191.5f, 20.9f); SetIn(true, false); yield return Wait(1.0f); SetIn(false, false);
         Debug.Log($"[MECH] finished={_hp.hasFinished} ghostSaved={PlayerPrefs.HasKey("ghost_Sakura Pilgrimage v2")} t={PlayerPrefs.GetFloat("ghost_Sakura Pilgrimage v2_t", -1):F1}");
         RaceManager.Instance.ReturnToMainMenu(); yield return new WaitForSecondsRealtime(0.5f);

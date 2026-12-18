@@ -103,10 +103,19 @@ public class RacePlayer : MonoBehaviour
         Teleport(_hasCheckpoint ? _checkpoint : spawnPoint);
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
+        ClearMotion();
+    }
+
+    /// A shove / boost must not survive a respawn (review: shoved racers slid ~22 u off the checkpoint ledge).
+    void ClearMotion()
+    {
+        if (TryGetComponent<RacerBody>(out var body)) { body.ExtVx = 0f; body.IntentVx = 0f; }
     }
 
     public void ResetForRound()
     {
+        ClearMotion();
+        if (TryGetComponent<PlayerController>(out var rpc)) { rpc.padBonus = 0f; rpc.orbBonus = 0f; rpc.isBoosted = false; }
         _hasCheckpoint = false;
         Teleport(spawnPoint);
         hasFinished = false;

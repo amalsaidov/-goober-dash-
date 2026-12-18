@@ -120,6 +120,8 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
         foreach (var p in players) p.ResetForRound();
+        SakuraCoin.ResetAll();
+        CoinHud.ResetRace();
 
         // Build the bots' route map during the countdown, a few ms per frame (no freeze on phones).
         var anyBot = FindAnyObjectByType<AIPlayer>();
@@ -144,12 +146,32 @@ public class RaceManager : MonoBehaviour
     }
 
     float _raceStart;
+    bool _firstFinishCut;
+    readonly Dictionary<RacePlayer, float> _best = new Dictionary<RacePlayer, float>();
+    /// Higher = further along. Route-aware via NavGraph (min seconds-to-finish reached so far, so a fall
+    /// doesn't flicker the ranking); falls back to world X on maps without a graph.
+    float Progress(RacePlayer p)
+    {
+        if (p == null) return float.MinValue;
+        var g = NavGraph.Current;
+        if (g == null) return p.transform.position.x;
+        float r = g.Remaining((Vector2)p.transform.position + Vector2.down * 0.5f);
+        if (!_best.TryGetValue(p, out var b)) b = float.MaxValue;
+        if (r < b) { b = r; _best[p] = b; }
+        return b == float.MaxValue ? float.MinValue : -b;
+    }
     void StartRace()
     {
         racing = true; _raceStart = Time.time;
         timer  = roundDuration;
-        if (CustomMapRace.Current != null || LevelSession.LevelToPlay != null)
-            timer = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(CustomMapRace.Current ?? LevelSession.LevelToPlay) * 1.6f + 30f) / 15f) * 15f);
+        var lvl = CustomMapRace.Current ?? LevelSession.LevelToPlay;
+        // Review 2026-12-19: hand maps showed ~20:00 on 1-minute courses (EstimateSeconds sums blocks in list
+        // order). Use the measured par time when the map has one.
+        if (lvl != null && lvl.parSeconds > 0f && !BotSim.Active)
+            timer = Mathf.Clamp(Mathf.Ceil(lvl.parSeconds * 2.2f / 5f) * 5f, 90f, 300f);
+        else if (lvl != null)
+            timer = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(lvl) * 1.6f + 30f) / 15f) * 15f);
+        _best.Clear(); _firstFinishCut = false;
         finished.Clear();
         foreach (var p in players) p.OnRaceStart();
     }
@@ -166,8 +188,10 @@ public class RaceManager : MonoBehaviour
         if (human != null)
         {
             int pos = 1;
+            float hp = Progress(human);
             foreach (var p in players)
-                if (!p.isHuman && p.transform.position.x > human.transform.position.x) pos++;
+                if (!p.isHuman && !p.hasFinished && Progress(p) > hp) pos++;
+                else if (!p.isHuman && p.hasFinished && !human.hasFinished) pos++;
             UIManager.Instance?.UpdatePosition(pos, players.Count);
         }
 
@@ -189,6 +213,8 @@ public class RaceManager : MonoBehaviour
                 Color.yellow);
 
         int toAdvance = Mathf.Max(1, players.Count - eliminatePerRound);
+        // first finisher → the rest have at most 25 s (no more waiting minutes for a stuck bot)
+        if (!_firstFinishCut && !BotSim.Active) { _firstFinishCut = true; if (timer > 25f) timer = 25f; }
         if (finished.Count >= toAdvance)
             StartCoroutine(EndRound());
     }
@@ -205,7 +231,7 @@ public class RaceManager : MonoBehaviour
         var ranking = new List<RacePlayer>(finished);
         var runners = new List<RacePlayer>();
         foreach (var p in players) if (!p.hasFinished) runners.Add(p);
-        runners.Sort((a, b) => b.transform.position.x.CompareTo(a.transform.position.x));
+        runners.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
         ranking.AddRange(runners);
 
         int toKeep = Mathf.Max(1, players.Count - eliminatePerRound);

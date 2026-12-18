@@ -36,7 +36,7 @@ public static class Skins
     public static Texture2D Load(string name, int k)
     {
         var src = Resources.Load<Texture2D>("Characters/" + name);
-        if (src == null || k <= 0) return src;
+        if (src == null || k <= 0 || Application.isBatchMode) return src;
         string key = name + "#" + k;
         if (_cache.TryGetValue(key, out var hit) && hit != null) return hit;
         var tex = Recolor(src, k);

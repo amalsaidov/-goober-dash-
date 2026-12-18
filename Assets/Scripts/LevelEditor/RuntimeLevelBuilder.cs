@@ -220,6 +220,7 @@ public static class RuntimeLevelBuilder
         if (interactive && Object.FindAnyObjectByType<SakuraPetals>() == null) AddAmbience(root.transform);
 
         _zones = level.zones;
+        _blocks = level.blocks;
         if (interactive) CurrentZones = level.zones;
         foreach (var b in level.blocks)
             BuildBlock(root.transform, b, interactive);
@@ -440,35 +441,59 @@ public static class RuntimeLevelBuilder
     }
 
     static Sprite _spike;
-    /// A row of pixel spikes covering a small kill block (tiled so they stay square at any width).
+    static System.Collections.Generic.List<BlockData> _blocks;
+    /// A row of steel needles on a red base covering a small kill block. Review 2026-12-19: the old 1×1 tile was
+    /// drawn 0.6 tall → tips and base cropped into pink "gumdrops"; ceiling spikes pointed UP. Now the tile is
+    /// 1 × 0.625 (two needles per unit, nothing cropped) and a kill strip hanging under solid rock is flipped.
     static void Spikes(Transform parent, BlockData b)
     {
         if (_spike == null)
         {
-            const int S = 16;
-            var tex = new Texture2D(S, S) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Repeat };
-            var px = new Color[S * S];
-            var body = new Color(0.86f, 0.18f, 0.28f); var lite = new Color(1f, 0.55f, 0.6f); var dark = new Color(0.35f, 0.05f, 0.12f);
-            for (int y = 0; y < S; y++)
-                for (int x = 0; x < S; x++)
+            const int W = 16, H = 10;
+            var tex = new Texture2D(W, H) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Repeat };
+            var px = new Color[W * H];
+            var steel = new Color(0.93f, 0.94f, 0.98f); var shade = new Color(0.62f, 0.66f, 0.76f);
+            var ink = new Color(0.10f, 0.05f, 0.14f); var red = new Color(0.86f, 0.12f, 0.22f); var redD = new Color(0.45f, 0.04f, 0.10f);
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
                 {
-                    float half = (S - y) * 0.5f;                       // triangle narrowing to the top
-                    float dx = Mathf.Abs(x + 0.5f - S / 2f);
                     Color c = Color.clear;
-                    if (dx <= half) c = x < S / 2 ? lite : body;
-                    if (dx <= half && dx > half - 1.2f) c = dark;     // outline
-                    if (y < 3) c = dark;                               // base strip
-                    px[y * S + x] = c;
+                    int lx = x % 8;                                   // two needles per tile
+                    float half = (H - 1 - y) * 0.42f;                 // narrow to a sharp tip at the top
+                    float dx = Mathf.Abs(lx + 0.5f - 4f);
+                    if (y >= 2 && dx <= half + 0.6f) c = ink;          // outline
+                    if (y >= 2 && dx <= half - 0.3f) c = lx < 4 ? steel : shade;
+                    if (y < 2) c = y == 0 ? redD : red;               // red base strip
+                    px[y * W + x] = c;
                 }
             tex.SetPixels(px); tex.Apply();
-            _spike = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(.5f, .5f), S, 0, SpriteMeshType.FullRect);
+            _spike = Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(.5f, .5f), W, 0, SpriteMeshType.FullRect);
+        }
+        // hanging from a ceiling? (a solid block's bottom touches the kill box's top, nothing solid under it)
+        bool ceiling = false;
+        if (_blocks != null)
+        {
+            float top = b.y + b.h / 2f, bot = b.y - b.h / 2f;
+            bool above = false, below = false;
+            foreach (var o in _blocks)
+            {
+                if (o == b) continue;
+                var ot = (BlockType)o.type; if (ot != BlockType.Ground && ot != BlockType.Platform && ot != BlockType.Wall) continue;
+                if (o.x + o.w / 2f <= b.x - b.w / 2f + 0.05f || o.x - o.w / 2f >= b.x + b.w / 2f - 0.05f) continue;
+                if (Mathf.Abs((o.y - o.h / 2f) - top) < 0.3f) above = true;
+                if (Mathf.Abs((o.y + o.h / 2f) - bot) < 0.3f) below = true;
+            }
+            ceiling = above && !below;
         }
         var go = new GameObject("Spikes");
         go.transform.SetParent(parent, false);
-        go.transform.position = new Vector3(b.x, b.y - b.h / 2f + 0.3f, 0f);
+        const float SH = 0.625f;
+        go.transform.position = ceiling ? new Vector3(b.x, b.y + b.h / 2f - SH / 2f, 0f)
+                                        : new Vector3(b.x, b.y - b.h / 2f + SH / 2f, 0f);
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = _spike; sr.drawMode = SpriteDrawMode.Tiled; sr.size = new Vector2(Mathf.Max(0.6f, b.w), 0.6f);
-        sr.sortingOrder = 3;
+        sr.sprite = _spike; sr.drawMode = SpriteDrawMode.Tiled; sr.size = new Vector2(Mathf.Max(0.5f, Mathf.Round(b.w * 2f) / 2f), SH);
+        sr.flipY = ceiling;
+        sr.sortingOrder = 5;
     }
 
     static GameObject Trigger(Transform parent, BlockData b, Color c)
