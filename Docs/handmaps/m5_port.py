@@ -1,7 +1,7 @@
 # Hand-designed map #4 "Harbor Run": docks -> crane climb (zipline for humans / pier for bots) -> shipwreck
 # (deck + mast ropes / flooded hold) -> lighthouse climb (rising water) -> finish on top. Units = tiles, y up.
 import json, sys
-W, H = 176, 60
+W, H = 222, 62
 rock = [[False]*H for _ in range(W)]
 def fill(x0,x1,y0,y1,v=True):
     for x in range(x0,x1):
@@ -40,11 +40,12 @@ for i in range(7):
     top=13+i*3
     if i%2==0: fill(52,56,top-1,top)                # ledges alternate sides, same side 6 apart
     else:      fill(44,48,top-1,top)
+B(MOVV,50,22,3,0.4,speed=1.6,distance=10.5)          # container lift up the crane (optional, faster)
 fill(56,72,33,34)                                   # the crane ARM, top y=34 (starts right of the top ledge: no head-bump)
 B(CP,59,36.5,0.4,4.5)
 zipline(71,36.2,93,19.6)                            # arm tip -> ship deck (humans)
 zone("roofs",44,80,10,40)
-carve(60,64,4,10); spikes(60,64,4)                  # pier hazards for the bot route
+carve(60,64,4,10); spikes(60,64,4); crumble(60,64,10)   # rotten crates bridge the gap: keep running
 fill(67,69,10,12)
 carve(72,76,4,10); spikes(72,76,4)
 fill(80,83,10,12); fill(83,86,10,14)                # steps up to the hull
@@ -52,8 +53,12 @@ B(CP,78,12.5,0.4,5)
 
 # ── Z3 SHIPWRECK x86..132: deck y=16, a broken deck (rope / double jump), hatch into the hold
 fill(86,132,0,16)
-carve(97,103,12,16); spikes(97,103,12)              # broken deck
+carve(98,102,12,16); spikes(98,102,12)              # broken deck
 B(ROPE,100,22,0.3,5)
+plat(102,107,25); plat(106,110,30)                  # mast yards (rigging route, from the rope)
+B(ROPE,112,30,0.3,5); B(ROPE,117,30,0.3,5)          # rope chain along the rigging over the hatch
+plat(119,123,30)
+zipline(122,32.6,141,28.4)                          # rigging → warehouse roof (humans)
 carve(112,120,8,16)                                 # hatch → hold (8 wide drop)
 carve(112,132,8,12)                                 # the hold, runs right (4 high)
 spikes(116,118,8); fill(121,123,8,9); spikes(125,127,8)
@@ -65,22 +70,36 @@ fill(126,129,8,10); fill(129,132,8,14)             # stern steps out of the hold
 B(CP,106,18.5,0.4,4.5)
 zone("cellar",112,132,8,13); zone("town",80,132,13,40)
 
-# ── Z4 LIGHTHOUSE x140..156: climb inside (zigzag), the water floods it; finish on the top ledge
-fill(132,176,0,18)
-carve(134,138,12,18); spikes(134,138,12)            # last gap before the tower
-B(CP,139,20.5,0.4,4.5)
-fill(140,156,18,48); carve(142,154,18,46)           # tower shell, hollow, roof 46..48
-carve(140,142,18,22)                                # door
+# ── Z3b FISH WAREHOUSE x132..178, floor y=18 under a roof at y=22..23 (humans can run the roof)
+fill(132,178,0,18)
+B(CP,136,20.5,0.4,4.5)
+fill(138,178,26,27)                                 # warehouse roof (ceiling inside, path on top)
+speed(140,145,18)                                   # conveyor belt
+carve(148,152,12,18); spikes(148,152,12)            # loading pit
+fill(155,157,18,20); crumble(159,163,20); fill(159,163,12,17); spikes(159,163,17)   # crate stack + rotten crates over a pit
+fill(166,168,18,19)
+carve(170,174,12,18); spikes(170,174,12); crumble(170,174,18)
+fill(176,178,18,20)
+plat(140,142,30); plat(160,164,30)
+zone("town",132,178,13,40)
+
+# ── Z4 LIGHTHOUSE (shifted +46)
+fill(178,222,0,18)
+carve(180,184,12,18); spikes(180,184,12)            # last gap before the tower
+B(CP,185,20.5,0.4,4.5)
+fill(186,202,18,48); carve(188,200,18,46)           # tower shell, hollow, roof 46..48
+carve(186,188,18,22)                                # door
 for i in range(8):
     top=21+i*3
-    if i%2==0: fill(149,154,top-1,top)
-    else:      fill(142,147,top-1,top)
-B(FLOOD,148,30,12,24,speed=1.3,distance=0.0)
-B(FIN,144.5,44,0.5,4)
-zone("shrine",132,176,18,60); zone("cave",132,176,0,18)
+    if i%2==0: fill(195,200,top-1,top)
+    else:      fill(188,193,top-1,top)
+wind(193.3,194.7,20,42,lift=11.0)                   # STORM draft through the stairwell (optional boost up)
+B(FLOOD,194,30,12,24,speed=1.3,distance=0.0)
+B(FIN,190.5,44,0.5,4)
+zone("shrine",178,222,18,62); zone("cave",178,222,0,18)
 
 # ── extras: coins + power-ups
-for x,y in [(12,12),(26,12),(36,11.5),(42,12.5),(50,20),(46,26),(62,35),(68,35),(78,30),(86,25),(100,18.5),(115,13),(122,10.5),(136,14),(145,31),(151,40)]:
+for x,y in [(12,12),(26,12),(36,11.5),(42,12.5),(50,20),(46,26),(62,35),(68,35),(78,30),(86,25),(100,18.5),(115,13),(122,10.5),(150,20),(161,21.5),(172,19.5),(150,28),(162,31.5),(182,14),(191,31),(197,40),(108,31),(114,30),(121,29.5)]:
     coin(x,y)
 B(SHIELD,3,11.5,1,1); B(BOOST,81,15.4,1,1); B(SHIELD,108,17.5,1,1)
 
@@ -106,6 +125,6 @@ for y in range(H-1,-1,-1):
             for j in range(y0,y+1): used[i][j]=True
         blocks.append(dict(type=GROUND,x=(x+e+1)/2,y=(y0+y+1)/2,w=e+1-x,h=y+1-y0,speed=2.0,distance=3.2,colorHex=""))
         x=e+1
-L=dict(version=1,name="Harbor Run",author="Built-in",startX=4.0,startY=11.0,theme="night",parSeconds=37,blocks=blocks+extra,zones=zones)
+L=dict(version=1,name="Harbor Run",author="Built-in",startX=4.0,startY=11.0,theme="night",parSeconds=46,blocks=blocks+extra,zones=zones)
 json.dump(L,open(sys.argv[1],'w'))
 print(len(blocks),"rock blocks,",len(extra),"extras")
