@@ -185,7 +185,7 @@ public class CharacterRunner : MonoBehaviour
             else if (v.y > 0.5f)                       pick = Pose("jump");
             else                                       pick = Pose("fall");
         }
-        else if (now < _landT)                         pick = Pose("land");
+        // (no 0.12 s "land" pose: the sprite swap on every landing read as a jolt)
         else if (Mathf.Abs(v.x) <= 0.3f)               pick = Pose("idle");
 
         if (pick == null)

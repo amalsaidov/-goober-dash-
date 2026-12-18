@@ -17,14 +17,67 @@ public static class NavGraphTest
         }
     }
 
-    public static void SeedSearch()
+    /// 5 candidate maps for Kris to review: build each, check it's finishable, dump JSON for the preview renderer.
+    public static void Variants()
     {
-        string plan = "R:spikes,pillars,climb,spikes | W | R:pillars,mover,spikes | T | L:spikes,pillars,climb,pits,spikes | W | L:pillars,spikes,mover | T | R:spikes,pillars,pits,spikes";
-        var dd = MapGen.Diff.Insane; string sub = plan;
-        for (int seed = 5500; seed < 5516; seed++)
+        var v = new (string name, int seed, MapGen.Diff d, string theme, string plan)[] {
+            ("A Lantern Climb", 7101, MapGen.Diff.Normal, "night",  "R:rope,stairs,ninja,pits | T | L:pillars,spikes,pits,rope,pits"),
+            ("B Koi Pond Run",  7202, MapGen.Diff.Normal, "mist",   "R:pits,bounce,pits,mover,pits,rope,sprint,pits,spikes,pits,mover,pits"),
+            ("C Temple Tower",  7303, MapGen.Diff.Hard,   "dawn",   "R:stairs,pits | T | L:climb,pits | T | R:ninja,pillars | T | L:pits,spikes"),
+            ("D Cliff Descent", 7404, MapGen.Diff.Normal, "sunset", "R:stairs,climb,stairs,pits | W | R:spikes,pits,rope | W | R:pits,pillars,pits"),
+            ("E Rooftop Chase", 7505, MapGen.Diff.Hard,   "oni",    "R:sprint,pits,pillars,rope,pits,spikes,ninja,stairs,pits,bounce,pits,pillars"),
+        };
+        string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "goober-diag/variants");
+        System.IO.Directory.CreateDirectory(dir);
+        foreach (var m in v)
+        {
+            for (int k = 0; k < 12; k++)
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var lv = MapGen.Generate(m.name, m.seed + k, m.d, m.plan, m.theme);
+                RuntimeLevelBuilder.Build(lv, true, "CustomTrack");
+                Physics2D.SyncTransforms();
+                var g = NavGraph.Build(7f, 9.81f * 3.6f);
+                var st = g.SurfaceAt(new Vector2(lv.startX, -2.5f));
+                bool ok = st != null && st.cost < float.MaxValue;
+                if (!ok && k < 11) continue;
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, m.name.Replace(' ', '_') + ".json"), JsonUtility.ToJson(lv));
+                Debug.Log($"[VARIANT] {m.name} seed={m.seed + k} ok={ok} est={MapGen.EstimateSeconds(lv):F0}s");
+                break;
+            }
+        }
+    }
+
+    /// Corridor-style candidates (CaveGen) for Kris's review: check finishable, dump JSON for previews.
+    public static void CaveVariants()
+    {
+        string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "goober-diag/variants");
+        System.IO.Directory.CreateDirectory(dir);
+        foreach (var spec in CaveGen.Candidates())
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var lv = MapGen.Generate("Oni", seed, dd, sub, "oni");
+            var lv = CaveGen.Generate(spec);
+            RuntimeLevelBuilder.Build(lv, true, "CustomTrack");
+            Physics2D.SyncTransforms();
+            var g = NavGraph.Build(7f, 9.81f * 3.6f);
+            var st = g.SurfaceAt(new Vector2(lv.startX, 0f));
+            int reach = 0; foreach (var s in g.surfaces) if (s.cost < float.MaxValue) reach++;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, spec.name.Replace(' ', '_') + ".json"), JsonUtility.ToJson(lv));
+            var sb = new System.Text.StringBuilder();
+            var cur = st; int n = 0;
+            while (cur != null && cur.best != null && n++ < 300) { sb.Append($" ({cur.x0:F0}..{cur.x1:F0}@{cur.y:F1} k{cur.best.kind})"); cur = cur.best.to; }
+            Debug.Log($"[CAVE] {spec.name} surf={g.surfaces.Count} reach={reach} start={(st != null ? $"{st.x0:F1}..{st.x1:F1}@{st.y:F1} cost={st.cost:F0}" : "none")}\n  PATH:{sb}");
+        }
+    }
+
+    public static void SeedSearch()
+    {
+        string plan = "R:rope,ninja,pits,pillars,spikes,pits | T | L:spikes,pillars,pits,climb,pits | T | R:pillars,spikes,mover,pits,pillars,pits | T | L:spikes,pits,pillars,pits,spikes,pits,pillars";
+        var dd = MapGen.Diff.Hard; string sub = plan;
+        for (int seed = 4400; seed < 4416; seed++)
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var lv = MapGen.Generate("Shrine", seed, dd, sub, "dawn");
             RuntimeLevelBuilder.Build(lv, true, "CustomTrack");
             Physics2D.SyncTransforms();
             var g = NavGraph.Build(7f, 9.81f * 3.6f);

@@ -13,7 +13,8 @@ public class NavGraph
         public Surface from, to;
         public float takeoffX;     // where to leave the surface
         public int dir;            // +1 right, -1 left
-        public int kind;           // 0 walk/drop, 1 jump, 2 jump + double jump
+        public int kind;           // 0 walk/drop, 1 jump, 2 jump + double jump, 3 wall-jump chimney climb
+        public float wallL, wallR; // kind 3: inner faces of the chimney walls
         public float landX;        // aim point on the target surface
         public float time;         // flight time
     }
@@ -139,6 +140,8 @@ public class NavGraph
             if (sw != null && sw.ElapsedMilliseconds > 6) yield return null;
         }
 
+        LinkChimneys(edges);
+
         // Dijkstra backwards from goal surfaces
         foreach (var s in surfaces) if (s.goal) s.cost = 0f;
         var open = new List<Surface>(surfaces);
@@ -159,6 +162,50 @@ public class NavGraph
         var rp = Object.FindAnyObjectByType<AIPlayer>();
         var st = rp != null ? SurfaceAt(new Vector2(rp.transform.position.x, rp.transform.position.y - halfH)) : null;
         Debug.Log($"[NavGraph] surfaces={surfaces.Count} edges={edges.Count} reachable={reach} startReach={(st != null && st.cost < float.MaxValue)} startCost={(st != null ? st.cost : -1f):F1} startEdge={(st != null && st.best != null ? $"k{st.best.kind} tx={st.best.takeoffX:F1} d{st.best.dir} -> {st.best.to.x0:F1}..{st.best.to.x1:F1}@{st.best.to.y:F2}" : "-")} startSurf={(st != null ? $"{st.x0:F1}..{st.x1:F1}@{st.y:F2}" : "-")}");
+    }
+
+    /// Two tall facing "Wall" blocks 2–4.5 apart = a chimney you climb by wall-jumping between them.
+    /// Edge from the floor between them to the surface at the top of the lower wall, on its outer side.
+    /// Closest reachable surface at about this height (used to recover when a racer isn't on any surface).
+    public Surface Nearest(Vector2 feet)
+    {
+        Surface best = null; float bd = float.MaxValue;
+        foreach (var s in surfaces)
+        {
+            if (s.cost == float.MaxValue || s.y > feet.y + 0.6f || s.y < feet.y - 3f) continue;
+            float dx = feet.x < s.x0 ? s.x0 - feet.x : feet.x > s.x1 ? feet.x - s.x1 : 0f;
+            float d = dx + Mathf.Abs(feet.y - s.y);
+            if (d < bd) { bd = d; best = s; }
+        }
+        return best;
+    }
+
+    void LinkChimneys(List<Edge> edges)
+    {
+        var walls = new List<Bounds>();
+        foreach (var c in Object.FindObjectsByType<BoxCollider2D>(FindObjectsSortMode.None))
+            if (!c.isTrigger && c.enabled && c.gameObject.activeInHierarchy && c.gameObject.name == "Wall" && c.bounds.size.y > 4f)
+                walls.Add(c.bounds);
+        foreach (var w1 in walls)
+        foreach (var w2 in walls)
+        {
+            float gap = w2.min.x - w1.max.x;
+            if (gap < 2f || gap > 4.5f) continue;
+            if (Mathf.Min(w1.max.y, w2.max.y) - Mathf.Max(w1.min.y, w2.min.y) < 4f) continue;
+            float L = w1.max.x, R = w2.min.x, mid = (L + R) / 2f;
+            bool exitRight = w2.max.y < w1.max.y;           // you leave over the lower wall
+            var low = exitRight ? w2 : w1;
+            float top = low.max.y;
+            Surface floor = null, exit = null;
+            foreach (var s in surfaces)
+            {
+                if (s.x0 <= mid && s.x1 >= mid && s.y < Mathf.Max(w1.min.y, w2.min.y) + 2.5f && s.y < top - 4f && (floor == null || s.y > floor.y)) floor = s;
+                if (Mathf.Abs(s.y - top) < 0.4f && (exitRight ? (s.x0 >= low.max.x - 0.8f && s.x0 <= low.max.x + 1.5f) : (s.x1 <= low.min.x + 0.8f && s.x1 >= low.min.x - 1.5f))) exit = s;
+            }
+            if (floor == null || exit == null) continue;
+            edges.Add(new Edge { from = floor, to = exit, kind = 3, dir = exitRight ? 1 : -1, takeoffX = mid, wallL = L, wallR = R,
+                                 landX = exitRight ? exit.x0 + 1.2f : exit.x1 - 1.2f, time = (top - floor.y) / 3.5f + 0.5f });
+        }
     }
 
     void TryLink(Surface a, Surface b, List<Edge> edges)

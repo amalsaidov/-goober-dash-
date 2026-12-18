@@ -33,12 +33,18 @@ public class CameraFollow : MonoBehaviour
         foreach (var rp in FindObjectsByType<RacePlayer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
             var rb = rp.GetComponent<Rigidbody2D>();
-            if (rb != null) rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            if (rb != null)
+            {
+                rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+                // Discrete collisions let a fast-falling body sink a few cm into the floor for one step
+                // and get popped back out — with interpolation that reads as a jolt on EVERY landing.
+                rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+            }
             if (rp.GetComponent<RacerBody>() == null) rp.gameObject.AddComponent<RacerBody>();   // bump into each other
         }
     }
 
-    Vector3 _vel; float _look; float _camY = float.MinValue;
+    Vector3 _vel; float _look; float _camY = float.MinValue, _camTargetY, _camYVel;
     float _smoothSpeed;
 
     void LateUpdate()
@@ -54,8 +60,10 @@ public class CameraFollow : MonoBehaviour
         // Vertical dead-zone: don't bob with every jump. Re-centre on landing at a new height,
         // or when the runner leaves a band around the current view centre.
         bool grounded = targetRb != null && Mathf.Abs(targetRb.linearVelocity.y) < 0.05f;
-        if (grounded || Mathf.Abs(desired.y - _camY) > 2.6f || _camY == float.MinValue)
-            _camY = Mathf.MoveTowards(_camY == float.MinValue ? desired.y : _camY, desired.y, (grounded ? 8f : 14f) * Time.deltaTime + Mathf.Max(0f, Mathf.Abs(desired.y - _camY) - 2.6f));
+        if (_camY == float.MinValue) { _camY = _camTargetY = desired.y; }
+        // pick a new vertical target only on landing (or when leaving the band) — then ease to it
+        if (grounded || Mathf.Abs(desired.y - _camTargetY) > 2.6f) _camTargetY = desired.y;
+        _camY = Mathf.SmoothDamp(_camY, _camTargetY, ref _camYVel, grounded ? 0.35f : 0.22f, Mathf.Infinity, Time.deltaTime);
         desired.y = _camY;
         // Look a little ahead in the run direction, and follow with a critically-damped spring
         // (frame-rate independent, no stepping) instead of Lerp(…, k*dt).
@@ -64,7 +72,11 @@ public class CameraFollow : MonoBehaviour
             _look = Mathf.MoveTowards(_look, Mathf.Clamp(targetRb.linearVelocity.x * 0.12f, -1.2f, 1.2f), 1.5f * Time.deltaTime);
             desired.x += _look;
         }
-        transform.position = Vector3.SmoothDamp(transform.position, desired, ref _vel, 0.16f, Mathf.Infinity, Time.deltaTime);
+        // x follows with a spring; y is already eased above (smoothing it twice made landings lurch)
+        var p = transform.position;
+        p.x = Mathf.SmoothDamp(p.x, desired.x, ref _vel.x, 0.12f, Mathf.Infinity, Time.deltaTime);
+        p.y = desired.y; p.z = desired.z;
+        transform.position = p;
 
         // Shake
         if (shakeIntensity > 0.01f)

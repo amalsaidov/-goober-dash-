@@ -147,6 +147,9 @@ public class AIPlayer : MonoBehaviour
         if (now < _idleUntil) { _navDir = 0; return; }
         if (now < _hesitateUntil) { _navDir = 0; return; }
 
+        // wall-jump chimney in progress
+        if (_climb != null) { ClimbUpdate(feet, now); return; }
+
         // right after takeoff the ground check still overlaps for a frame or two — don't drop the plan
         bool justJumped = _flight != null && (jumpQueued || rb.linearVelocity.y > 1f);
         if (isGrounded && !justJumped)
@@ -155,7 +158,14 @@ public class AIPlayer : MonoBehaviour
                 Debug.Log($"[Miss] {name} {persona} k{_flight.kind} from {_flight.from.x0:F1}..{_flight.from.x1:F1}@{_flight.from.y:F2} tx={_flight.takeoffX:F1} to {_flight.to.x0:F1}..{_flight.to.x1:F1}@{_flight.to.y:F2} landed ({feet.x:F1},{feet.y:F2}) skipAir={_skipAirJump} jit={_takeoffJitter:F2}");
             _flight = null; _airJumpUsed = false;
             var s = g.SurfaceAt(feet);
-            if (s == null) { _navDir = g.finishX >= feet.x ? 1 : -1; return; }
+            if (s == null)
+            {
+                // off the graph (e.g. pushed into a corner): head back toward the nearest known surface, not blindly toward the finish
+                var near = g.Nearest(feet);
+                _navDir = near != null ? (feet.x < near.x0 ? 1 : feet.x > near.x1 ? -1 : (g.finishX >= feet.x ? 1 : -1)) : (g.finishX >= feet.x ? 1 : -1);
+                if (BotSim.Active && now > _climbDbg) { _climbDbg = now + 2f; Debug.Log($"[OffGraph] {name} feet=({feet.x:F2},{feet.y:F2}) near={(near != null ? $"{near.x0:F1}..{near.x1:F1}@{near.y:F2}" : "-")}"); }
+                return;
+            }
             if (s.goal || s.best == null)
             {
                 _navDir = Mathf.Abs(g.finishX - feet.x) < 0.2f ? 1 : (g.finishX > feet.x ? 1 : -1);
@@ -163,6 +173,14 @@ public class AIPlayer : MonoBehaviour
                 return;
             }
             var e = s.best;
+            if (e.kind == 3)
+            {
+                float dc = e.takeoffX - feet.x;
+                if (Mathf.Abs(dc) > 0.3f) { _navDir = dc > 0 ? 1 : -1; return; }
+                _climb = e; _climbDir = -e.dir; _climbT = now; _climbWallT = 0f;
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);   // hop in, head for the far side first
+                return;
+            }
             // noobs sometimes run the wrong way for a moment and turn back
             if (persona == Persona.Noob && now > _wrongWayUntil + 8f && Random.value < 0.002f) _wrongWayUntil = now + Random.Range(0.6f, 1.2f);
             if (now < _wrongWayUntil) { _navDir = -e.dir; return; }
@@ -305,6 +323,7 @@ public class AIPlayer : MonoBehaviour
 
     public void ResetWaypoint()
     {
+        _climb = null;
         _raceT = 0f; _flight = null; _idleUntil = 0f; _hesitateUntil = 0f; _takeoffJitter = 0f; _funJumpAt = 0f; _rageUntil = 0f; _lookBackUntil = 0f;
         currentWaypoint = 0;
         isDashing       = false;
@@ -452,7 +471,7 @@ public class AIPlayer : MonoBehaviour
 
         // hard reset: no real progress for 8 s (wedged, looping a jump, lost) → go back to the
         // last checkpoint like a player hitting "respawn". Not for AFK zone-outs.
-        if (NavActive && _raceT > _startDelay + 4f && Time.time > _idleUntil + 2f)
+        if (NavActive && _climb == null && _raceT > _startDelay + 4f && Time.time > _idleUntil + 2f)
         {
             if (Time.time > _resetT)
             {
@@ -566,9 +585,54 @@ public class AIPlayer : MonoBehaviour
         return leadBoost; // Easy: 0.94 (eases off), Ultra: 1.10 (pushes harder)
     }
 
+    // ── Wall-jump chimney ────────────────────────────────────────────────
+    NavGraph.Edge _climb; int _climbDir; float _climbT, _climbWallT, _climbDbg;
+
+    void ClimbUpdate(Vector2 feet, float now)
+    {
+        var e = _climb;
+        float hw = _col != null ? _col.bounds.extents.x : 0.44f;
+        if (BotSim.Active && now > _climbDbg) { _climbDbg = now + 0.25f; Debug.Log($"[Climb] {name} feet=({feet.x:F2},{feet.y:F2}) vy={rb.linearVelocity.y:F1} dir={_climbDir} gr={isGrounded} L={e.wallL:F2} R={e.wallR:F2} exitY={e.to.y:F2} hw={hw:F2}"); }
+        // out over the top → hand back to normal navigation once we're standing on the exit
+        bool pastWall = e.dir > 0 ? feet.x - hw > e.wallR + 0.05f : feet.x + hw < e.wallL - 0.05f;   // already over the exit side
+        if (feet.y > e.to.y + 0.25f || pastWall)
+        {
+            // steer onto the exit ledge and stop there (don't sail off its far end)
+            float dl = e.landX - feet.x;
+            _navDir = Mathf.Abs(dl) < 0.3f ? 0 : (dl > 0 ? 1 : -1);
+            // only hand over once we're clear of the chimney (touching the wall top counts as "grounded")
+            bool clear = e.dir > 0 ? feet.x - hw > e.wallR + 0.7f : feet.x + hw < e.wallL - 0.7f;
+            if (isGrounded && clear) { _climb = null; }
+            return;
+        }
+        if (now - _climbT > 12f) { _climb = null; return; }   // give up, normal nav / reset takes over
+        // fell back to the floor → start again
+        if (isGrounded && rb.linearVelocity.y <= 0.1f && now - _climbWallT > 0.25f)
+        {
+            if (feet.y < e.from.y + 0.3f && Mathf.Abs(feet.x - e.takeoffX) > 0.3f) { _navDir = feet.x < e.takeoffX ? 1 : -1; return; }
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce); _climbWallT = now;
+        }
+        _navDir = _climbDir;
+        // touching the wall we're heading to → kick off it
+        bool touch = _climbDir > 0 ? feet.x + hw >= e.wallR - 0.08f : feet.x - hw <= e.wallL + 0.08f;
+        if (touch && now - _climbWallT > 0.12f)
+        {
+            _climbDir = -_climbDir; _climbWallT = now;
+            rb.linearVelocity = new Vector2(_climbDir * speed * 0.7f, jumpForce * 0.95f);
+        }
+    }
+
     void FixedUpdate()
     {
         if (!canMove) return;
+        if (_climb != null)
+        {
+            float cvx = _navDir * speed * 0.7f;
+            rb.linearVelocity = new Vector2(cvx, Mathf.Clamp(rb.linearVelocity.y, MAX_FALL, MAX_RISE));
+            if (_body == null) _body = GetComponent<RacerBody>();
+            if (_body != null) _body.IntentVx = cvx;
+            return;
+        }
 
         if (inShaftMode)
         {

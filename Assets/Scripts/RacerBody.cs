@@ -34,7 +34,7 @@ public class RacerBody : MonoBehaviour
     void FixedUpdate()
     {
         _stompCd -= Time.fixedDeltaTime;
-        ExtVx = Mathf.MoveTowards(ExtVx, 0f, 40f * Time.fixedDeltaTime);
+        ExtVx = Mathf.MoveTowards(ExtVx, 0f, 25f * Time.fixedDeltaTime);
     }
 
     void OnCollisionStay2D(Collision2D c) => Touch(c);
@@ -45,23 +45,22 @@ public class RacerBody : MonoBehaviour
         var other = c.rigidbody != null ? c.rigidbody.GetComponent<RacerBody>() : null;
         if (other == null) return;
         Vector2 d = (Vector2)transform.position - (Vector2)other.transform.position;
-        // landed on their head → bounce off it, squash them a bit
-        if (d.y > 0.9f && Mathf.Abs(d.x) < 0.8f)
-        {
-            if (_stompCd <= 0f && _rb.linearVelocity.y <= 0.5f)
-            {
-                _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 10f);
-                _stompCd = 0.35f;
-            }
-            return;
-        }
-        // side contact: they're pressing toward me → I get pushed with (most of) their intent
-        float dir = Mathf.Sign(d.x);
+        // standing on someone's head: no bounce, it's just a body
+        if (Mathf.Abs(d.y) > 0.9f) return;
+        float dir = Mathf.Sign(d.x);              // +1: I'm to the right of them
+        bool dash = Mathf.Abs(other.IntentVx) > 12f;
+        // they press into me → I get shoved along (by inertia: a walk pushes, a dash throws)
         if (Mathf.Sign(other.IntentVx) == dir && Mathf.Abs(other.IntentVx) > 0.5f)
         {
-            float push = other.IntentVx * (Mathf.Abs(other.IntentVx) > 12f ? 1.1f : 0.85f);   // a dash hits hard
-            if (Mathf.Abs(push) > Mathf.Abs(ExtVx)) ExtVx = push;
-            if (Mathf.Abs(other.IntentVx) > 12f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, 4f));  // knocked up a little
+            float push = dash ? other.IntentVx * 1.25f : other.IntentVx * 0.6f;
+            if (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx)) ExtVx = push;
+            if (dash) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, 5f));  // knocked up and away
+        }
+        // I press into them → they're heavy: I slow down while pushing (not while dashing)
+        if (Mathf.Sign(IntentVx) == -dir && Mathf.Abs(IntentVx) > 0.5f && Mathf.Abs(IntentVx) <= 12f)
+        {
+            float drag = -IntentVx * 0.45f;
+            if (Mathf.Abs(drag) > Mathf.Abs(ExtVx) || Mathf.Sign(drag) != Mathf.Sign(ExtVx)) ExtVx = drag;
         }
     }
 

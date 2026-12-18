@@ -297,7 +297,7 @@ public class PlayerController : MonoBehaviour
 
     void Respawn()
     {
-        transform.position = spawnPoint;
+        Teleport(spawnPoint);
         rb.linearVelocity  = Vector2.zero;
     }
 
@@ -312,5 +312,14 @@ public class PlayerController : MonoBehaviour
         Gizmos.color = Color.cyan;
         Gizmos.DrawRay(transform.position, Vector2.right * wallCheckDist);
         Gizmos.DrawRay(transform.position, Vector2.left  * wallCheckDist);
+    }
+
+    /// Move a rigidbody racer instantly. With interpolation on, writing only transform.position gets
+    /// overwritten by the interpolated pose → the racer stays where it died (respawn loop).
+    void Teleport(Vector3 p)
+    {
+        var body = GetComponent<Rigidbody2D>();
+        if (body != null) { body.position = p; body.linearVelocity = Vector2.zero; }
+        transform.position = p;
     }
 }

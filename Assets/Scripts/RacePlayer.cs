@@ -19,7 +19,7 @@ public class RacePlayer : MonoBehaviour
     /// Move the racer's start (used when a community map replaces the built-in track).
     public void SetSpawn(Vector3 p)
     {
-        spawnPoint = p; transform.position = p;
+        spawnPoint = p; Teleport(p);
         var rb = GetComponent<Rigidbody2D>(); if (rb) rb.linearVelocity = Vector2.zero;
         var pc = GetComponent<PlayerController>(); if (pc) pc.UpdateSpawnPoint(p);
     }
@@ -67,7 +67,7 @@ public class RacePlayer : MonoBehaviour
         gameObject.SetActive(true);
         hasFinished = false;
         _hasCheckpoint = false;
-        transform.position = spawnPoint;
+        Teleport(spawnPoint);
 
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
@@ -97,9 +97,9 @@ public class RacePlayer : MonoBehaviour
 
     public void Respawn()
     {
-        if (BotSim.Active) Debug.Log($"[Fall] {name} died at ({transform.position.x:F1},{transform.position.y:F1})");
+        if (BotSim.Active) Debug.Log($"[Fall] {name} died at ({transform.position.x:F1},{transform.position.y:F1}) t={Time.time:F1} -> {(_hasCheckpoint ? _checkpoint : spawnPoint)}");
         lastRespawnTime = Time.time;
-        transform.position = _hasCheckpoint ? _checkpoint : spawnPoint;
+        Teleport(_hasCheckpoint ? _checkpoint : spawnPoint);
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
     }
@@ -107,7 +107,7 @@ public class RacePlayer : MonoBehaviour
     public void ResetForRound()
     {
         _hasCheckpoint = false;
-        transform.position = spawnPoint;
+        Teleport(spawnPoint);
         hasFinished = false;
 
         var rb = GetComponent<Rigidbody2D>();
@@ -122,5 +122,14 @@ public class RacePlayer : MonoBehaviour
         var pc = GetComponent<PlayerController>();
         if (pc) pc.canControl = false;
         if (ai) ai.canMove = false;
+    }
+
+    /// Move a rigidbody racer instantly. With interpolation on, writing only transform.position gets
+    /// overwritten by the interpolated pose → the racer stays where it died (respawn loop).
+    void Teleport(Vector3 p)
+    {
+        var body = GetComponent<Rigidbody2D>();
+        if (body != null) { body.position = p; body.linearVelocity = Vector2.zero; }
+        transform.position = p;
     }
 }

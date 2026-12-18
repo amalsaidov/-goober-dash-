@@ -93,6 +93,7 @@ public static class MapGen
             case "bounce":  BounceLedge(c); break;
             case "mover":   MovingCross(c); break;
             case "rope":    RopeGaps(c); break;
+            case "ninja":   Chimney(c); break;
         }
     }
 
@@ -131,6 +132,23 @@ public static class MapGen
             Add(c, BlockType.Rope, mid, c.y + 6.2f - 2.25f, 0.3f, 4.5f);   // anchor 6.2 above, tip 1.7 above the ledge
             Next(c, gap, c.R(2.6f, 3.6f), c.y + c.R(-0.4f, 0.6f), false);
         }
+    }
+
+    /// "Ninja well": walk in under the near wall, then wall-jump between two tall walls and leave
+    /// over the lower (far) one onto a ledge at its top. No other way up.
+    static void Chimney(Ctx c)
+    {
+        float H = 8.5f + c.D * 1.3f, G = 3.0f, ww = 0.55f;
+        float a = c.x + c.dir * 1.2f;
+        float far0 = a + c.dir * (1.6f + ww + G);                    // inner face of the far wall
+        Ground(c, Mathf.Min(a, far0), Mathf.Max(a, far0), c.y);   // chimney floor (up to the far wall's inner face)
+        float nearC = a + c.dir * (1.6f + ww / 2f), farC = far0 + c.dir * ww / 2f;
+        float y0 = c.y;
+        Add(c, BlockType.Wall, nearC, y0 + 2.1f + (H + 5f - 2.1f) / 2f, ww, H + 5f - 2.1f);   // near wall: open at the bottom to walk in, well above the exit so nobody lands on it
+        Add(c, BlockType.Wall, farC,  y0 + (H - 1f) / 2f, ww, H + 1f);                          // far wall: from below the floor up
+        float e0 = far0 + c.dir * ww, e1 = e0 + c.dir * c.R(3.5f, 5f);
+        Ground(c, Mathf.Min(e0, e1), Mathf.Max(e0, e1), y0 + H);   // exit ledge flush with the far wall top
+        c.x = e1; c.y = y0 + H;
     }
 
     static void StairsUp(Ctx c)
