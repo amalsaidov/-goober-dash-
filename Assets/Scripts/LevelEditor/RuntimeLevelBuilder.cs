@@ -71,7 +71,7 @@ public static class RuntimeLevelBuilder
         tex.filterMode = FilterMode.Point;
         tex.wrapMode   = TextureWrapMode.Repeat;
         cache = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
-                              new Vector2(0.5f, 0.5f), tex.width, 0, SpriteMeshType.FullRect);
+                              new Vector2(0.5f, 0.5f), 64f, 0, SpriteMeshType.FullRect);   // 64 px = 1 unit; stone.png is an 8×8 pre-tiled sheet → 64× fewer quads on big rock masses (phones choked batching them)
         return cache;
     }
 

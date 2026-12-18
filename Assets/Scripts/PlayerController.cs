@@ -57,6 +57,7 @@ public class PlayerController : MonoBehaviour
     private bool isWallSliding;
     private int  wallDir;               // -1 = left wall, +1 = right wall
     private float wallJumpLockTimer;    // briefly blocks horizontal input after wall jump
+    private float _wallTouchT, _kickVx; private int _touchDir;
 
     void Awake()
     {
@@ -162,11 +163,19 @@ public class PlayerController : MonoBehaviour
         else jumpBufferTimer -= Time.deltaTime;
 
         // ── Wall jump ────────────────────────────────────────────────────────
-        if (jumpPressed && isWallSliding)
+        // Kris 2026-12-18: touching a wall in the air (no need to hold into it) + jump = kick off to the
+        // OPPOSITE side and up — so wells/chimneys are climbed by tapping jump wall to wall.
+        if (isWallRight || isWallLeft) { _wallTouchT = 0.12f; _touchDir = isWallRight ? 1 : -1; }
+        else _wallTouchT -= Time.deltaTime;
+        bool wallKick = jumpPressed && !isGrounded && (isWallSliding || _wallTouchT > 0f);
+        if (wallKick)
         {
-            // Kick away from wall + upward
-            rb.linearVelocity  = new Vector2(-wallDir * wallJumpX, jumpForce);
-            wallJumpLockTimer  = 0.18f;   // briefly override horizontal input
+            int wd = isWallSliding ? wallDir : _touchDir;
+            // Kick away from wall + upward; the kick is held for a moment so input/FixedUpdate don't cancel it
+            _kickVx            = -wd * wallJumpX;
+            rb.linearVelocity  = new Vector2(_kickVx, jumpForce);
+            wallJumpLockTimer  = 0.22f;   // briefly override horizontal input
+            _wallTouchT        = 0f;
             jumpsRemaining     = 2;       // restore double jump after wall jump
             jumpBufferTimer    = 0f;
             isWallSliding      = false;
@@ -188,8 +197,8 @@ public class PlayerController : MonoBehaviour
             StartCoroutine(DoubleJumpFlash());
         }
 
-        // Short hop on release
-        if (jumpReleased && rb.linearVelocity.y > 0 && !isWallSliding)
+        // Short hop on release (not right after a wall kick — the kick is a full jump)
+        if (jumpReleased && rb.linearVelocity.y > 0 && !isWallSliding && wallJumpLockTimer <= 0f)
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * 0.5f);
 
         UpdateVisuals();
@@ -201,7 +210,9 @@ public class PlayerController : MonoBehaviour
     {
         if (!isDashing && canControl)
         {
-            if (isWallSliding)
+            if (wallJumpLockTimer > 0f)
+                rb.linearVelocity = new Vector2(_kickVx, rb.linearVelocity.y);   // hold the wall kick
+            else if (isWallSliding)
                 // Don't push into the wall — let gravity pull the player down freely.
                 // Setting vx=0 removes horizontal fighting against the wall surface.
                 rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
