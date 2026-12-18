@@ -1,0 +1,1898 @@
+fileFormatVersion: 2
+guid: 55ce8e6256e5e42719c5aca254d5119f
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -4964133702996929038
+    second: decor_atlas_0
+  - first:
+      213: -3967350569659491001
+    second: decor_atlas_1
+  - first:
+      213: -7328378520555261686
+    second: decor_atlas_2
+  - first:
+      213: -3799999134568642833
+    second: decor_atlas_3
+  - first:
+      213: 8776371948478962697
+    second: decor_atlas_4
+  - first:
+      213: -1890739863494818340
+    second: decor_atlas_5
+  - first:
+      213: 3658127770627888387
+    second: decor_atlas_6
+  - first:
+      213: 4957806285885534098
+    second: decor_atlas_7
+  - first:
+      213: -5866649774601762791
+    second: decor_atlas_8
+  - first:
+      213: -3628439308750763585
+    second: decor_atlas_9
+  - first:
+      213: -541332209334280712
+    second: decor_atlas_10
+  - first:
+      213: -8741603396396102101
+    second: decor_atlas_11
+  - first:
+      213: 7926227932392797056
+    second: decor_atlas_12
+  - first:
+      213: 3472841924095602831
+    second: decor_atlas_13
+  - first:
+      213: -1080038763277523770
+    second: decor_atlas_14
+  - first:
+      213: 4536600988243456347
+    second: decor_atlas_15
+  - first:
+      213: -909014780216456554
+    second: decor_atlas_16
+  - first:
+      213: -7548293641315239866
+    second: decor_atlas_17
+  - first:
+      213: 7290938985611782308
+    second: decor_atlas_18
+  - first:
+      213: -9212697759490208949
+    second: decor_atlas_19
+  - first:
+      213: -3350108577619550804
+    second: decor_atlas_20
+  - first:
+      213: -3361735313967894372
+    second: decor_atlas_21
+  - first:
+      213: -8260250174029404797
+    second: decor_atlas_22
+  - first:
+      213: 1475765354474776927
+    second: decor_atlas_23
+  - first:
+      213: -698987447997074123
+    second: decor_atlas_24
+  - first:
+      213: 2903088466903085083
+    second: decor_atlas_25
+  - first:
+      213: 1329907559588903340
+    second: decor_atlas_26
+  - first:
+      213: 1337412898573878901
+    second: decor_atlas_27
+  - first:
+      213: -2476244794534983507
+    second: decor_atlas_28
+  - first:
+      213: 3916433700149882317
+    second: decor_atlas_29
+  - first:
+      213: 6120214182313382479
+    second: decor_atlas_30
+  - first:
+      213: -9164222362997789215
+    second: decor_atlas_31
+  - first:
+      213: 6835880196831574351
+    second: decor_atlas_32
+  - first:
+      213: -6843595772058784429
+    second: decor_atlas_33
+  - first:
+      213: 730980790008274822
+    second: decor_atlas_34
+  - first:
+      213: -3339786060816494738
+    second: decor_atlas_35
+  - first:
+      213: 1828483935206854080
+    second: decor_atlas_36
+  - first:
+      213: 1651324185230410436
+    second: decor_atlas_37
+  - first:
+      213: 8704248016493334052
+    second: decor_atlas_38
+  - first:
+      213: 4777935175045608393
+    second: decor_atlas_39
+  - first:
+      213: 7193343376692584585
+    second: decor_atlas_40
+  - first:
+      213: 1188342053089694893
+    second: decor_atlas_41
+  - first:
+      213: 6142808860432194611
+    second: decor_atlas_42
+  - first:
+      213: -3618557821816660633
+    second: decor_atlas_43
+  - first:
+      213: 7413674343672669006
+    second: decor_atlas_44
+  - first:
+      213: 1929151852503506969
+    second: decor_atlas_45
+  - first:
+      213: -1935567806993219582
+    second: decor_atlas_46
+  - first:
+      213: 6210602802184961459
+    second: decor_atlas_47
+  - first:
+      213: 2811594864793876893
+    second: decor_atlas_48
+  - first:
+      213: 4280811018165338073
+    second: decor_atlas_49
+  - first:
+      213: -7954353242195771468
+    second: decor_atlas_50
+  - first:
+      213: -3396249363332801822
+    second: decor_atlas_51
+  - first:
+      213: 6185976289507419962
+    second: decor_atlas_52
+  - first:
+      213: -4484013685500507283
+    second: decor_atlas_53
+  - first:
+      213: -5304605020426821244
+    second: decor_atlas_54
+  - first:
+      213: 3589014034878846959
+    second: decor_atlas_55
+  - first:
+      213: 1141569602995783566
+    second: decor_atlas_56
+  - first:
+      213: -6048522953266168248
+    second: decor_atlas_57
+  - first:
+      213: -1643696324505338090
+    second: decor_atlas_58
+  - first:
+      213: 6570964518928763273
+    second: decor_atlas_59
+  - first:
+      213: -536491547209866936
+    second: decor_atlas_60
+  - first:
+      213: 4776541097773124692
+    second: decor_atlas_61
+  - first:
+      213: 551792576078816420
+    second: decor_atlas_62
+  - first:
+      213: -6411814172806926966
+    second: decor_atlas_63
+  - first:
+      213: -1689780825474135902
+    second: decor_atlas_64
+  - first:
+      213: -2518867474015474457
+    second: decor_atlas_65
+  - first:
+      213: -7090909931349547550
+    second: decor_atlas_66
+  - first:
+      213: -2674485705552602842
+    second: decor_atlas_67
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: decor_atlas_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 190
+        width: 10
+        height: 66
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2f5d25fb2badb1bb0800000000000000
+      internalID: -4964133702996929038
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_1
+      rect:
+        serializedVersion: 2
+        x: 12
+        y: 190
+        width: 12
+        height: 66
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 74d90044da321f8c0800000000000000
+      internalID: -3967350569659491001
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_2
+      rect:
+        serializedVersion: 2
+        x: 28
+        y: 206
+        width: 44
+        height: 49
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a0173be109e5c4a90800000000000000
+      internalID: -7328378520555261686
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_3
+      rect:
+        serializedVersion: 2
+        x: 77
+        y: 206
+        width: 47
+        height: 50
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fe68e3d9be0b34bc0800000000000000
+      internalID: -3799999134568642833
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_4
+      rect:
+        serializedVersion: 2
+        x: 124
+        y: 218
+        width: 46
+        height: 37
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 90c9ac5b9cfebc970800000000000000
+      internalID: 8776371948478962697
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_5
+      rect:
+        serializedVersion: 2
+        x: 171
+        y: 220
+        width: 9
+        height: 36
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cd588b99c1eb2c5e0800000000000000
+      internalID: -1890739863494818340
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_6
+      rect:
+        serializedVersion: 2
+        x: 183
+        y: 223
+        width: 32
+        height: 32
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 305544763d744c230800000000000000
+      internalID: 3658127770627888387
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_7
+      rect:
+        serializedVersion: 2
+        x: 219
+        y: 224
+        width: 9
+        height: 28
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 29fe767ac8aadc440800000000000000
+      internalID: 4957806285885534098
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_8
+      rect:
+        serializedVersion: 2
+        x: 228
+        y: 228
+        width: 18
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9188c33ec19759ea0800000000000000
+      internalID: -5866649774601762791
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_9
+      rect:
+        serializedVersion: 2
+        x: 246
+        y: 232
+        width: 10
+        height: 24
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fb9c8d84ca135adc0800000000000000
+      internalID: -3628439308750763585
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_10
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 166
+        width: 10
+        height: 24
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8fd1725493dcc78f0800000000000000
+      internalID: -541332209334280712
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_11
+      rect:
+        serializedVersion: 2
+        x: 13
+        y: 167
+        width: 8
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b2e4676a6069fa680800000000000000
+      internalID: -8741603396396102101
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_12
+      rect:
+        serializedVersion: 2
+        x: 29
+        y: 166
+        width: 16
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0833d0f3f4e9ffd60800000000000000
+      internalID: 7926227932392797056
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_13
+      rect:
+        serializedVersion: 2
+        x: 55
+        y: 166
+        width: 16
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f807dce7453023030800000000000000
+      internalID: 3472841924095602831
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_14
+      rect:
+        serializedVersion: 2
+        x: 81
+        y: 166
+        width: 16
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6c4e033977ee201f0800000000000000
+      internalID: -1080038763277523770
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_15
+      rect:
+        serializedVersion: 2
+        x: 102
+        y: 166
+        width: 21
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b51ffe7109e35fe30800000000000000
+      internalID: 4536600988243456347
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_16
+      rect:
+        serializedVersion: 2
+        x: 128
+        y: 166
+        width: 21
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 69a4e91afd78263f0800000000000000
+      internalID: -909014780216456554
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_17
+      rect:
+        serializedVersion: 2
+        x: 154
+        y: 166
+        width: 21
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 648b0110de21f3790800000000000000
+      internalID: -7548293641315239866
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_18
+      rect:
+        serializedVersion: 2
+        x: 178
+        y: 168
+        width: 12
+        height: 22
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4a8ef6cd06e9e2560800000000000000
+      internalID: 7290938985611782308
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_19
+      rect:
+        serializedVersion: 2
+        x: 190
+        y: 168
+        width: 12
+        height: 22
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b4b8c8ed23ce52080800000000000000
+      internalID: -9212697759490208949
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_20
+      rect:
+        serializedVersion: 2
+        x: 202
+        y: 168
+        width: 12
+        height: 22
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cad5fff8ff50281d0800000000000000
+      internalID: -3350108577619550804
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_21
+      rect:
+        serializedVersion: 2
+        x: 215
+        y: 170
+        width: 13
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c90be0e0b87b851d0800000000000000
+      internalID: -3361735313967894372
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_22
+      rect:
+        serializedVersion: 2
+        x: 1
+        y: 146
+        width: 30
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3856e1d3b32bd5d80800000000000000
+      internalID: -8260250174029404797
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_23
+      rect:
+        serializedVersion: 2
+        x: 33
+        y: 148
+        width: 10
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f592c4d55c8fa7410800000000000000
+      internalID: 1475765354474776927
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_24
+      rect:
+        serializedVersion: 2
+        x: 44
+        y: 148
+        width: 20
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5357da39e92bc46f0800000000000000
+      internalID: -698987447997074123
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_25
+      rect:
+        serializedVersion: 2
+        x: 64
+        y: 148
+        width: 20
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b10ba455497d94820800000000000000
+      internalID: 2903088466903085083
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_26
+      rect:
+        serializedVersion: 2
+        x: 84
+        y: 148
+        width: 6
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ca9376911e7c47210800000000000000
+      internalID: 1329907559588903340
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_27
+      rect:
+        serializedVersion: 2
+        x: 90
+        y: 150
+        width: 10
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 576858102f17f8210800000000000000
+      internalID: 1337412898573878901
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_28
+      rect:
+        serializedVersion: 2
+        x: 100
+        y: 150
+        width: 12
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: da805d4aa7c92add0800000000000000
+      internalID: -2476244794534983507
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_29
+      rect:
+        serializedVersion: 2
+        x: 112
+        y: 150
+        width: 12
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dcd6dcb33b7f95630800000000000000
+      internalID: 3916433700149882317
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_30
+      rect:
+        serializedVersion: 2
+        x: 124
+        y: 150
+        width: 12
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f42d81e5f5e5fe450800000000000000
+      internalID: 6120214182313382479
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_31
+      rect:
+        serializedVersion: 2
+        x: 136
+        y: 150
+        width: 16
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1ed63d2a05422d080800000000000000
+      internalID: -9164222362997789215
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_32
+      rect:
+        serializedVersion: 2
+        x: 153
+        y: 150
+        width: 12
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f49f54b22dcedde50800000000000000
+      internalID: 6835880196831574351
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_33
+      rect:
+        serializedVersion: 2
+        x: 166
+        y: 152
+        width: 18
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 35d221c77e9a601a0800000000000000
+      internalID: -6843595772058784429
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_34
+      rect:
+        serializedVersion: 2
+        x: 184
+        y: 152
+        width: 18
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 68fd316d727f42a00800000000000000
+      internalID: 730980790008274822
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_35
+      rect:
+        serializedVersion: 2
+        x: 202
+        y: 152
+        width: 18
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e6f4b3bc542b6a1d0800000000000000
+      internalID: -3339786060816494738
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_36
+      rect:
+        serializedVersion: 2
+        x: 220
+        y: 152
+        width: 18
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0cd438b8374106910800000000000000
+      internalID: 1828483935206854080
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_37
+      rect:
+        serializedVersion: 2
+        x: 238
+        y: 152
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4c28bade89eaae610800000000000000
+      internalID: 1651324185230410436
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_38
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 132
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 42ecbf33473bbc870800000000000000
+      internalID: 8704248016493334052
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_39
+      rect:
+        serializedVersion: 2
+        x: 18
+        y: 132
+        width: 18
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9c3ff642ab2ae4240800000000000000
+      internalID: 4777935175045608393
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_40
+      rect:
+        serializedVersion: 2
+        x: 36
+        y: 132
+        width: 18
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 980ab2b60b3e3d360800000000000000
+      internalID: 7193343376692584585
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_41
+      rect:
+        serializedVersion: 2
+        x: 38
+        y: 118
+        width: 9
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: da4d11a1dc6dd7010800000000000000
+      internalID: 1188342053089694893
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_42
+      rect:
+        serializedVersion: 2
+        x: 54
+        y: 132
+        width: 18
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 33cde21dc14af3550800000000000000
+      internalID: 6142808860432194611
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_43
+      rect:
+        serializedVersion: 2
+        x: 72
+        y: 132
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 76d186f35dc48cdc0800000000000000
+      internalID: -3618557821816660633
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_44
+      rect:
+        serializedVersion: 2
+        x: 90
+        y: 132
+        width: 18
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e4369074989a2e660800000000000000
+      internalID: 7413674343672669006
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_45
+      rect:
+        serializedVersion: 2
+        x: 108
+        y: 132
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 91022468369b5ca10800000000000000
+      internalID: 1929151852503506969
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_46
+      rect:
+        serializedVersion: 2
+        x: 126
+        y: 132
+        width: 18
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 200cc79a55b7325e0800000000000000
+      internalID: -1935567806993219582
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_47
+      rect:
+        serializedVersion: 2
+        x: 134
+        y: 122
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3bdb749e75e703650800000000000000
+      internalID: 6210602802184961459
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_48
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 132
+        width: 18
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d99f95012aac40720800000000000000
+      internalID: 2811594864793876893
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_49
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 122
+        width: 12
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9dfb258b0fe786b30800000000000000
+      internalID: 4280811018165338073
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_50
+      rect:
+        serializedVersion: 2
+        x: 156
+        y: 122
+        width: 12
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4bfb1f4ced57c9190800000000000000
+      internalID: -7954353242195771468
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_51
+      rect:
+        serializedVersion: 2
+        x: 162
+        y: 132
+        width: 18
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2ead6e9b2391ed0d0800000000000000
+      internalID: -3396249363332801822
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_52
+      rect:
+        serializedVersion: 2
+        x: 168
+        y: 122
+        width: 12
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a37241d19a009d550800000000000000
+      internalID: 6185976289507419962
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_53
+      rect:
+        serializedVersion: 2
+        x: 180
+        y: 132
+        width: 18
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d6b80c37f4595c1c0800000000000000
+      internalID: -4484013685500507283
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_54
+      rect:
+        serializedVersion: 2
+        x: 198
+        y: 132
+        width: 18
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 481a4b3c6d14266b0800000000000000
+      internalID: -5304605020426821244
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_55
+      rect:
+        serializedVersion: 2
+        x: 203
+        y: 122
+        width: 17
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fe758d2df3dbec130800000000000000
+      internalID: 3589014034878846959
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_56
+      rect:
+        serializedVersion: 2
+        x: 216
+        y: 132
+        width: 18
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e8782f0718ba7df00800000000000000
+      internalID: 1141569602995783566
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_57
+      rect:
+        serializedVersion: 2
+        x: 220
+        y: 122
+        width: 15
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 84ef5c2ab645f0ca0800000000000000
+      internalID: -6048522953266168248
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_58
+      rect:
+        serializedVersion: 2
+        x: 234
+        y: 132
+        width: 18
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 61f7e3bc6ea6039e0800000000000000
+      internalID: -1643696324505338090
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_59
+      rect:
+        serializedVersion: 2
+        x: 238
+        y: 126
+        width: 18
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 989c17e5a61c03b50800000000000000
+      internalID: 6570964518928763273
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_60
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 118
+        width: 18
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8416e8fb7cffd88f0800000000000000
+      internalID: -536491547209866936
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_61
+      rect:
+        serializedVersion: 2
+        x: 18
+        y: 118
+        width: 18
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 45c42db32dea94240800000000000000
+      internalID: 4776541097773124692
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_62
+      rect:
+        serializedVersion: 2
+        x: 48
+        y: 120
+        width: 22
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4a420e6ac6c58a700800000000000000
+      internalID: 551792576078816420
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_63
+      rect:
+        serializedVersion: 2
+        x: 70
+        y: 120
+        width: 21
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a8d27082bf8a407a0800000000000000
+      internalID: -6411814172806926966
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_64
+      rect:
+        serializedVersion: 2
+        x: 93
+        y: 120
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2a80955ca41bc88e0800000000000000
+      internalID: -1689780825474135902
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_65
+      rect:
+        serializedVersion: 2
+        x: 107
+        y: 120
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7eca50fb06f2b0dd0800000000000000
+      internalID: -2518867474015474457
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_66
+      rect:
+        serializedVersion: 2
+        x: 121
+        y: 120
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2e5ee979cf6089d90800000000000000
+      internalID: -7090909931349547550
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: decor_atlas_67
+      rect:
+        serializedVersion: 2
+        x: 180
+        y: 122
+        width: 22
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6295dabbb6152ead0800000000000000
+      internalID: -2674485705552602842
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      decor_atlas_0: -4964133702996929038
+      decor_atlas_1: -3967350569659491001
+      decor_atlas_10: -541332209334280712
+      decor_atlas_11: -8741603396396102101
+      decor_atlas_12: 7926227932392797056
+      decor_atlas_13: 3472841924095602831
+      decor_atlas_14: -1080038763277523770
+      decor_atlas_15: 4536600988243456347
+      decor_atlas_16: -909014780216456554
+      decor_atlas_17: -7548293641315239866
+      decor_atlas_18: 7290938985611782308
+      decor_atlas_19: -9212697759490208949
+      decor_atlas_2: -7328378520555261686
+      decor_atlas_20: -3350108577619550804
+      decor_atlas_21: -3361735313967894372
+      decor_atlas_22: -8260250174029404797
+      decor_atlas_23: 1475765354474776927
+      decor_atlas_24: -698987447997074123
+      decor_atlas_25: 2903088466903085083
+      decor_atlas_26: 1329907559588903340
+      decor_atlas_27: 1337412898573878901
+      decor_atlas_28: -2476244794534983507
+      decor_atlas_29: 3916433700149882317
+      decor_atlas_3: -3799999134568642833
+      decor_atlas_30: 6120214182313382479
+      decor_atlas_31: -9164222362997789215
+      decor_atlas_32: 6835880196831574351
+      decor_atlas_33: -6843595772058784429
+      decor_atlas_34: 730980790008274822
+      decor_atlas_35: -3339786060816494738
+      decor_atlas_36: 1828483935206854080
+      decor_atlas_37: 1651324185230410436
+      decor_atlas_38: 8704248016493334052
+      decor_atlas_39: 4777935175045608393
+      decor_atlas_4: 8776371948478962697
+      decor_atlas_40: 7193343376692584585
+      decor_atlas_41: 1188342053089694893
+      decor_atlas_42: 6142808860432194611
+      decor_atlas_43: -3618557821816660633
+      decor_atlas_44: 7413674343672669006
+      decor_atlas_45: 1929151852503506969
+      decor_atlas_46: -1935567806993219582
+      decor_atlas_47: 6210602802184961459
+      decor_atlas_48: 2811594864793876893
+      decor_atlas_49: 4280811018165338073
+      decor_atlas_5: -1890739863494818340
+      decor_atlas_50: -7954353242195771468
+      decor_atlas_51: -3396249363332801822
+      decor_atlas_52: 6185976289507419962
+      decor_atlas_53: -4484013685500507283
+      decor_atlas_54: -5304605020426821244
+      decor_atlas_55: 3589014034878846959
+      decor_atlas_56: 1141569602995783566
+      decor_atlas_57: -6048522953266168248
+      decor_atlas_58: -1643696324505338090
+      decor_atlas_59: 6570964518928763273
+      decor_atlas_6: 3658127770627888387
+      decor_atlas_60: -536491547209866936
+      decor_atlas_61: 4776541097773124692
+      decor_atlas_62: 551792576078816420
+      decor_atlas_63: -6411814172806926966
+      decor_atlas_64: -1689780825474135902
+      decor_atlas_65: -2518867474015474457
+      decor_atlas_66: -7090909931349547550
+      decor_atlas_67: -2674485705552602842
+      decor_atlas_7: 4957806285885534098
+      decor_atlas_8: -5866649774601762791
+      decor_atlas_9: -3628439308750763585
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

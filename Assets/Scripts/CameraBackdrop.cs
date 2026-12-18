@@ -79,7 +79,7 @@ public class CameraBackdrop : MonoBehaviour
                         go.transform.SetParent(transform, false);
                         _ov[i] = go.AddComponent<SpriteRenderer>();
                         _ov[i].sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 1 + i;
-                        _ov[i].color = new Color(0.82f, 0.82f, 0.86f, 0f);
+                        _ov[i].color = new Color(0.72f, 0.72f, 0.78f, 0f);   // a bit darker than the track so the foreground pops
                     }
                 }
                 int next = _ovActive == 0 ? 1 : 0;

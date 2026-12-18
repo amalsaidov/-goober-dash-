@@ -76,9 +76,18 @@ public static class RuntimeLevelBuilder
     }
 
     // Visual-only tiled texture over a block (collider stays on the base sprite).
-    static GameObject TexOverlay(Transform parent, BlockData b, bool wood, Color tint)
+    static readonly System.Collections.Generic.Dictionary<string, Sprite> _zoneTiles = new System.Collections.Generic.Dictionary<string, Sprite>();
+    static GameObject TexOverlay(Transform parent, BlockData b, bool wood, Color tint, string zoneTex = null)
     {
-        var tile = wood ? LoadTile("Textures/wood", ref _wood)
+        Sprite tile = null;
+        if (zoneTex != null)
+        {
+            _zoneTiles.TryGetValue(zoneTex, out var zs);
+            tile = LoadTile("Textures/" + zoneTex, ref zs);
+            if (zs != null) _zoneTiles[zoneTex] = zs;
+        }
+        if (tile == null)
+            tile = wood ? LoadTile("Textures/wood", ref _wood)
                         : LoadTile("Textures/stone", ref _stone);
         if (tile == null) return null;
         var go = new GameObject("tex");
@@ -122,9 +131,32 @@ public static class RuntimeLevelBuilder
                 float w = xs[i + 1] - xs[i], h = ys[j + 1] - ys[j];
                 if (w < 0.01f || h < 0.01f) continue;
                 var cell = new BlockData(BlockType.Ground, (xs[i] + xs[i + 1]) / 2f, (ys[j] + ys[j + 1]) / 2f, w, h);
-                if (TexOverlay(parent, cell, false, StoneTint(cell)) != null) any = true;
+                string ztex = StoneTex(cell);
+                if (TexOverlay(parent, cell, false, ztex != null ? Color.white : StoneTint(cell), ztex) != null) any = true;
             }
         return any;
+    }
+
+    /// Zone rock texture (Textures/stone_<family>.png), null = plain stone + tint.
+    static string StoneTex(BlockData b)
+    {
+        if (_zones == null) return null;
+        var z = ZoneDressing.ZoneAt(_zones, b.x, b.y);
+        if (z != null)
+            {
+                switch (ZoneDressing.Family(z.theme))
+                {
+                    case "ice": return "stone_ice";
+                    case "crimson": return "stone_crimson";
+                    case "grotto": case "bamboo": return "stone_moss";
+                    case "mine": return "stone_mine";
+                    case "cave": return "stone_cave";
+                    case "sakura": return "stone_sakura";
+                    case "roof": return "stone_roof";
+                }
+                return null;
+            }
+        return null;
     }
 
     static Color StoneTint(BlockData b)
@@ -191,6 +223,7 @@ public static class RuntimeLevelBuilder
         if (interactive) CurrentZones = level.zones;
         foreach (var b in level.blocks)
             BuildBlock(root.transform, b, interactive);
+        if (interactive) ZoneDressing.Dress(root.transform, level);
         _zones = null;
 
         return root;
