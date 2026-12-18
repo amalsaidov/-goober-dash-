@@ -646,3 +646,74 @@ public class GhostRun : MonoBehaviour
         _gsr.transform.position = new Vector3(p.x, p.y, 0.1f);   // recorded at the feet (same spot the runner art stands on)
     }
 }
+
+/// Rising flood (water or lava) in a vertical section: when the human player enters the bottom of the
+/// area it starts rising; if it catches your feet you respawn at the checkpoint. Once you get out the top
+/// (or respawn) it drains and re-arms. Bots ignore it (it's your personal chase).
+public class RisingHazard : MonoBehaviour
+{
+    public Rect area; public float speed = 1.8f; public bool lava = true;
+    float _level; bool _rising, _draining; RacePlayer _hp; Transform _body, _surf; SpriteRenderer _bsr, _ssr, _glow;
+    static Sprite _px;
+
+    void Start()
+    {
+        foreach (var r in FindObjectsByType<RacePlayer>(FindObjectsSortMode.None)) if (r.isHuman) _hp = r;
+        if (_px == null) _px = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0f), 4f);
+        Color body = lava ? new Color(0.95f, 0.32f, 0.08f, 0.88f) : new Color(0.2f, 0.75f, 0.95f, 0.72f);
+        Color top = lava ? new Color(1f, 0.85f, 0.3f, 1f) : new Color(0.75f, 0.98f, 1f, 0.95f);
+        _body = Quad("flood", body, 5, out _bsr); _surf = Quad("surface", top, 6, out _ssr);
+        var g = new GameObject("floodGlow"); g.transform.SetParent(transform, false);
+        _glow = g.AddComponent<SpriteRenderer>(); _glow.sprite = PowerUp.GlowSprite(); _glow.sortingOrder = 4;
+        _glow.color = lava ? new Color(1f, 0.45f, 0.1f, 0.35f) : new Color(0.4f, 0.85f, 1f, 0.25f);
+        _level = area.yMin - 2f; Apply();   // starts 2 below the floor: ~1 s of grace before it shows
+    }
+    Transform Quad(string n, Color c, int order, out SpriteRenderer sr)
+    {
+        var go = new GameObject(n); go.transform.SetParent(transform, false);
+        sr = go.AddComponent<SpriteRenderer>(); sr.sprite = _px; sr.color = c; sr.sortingOrder = order;
+        return go.transform;
+    }
+
+    void Update()
+    {
+        if (_hp == null) return;
+        var rm = RaceManager.Instance; bool racing = rm == null || rm.IsRacing;
+        Vector2 feet = _hp.transform.TransformPoint(new Vector3(0, -0.5f, 0));
+        bool inX = feet.x > area.xMin - 0.3f && feet.x < area.xMax + 0.3f;
+        if (!racing) { _rising = false; _draining = true; }
+        if (!_rising && !_draining && racing && inX && feet.y > area.yMin - 0.5f && feet.y < area.yMin + 3.5f) _rising = true;
+        if (_rising)
+        {
+            _level = Mathf.Min(area.yMax, _level + speed * Time.deltaTime);
+            if (feet.y > area.yMax + 0.5f || !inX && feet.y > area.yMin + 4f) { _rising = false; _draining = true; }   // escaped
+            else if (inX && feet.y < _level - 0.25f)
+            {
+                _hp.Respawn(); _rising = false; _draining = true;
+                CameraFollow.Instance?.Shake(0.2f, 0.2f);
+            }
+        }
+        if (_draining)
+        {
+            _level -= 9f * Time.deltaTime;
+            if (_level <= area.yMin - 2f) { _level = area.yMin - 2f; _draining = false; }
+        }
+        Apply();
+    }
+
+    void Apply()
+    {
+        float h = Mathf.Max(0f, _level - area.yMin);
+        bool vis = h > 0.02f;
+        _bsr.enabled = _ssr.enabled = _glow.enabled = vis;
+        if (!vis) return;
+        float w = area.width;
+        _body.position = new Vector3(area.center.x, area.yMin, -0.2f);
+        _body.localScale = new Vector3(w, h, 1f);
+        float wave = Mathf.Sin(Time.time * 5f) * 0.05f;
+        _surf.position = new Vector3(area.center.x, _level - 0.12f + wave, -0.21f);
+        _surf.localScale = new Vector3(w, 0.22f, 1f);
+        _glow.transform.position = new Vector3(area.center.x, _level, -0.1f);
+        _glow.transform.localScale = new Vector3(w * 1.2f, 3f, 1f);
+    }
+}

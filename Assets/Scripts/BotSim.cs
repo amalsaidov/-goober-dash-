@@ -139,6 +139,16 @@ public class BotSim : MonoBehaviour
         var gh = GameObject.Find("Ghost");
         Debug.Log($"[MECH] ghost next race: active={gh != null && gh.activeInHierarchy} pos={(gh != null ? gh.transform.position.ToString() : "-")}");
         RaceManager.Instance.ReturnToMainMenu(); yield return new WaitForSecondsRealtime(0.5f);
+        // 4) CASTLE lava in tower B: standing still gets you caught; teleporting out the top drains it
+        yield return StartMap("castle");
+        Put(22f, 24.9f); Vector2 st = _hrb.position; bool caught = false;
+        yield return Wait(4f, p => { if (Vector2.Distance(p, st) > 3f) caught = true; });
+        Debug.Log($"[MECH] lava stand-still: caught={caught} pos={_hrb.position}");
+        var fl = FindAnyObjectByType<RisingHazard>();
+        Put(22f, 24.9f); yield return Wait(1.6f); Put(30f, 41.9f); yield return Wait(2.5f);
+        var lvl = typeof(RisingHazard).GetField("_level", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        Debug.Log($"[MECH] lava after escape: level={(fl != null ? (float)lvl.GetValue(fl) : -1):F1} (drained ~22)");
+        RaceManager.Instance.ReturnToMainMenu(); yield return new WaitForSecondsRealtime(0.5f);
         Debug.Log("[MECH] done");
     }
     static int CoinsRace() { var f = typeof(CoinHud).GetField("_race", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static); return f != null ? (int)f.GetValue(null) : -1; }

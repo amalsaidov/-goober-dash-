@@ -8,7 +8,8 @@ def fill(x0,x1,y0,y1,v=True):
 def carve(x0,x1,y0,y1): fill(x0,x1,y0,y1,False)
 extra=[]
 def B(t,x,y,w,h,**k): extra.append(dict(type=t,x=x,y=y,w=w,h=h,speed=k.get('speed',2.0),distance=k.get('distance',3.2),colorHex=""))
-GROUND,PLAT,MOVH,MOVV,BOUNCE,SPEED,WALL,KILL,CP,FIN,ROPE=range(11)
+GROUND,PLAT,MOVH,MOVV,BOUNCE,SPEED,WALL,KILL,CP,FIN,ROPE,SAW,WIND,CRUMBLE,COIN,ZIP,SHIELD,BOOST,FLOOD=range(19)
+def coin(x,y): B(COIN,x,y,0.8,0.8)
 def spikes(x0,x1,y): B(KILL,(x0+x1)/2,y+0.3,x1-x0-0.2,0.6)
 def ceilspikes(x0,x1,y): B(KILL,(x0+x1)/2,y-0.3,x1-x0-0.2,0.6)
 def plat(x0,x1,top): B(PLAT,(x0+x1)/2,top-0.21,x1-x0,0.42)
@@ -90,6 +91,13 @@ carve(OX+100,120,46,46)
 B(CP,OX+74,48.5,0.4,4.4)
 B(FIN,116,49,0.5,6)
 zone("roofs",OX+72,120,40,52)
+
+# ── NEW: the castle floods with lava when you start up TOWER B (your own chase; bots don't care)
+B(FLOOD,OX+4,10+14+11,8,22,speed=1.6,distance=1.0)
+B(SHIELD,OX+57,10+2.6,1,1); B(BOOST,OX+52,10+2.6,1,1); B(BOOST,OX+73,47.4,1,1)
+for x,y in [(OX+9.5,10+7.5),(OX+20,10+7.5),(OX+30,10+7.5),(OX+40,10+7.5),(OX+32,10+16.4),(OX+16,10+16.4),
+            (OX+6,10+20),(OX+2,10+27),(OX+6,10+33),(OX+29,10+35.2),(OX+46,10+33),(OX+78,44.4),(OX+86,44.4),(OX+95,50.6)]:
+    coin(x,y)
 
 # ── frame
 B(WALL,-0.275,25,0.55,50); B(WALL,120.275,26,0.55,52)

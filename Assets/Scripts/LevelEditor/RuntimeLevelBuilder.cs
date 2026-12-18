@@ -326,6 +326,22 @@ public static class RuntimeLevelBuilder
                 var ccol = go.AddComponent<CircleCollider2D>(); ccol.isTrigger = true; ccol.radius = 0.45f;
                 if (interactive) go.AddComponent<SakuraCoin>();
                 break;
+            case BlockType.Flood:
+                go = new GameObject("Flood");
+                go.transform.SetParent(parent, false);
+                go.transform.position = b.Pos;
+                if (interactive)
+                {
+                    var fh = go.AddComponent<RisingHazard>();
+                    fh.area = new Rect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+                    fh.speed = b.speed > 0.2f ? b.speed : 1.8f; fh.lava = b.distance >= 1f;
+                }
+                else
+                {
+                    var fsr2 = go.AddComponent<SpriteRenderer>(); fsr2.sprite = White; fsr2.color = new Color(1f, 0.4f, 0.1f, 0.25f);
+                    go.transform.localScale = b.Size;
+                }
+                break;
             case BlockType.Shield:
             case BlockType.Boost:
             {
@@ -521,6 +537,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Zipline:  return new Vector2(12f, 5f);
             case BlockType.Shield:
             case BlockType.Boost:    return new Vector2(1f, 1f);
+            case BlockType.Flood:    return new Vector2(8f, 20f);
         }
         return new Vector2(2f, 1f);
     }
