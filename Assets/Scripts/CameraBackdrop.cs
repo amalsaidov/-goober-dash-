@@ -56,54 +56,133 @@ public class CameraBackdrop : MonoBehaviour
         _zoneSprites[file] = sp;
         return sp;
     }
-    void UpdateZone(Vector3 camPos)
+    // Kris 2026-12-19: zone backdrops switched abruptly and looked off-theme. Now the blend is SPATIAL: every zone
+    // within BLEND units of the camera contributes by distance, so walking from the town into a cave fades the
+    // cave in over ~9 u of track (no timers, no flicker at borders). Outside every zone we keep the last mix
+    // (no night sky flashing in tunnels). The procedural panels are darkened so they sit under the painted town.
+    const float BLEND = 9f;
+    readonly System.Collections.Generic.Dictionary<string, float> _w = new System.Collections.Generic.Dictionary<string, float>();
+    float[] _ovTarget = new float[2];
+    static float Tint(string file) => file == "zone_mine" || file == "zone_crimson" || file == "zone_ice" ? 0.55f : 0.66f;
+
+    void UpdateZone(Vector3 camPos, bool instant = false)
     {
         var zones = RuntimeLevelBuilder.CurrentZones;
-        _zoneCheckT -= Time.deltaTime;
-        if (_zoneCheckT <= 0f)
-        {
-            _zoneCheckT = 0.25f;
-            // Kris 2026-12-19: the backdrop flipped abruptly and showed the open night sky in tunnels between zones.
-            // Now: the zone under the camera, else the nearest one within 10 u; outside all of them keep what we
-            // have (never snap back to the town sky mid-cave), and only switch after the new zone held for 0.75 s.
-            string file = _zoneTheme;
-            var zd = ZoneDressing.ZoneAt(zones, camPos.x, camPos.y, 10f);
-            if (zd != null) file = BgFor(zd.theme);
-            else if (zones == null || zones.Count == 0) file = null;
-            if (file != _zoneTheme && file != _pendingTheme) { _pendingTheme = file; _pendingT = 0f; }
-            if (file == _zoneTheme) _pendingTheme = "\u0000";
-            else if ((_pendingT += 0.25f) < 0.75f) file = _zoneTheme;
-            if (file != _zoneTheme)
+        EnsureOverlays();
+        _w.Clear();
+        float total = 0f;
+        if (zones != null)
+            foreach (var z in zones)
             {
-                _zoneTheme = file;
-                if (_ov == null)
-                {
-                    _ov = new SpriteRenderer[2];
-                    for (int i = 0; i < 2; i++)
-                    {
-                        var go = new GameObject("ZoneBackdrop" + i);
-                        go.transform.SetParent(transform, false);
-                        _ov[i] = go.AddComponent<SpriteRenderer>();
-                        _ov[i].sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 1 + i;
-                        _ov[i].color = new Color(0.72f, 0.72f, 0.78f, 0f);   // a bit darker than the track so the foreground pops
-                    }
-                }
-                int next = _ovActive == 0 ? 1 : 0;
-                var spr = file != null ? ZoneSprite(file) : null;
-                if (spr != null) { _ov[next].sprite = spr; _ovActive = next; _ov[next].sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 2; _ov[1 - next].sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 1; }
-                else _ovActive = -1;
+                float dx = camPos.x < z.x0 ? z.x0 - camPos.x : camPos.x > z.x1 ? camPos.x - z.x1 : 0f;
+                float dy = camPos.y < z.y0 ? z.y0 - camPos.y : camPos.y > z.y1 ? camPos.y - z.y1 : 0f;
+                float k = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy) / BLEND);
+                if (k <= 0f) continue;
+                k = k * k * (3f - 2f * k);                       // smoothstep
+                string key = BgFor(z.theme) ?? "";
+                _w.TryGetValue(key, out var old);
+                if (k > old) { total += k - old; _w[key] = k; }
             }
+        if (total > 0.001f)
+        {
+            // two strongest panels (the town = base sprite, key "")
+            string a = null, b = null; float wa = 0f, wb = 0f;
+            foreach (var kv in _w)
+            {
+                if (kv.Key.Length == 0) continue;
+                if (kv.Value > wa) { b = a; wb = wa; a = kv.Key; wa = kv.Value; }
+                else if (kv.Value > wb) { b = kv.Key; wb = kv.Value; }
+            }
+            // each panel's opacity = its own proximity (inside its zone = fully opaque); the town is the base
+            // underneath, so it never 'leaks' into a cave just because a town zone is nearby too.
+            if (wa > 0f && wb > 0f && wa + wb > 1f) wb = Mathf.Max(0f, 1f - wa) + wb * 0.25f;
+            SetSlotTargets(a, wa, b, wb);
         }
-        if (_ov == null) return;
+        else if (zones == null || zones.Count == 0) SetSlotTargets(null, 0f, null, 0f);
+        // else: between zones → keep the current mix
+
+        float rate = instant ? 99f : 1.5f;
         for (int i = 0; i < 2; i++)
         {
             var c = _ov[i].color;
-            float target = i == _ovActive ? 1f : (_ovActive >= 0 ? c.a : 0f);   // the old one stays under the new until covered
-            if (_ovActive >= 0 && i != _ovActive && _ov[_ovActive].color.a >= 0.99f) target = 0f;
-            c.a = Mathf.MoveTowards(c.a, target, Time.deltaTime * 0.7f);       // ~1.4 s soft cross-fade
+            c.a = Mathf.MoveTowards(c.a, _ovTarget[i], Time.deltaTime * rate);
+            if (instant) c.a = _ovTarget[i];
             _ov[i].color = c;
             _ov[i].enabled = c.a > 0.003f;   // perf: a transparent full-screen quad still costs fill-rate on phones
         }
+        UpdateFloorFade();
+    }
+
+    void EnsureOverlays()
+    {
+        if (_ov != null) return;
+        _ov = new SpriteRenderer[2];
+        for (int i = 0; i < 2; i++)
+        {
+            var go = new GameObject("ZoneBackdrop" + i);
+            go.transform.SetParent(transform, false);
+            _ov[i] = go.AddComponent<SpriteRenderer>();
+            _ov[i].sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 1 + i;
+            _ov[i].color = new Color(0.7f, 0.7f, 0.75f, 0f);
+        }
+    }
+
+    string[] _slotFile = new string[2];
+    void SetSlotTargets(string a, float wa, string b, float wb)
+    {
+        _ovTarget[0] = _ovTarget[1] = 0f;
+        foreach (var (file, w) in new[] { (a, wa), (b, wb) })
+        {
+            if (file == null || w <= 0f) continue;
+            int slot = _slotFile[0] == file ? 0 : _slotFile[1] == file ? 1 : -1;
+            if (slot < 0)
+            {
+                // reuse the fainter slot that isn't wanted this frame
+                int s0 = (_slotFile[0] == a || _slotFile[0] == b) ? 1 : (_slotFile[1] == a || _slotFile[1] == b) ? 0 : (_ov[0].color.a <= _ov[1].color.a ? 0 : 1);
+                var spr = ZoneSprite(file); if (spr == null) continue;
+                slot = s0; _slotFile[slot] = file; _ov[slot].sprite = spr;
+                float t = Tint(file); var c = _ov[slot].color; _ov[slot].color = new Color(t, t, t * 1.08f, c.a);
+            }
+            _ovTarget[slot] = Mathf.Clamp01(w);
+        }
+        // the stronger panel draws on top
+        int top = _ovTarget[0] >= _ovTarget[1] ? 0 : 1;
+        int baseOrder = _sr != null ? _sr.sortingOrder : -50;
+        _ov[top].sortingOrder = baseOrder + 2; _ov[1 - top].sortingOrder = baseOrder + 1;
+    }
+
+    // The painted town has a walkway along its bottom: under a pit it read as solid floor. A dark gradient over the
+    // lower part of the BACKDROP (still behind every world object) makes pits read as drops.
+    SpriteRenderer _fade; static Sprite _fadeSpr;
+    void UpdateFloorFade()
+    {
+        if (_cam == null) return;
+        if (_fade == null)
+        {
+            if (_fadeSpr == null)
+            {
+                var t = new Texture2D(1, 64) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                for (int y = 0; y < 64; y++) { float k = 1f - y / 63f; t.SetPixel(0, y, new Color(0.02f, 0.02f, 0.06f, Mathf.SmoothStep(0f, 0.88f, k))); }
+                t.Apply();
+                _fadeSpr = Sprite.Create(t, new Rect(0, 0, 1, 64), new Vector2(0.5f, 0f), 64f, 0, SpriteMeshType.FullRect);
+            }
+            var go = new GameObject("FloorFade");
+            _fade = go.AddComponent<SpriteRenderer>(); _fade.sprite = _fadeSpr;
+            _fade.sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 4;
+        }
+        float h = _cam.orthographicSize * 2f, w = h * _cam.aspect;
+        var p = _cam.transform.position;
+        _fade.transform.position = new Vector3(p.x, p.y - _cam.orthographicSize - 0.05f, 8.9f);
+        _fade.transform.localScale = new Vector3(w + 1f, h * 0.42f, 1f);   // sprite is 1 x 1 unit (64 px @ 64 ppu)
+    }
+
+    /// Edit-mode screenshots (ShotTest): set up and apply the zone mix instantly for this camera.
+    public void RenderFor(Camera cam)
+    {
+        _cam = cam; if (_sr == null) Awake(); _cam = cam;
+        _hasOrigin = false;
+        UpdateZone(cam.transform.position, true);
+        LateUpdate();
     }
 
     void LateUpdate()

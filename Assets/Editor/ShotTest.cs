@@ -24,7 +24,6 @@ public static class ShotTest
                 var ta = Resources.Load<TextAsset>("Maps/" + map);
                 var lv = JsonUtility.FromJson<LevelData>(ta.text);
                 RuntimeLevelBuilder.Build(lv, true, "CustomTrack");
-                foreach (var bd in Object.FindObjectsByType<CameraBackdrop>(FindObjectsSortMode.None)) bd.gameObject.SetActive(false);
                 loaded = map;
             }
             var camGo = new GameObject("ShotCam");
@@ -33,22 +32,17 @@ public static class ShotTest
             cam.transform.position = new Vector3(x, y, -10f);
             cam.backgroundColor = new Color(0.05f, 0.06f, 0.12f); cam.clearFlags = CameraClearFlags.SolidColor;
             int W = 1280, H = 720;
-            // zone backdrop
+            // the REAL in-game backdrop (night town + spatial zone blend + floor fade), applied instantly
             GameObject bg = null;
-            string file = null;
-            if (RuntimeLevelBuilder.CurrentZones != null)
-                foreach (var z in RuntimeLevelBuilder.CurrentZones)
-                    if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) { file = Bg(z.theme); break; }
-            var tex = Resources.Load<Texture2D>("Backgrounds/" + (file ?? "night_town_pot"));
-            if (tex != null)
+            var cbs = Object.FindObjectsByType<CameraBackdrop>(FindObjectsSortMode.None);
+            foreach (var cb in cbs) cb.RenderFor(cam);
+            if (cbs.Length == 0)
             {
-                bg = new GameObject("bg");
-                var sr = bg.AddComponent<SpriteRenderer>();
+                var tex = Resources.Load<Texture2D>("Backgrounds/night_town_pot");
+                bg = new GameObject("bg"); var sr = bg.AddComponent<SpriteRenderer>();
                 sr.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
-                sr.sortingOrder = -50; if (file != null) sr.color = new Color(0.72f, 0.72f, 0.78f);
-                float h = size * 2f, w = h * W / H; Vector2 b = sr.sprite.bounds.size;
-                float s = Mathf.Max(w / b.x, h / b.y) * 1.05f;
-                bg.transform.localScale = new Vector3(s, s, 1); bg.transform.position = new Vector3(x, y, 9f);
+                sr.sortingOrder = -50; float h = size * 2f, w = h * W / H; Vector2 b = sr.sprite.bounds.size;
+                float s = Mathf.Max(w / b.x, h / b.y) * 1.05f; bg.transform.localScale = new Vector3(s, s, 1); bg.transform.position = new Vector3(x, y, 9f);
             }
             var rt = new RenderTexture(W, H, 24); cam.targetTexture = rt; cam.Render(); cam.Render();   // first render after a scene build comes out half-drawn
             RenderTexture.active = rt;
