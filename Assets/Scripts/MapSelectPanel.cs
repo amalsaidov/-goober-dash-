@@ -82,7 +82,7 @@ public class MapSelectPanel : MonoBehaviour
         foreach (var m in DefaultLevels.Parkour())
         {
             var col = m.diff == MapGen.Diff.Easy ? green : m.diff == MapGen.Diff.Normal ? blue : m.diff == MapGen.Diff.Hard ? red : purple;
-            Card(m.level.name, m.diff.ToString().ToUpperInvariant() + "  ~" + Mathf.RoundToInt(MapGen.EstimateSeconds(m.level) / 60f + 0.4f) + " MIN", col, m.level, null);
+            Card(m.level.name, CardTag(m), col, m.level, null);
         }
 
         Repos.Maps.List(list =>
@@ -94,6 +94,23 @@ public class MapSelectPanel : MonoBehaviour
             }
         });
         _content.anchoredPosition = Vector2.zero;
+    }
+
+    static string Clock(float s) => $"{(int)(s / 60f)}:{(s % 60f):00.0}";
+    /// "NORMAL · PAR 1:02 · BEST 0:58.3 GOLD" — par from BotSim, best from your saved ghost run.
+    static string CardTag(DefaultLevels.ParkourMap m)
+    {
+        string tag = m.diff.ToString().ToUpperInvariant();
+        float par = m.level.parSeconds;
+        if (par <= 0f) return tag + "  ~" + Mathf.RoundToInt(MapGen.EstimateSeconds(m.level) / 60f + 0.4f) + " MIN";
+        tag += "  ·  PAR " + Clock(par).Replace(".0", "");
+        float best = PlayerPrefs.GetFloat("ghost_" + m.level.name + "_t", 0f);
+        if (best > 0f && best < 1e8f)
+        {
+            string medal = best <= par ? "GOLD" : best <= par * 1.15f ? "SILVER" : best <= par * 1.4f ? "BRONZE" : "";
+            tag += "\nBEST " + Clock(best) + (medal.Length > 0 ? "  " + medal : "");
+        }
+        return tag;
     }
 
     void Card(string name, string tag, Color accent, LevelData level, Action extra)
@@ -116,9 +133,9 @@ public class MapSelectPanel : MonoBehaviour
         nm.horizontalOverflow = HorizontalWrapMode.Wrap; nm.resizeTextForBestFit = true; nm.resizeTextMinSize = 20; nm.resizeTextMaxSize = 34;
 
         var chip = UI("Tag", card.transform, typeof(Image));
-        var crt = RT(chip); crt.anchorMin = crt.anchorMax = new Vector2(0, 1); crt.pivot = new Vector2(0, 1); crt.anchoredPosition = new Vector2(28, -382); crt.sizeDelta = new Vector2(230, 44);
+        var crt = RT(chip); crt.anchorMin = crt.anchorMax = new Vector2(0, 1); crt.pivot = new Vector2(0, 1); crt.anchoredPosition = new Vector2(28, -378); crt.sizeDelta = new Vector2(tag.Contains("\n") ? 360 : (tag.Length > 16 ? 330 : 230), tag.Contains("\n") ? 70 : 44);
         UIKit.Rounded(chip.GetComponent<Image>(), new Color(accent.r, accent.g, accent.b, 0.25f));
-        var ct = Label(chip.transform, tag, 22, accent, TextAnchor.MiddleCenter); var ctr = RT(ct.gameObject); ctr.anchorMin = Vector2.zero; ctr.anchorMax = Vector2.one; ctr.offsetMin = ctr.offsetMax = Vector2.zero;
+        var ct = Label(chip.transform, tag, 22, accent, TextAnchor.MiddleCenter); ct.resizeTextForBestFit = true; ct.resizeTextMinSize = 14; ct.resizeTextMaxSize = 22; var ctr = RT(ct.gameObject); ctr.anchorMin = Vector2.zero; ctr.anchorMax = Vector2.one; ctr.offsetMin = ctr.offsetMax = Vector2.zero;
 
         var go = Label(card.transform, current ? "SELECTED" : "TAP TO PLAY", 26, current ? UIKit.Pink : UIKit.Muted, TextAnchor.MiddleCenter);
         var grt = RT(go.gameObject); grt.anchorMin = new Vector2(0, 0); grt.anchorMax = new Vector2(1, 0); grt.pivot = new Vector2(0.5f, 0); grt.anchoredPosition = new Vector2(0, 30); grt.sizeDelta = new Vector2(0, 50);

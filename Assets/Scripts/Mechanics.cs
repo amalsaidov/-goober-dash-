@@ -271,6 +271,33 @@ public static class CoinHud
         var t = GameObject.Find("MM_Coins");
         if (t != null && t.TryGetComponent<UnityEngine.UI.Text>(out var tx))
             tx.text = _profile.coins.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", " ");
+        // real level badge + XP bar (were hard-coded "8" and a fixed bar)
+        var lv = GameObject.Find("MM_Lvl");
+        if (lv != null) { var lt = lv.GetComponentInChildren<UnityEngine.UI.Text>(); if (lt != null) lt.text = Mathf.Max(1, _profile.level).ToString(); }
+        var xp = GameObject.Find("MM_Xp");
+        if (xp != null && xp.transform.childCount > 0)
+        {
+            var f = xp.transform.GetChild(0) as RectTransform;
+            float w = ((RectTransform)xp.transform).sizeDelta.x;
+            if (f != null) f.sizeDelta = new Vector2(w * Mathf.Clamp01(_profile.xp / (float)XpToNext(_profile.level)), 0f);
+        }
+    }
+
+    public static int XpToNext(int level) => 100 + 40 * Mathf.Max(1, level);
+
+    /// End-of-game rewards (built-in maps only, so editor/community maps can't farm coins).
+    /// Returns a short "+60 coins · +80 XP" line, or "" if nothing was granted.
+    public static string Grant(int place, int roundsSurvived, bool won)
+    {
+        LoadProfile();
+        if (_profile == null) return "";
+        int coins = (place == 1 ? 60 : place == 2 ? 35 : place == 3 ? 20 : 10) + 5 * Mathf.Max(0, roundsSurvived);
+        int xpGain = 20 * Mathf.Max(1, roundsSurvived) + (won ? 50 : 0);
+        _profile.coins += coins; _profile.xp += xpGain;
+        bool up = false;
+        while (_profile.xp >= XpToNext(_profile.level)) { _profile.xp -= XpToNext(_profile.level); _profile.level++; up = true; }
+        Repos.Profile.Save(_profile, _ => { }); RefreshMenu();
+        return $"+{coins} coins  ·  +{xpGain} XP" + (up ? $"  ·  LEVEL {_profile.level}!" : "");
     }
 
     static void Ensure()

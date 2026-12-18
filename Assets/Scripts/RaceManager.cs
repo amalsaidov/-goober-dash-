@@ -214,7 +214,14 @@ public class RaceManager : MonoBehaviour
 
         int toAdvance = Mathf.Max(1, players.Count - eliminatePerRound);
         // first finisher → the rest have at most 25 s (no more waiting minutes for a stuck bot)
-        if (!_firstFinishCut && !BotSim.Active) { _firstFinishCut = true; if (timer > 25f) timer = 25f; }
+        if (!_firstFinishCut && !BotSim.Active)
+        {
+            _firstFinishCut = true;
+            if (timer > 25f) timer = 25f;
+            var hum = players.Find(p => p.isHuman);
+            if (hum != null && !hum.hasFinished)
+                UIManager.Instance?.ShowMessage((LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? "ОСТАЛОСЬ 25 СЕК!" : "25 SECONDS LEFT!", new Color(1f, 0.35f, 0.35f));
+        }
         if (finished.Count >= toAdvance)
             StartCoroutine(EndRound());
     }
@@ -264,6 +271,11 @@ public class RaceManager : MonoBehaviour
                                        : (ru ? $"Раунд {round}  ·  место #{place}  ·  попробуй ещё!"
                                              : $"Round {round}  ·  place #{place}  ·  try again!");
             if (RacerBody.Bonks + RacerBody.Bonked > 0) sub += ru ? $"\nТолчки: {RacerBody.Bonks} · тебя толкнули: {RacerBody.Bonked}" : $"\nBONKS {RacerBody.Bonks} · BONKED {RacerBody.Bonked}";
+            if (LevelSession.LevelToPlay == null && !BotSim.Active)
+            {
+                string reward = CoinHud.Grant(place, playerWon ? round : round - 1, playerWon);
+                if (reward.Length > 0) sub += "\n" + reward;
+            }
             Color  col     = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
 
             yield return new WaitForSeconds(1.5f);

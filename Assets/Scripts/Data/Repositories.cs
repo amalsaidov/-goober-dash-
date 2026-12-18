@@ -11,7 +11,7 @@ using UnityEngine;
 // ─────────────────────────────────────────────────────────────────────────────
 
 [Serializable] public class MapSummary { public string id; public string name; public string author; public int blocks; public long updatedAt; }
-[Serializable] public class PlayerProfile { public string id = "local"; public string nickname = "Player"; public int coins = 1250; public int level = 8; public int xp = 340; public int heroIndex; }
+[Serializable] public class PlayerProfile { public string id = "local"; public string nickname = "Player"; public int coins = 100; public int level = 1; public int xp = 0; public int heroIndex; }
 [Serializable] public class BotConfig
 {
     public string[] nicknames;                    // pool of human-looking names for bots
