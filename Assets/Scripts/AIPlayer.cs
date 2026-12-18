@@ -341,8 +341,11 @@ public class AIPlayer : MonoBehaviour
         if (!NavActive && (waypoints == null || waypoints.Length == 0)) return;
 
         bool wasGrounded = isGrounded;
-        isGrounded = Physics2D.OverlapCircle(
-            transform.position + Vector3.down * 0.8f, 0.25f, groundLayer);
+        // feet BOX as wide as the body: a circle at the centre missed ledge corners,
+        // leaving the bot balanced on an edge, "airborne" and unable to jump (hand-made maps)
+        if (_footW <= 0f) { var c2 = GetComponent<Collider2D>(); _footW = c2 != null ? c2.bounds.size.x * 0.9f : 0.5f; }
+        isGrounded = Physics2D.OverlapBox(
+            transform.position + Vector3.down * 0.8f, new Vector2(_footW, 0.3f), 0f, groundLayer);
 
         // Reset jumps only on the landing edge (not every grounded frame) — otherwise a bot
         // regains its double-jump for a frame or two right after launch.
@@ -454,6 +457,7 @@ public class AIPlayer : MonoBehaviour
     }
 
     float _dbgT; Vector3 _dbgPos;
+    float _footW;
     void StuckCheck()
     {
         // diagnostics: report a bot that hasn't progressed in 3 s

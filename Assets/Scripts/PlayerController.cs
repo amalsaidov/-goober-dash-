@@ -40,6 +40,7 @@ public class PlayerController : MonoBehaviour
     private Color _assignedColor = Color.white;  // color set by SceneSetup, theme-aware base
     private bool isGrounded, wasGrounded;
     public  bool IsGrounded => isGrounded;
+    float _footW;
     public  bool IsDashing => isDashing;          // read by CharacterRunner (pose sprites)
     public  bool IsWallSliding => isWallSliding;
     public  int  WallDir => wallDir;
@@ -110,7 +111,9 @@ public class PlayerController : MonoBehaviour
 
         // ── Ground ───────────────────────────────────────────────────────────
         wasGrounded = isGrounded;
-        isGrounded = Physics2D.OverlapCircle(groundCheck.position, groundCheckRadius, groundLayer);
+        // feet box as wide as the body — standing on a ledge corner still counts as grounded
+        if (_footW <= 0f) { var c2 = GetComponent<Collider2D>(); _footW = c2 != null ? c2.bounds.size.x * 0.9f : groundCheckRadius * 2f; }
+        isGrounded = Physics2D.OverlapBox(groundCheck.position, new Vector2(_footW, groundCheckRadius * 1.2f), 0f, groundLayer);
 
         if (isGrounded)
             coyoteTimer = coyoteTime;

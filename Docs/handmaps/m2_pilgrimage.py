@@ -28,7 +28,7 @@ carve(18,22,8,10); spikes(18,22,8)                # jump down over a pit
 fill(22,24,10,12)                                 # crate
 fill(27,33,14,15); spikes(29,31,10)               # beam overhead + spikes: LOW hop
 carve(36,40,8,10); spikes(36,40,8)                # pit under the roof stairs
-plat(34,37,13); plat(38,41,15.5)                  # stairs to the ROOF route
+plat(34,37,13); plat(39,44,15.5)                  # stairs to the ROOF route
 zone("town",0,44,0,30)
 
 # ── Z2 HOUSE: roof (fast, risky) / cellar (safe, longer)
@@ -54,7 +54,7 @@ zone("town",82,96,0,32)
 # ── MOUNTAIN x 96..164 (cliff top y=40)
 fill(96,164,0,40)
 B(CP,99,42.5,0.4,5)
-carve(102,108,36,40); spikes(102,108,36); B(ROPE,105,46,0.3,5)     # chasm + rope
+carve(102,107,36,40); spikes(102,107,36); B(ROPE,104.5,46,0.3,5)     # chasm + rope
 carve(110,122,36,40); spikes(110,122,36)                           # bamboo grove: poles of different heights
 fill(112,113,36,41); fill(115,116,36,42); fill(118,119,36,41)
 fill(124,130,45,46); ceilspikes(124,130,45); fill(126,128,40,41)   # hanging trunk with spikes: hop the root LOW

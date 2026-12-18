@@ -148,7 +148,11 @@ public static class RuntimeLevelBuilder
         GameObject go = null;
         switch (b.Type)
         {
-            case BlockType.Ground:     go = Solid(parent, b, Col(b, C_GROUND), true);  if (interactive) TexOverlay(parent, b, false, TEX_STONE); break;
+            case BlockType.Ground:
+                go = Solid(parent, b, Col(b, C_GROUND), true);
+                // the stone overlay covers the flat sprite completely → don't draw both (halves overdraw; big rock masses on phones)
+                if (interactive && TexOverlay(parent, b, false, TEX_STONE) != null) { var fsr = go.GetComponent<SpriteRenderer>(); if (fsr != null) fsr.enabled = false; }
+                break;
             case BlockType.Platform:   go = Solid(parent, b, Col(b, C_PLAT),   true);  if (interactive) TexOverlay(parent, b, true, TEX_WOOD); TopStrip(go, b, C_PLAT_TOP); break;
             case BlockType.MovingH:
             case BlockType.MovingV:
