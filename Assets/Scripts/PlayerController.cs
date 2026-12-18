@@ -206,6 +206,23 @@ public class PlayerController : MonoBehaviour
         if (transform.position.y < -12f) Respawn();
     }
 
+    float _slideVx; bool _onIce, _iceAir; float _iceT;
+    bool OnIce()
+    {
+        _iceT -= Time.fixedDeltaTime;
+        if (_iceT <= 0f)
+        {
+            _iceT = 0.2f; _onIce = false;
+            var zones = RuntimeLevelBuilder.CurrentZones;
+            if (zones != null)
+            {
+                var z = ZoneDressing.ZoneAt(zones, transform.position.x, transform.position.y - 0.6f, 0f);
+                _onIce = z != null && z.theme == "ice";
+            }
+        }
+        return _onIce;
+    }
+
     void FixedUpdate()
     {
         if (!isDashing && canControl)
@@ -219,6 +236,10 @@ public class PlayerController : MonoBehaviour
             else
             {
                 float ivx = moveInput * moveSpeed;
+                // ICE zone: on the ground you don't stop or turn instantly — you slide (top speed unchanged)
+                if (isGrounded && OnIce()) { _slideVx = Mathf.MoveTowards(_slideVx, ivx, (Mathf.Abs(ivx) > 0.1f && Mathf.Sign(ivx) == Mathf.Sign(_slideVx) ? 26f : 12f) * Time.fixedDeltaTime); ivx = _slideVx; }
+                else if (!isGrounded && _iceAir) ivx = Mathf.Abs(ivx) > 0.1f ? Mathf.MoveTowards(_slideVx, ivx, 30f * Time.fixedDeltaTime) : _slideVx;   // keep the slide through a hop
+                _slideVx = ivx; _iceAir = !isGrounded ? _iceAir : _onIce;
                 if (_body == null) _body = GetComponent<RacerBody>();
                 if (_body != null) _body.IntentVx = ivx;
                 rb.linearVelocity = new Vector2(ivx + (_body != null ? _body.ExtVx : 0f), rb.linearVelocity.y);
@@ -312,7 +333,7 @@ public class PlayerController : MonoBehaviour
     void Respawn()
     {
         Teleport(spawnPoint);
-        rb.linearVelocity  = Vector2.zero;
+        rb.linearVelocity  = Vector2.zero; _slideVx = 0f; _iceAir = false;
     }
 
     void OnDrawGizmosSelected()

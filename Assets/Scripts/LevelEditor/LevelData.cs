@@ -24,7 +24,8 @@ public enum BlockType
     Saw = 11,         // spinning saw blade, sweeps horizontally +-distance at speed (kills)
     Wind = 12,        // updraft column (w x h): lifts the player, refills the air jump; speed = lift (>=5, else 13)
     Crumble = 13,     // platform that cracks ~0.55 s after being stood on, comes back after ~2.6 s
-    Coin = 14         // sakura coin pickup (+1 profile coin)
+    Coin = 14,        // sakura coin pickup (+1 profile coin)
+    Zipline = 15      // cable over the block's diagonal: high end top-left → low end bottom-right (speed < 0: mirrored)
 }
 
 /// <summary>

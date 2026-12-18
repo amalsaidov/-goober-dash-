@@ -326,6 +326,22 @@ public static class RuntimeLevelBuilder
                 var ccol = go.AddComponent<CircleCollider2D>(); ccol.isTrigger = true; ccol.radius = 0.45f;
                 if (interactive) go.AddComponent<SakuraCoin>();
                 break;
+            case BlockType.Zipline:
+            {
+                go = new GameObject("Zipline");
+                go.transform.SetParent(parent, false);
+                go.transform.position = b.Pos;
+                bool mir = b.speed < 0f;
+                Vector2 hi = new Vector2(b.x + (mir ? b.w / 2 : -b.w / 2), b.y + b.h / 2), lo = new Vector2(b.x + (mir ? -b.w / 2 : b.w / 2), b.y - b.h / 2);
+                if (interactive) { var z = go.AddComponent<Zipline>(); z.a = hi; z.b = lo; }
+                else
+                {
+                    var lr = go.AddComponent<LineRenderer>(); lr.positionCount = 2; lr.useWorldSpace = true;
+                    lr.SetPosition(0, hi); lr.SetPosition(1, lo); lr.startWidth = lr.endWidth = 0.1f;
+                    lr.material = new Material(Shader.Find("Sprites/Default")); lr.startColor = lr.endColor = new Color(0.9f, 0.8f, 0.3f);
+                }
+                break;
+            }
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -490,6 +506,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Wind:     return new Vector2(2.5f, 8f);
             case BlockType.Crumble:  return new Vector2(3f, 0.5f);
             case BlockType.Coin:     return new Vector2(0.8f, 0.8f);
+            case BlockType.Zipline:  return new Vector2(12f, 5f);
         }
         return new Vector2(2f, 1f);
     }

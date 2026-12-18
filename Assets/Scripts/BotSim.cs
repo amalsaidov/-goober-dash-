@@ -29,6 +29,7 @@ public class BotSim : MonoBehaviour
         }
         Application.runInBackground = true;
         yield return new WaitForSecondsRealtime(1f);
+        if (args.Contains("-mechtest")) { yield return MechTest(); Application.Quit(); yield break; }
         var maps = DefaultLevels.Parkour();
         for (int m = 0; m < maps.Count; m++)
         {
@@ -62,4 +63,63 @@ public class BotSim : MonoBehaviour
         Debug.Log("[BOTSIM] done");
         Application.Quit();
     }
+
+    // ── scripted "human" checks of the human-only mechanics (wind, zipline, crumble, ice, coins) ──
+    RacePlayer _hp; Rigidbody2D _hrb; PlayerController _hpc;
+    IEnumerator StartMap(string id)
+    {
+        var lvl = DefaultLevels.Parkour().First(m => m.level.name.ToLower().Contains(id)).level;
+        UIManager.Instance?.HideMainMenu();
+        CustomMapRace.Apply(lvl);
+        yield return null;
+        DifficultyManager.Instance.Select((DifficultyManager.Diff)0);
+        yield return new WaitUntil(() => RaceManager.Instance != null && RaceManager.Instance.IsRacing);
+        Time.captureDeltaTime = 1f / 60f;
+        foreach (var r in FindObjectsByType<RacePlayer>(FindObjectsSortMode.None)) if (r.isHuman) _hp = r;
+        _hrb = _hp.GetComponent<Rigidbody2D>(); _hpc = _hp.GetComponent<PlayerController>();
+        if (TouchControlsOverlay.Instance != null) TouchControlsOverlay.Instance.enabled = false;
+        foreach (var ai in FindObjectsByType<AIPlayer>(FindObjectsSortMode.None)) ai.gameObject.SetActive(false);
+    }
+    void Put(float x, float y) { _hrb.position = new Vector2(x, y); _hp.transform.position = new Vector3(x, y, 0); _hrb.linearVelocity = Vector2.zero; }
+    void SetIn(bool r, bool l) { TouchInput.moveRight = r; TouchInput.moveLeft = l; }
+    IEnumerator Jump() { TouchInput.jumpDown = true; TouchInput.jumpHeld = true; yield return null; TouchInput.jumpDown = false; yield return new WaitForSeconds(0.25f); TouchInput.jumpHeld = false; }
+    IEnumerator Wait(float s, System.Action<Vector2> each = null) { float t = 0; while (t < s) { t += Time.deltaTime; each?.Invoke(_hrb.position); yield return null; } }
+
+    IEnumerator MechTest()
+    {
+        // 1) PILGRIMAGE: wind → peak → zipline → finish
+        yield return StartMap("pilgrimage");
+        Put(135.2f, 40.9f); yield return Wait(0.4f);
+        float maxY = 0; yield return Jump();
+        yield return Wait(1.6f, p => maxY = Mathf.Max(maxY, p.y));
+        Debug.Log($"[MECH] wind: maxY={maxY:F1} now={_hrb.position}");
+        SetIn(true, false); yield return Wait(0.15f); yield return Jump(); yield return Wait(0.85f); SetIn(false, false); yield return Wait(0.5f);
+        Debug.Log($"[MECH] after drift right: {_hrb.position} grounded={_hpc.IsGrounded} (peak top 52, x>140 expected)");
+        Put(160f, 52.9f); yield return Wait(0.3f);
+        SetIn(true, false); yield return Wait(0.6f);
+        yield return Jump();
+        float minX = 999, lastY = 0; bool rode = false;
+        yield return Wait(4.5f, p => { if (p.x > 170 && p.y > 40) rode = true; lastY = p.y; });
+        SetIn(false, false);
+        Debug.Log($"[MECH] zipline: rode={rode} pos={_hrb.position} finished={_hp.hasFinished} coinsRace={CoinsRace()}");
+        RaceManager.Instance.ReturnToMainMenu(); yield return new WaitForSecondsRealtime(0.5f);
+
+        // 2) CAVERNS: crumble + ice + shaft wind
+        yield return StartMap("caverns");
+        Put(23f, 46.2f); yield return Wait(0.3f);
+        float y0 = _hrb.position.y; yield return Wait(0.4f); float y1 = _hrb.position.y; yield return Wait(0.6f);
+        Debug.Log($"[MECH] crumble: y at 0.3s={y0:F2} 0.7s={y1:F2} 1.3s={_hrb.position.y:F2} (should stand, then fall/respawn)");
+        Put(26f, 52.9f); yield return Wait(0.3f);
+        SetIn(true, false); yield return Wait(1.0f); float xr = _hrb.position.x; float vx = _hrb.linearVelocity.x; SetIn(false, false);
+        yield return Wait(1.2f);
+        Debug.Log($"[MECH] ice: v at release={vx:F1}, slid {_hrb.position.x - xr:F2} units after release (normal ground: ~0)");
+        Put(69f, 37.5f); yield return Wait(0.1f);
+        maxY = 0; yield return Wait(2.5f, p => maxY = Mathf.Max(maxY, p.y));
+        Debug.Log($"[MECH] shaft wind: maxY={maxY:F1} pos={_hrb.position} coinsRace={CoinsRace()}");
+        SetIn(true, false); yield return Wait(0.5f); yield return Jump(); yield return Wait(1.0f); SetIn(false, false);
+        Debug.Log($"[MECH] shaft exit: {_hrb.position} (tunnel x 74..82, floor 56)");
+        RaceManager.Instance.ReturnToMainMenu(); yield return new WaitForSecondsRealtime(0.5f);
+        Debug.Log("[MECH] done");
+    }
+    static int CoinsRace() { var f = typeof(CoinHud).GetField("_race", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static); return f != null ? (int)f.GetValue(null) : -1; }
 }

@@ -112,7 +112,7 @@ saw(101,58.3,1.6,2.0); saw(110,58.0,1.4,2.4)
 fill(120,124,53,54)                                  # catches the upper route, drop to ledge B side
 
 # ── NEW MECHANICS: updraft in the shaft (human shortcut) + sakura coins (risky lines pay)
-wind(68.1,69.9,36,59)
+wind(68.1,69.9,36,56)                               # top 56: the rider overshoots ~2.4 → head stays under the 60 ceiling
 for y in (42,47,52,56.5): coin(69,y)
 for x,y in [(74,65),(71,67.4),(64,65.2),(40,53.2),(30,53.2),(11.5,50.4),(23,46.4),(14,45.8),
             (97,58.4),(105.5,58.6),(114.5,58.2),(119,48),(100,13),(88.5,10.6),(35,7.2),(15,7.2),(133,40),(129.5,42.4)]:

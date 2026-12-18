@@ -8,7 +8,8 @@ def fill(x0,x1,y0,y1,v=True):
 def carve(x0,x1,y0,y1): fill(x0,x1,y0,y1,False)
 extra=[]
 def B(t,x,y,w,h,**k): extra.append(dict(type=t,x=x,y=y,w=w,h=h,speed=k.get('speed',2.0),distance=k.get('distance',3.2),colorHex=""))
-GROUND,PLAT,MOVH,MOVV,BOUNCE,SPEED,WALL,KILL,CP,FIN,ROPE,SAW,WIND,CRUMBLE,COIN=range(15)
+GROUND,PLAT,MOVH,MOVV,BOUNCE,SPEED,WALL,KILL,CP,FIN,ROPE,SAW,WIND,CRUMBLE,COIN,ZIP=range(16)
+def zipline(hx,hy,lx,ly): B(ZIP,(hx+lx)/2,(hy+ly)/2,abs(lx-hx),hy-ly,speed=(2.0 if lx>hx else -2.0))
 def coin(x,y): B(COIN,x,y,0.8,0.8)
 def wind(x0,x1,y0,y1,lift=13.0): B(WIND,(x0+x1)/2,(y0+y1)/2,x1-x0,y1-y0,speed=lift)
 def spikes(x0,x1,y): B(KILL,(x0+x1)/2,y+0.3,x1-x0-0.2,0.6)
@@ -97,6 +98,11 @@ for x,y in [(115,47),(115,50.6),(118,51.4),(121,51),(124,50),(127,47.4)]: coin(x
 for x,y in [(9.5,11.2),(20,11.4),(30,11.6),(51,19.4),(64,19.4),(70,19.4),(76,19.2),(59,5.6),(64.5,5.6),
             (110,30.2),(122,15.6),(132,15.4),(171.5,14.6),(178.5,14.6)]:
     coin(x,y)
+
+# ── SECRET ROUTE: jump into the updraft at the end of the bamboo → the peak → zipline straight to the finish
+wind(134.4,136,43,58)
+zipline(163.5,54.8,195,23)
+for x,y in [(138,54.6),(146,53.4),(152,53.4),(158,53.4),(171,45.5),(179,37.4),(187,29.4)]: coin(x,y)
 
 # ── frame
 B(WALL,-0.275,25,0.55,50); B(WALL,196.275,27,0.55,54)

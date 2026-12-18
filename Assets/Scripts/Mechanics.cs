@@ -300,3 +300,94 @@ public static class CoinHud
         }
     }
 }
+
+/// Zipline: a cable from a high anchor A to a low anchor B. Touch it mid-air → you hang under it and
+/// ride down, speeding up; JUMP lets go early (with a hop), at the end you fly off with the ride's speed.
+/// Human player only (like ropes).
+public class Zipline : MonoBehaviour
+{
+    public Vector2 a, b;                       // a = high end, b = low end (world)
+    const float GRAB_R = 0.8f, HANG = 1.05f, V0 = 6f, ACC = 9f, VMAX = 17f;
+    PlayerController _pc; Rigidbody2D _rb;
+    bool _held; float _s, _v, _cool, _prevG; Transform _handle;
+
+    void Start()
+    {
+        var lr = gameObject.AddComponent<LineRenderer>();
+        lr.positionCount = 2; lr.useWorldSpace = true; lr.SetPosition(0, a); lr.SetPosition(1, b);
+        lr.startWidth = lr.endWidth = 0.09f;
+        lr.material = new Material(Shader.Find("Sprites/Default"));
+        lr.startColor = lr.endColor = new Color(0.2f, 0.18f, 0.24f); lr.sortingOrder = 4;
+        Post(a); Post(b);
+        var h = new GameObject("Handle"); h.transform.SetParent(transform, false);
+        var sr = h.AddComponent<SpriteRenderer>();
+        sr.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 1f), 4f);
+        sr.color = new Color(0.95f, 0.75f, 0.2f); sr.sortingOrder = 5;
+        h.transform.localScale = new Vector3(0.5f, 0.5f, 1f);
+        _handle = h.transform; _handle.position = a + (b - a).normalized * 0.6f;
+        foreach (var r in FindObjectsByType<RacePlayer>(FindObjectsSortMode.None))
+            if (r.isHuman) { _pc = r.GetComponent<PlayerController>(); _rb = r.GetComponent<Rigidbody2D>(); }
+    }
+
+    void Post(Vector2 p)
+    {
+        var go = new GameObject("Post"); go.transform.SetParent(transform, false);
+        go.transform.position = new Vector3(p.x, p.y - 0.9f, 0.05f);
+        go.transform.localScale = new Vector3(0.28f, 2.1f, 1f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+        sr.color = new Color(0.45f, 0.28f, 0.16f); sr.sortingOrder = -1;
+    }
+
+    void Update()
+    {
+        if (!_held || _pc == null) return;
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        if ((kb != null && kb.spaceKey.wasPressedThisFrame) || TouchInput.jumpDown) Release(true);
+    }
+
+    void FixedUpdate()
+    {
+        _cool -= Time.fixedDeltaTime;
+        if (_pc == null || _rb == null || !_pc.isActiveAndEnabled) return;
+        var rm = RaceManager.Instance; bool racing = rm == null || rm.IsRacing;
+        Vector2 ab = b - a; float len = ab.magnitude; Vector2 dir = ab / len;
+        if (!_held)
+        {
+            if (!racing || _cool > 0f || _pc.IsGrounded || !_pc.canControl) return;
+            Vector2 grab = _rb.position + Vector2.up * HANG;                 // hands above the head
+            float t = Mathf.Clamp01(Vector2.Dot(grab - a, ab) / ab.sqrMagnitude);
+            if (t < 0.97f && Vector2.Distance(grab, a + ab * t) < GRAB_R)
+            {
+                _held = true; _s = t * len; _v = Mathf.Max(V0, Vector2.Dot(_rb.linearVelocity, dir));
+                _pc.canControl = false; _prevG = _rb.gravityScale; _rb.gravityScale = 0f;
+            }
+            return;
+        }
+        if (!racing || !_pc.gameObject.activeInHierarchy) { Release(false); return; }
+        Vector2 want = a + dir * _s + Vector2.down * HANG;
+        if (Vector2.Distance(_rb.position, want) > 2.5f) { Release(false); return; }   // respawned away
+        float dt = Time.fixedDeltaTime;
+        _v = Mathf.Min(VMAX, _v + ACC * Mathf.Max(0.3f, -dir.y) * dt);
+        _s += _v * dt;
+        _handle.position = a + dir * Mathf.Min(_s, len);
+        if (_s >= len) { _s = len; Release(false); return; }
+        Vector2 next = a + dir * _s + Vector2.down * HANG;
+        _rb.linearVelocity = (next - _rb.position) / dt;
+    }
+
+    void Release(bool jump)
+    {
+        if (!_held) return;
+        _held = false; _cool = 0.6f;
+        _rb.gravityScale = _prevG;
+        Vector2 dir = (b - a).normalized;
+        Vector2 v = dir * _v; if (jump) v.y += 8f; else v.y = Mathf.Max(v.y, -4f);
+        _rb.linearVelocity = new Vector2(Mathf.Clamp(v.x, -16f, 16f), Mathf.Clamp(v.y, -10f, 18f));
+        _pc.canControl = RaceManager.Instance == null || RaceManager.Instance.IsRacing;
+        _pc.RefillAirJump();
+        _handle.position = a + dir * 0.6f;
+    }
+
+    void OnDisable() { if (_held) Release(false); }
+}

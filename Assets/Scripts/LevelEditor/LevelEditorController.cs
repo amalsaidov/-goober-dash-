@@ -114,6 +114,7 @@ public class LevelEditorController : MonoBehaviour
             case BlockType.Wind:       return new Color(0.65f, 0.95f, 0.88f);   // wind mint
             case BlockType.Crumble:    return new Color(0.80f, 0.62f, 0.45f);   // cracked sand
             case BlockType.Coin:       return new Color(1f, 0.80f, 0.25f);      // gold
+            case BlockType.Zipline:    return new Color(0.95f, 0.75f, 0.20f);   // cable handle
             default:                   return C_BgRaised;
         }
     }
@@ -906,9 +907,9 @@ public class LevelEditorController : MonoBehaviour
         phrt.anchoredPosition = new Vector2(16, -14);
         palHdr.fontSize = 18; palHdr.color = C_TextSec; palHdr.fontStyle = FontStyle.Bold;
 
-        string[] names = { "Ground", "Platform", "Move H", "Move V", "Bounce", "Speed", "Wall", "Kill", "Checkpt", "Finish", "Rope", "Saw", "Wind", "Crumble", "Coin" };
+        string[] names = { "Ground", "Platform", "Move H", "Move V", "Bounce", "Speed", "Wall", "Kill", "Checkpt", "Finish", "Rope", "Saw", "Wind", "Crumble", "Coin", "Zipline" };
         BlockType[] types = { BlockType.Ground, BlockType.Platform, BlockType.MovingH, BlockType.MovingV, BlockType.Bounce, BlockType.Speed, BlockType.Wall, BlockType.Kill, BlockType.Checkpoint, BlockType.Finish,
-                              BlockType.Rope, BlockType.Saw, BlockType.Wind, BlockType.Crumble, BlockType.Coin };
+                              BlockType.Rope, BlockType.Saw, BlockType.Wind, BlockType.Crumble, BlockType.Coin, BlockType.Zipline };
         float py = -50;
         for (int i = 0; i < names.Length; i++)
         {
