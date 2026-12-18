@@ -273,7 +273,7 @@ public class NavGraph
             if (b.y < a.y - 0.5f && y - halfH > b.y + 0.1f)
                 tgt = dir > 0 ? Mathf.Max(tgt, a.x1 + halfW + 0.5f) : Mathf.Min(tgt, a.x0 - halfW - 0.5f);
             // while still below the target's top, wait at its lip instead of running under it (you can't jump up through a platform)
-            if (y - halfH < b.y + 0.1f) { float lip = dir > 0 ? b.x0 - halfW - 0.12f : b.x1 + halfW + 0.12f; tgt = dir > 0 ? Mathf.Min(tgt, lip) : Mathf.Max(tgt, lip); }
+            if (y - halfH < b.y + 0.1f) { float lip = dir > 0 ? b.x0 - halfW - 0.45f : b.x1 + halfW + 0.45f; tgt = dir > 0 ? Mathf.Min(tgt, lip) : Mathf.Max(tgt, lip); }
             float vx = Mathf.Abs(tgt - x) < 0.05f ? 0f : Mathf.Sign(tgt - x) * runSpeed;
             if (!usedAir && vy < 1.5f) { vy = airJumpV; usedAir = true; }
             vy -= gravity * dt; vy = Mathf.Max(vy, -24f);

@@ -258,8 +258,17 @@ public static class DefaultLevels
         _parkour = new List<ParkourMap>();
         void M(string n, int seed, MapGen.Diff d, string theme, string plan) => _parkour.Add(new ParkourMap { level = MapGen.Generate(n, seed, d, plan, theme), diff = d });
         // Five different shapes: switchbacks, spiral, wells, a climb to a rooftop finish, a long gauntlet.
-        M("Moonlit Bridge",  1101, MapGen.Diff.Easy,   "night",
-          "R:rope,ninja,pits,stairs,spikes,pits | T | L:pits,sprint,pillars,pits,stairs,pits | W | L:pits,spikes,stairs");
+        // Hand-designed maps (Docs/handmaps/*.py → Resources/Maps/*.json). Kris 2026-12-18: maps are made by hand now.
+        var hand = Resources.Load<TextAsset>("Maps/pilgrimage");
+        if (hand != null)
+        {
+            var lv = JsonUtility.FromJson<LevelData>(hand.text);
+            lv.name = "Sakura Pilgrimage";
+            _parkour.Add(new ParkourMap { level = lv, diff = MapGen.Diff.Normal });
+        }
+        else
+            M("Moonlit Bridge",  1101, MapGen.Diff.Easy,   "night",
+              "R:rope,ninja,pits,stairs,spikes,pits | T | L:pits,sprint,pillars,pits,stairs,pits | W | L:pits,spikes,stairs");
         // (Kris 2026-12-18: keep ONE map until we design better ones together)
         // M("Sunset Rooftops", 2202, MapGen.Diff.Normal, "sunset",
         //   "R:rope,ninja,stairs,pillars,pits,bounce | T | L:spikes,pits,pillars,sprint,pits | T | R:pillars,climb,pits,spikes,stairs,pits,pillars");
