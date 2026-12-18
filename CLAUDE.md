@@ -61,6 +61,10 @@ layered mountains, wet reflective stone. Deep night-blue + sakura-pink + warm la
 - **Data layer**: `Scripts/Data/Repositories.cs` (`Repos.Maps/Profile/Config`, local impls now, async callback API) + `Docs/BACKEND_CONTRACT.md` for the future backend/admin panel.
 - Camera: SmoothDamp + rigidbody interpolation on all racers; no landing shake. Petals live in camera space.
 
+## Visual check without a phone (2026-12-18)
+- `Editor/ShotTest.Shoot`: `SHOTS="caverns:72,64;castle:60,30,26" SHOTDIR=dir Unity -batchmode -quit -projectPath … -executeMethod ShotTest.Shoot` (NO -nographics) → PNG per `map:x,y[,orthoSize]` with the zone backdrop.
+- Zone dressing = `LevelEditor/ZoneDressing.cs` (visual only: shade texture, caps, hangers, props, glows) + zone rock textures `Textures/stone_<family>.png`; art from `~/goober-diag/decor/gen_decor.py` (atlas `Resources/Decor/decor_atlas.png/json`).
+
 ## Tech stack / architecture
 - **Unity 6000.0.79f1**, URP, **new Input System only** (`activeInputHandler=1`).
 - The **entire gameplay scene is generated in code** by `Assets/Editor/SceneSetup.cs` (`[InitializeOnLoad]`).
