@@ -30,10 +30,80 @@ public class CameraBackdrop : MonoBehaviour
         }
     }
 
+    // ── per-zone backdrops (hand maps): two overlay children cross-fade over the map's base backdrop ──
+    SpriteRenderer[] _ov; int _ovActive = -1; string _zoneTheme; float _zoneCheckT;
+    static readonly System.Collections.Generic.Dictionary<string, Sprite> _zoneSprites = new System.Collections.Generic.Dictionary<string, Sprite>();
+    static string BgFor(string theme)
+    {
+        switch (theme)
+        {
+            case "ice": return "zone_ice";
+            case "crimson": return "zone_crimson";
+            case "grotto": case "bamboo": return "zone_grotto";
+            case "mine": case "cellar": case "cave": return "zone_mine";
+            case "sakura": return "zone_sakura";
+        }
+        return null;
+    }
+    Sprite ZoneSprite(string file)
+    {
+        if (_zoneSprites.TryGetValue(file, out var sp) && sp != null) return sp;
+        var tex = Resources.Load<Texture2D>("Backgrounds/" + file);
+        if (tex == null || _sr == null || _sr.sprite == null) return null;
+        tex.filterMode = FilterMode.Point; tex.wrapMode = TextureWrapMode.Clamp;
+        float ppu = tex.width / Mathf.Max(0.01f, _sr.sprite.bounds.size.x);   // same world size as the base backdrop
+        sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
+        _zoneSprites[file] = sp;
+        return sp;
+    }
+    void UpdateZone(Vector3 camPos)
+    {
+        var zones = RuntimeLevelBuilder.CurrentZones;
+        _zoneCheckT -= Time.deltaTime;
+        if (_zoneCheckT <= 0f)
+        {
+            _zoneCheckT = 0.25f;
+            string file = null;
+            if (zones != null)
+                foreach (var z in zones)
+                    if (camPos.x >= z.x0 && camPos.x <= z.x1 && camPos.y >= z.y0 && camPos.y <= z.y1) { file = BgFor(z.theme); break; }
+            if (file != _zoneTheme)
+            {
+                _zoneTheme = file;
+                if (_ov == null)
+                {
+                    _ov = new SpriteRenderer[2];
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var go = new GameObject("ZoneBackdrop" + i);
+                        go.transform.SetParent(transform, false);
+                        _ov[i] = go.AddComponent<SpriteRenderer>();
+                        _ov[i].sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 1 + i;
+                        _ov[i].color = new Color(0.82f, 0.82f, 0.86f, 0f);
+                    }
+                }
+                int next = _ovActive == 0 ? 1 : 0;
+                var spr = file != null ? ZoneSprite(file) : null;
+                if (spr != null) { _ov[next].sprite = spr; _ovActive = next; _ov[next].sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 2; _ov[1 - next].sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 1; }
+                else _ovActive = -1;
+            }
+        }
+        if (_ov == null) return;
+        for (int i = 0; i < 2; i++)
+        {
+            var c = _ov[i].color;
+            float target = i == _ovActive ? 1f : (_ovActive >= 0 ? c.a : 0f);   // the old one stays under the new until covered
+            if (_ovActive >= 0 && i != _ovActive && _ov[_ovActive].color.a >= 0.99f) target = 0f;
+            c.a = Mathf.MoveTowards(c.a, target, Time.deltaTime * 1.6f);
+            _ov[i].color = c;
+        }
+    }
+
     void LateUpdate()
     {
         if (_cam == null) { _cam = Camera.main; if (_cam == null) return; }
         var p = _cam.transform.position;
+        UpdateZone(p);
         if (!_hasOrigin) { _origin = p; _hasOrigin = true; }
 
         transform.position = new Vector3(p.x, p.y, 9f);   // far layer; sortingOrder gives depth

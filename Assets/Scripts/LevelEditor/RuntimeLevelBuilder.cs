@@ -99,6 +99,8 @@ public static class RuntimeLevelBuilder
 
     // Per-zone rock tint (hand maps carry zones; rock rectangles are split at zone borders by the map scripts).
     static System.Collections.Generic.List<ZoneData> _zones;
+    /// Zones of the level being played (camera backdrop switches per zone).
+    public static System.Collections.Generic.List<ZoneData> CurrentZones;
     /// Stone overlay for a rock block, cut at zone borders so each piece gets its zone's tint
     /// (the collider stays one piece: seams in colliders snag runners).
     static bool ZonedStone(Transform parent, BlockData b)
@@ -186,6 +188,7 @@ public static class RuntimeLevelBuilder
         if (interactive && Object.FindAnyObjectByType<SakuraPetals>() == null) AddAmbience(root.transform);
 
         _zones = level.zones;
+        if (interactive) CurrentZones = level.zones;
         foreach (var b in level.blocks)
             BuildBlock(root.transform, b, interactive);
         _zones = null;
