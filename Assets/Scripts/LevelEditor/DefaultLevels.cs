@@ -259,13 +259,13 @@ public static class DefaultLevels
         void M(string n, int seed, MapGen.Diff d, string theme, string plan) => _parkour.Add(new ParkourMap { level = MapGen.Generate(n, seed, d, plan, theme), diff = d });
         // Five different shapes: switchbacks, spiral, wells, a climb to a rooftop finish, a long gauntlet.
         M("Moonlit Bridge",  1101, MapGen.Diff.Easy,   "night",
-          "R:pits,stairs,spikes,pits | T | L:pits,sprint,pillars,pits,stairs,pits | W | L:pits,spikes,stairs");
+          "R:rope,pits,stairs,spikes,pits | T | L:pits,sprint,pillars,pits,stairs,pits | W | L:pits,spikes,stairs");
         M("Sunset Rooftops", 2202, MapGen.Diff.Normal, "sunset",
-          "R:stairs,pillars,pits,bounce | T | L:spikes,pits,pillars,sprint,pits | T | R:pillars,climb,pits,spikes,stairs,pits,pillars");
+          "R:rope,stairs,pillars,pits,bounce | T | L:spikes,pits,pillars,sprint,pits | T | R:pillars,climb,pits,spikes,stairs,pits,pillars");
         M("Bamboo Well",     3303, MapGen.Diff.Normal, "mist",
-          "R:climb,stairs,pillars | T | L:pits,spikes | W | L:pillars,spikes,pits | T | R:sprint,pits,pillars,spikes,pits,pits | W | R:pits,climb");
+          "R:rope,climb,stairs,pillars | T | L:pits,spikes | W | L:pillars,spikes,pits | T | R:sprint,pits,pillars,spikes,pits,pits | W | R:pits,climb");
         M("Shrine Spiral",   4404, MapGen.Diff.Hard,   "dawn",
-          "R:pits,pillars,spikes,pits | T | L:spikes,pillars,pits,climb,pits | T | R:pillars,spikes,mover,pits,pillars,pits | T | L:spikes,pits,pillars,pits,spikes,pits,pillars");
+          "R:rope,pits,pillars,spikes,pits | T | L:spikes,pillars,pits,climb,pits | T | R:pillars,spikes,mover,pits,pillars,pits | T | L:spikes,pits,pillars,pits,spikes,pits,pillars");
         M("Oni Gauntlet",    5501, MapGen.Diff.Insane, "oni",
           "R:spikes,pillars,climb,spikes | W | R:pillars,mover,spikes | T | L:spikes,pillars,climb,pits,spikes | W | L:pillars,spikes,mover | T | R:spikes,pillars,pits,spikes");
         return _parkour;

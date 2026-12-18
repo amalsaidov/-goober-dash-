@@ -92,6 +92,7 @@ public static class MapGen
             case "sprint":  SpeedSprint(c); break;
             case "bounce":  BounceLedge(c); break;
             case "mover":   MovingCross(c); break;
+            case "rope":    RopeGaps(c); break;
         }
     }
 
@@ -117,6 +118,19 @@ public static class MapGen
         int n = c.I(3, 4 + c.D);
         for (int i = 0; i < n; i++)
             Next(c, c.R(Gap(c) * 0.55f, Gap(c)), c.R(PlatW(c), PlatW(c) + 3f), c.y + c.R(-0.8f, 0.8f), false);
+    }
+
+    /// Wide gaps with a swing rope over each. A strong double-jump still clears them (bots do that),
+    /// but grabbing the rope and letting go at the top of the swing is faster and higher.
+    static void RopeGaps(Ctx c)
+    {
+        int n = c.I(2, 3 + (c.D >= 2 ? 1 : 0));
+        for (int i = 0; i < n; i++)
+        {
+            float gap = c.R(5.0f, 5.6f), mid = c.x + c.dir * gap / 2f;
+            Add(c, BlockType.Rope, mid, c.y + 6.2f - 2.25f, 0.3f, 4.5f);   // anchor 6.2 above, tip 1.7 above the ledge
+            Next(c, gap, c.R(2.6f, 3.6f), c.y + c.R(-0.4f, 0.6f), false);
+        }
     }
 
     static void StairsUp(Ctx c)

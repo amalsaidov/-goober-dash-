@@ -188,6 +188,19 @@ public static class RuntimeLevelBuilder
                 go = Trigger(parent, b, new Color(1f, 1f, 0.3f, interactive ? 0f : 0.20f));   // invisible in play
                 if (interactive) go.AddComponent<Checkpoint>();
                 break;
+            case BlockType.Rope:
+                go = new GameObject("Rope");
+                go.transform.SetParent(parent, false);
+                go.transform.position = new Vector3(b.x, b.y + b.h / 2f, 0f);
+                if (interactive) { var rs = go.AddComponent<RopeSwing>(); rs.length = b.h; }
+                else
+                {   // editor preview: a plain line
+                    var lr = go.AddComponent<LineRenderer>(); lr.positionCount = 2; lr.useWorldSpace = true;
+                    lr.SetPosition(0, go.transform.position); lr.SetPosition(1, go.transform.position + Vector3.down * b.h);
+                    lr.startWidth = lr.endWidth = 0.12f; lr.material = new Material(Shader.Find("Sprites/Default"));
+                    lr.startColor = lr.endColor = new Color(0.72f, 0.52f, 0.3f);
+                }
+                break;
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -298,6 +311,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Kill:     return new Vector2(6f, 4f);
             case BlockType.Checkpoint: return new Vector2(0.4f, 9f);
             case BlockType.Finish:   return new Vector2(0.5f, 12f);
+            case BlockType.Rope:     return new Vector2(0.3f, 4.5f);
         }
         return new Vector2(2f, 1f);
     }

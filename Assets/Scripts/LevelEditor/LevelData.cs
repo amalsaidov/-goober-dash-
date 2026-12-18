@@ -19,7 +19,8 @@ public enum BlockType
     Wall = 6,         // wall-jump surface (Wll)
     Kill = 7,         // kill zone / hazard, respawns player (Kz)
     Checkpoint = 8,   // checkpoint (CP)
-    Finish = 9        // finish line (Fin)
+    Finish = 9,       // finish line (Fin)
+    Rope = 10         // swing rope: anchor at top centre, h = rope length (Rop)
 }
 
 /// <summary>

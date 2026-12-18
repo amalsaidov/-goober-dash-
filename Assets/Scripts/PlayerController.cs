@@ -293,6 +293,7 @@ public class PlayerController : MonoBehaviour
     public void TakeDamage() { }
     public void BounceUp() { rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.8f); }
     public void UpdateSpawnPoint(Vector3 pos) => spawnPoint = pos;
+    public void RefillAirJump() { jumpsRemaining = 1; }   // after letting go of a rope
 
     void Respawn()
     {
