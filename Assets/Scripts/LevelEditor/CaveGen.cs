@@ -83,7 +83,7 @@ public static class CaveGen
                     case "spikes":    w = I(1, 2); break;
                     case "ceilspikes":w = I(3, 5); break;
                     case "low":       w = I(4, 7); break;
-                    case "rope":      w = I(5, 6); break;
+                    case "rope":      w = I(4, 4); break;
                     case "pillars":   w = I(6, 9); break;
                     default:          w = 3; break;
                 }

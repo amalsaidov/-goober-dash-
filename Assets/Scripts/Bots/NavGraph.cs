@@ -223,7 +223,13 @@ public class NavGraph
         {
             Edge bestE = null; float bestT = float.MaxValue;
             // try takeoff points along a
-            for (float tx = a.x0; tx <= a.x1 + 0.01f; tx += Mathf.Max(0.6f, (a.x1 - a.x0) / 6f))
+            // takeoff samples across a, ALWAYS including both edges (a drop must leave from the edge,
+            // and the stepped samples didn't always land on it)
+            float stp = Mathf.Max(0.6f, (a.x1 - a.x0) / 6f);
+            var txs = new List<float>();
+            for (float t0 = a.x0; t0 < a.x1 - 0.05f; t0 += stp) txs.Add(t0);
+            txs.Add(a.x1);
+            foreach (float tx in txs)
             {
                 float edgeX = dir > 0 ? a.x1 : a.x0;
                 if (kind == 0 && Mathf.Abs(tx - edgeX) > 0.01f) continue;   // drops leave from the edge
@@ -234,6 +240,24 @@ public class NavGraph
     }
 
     // Simulate the arc (with full air control toward the target) and see if we land on b.
+    public string LastWhy;
+    /// Debug: why can't a racer get from a to b? (tries every kind/takeoff like TryLink)
+    public string Why(Surface a, Surface b)
+    {
+        var sb = new System.Text.StringBuilder();
+        int dir = (b.x0 + b.x1) * 0.5f > (a.x0 + a.x1) * 0.5f ? 1 : -1;
+        for (int kind = 0; kind <= 2; kind++)
+            for (float tx = a.x0; tx <= a.x1 + 0.01f; tx += Mathf.Max(0.6f, (a.x1 - a.x0) / 6f))
+            {
+                float edgeX = dir > 0 ? a.x1 : a.x0;
+                if (kind == 0 && Mathf.Abs(tx - edgeX) > 0.01f) continue;
+                LastWhy = "miss";
+                if (Flight(a, b, tx, dir, kind, out _, out _)) { sb.Append($" OK k{kind}@{tx:F1}"); continue; }
+                sb.Append($" k{kind}@{tx:F1}:{LastWhy}");
+            }
+        return sb.ToString();
+    }
+
     bool Flight(Surface a, Surface b, float tx, int dir, int kind, out float time, out float landX)
     {
         time = 0; landX = 0;
@@ -254,9 +278,9 @@ public class NavGraph
             // hit something solid on the way (head bump / wall)?
             // the target only counts as "not an obstacle" once we're coming down onto its top —
             // platforms are solid, you can't jump up through them from below
-            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.95f), a.col, b.col)) return false;
-            if ((prev.y - halfH) < b.y - 0.15f && (y - halfH) < b.y - 0.15f && b.col != null && b.col.bounds.Intersects(new Bounds(new Vector3(x, y, b.col.bounds.center.z), new Vector3(halfW * 1.8f, halfH * 1.85f, 10f)))) return false;
-            if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.9f))) return false;
+            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.95f), a.col, b.col)) { LastWhy = $"solid@({x:F1},{y - halfH:F1})"; return false; }
+            if ((prev.y - halfH) < b.y - 0.15f && (y - halfH) < b.y - 0.15f && b.col != null && b.col.bounds.Intersects(new Bounds(new Vector3(x, y, b.col.bounds.center.z), new Vector3(halfW * 1.8f, halfH * 1.85f, 10f)))) { LastWhy = $"under-b@({x:F1},{y - halfH:F1})"; return false; }
+            if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.9f))) { LastWhy = $"kill@({x:F1},{y - halfH:F1})"; return false; }
             if (vy <= 0f && y - halfH <= b.y + 0.05f && prev.y - halfH >= b.y - 0.05f)
             {
                 if (x >= b.x0 - 0.1f && x <= b.x1 + 0.1f)

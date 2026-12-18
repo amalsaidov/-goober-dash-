@@ -66,6 +66,18 @@ public static class NavGraphTest
             var sb = new System.Text.StringBuilder();
             var cur = st; int n = 0;
             while (cur != null && cur.best != null && n++ < 300) { sb.Append($" ({cur.x0:F0}..{cur.x1:F0}@{cur.y:F1} k{cur.best.kind})"); cur = cur.best.to; }
+            var sl = new System.Text.StringBuilder();
+            foreach (var su in g.surfaces) sl.Append($"\n    {(su.cost < float.MaxValue ? "ok" : "XX")} {su.x0:F1}..{su.x1:F1}@{su.y:F2}{(su.goal ? " GOAL" : "")}");
+            Debug.Log("[CAVESURF] " + spec.name + sl);
+            if (spec.name.StartsWith("C"))
+            {
+                NavGraph.Surface sa = null, sbb = null;
+                foreach (var su in g.surfaces) { if (su.y == 0f && su.x0 < 1f) sa = su; if (Mathf.Abs(su.y - 1.67f) < 0.1f) sbb = su; }
+                if (sa != null && sbb != null) Debug.Log("[WHY] " + g.Why(sa, sbb));
+                NavGraph.Surface sc = null; foreach (var su in g.surfaces) if (su.y == 0f && su.x0 > 11f && su.x0 < 12f) sc = su;
+                if (sbb != null && sc != null) Debug.Log("[WHY2] " + g.Why(sbb, sc));
+                Debug.Log($"[EDGES] step best={(sbb?.best != null ? "y" : "n")} ");
+            }
             Debug.Log($"[CAVE] {spec.name} surf={g.surfaces.Count} reach={reach} start={(st != null ? $"{st.x0:F1}..{st.x1:F1}@{st.y:F1} cost={st.cost:F0}" : "none")}\n  PATH:{sb}");
         }
     }
