@@ -391,3 +391,258 @@ public class Zipline : MonoBehaviour
 
     void OnDisable() { if (_held) Release(false); }
 }
+
+/// Floating power-up orb. kind 0 = SHIELD (absorbs one spike/saw hit), 1 = BOOST (2.5 s of extra speed).
+/// Human player only; the orb comes back 8 s after it was taken.
+public class PowerUp : MonoBehaviour
+{
+    public int kind;
+    Vector3 _home; float _gone = -1f; SpriteRenderer _sr; Collider2D _col; Transform _glow;
+    void Start()
+    {
+        _home = transform.position; _sr = GetComponent<SpriteRenderer>(); _col = GetComponent<Collider2D>();
+        var g = new GameObject("glow"); g.transform.SetParent(transform, false); g.transform.localPosition = new Vector3(0, 0, 0.05f);
+        var gs = g.AddComponent<SpriteRenderer>(); gs.sprite = GlowSprite(); gs.sortingOrder = 2;
+        gs.color = kind == 0 ? new Color(0.4f, 0.9f, 1f, 0.45f) : new Color(1f, 0.6f, 0.2f, 0.45f);
+        g.transform.localScale = Vector3.one * 2.2f; _glow = g.transform;
+    }
+    void Update()
+    {
+        if (_gone >= 0f)
+        {
+            _gone += Time.deltaTime;
+            if (_gone > 8f) { _gone = -1f; _sr.enabled = true; _col.enabled = true; _glow.gameObject.SetActive(true); }
+            return;
+        }
+        transform.position = _home + Vector3.up * Mathf.Sin(Time.time * 2.4f + _home.x) * 0.15f;
+        _glow.localScale = Vector3.one * (2.1f + Mathf.Sin(Time.time * 5f) * 0.25f);
+    }
+    void OnTriggerEnter2D(Collider2D other)
+    {
+        if (_gone >= 0f) return;
+        var pc = other.GetComponent<PlayerController>();
+        if (pc == null || !pc.isActiveAndEnabled) return;
+        if (!pc.TryGetComponent<RacerBuffs>(out var buffs)) buffs = pc.gameObject.AddComponent<RacerBuffs>();
+        if (kind == 0) buffs.GiveShield(); else buffs.GiveBoost();
+        _gone = 0f; _sr.enabled = false; _col.enabled = false; _glow.gameObject.SetActive(false);
+    }
+
+    static Sprite _glowSpr; static Sprite[] _orb = new Sprite[2];
+    public static Sprite GlowSprite()
+    {
+        if (_glowSpr != null) return _glowSpr;
+        var t = new Texture2D(32, 32) { wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++)
+            { float r = Mathf.Sqrt((x - 15.5f) * (x - 15.5f) + (y - 15.5f) * (y - 15.5f)) / 16f; t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Pow(Mathf.Max(0, 1 - r), 2))); }
+        t.Apply();
+        return _glowSpr = Sprite.Create(t, new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f), 32f);
+    }
+    public static Sprite OrbSprite(int kind)
+    {
+        if (_orb[kind] != null) return _orb[kind];
+        const int S = 16;
+        var t = new Texture2D(S, S) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        Color rim = kind == 0 ? new Color(0.1f, 0.45f, 0.7f) : new Color(0.7f, 0.25f, 0.05f);
+        Color body = kind == 0 ? new Color(0.45f, 0.9f, 1f) : new Color(1f, 0.62f, 0.15f);
+        Color mark = Color.white, clear = new Color(0, 0, 0, 0);
+        for (int y = 0; y < S; y++) for (int x = 0; x < S; x++)
+        {
+            float dx = x - 7.5f, dy = y - 7.5f, r = Mathf.Sqrt(dx * dx + dy * dy);
+            Color c = clear;
+            if (r < 7.6f) c = rim;
+            if (r < 6.5f) c = body;
+            if (r < 6.5f && dx < -2 && dy > 2 && r > 3.5f) c = Color.Lerp(body, Color.white, 0.6f);
+            if (kind == 0)
+            {   // shield emblem: a little crest
+                bool crest = Mathf.Abs(dx) < 3f - Mathf.Max(0, -dy - 1) * 0.9f && dy < 3f && dy > -4.5f;
+                if (crest && r < 5.5f) c = mark;
+                if (crest && Mathf.Abs(dx) < 0.6f && dy > -3 && dy < 2) c = rim;
+            }
+            else
+            {   // boost emblem: double chevron >>
+                for (int k = 0; k < 2; k++) { float cx = -2.5f + k * 3.2f; if (Mathf.Abs(dx - cx - (2f - Mathf.Abs(dy)) * 0.9f) < 0.8f && Mathf.Abs(dy) < 3.2f) c = mark; }
+            }
+            t.SetPixel(x, y, c);
+        }
+        t.Apply();
+        return _orb[kind] = Sprite.Create(t, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 16f);
+    }
+}
+
+/// Buffs on the human racer: a shield bubble that eats one small hazard (spikes / saw), and a speed boost.
+public class RacerBuffs : MonoBehaviour
+{
+    public bool Shielded => _shield;
+    bool _shield; float _invuln, _boostT; float _baseSpeed = -1f;
+    SpriteRenderer _bubble; PlayerController _pc; Rigidbody2D _rb;
+
+    void Awake() { _pc = GetComponent<PlayerController>(); _rb = GetComponent<Rigidbody2D>(); }
+
+    public void GiveShield()
+    {
+        _shield = true;
+        if (_bubble == null)
+        {
+            var g = new GameObject("ShieldBubble"); g.transform.SetParent(transform, false);
+            g.transform.localPosition = new Vector3(0, 0.15f, -0.05f);
+            _bubble = g.AddComponent<SpriteRenderer>(); _bubble.sprite = PowerUp.GlowSprite(); _bubble.sortingOrder = 6;
+        }
+        _bubble.enabled = true;
+        UIManager.Instance?.ShowMessage("SHIELD!", new Color(0.5f, 0.9f, 1f));
+    }
+
+    public void GiveBoost()
+    {
+        if (_pc == null) return;
+        if (_boostT <= 0f) { _baseSpeed = _pc.moveSpeed; _pc.moveSpeed = Mathf.Min(_pc.moveSpeed + 4.5f, 13.5f); }
+        _boostT = 2.5f;
+        UIManager.Instance?.ShowMessage("BOOST!", new Color(1f, 0.7f, 0.25f));
+    }
+
+    /// Called by a small KillZone: true = the hit was absorbed (no respawn).
+    public bool TryAbsorb()
+    {
+        if (_invuln > 0f) return true;
+        if (!_shield) return false;
+        _shield = false; _invuln = 1.0f;
+        if (_bubble) _bubble.enabled = false;
+        if (_rb) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 13f);   // pop up off the spikes
+        _pc?.RefillAirJump();
+        CameraFollow.Instance?.Shake(0.15f, 0.15f);
+        return true;
+    }
+
+    void Update()
+    {
+        if (_invuln > 0f) _invuln -= Time.deltaTime;
+        if (_bubble != null && _bubble.enabled)
+        {
+            float s = 2.3f + Mathf.Sin(Time.time * 6f) * 0.08f;
+            _bubble.transform.localScale = new Vector3(s / Mathf.Max(0.01f, transform.localScale.x), s / Mathf.Max(0.01f, transform.localScale.y), 1f);
+            _bubble.color = new Color(0.45f, 0.9f, 1f, 0.38f + Mathf.Sin(Time.time * 6f) * 0.06f);
+        }
+        if (_boostT > 0f)
+        {
+            _boostT -= Time.deltaTime;
+            if (_boostT <= 0f && _pc != null && _baseSpeed > 0f) _pc.moveSpeed = _baseSpeed;
+        }
+    }
+
+    /// New race / respawn at start: drop everything.
+    public void Clear()
+    {
+        _shield = false; _invuln = 0f; if (_bubble) _bubble.enabled = false;
+        if (_boostT > 0f && _pc != null && _baseSpeed > 0f) _pc.moveSpeed = _baseSpeed;
+        _boostT = 0f;
+    }
+}
+
+/// Ghost of your best run on each built-in/custom map: records the human while racing; on a new best
+/// finish it is saved (PlayerPrefs); next race a see-through copy of you runs that line.
+public class GhostRun : MonoBehaviour
+{
+    const float DT = 1f / 15f;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Boot() { var go = new GameObject("GhostRun"); DontDestroyOnLoad(go); go.AddComponent<GhostRun>(); }
+
+    bool _wasRacing; float _t0, _acc; string _key; RacePlayer _hp; bool _done;
+    readonly List<Vector3> _rec = new List<Vector3>();      // x, y, facing(+-1)
+    List<Vector3> _ghost; float _ghostTime; SpriteRenderer _gsr; Sprite[] _run; Sprite _jump, _fall, _idle; float _ghostH = 1.9f;
+
+    void Update()
+    {
+        var rm = RaceManager.Instance;
+        bool racing = rm != null && rm.IsRacing && CustomMapRace.Current != null && (!BotSim.Active || BotSim.Mech);
+        if (racing && !_wasRacing) Begin();
+        if (!racing && _wasRacing) End();
+        _wasRacing = racing;
+        if (!racing || _hp == null) return;
+        float t = Time.time - _t0;
+        if (!_done)
+        {
+            _acc += Time.deltaTime;
+            while (_acc >= DT) { _acc -= DT; var p = _hp.transform.TransformPoint(new Vector3(0f, -0.5f, 0f)); var r = _hp.GetComponent<Rigidbody2D>(); _rec.Add(new Vector3(p.x, p.y, r != null && r.linearVelocity.x < -0.1f ? -1 : 1)); }
+            if (_hp.hasFinished) { _done = true; Save(t); }
+        }
+        DriveGhost(t);
+    }
+
+    void Begin()
+    {
+        _hp = null;
+        foreach (var r in FindObjectsByType<RacePlayer>(FindObjectsSortMode.None)) if (r.isHuman) _hp = r;
+        _rec.Clear(); _acc = 0; _done = false; _t0 = Time.time;
+        _key = "ghost_" + CustomMapRace.Current.name;
+        _ghost = Load(_key, out _ghostTime);
+        if (_ghost != null) MakeGhostVisual();
+        else if (_gsr) _gsr.gameObject.SetActive(false);
+    }
+
+    void End() { if (_gsr) _gsr.gameObject.SetActive(false); }
+
+    void Save(float time)
+    {
+        float best = PlayerPrefs.GetFloat(_key + "_t", 1e9f);
+        if (time >= best || _rec.Count < 10) return;
+        var sb = new System.Text.StringBuilder();
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        foreach (var v in _rec) sb.Append(v.x.ToString("F2", ci)).Append(',').Append(v.y.ToString("F2", ci)).Append(',').Append(v.z > 0 ? '1' : '0').Append(';');
+        PlayerPrefs.SetString(_key, sb.ToString()); PlayerPrefs.SetFloat(_key + "_t", time);
+        PlayerPrefs.SetInt(_key + "_hero", CharacterRunner.PlayerChoice); PlayerPrefs.Save();
+        if (best < 1e8f) UIManager.Instance?.ShowMessage($"NEW BEST {time:F1}s  (-{best - time:F1}s)", new Color(1f, 0.85f, 0.3f));
+    }
+
+    static List<Vector3> Load(string key, out float time)
+    {
+        time = PlayerPrefs.GetFloat(key + "_t", 0f);
+        var s = PlayerPrefs.GetString(key, "");
+        if (string.IsNullOrEmpty(s)) return null;
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        var list = new List<Vector3>();
+        foreach (var part in s.Split(';'))
+        {
+            var f = part.Split(','); if (f.Length < 3) continue;
+            list.Add(new Vector3(float.Parse(f[0], ci), float.Parse(f[1], ci), f[2] == "1" ? 1 : -1));
+        }
+        return list.Count > 1 ? list : null;
+    }
+
+    void MakeGhostVisual()
+    {
+        int hero = Mathf.Clamp(PlayerPrefs.GetInt(_key + "_hero", 0), 0, CharacterRunner.SETS.Length - 1);
+        string set = CharacterRunner.SETS[hero];
+        _run = new Sprite[4];
+        for (int i = 0; i < 4; i++) _run[i] = Spr("Characters/" + set + "_" + i);
+        _jump = Spr("Characters/" + set + "_jump") ?? _run[0]; _fall = Spr("Characters/" + set + "_fall") ?? _run[0]; _idle = Spr("Characters/" + set + "_idle") ?? _run[0];
+        if (_gsr == null)
+        {
+            var g = new GameObject("Ghost"); DontDestroyOnLoad(g);
+            _gsr = g.AddComponent<SpriteRenderer>(); _gsr.sortingOrder = 1;
+        }
+        _gsr.gameObject.SetActive(true);
+        _gsr.color = new Color(0.75f, 0.88f, 1f, 0.42f);
+    }
+    static Sprite Spr(string path)
+    {
+        var tex = Resources.Load<Texture2D>(path); if (tex == null) return null;
+        tex.filterMode = FilterMode.Point;
+        return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.0f), 100f);
+    }
+
+    void DriveGhost(float t)
+    {
+        if (_ghost == null || _gsr == null) return;
+        float f = t / DT; int i = Mathf.FloorToInt(f);
+        if (i >= _ghost.Count - 1) { _gsr.gameObject.SetActive(false); return; }   // ghost reached the finish
+        Vector3 a = _ghost[i], b = _ghost[i + 1]; float k = f - i;
+        Vector2 p = Vector2.Lerp(a, b, k); Vector2 v = ((Vector2)b - (Vector2)a) / DT;
+        Sprite s;
+        if (v.y > 2f) s = _jump; else if (v.y < -2f) s = _fall;
+        else if (Mathf.Abs(v.x) > 1f) s = _run[Mathf.FloorToInt(t * 11f) % 4]; else s = _idle;
+        if (s == null) return;
+        _gsr.sprite = s; _gsr.flipX = a.z < 0;
+        float h = s.bounds.size.y; float sc = h > 0.01f ? _ghostH / h : 1f;
+        _gsr.transform.localScale = new Vector3(sc, sc, 1f);
+        _gsr.transform.position = new Vector3(p.x, p.y, 0.1f);   // recorded at the feet (same spot the runner art stands on)
+    }
+}

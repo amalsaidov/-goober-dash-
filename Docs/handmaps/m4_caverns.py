@@ -9,7 +9,7 @@ def fill(x0,x1,y0,y1,v=True):
 def carve(x0,x1,y0,y1): fill(x0,x1,y0,y1,False)
 extra=[]
 def B(t,x,y,w,h,**k): extra.append(dict(type=t,x=x,y=y,w=w,h=h,speed=k.get('speed',2.0),distance=k.get('distance',3.2),colorHex=""))
-GROUND,PLAT,MOVH,MOVV,BOUNCE,SPEED,WALL,KILL,CP,FIN,ROPE,SAW,WIND,CRUMBLE,COIN=range(15)
+GROUND,PLAT,MOVH,MOVV,BOUNCE,SPEED,WALL,KILL,CP,FIN,ROPE,SAW,WIND,CRUMBLE,COIN,ZIP,SHIELD,BOOST=range(18)
 def coin(x,y): B(COIN,x,y,0.8,0.8)
 def crumble(x0,x1,top): B(CRUMBLE,(x0+x1)/2,top-0.25,x1-x0,0.5)
 def wind(x0,x1,y0,y1,lift=13.0): B(WIND,(x0+x1)/2,(y0+y1)/2,x1-x0,y1-y0,speed=lift)
@@ -117,6 +117,9 @@ for y in (42,47,52,56.5): coin(69,y)
 for x,y in [(74,65),(71,67.4),(64,65.2),(40,53.2),(30,53.2),(11.5,50.4),(23,46.4),(14,45.8),
             (97,58.4),(105.5,58.6),(114.5,58.2),(119,48),(100,13),(88.5,10.6),(35,7.2),(15,7.2),(133,40),(129.5,42.4)]:
     coin(x,y)
+
+# power-ups: shields before spike runs, boosts on long sprints
+B(SHIELD,52,53.4,1,1); B(SHIELD,111,48.4,1,1); B(BOOST,127,13.4,1,1); B(BOOST,74.5,59.0,1,1)
 
 # ── frame
 B(WALL,-0.275,36,0.55,72); B(WALL,W+0.275,36,0.55,72)

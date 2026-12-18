@@ -326,6 +326,18 @@ public static class RuntimeLevelBuilder
                 var ccol = go.AddComponent<CircleCollider2D>(); ccol.isTrigger = true; ccol.radius = 0.45f;
                 if (interactive) go.AddComponent<SakuraCoin>();
                 break;
+            case BlockType.Shield:
+            case BlockType.Boost:
+            {
+                go = new GameObject(b.Type.ToString());
+                go.transform.SetParent(parent, false);
+                go.transform.position = b.Pos;
+                int kind = b.Type == BlockType.Shield ? 0 : 1;
+                var osr = go.AddComponent<SpriteRenderer>(); osr.sprite = PowerUp.OrbSprite(kind); osr.sortingOrder = 3;
+                var ocol = go.AddComponent<CircleCollider2D>(); ocol.isTrigger = true; ocol.radius = 0.55f;
+                if (interactive) go.AddComponent<PowerUp>().kind = kind;
+                break;
+            }
             case BlockType.Zipline:
             {
                 go = new GameObject("Zipline");
@@ -507,6 +519,8 @@ public static class RuntimeLevelBuilder
             case BlockType.Crumble:  return new Vector2(3f, 0.5f);
             case BlockType.Coin:     return new Vector2(0.8f, 0.8f);
             case BlockType.Zipline:  return new Vector2(12f, 5f);
+            case BlockType.Shield:
+            case BlockType.Boost:    return new Vector2(1f, 1f);
         }
         return new Vector2(2f, 1f);
     }

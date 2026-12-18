@@ -7,7 +7,7 @@ using UnityEngine;
 /// finished and where each stuck bot was, then quits. Not active in normal play.
 public class BotSim : MonoBehaviour
 {
-    public static bool Active;
+    public static bool Active, Mech;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
     {
@@ -29,7 +29,7 @@ public class BotSim : MonoBehaviour
         }
         Application.runInBackground = true;
         yield return new WaitForSecondsRealtime(1f);
-        if (args.Contains("-mechtest")) { yield return MechTest(); Application.Quit(); yield break; }
+        if (args.Contains("-mechtest")) { Mech = true; yield return MechTest(); Application.Quit(); yield break; }
         var maps = DefaultLevels.Parkour();
         for (int m = 0; m < maps.Count; m++)
         {
@@ -118,6 +118,26 @@ public class BotSim : MonoBehaviour
         Debug.Log($"[MECH] shaft wind: maxY={maxY:F1} pos={_hrb.position} coinsRace={CoinsRace()}");
         SetIn(true, false); yield return Wait(0.5f); yield return Jump(); yield return Wait(1.0f); SetIn(false, false);
         Debug.Log($"[MECH] shaft exit: {_hrb.position} (tunnel x 74..82, floor 56)");
+        RaceManager.Instance.ReturnToMainMenu(); yield return new WaitForSecondsRealtime(0.5f);
+
+        // 3) PILGRIMAGE: shield eats one spike pit, boost speeds up, ghost saved + shown next race
+        PlayerPrefs.DeleteKey("ghost_Sakura Pilgrimage v2"); PlayerPrefs.DeleteKey("ghost_Sakura Pilgrimage v2_t");
+        yield return StartMap("pilgrimage");
+        Put(5f, 11.0f); yield return Wait(0.3f);
+        Debug.Log($"[MECH] shield picked={_hp.TryGetComponent<RacerBuffs>(out var bf) && bf.Shielded}");
+        Put(9.5f, 9.6f); yield return Wait(0.6f);
+        Debug.Log($"[MECH] after spike #1: {_hrb.position} (absorbed if still near x 9.5, not back at start)");
+        yield return Wait(1.2f); Put(20f, 9.6f); yield return Wait(0.6f);
+        Debug.Log($"[MECH] after spike #2 (no shield): {_hrb.position} (respawn expected)");
+        Put(44.6f, 18.9f); yield return Wait(0.2f);
+        SetIn(true, false); float xa = 0; yield return Wait(0.1f); xa = _hrb.position.x; yield return Wait(0.5f);
+        Debug.Log($"[MECH] boost: vx={_hrb.linearVelocity.x:F1} (base 8) moveSpeed={_hpc.moveSpeed:F1}"); SetIn(false, false);
+        Put(191.5f, 20.9f); SetIn(true, false); yield return Wait(1.0f); SetIn(false, false);
+        Debug.Log($"[MECH] finished={_hp.hasFinished} ghostSaved={PlayerPrefs.HasKey("ghost_Sakura Pilgrimage v2")} t={PlayerPrefs.GetFloat("ghost_Sakura Pilgrimage v2_t", -1):F1}");
+        RaceManager.Instance.ReturnToMainMenu(); yield return new WaitForSecondsRealtime(0.5f);
+        yield return StartMap("pilgrimage"); yield return Wait(1.0f);
+        var gh = GameObject.Find("Ghost");
+        Debug.Log($"[MECH] ghost next race: active={gh != null && gh.activeInHierarchy} pos={(gh != null ? gh.transform.position.ToString() : "-")}");
         RaceManager.Instance.ReturnToMainMenu(); yield return new WaitForSecondsRealtime(0.5f);
         Debug.Log("[MECH] done");
     }

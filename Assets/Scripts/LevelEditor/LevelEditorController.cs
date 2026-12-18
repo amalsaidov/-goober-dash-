@@ -115,6 +115,8 @@ public class LevelEditorController : MonoBehaviour
             case BlockType.Crumble:    return new Color(0.80f, 0.62f, 0.45f);   // cracked sand
             case BlockType.Coin:       return new Color(1f, 0.80f, 0.25f);      // gold
             case BlockType.Zipline:    return new Color(0.95f, 0.75f, 0.20f);   // cable handle
+            case BlockType.Shield:     return new Color(0.45f, 0.90f, 1.00f);   // shield cyan
+            case BlockType.Boost:      return new Color(1.00f, 0.55f, 0.15f);   // boost orange
             default:                   return C_BgRaised;
         }
     }
@@ -907,14 +909,14 @@ public class LevelEditorController : MonoBehaviour
         phrt.anchoredPosition = new Vector2(16, -14);
         palHdr.fontSize = 18; palHdr.color = C_TextSec; palHdr.fontStyle = FontStyle.Bold;
 
-        string[] names = { "Ground", "Platform", "Move H", "Move V", "Bounce", "Speed", "Wall", "Kill", "Checkpt", "Finish", "Rope", "Saw", "Wind", "Crumble", "Coin", "Zipline" };
+        string[] names = { "Ground", "Platform", "Move H", "Move V", "Bounce", "Speed", "Wall", "Kill", "Checkpt", "Finish", "Rope", "Saw", "Wind", "Crumble", "Coin", "Zipline", "Shield", "Boost" };
         BlockType[] types = { BlockType.Ground, BlockType.Platform, BlockType.MovingH, BlockType.MovingV, BlockType.Bounce, BlockType.Speed, BlockType.Wall, BlockType.Kill, BlockType.Checkpoint, BlockType.Finish,
-                              BlockType.Rope, BlockType.Saw, BlockType.Wind, BlockType.Crumble, BlockType.Coin, BlockType.Zipline };
+                              BlockType.Rope, BlockType.Saw, BlockType.Wind, BlockType.Crumble, BlockType.Coin, BlockType.Zipline, BlockType.Shield, BlockType.Boost };
         float py = -50;
         for (int i = 0; i < names.Length; i++)
         {
             var t = types[i];
-            var btn = MakeButton(pal.transform, names[i], new Vector2(14, py), new Vector2(PAL_W - 28, 40),
+            var btn = MakeButton(pal.transform, names[i], new Vector2(14, py), new Vector2(PAL_W - 28, 36),
                 () => { tool = Tool.Place; placeType = t; HighlightPalette(); SetStatus("Place: " + names[System.Array.IndexOf(types, t)]); },
                 C_BgRaised);
             var brt = btn.GetComponent<RectTransform>();
@@ -923,7 +925,7 @@ public class LevelEditorController : MonoBehaviour
             PaletteChip(btn, BlockSwatch(t));   // left colour swatch + left-aligned label
             paletteButtons.Add(btn);
             paletteOrder.Add(t);
-            py -= 44;
+            py -= 40;
         }
 
         py -= 10;   // divider gap before the player-start tool

@@ -109,6 +109,7 @@ public class RacePlayer : MonoBehaviour
         _hasCheckpoint = false;
         Teleport(spawnPoint);
         hasFinished = false;
+        if (TryGetComponent<RacerBuffs>(out var buffs)) buffs.Clear();
 
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
