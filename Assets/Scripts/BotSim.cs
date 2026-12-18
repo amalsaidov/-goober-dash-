@@ -21,16 +21,23 @@ public class BotSim : MonoBehaviour
     IEnumerator Start()
     {
         var args = System.Environment.GetCommandLineArgs();
-        int only = -1; int diff = 3;
+        int only = -1; int diff = 3; string res = null;
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (args[i] == "-botsimmap") only = int.Parse(args[i + 1]);
             if (args[i] == "-botsimdiff") diff = int.Parse(args[i + 1]);
+            if (args[i] == "-botsimres") res = args[i + 1];
         }
         Application.runInBackground = true;
         yield return new WaitForSecondsRealtime(1f);
         if (args.Contains("-mechtest")) { Mech = true; yield return MechTest(); Application.Quit(); yield break; }
         var maps = DefaultLevels.Parkour();
+        if (res != null)   // a draft map straight from Resources/Maps (not in the menu yet)
+        {
+            var ta = Resources.Load<TextAsset>("Maps/" + res);
+            maps = new System.Collections.Generic.List<DefaultLevels.ParkourMap> { new DefaultLevels.ParkourMap { level = JsonUtility.FromJson<LevelData>(ta.text), diff = MapGen.Diff.Normal } };
+            only = -1;
+        }
         for (int m = 0; m < maps.Count; m++)
         {
             if (only >= 0 && m != only) continue;
