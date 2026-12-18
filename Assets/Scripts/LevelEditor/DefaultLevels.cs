@@ -259,14 +259,16 @@ public static class DefaultLevels
         void M(string n, int seed, MapGen.Diff d, string theme, string plan) => _parkour.Add(new ParkourMap { level = MapGen.Generate(n, seed, d, plan, theme), diff = d });
         // Five different shapes: switchbacks, spiral, wells, a climb to a rooftop finish, a long gauntlet.
         // Hand-designed maps (Docs/handmaps/*.py → Resources/Maps/*.json). Kris 2026-12-18: maps are made by hand now.
-        var hand = Resources.Load<TextAsset>("Maps/pilgrimage");
-        if (hand != null)
+        foreach (var (file, title) in new[] { ("pilgrimage", "Sakura Pilgrimage"), ("castle", "Oni Castle") })
         {
+            var hand = Resources.Load<TextAsset>("Maps/" + file);
+            if (hand == null) continue;
             var lv = JsonUtility.FromJson<LevelData>(hand.text);
-            lv.name = "Sakura Pilgrimage";
+            lv.name = title;
+            if (file == "castle") lv.theme = "oni";
             _parkour.Add(new ParkourMap { level = lv, diff = MapGen.Diff.Normal });
         }
-        else
+        if (_parkour.Count == 0)
             M("Moonlit Bridge",  1101, MapGen.Diff.Easy,   "night",
               "R:rope,ninja,pits,stairs,spikes,pits | T | L:pits,sprint,pillars,pits,stairs,pits | W | L:pits,spikes,stairs");
         // (Kris 2026-12-18: keep ONE map until we design better ones together)
