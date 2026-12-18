@@ -9,7 +9,10 @@ def fill(x0,x1,y0,y1,v=True):
 def carve(x0,x1,y0,y1): fill(x0,x1,y0,y1,False)
 extra=[]
 def B(t,x,y,w,h,**k): extra.append(dict(type=t,x=x,y=y,w=w,h=h,speed=k.get('speed',2.0),distance=k.get('distance',3.2),colorHex=""))
-GROUND,PLAT,MOVH,MOVV,BOUNCE,SPEED,WALL,KILL,CP,FIN,ROPE,SAW,WIND=range(13)
+GROUND,PLAT,MOVH,MOVV,BOUNCE,SPEED,WALL,KILL,CP,FIN,ROPE,SAW,WIND,CRUMBLE,COIN=range(15)
+def coin(x,y): B(COIN,x,y,0.8,0.8)
+def crumble(x0,x1,top): B(CRUMBLE,(x0+x1)/2,top-0.25,x1-x0,0.5)
+def wind(x0,x1,y0,y1,lift=13.0): B(WIND,(x0+x1)/2,(y0+y1)/2,x1-x0,y1-y0,speed=lift)
 def spikes(x0,x1,y): B(KILL,(x0+x1)/2,y+0.3,x1-x0-0.2,0.6)
 def ceilspikes(x0,x1,y): B(KILL,(x0+x1)/2,y-0.3,x1-x0-0.2,0.6)
 def plat(x0,x1,top): B(PLAT,(x0+x1)/2,top-0.21,x1-x0,0.42)
@@ -26,8 +29,7 @@ fill(84,W,64,68)                                    # hill on the right: not tha
 B(CP,80,66.5,0.4,4.5)
 fill(70,72,64,66)                                   # crate
 carve(62,66,62,64); spikes(62,66,62)                # pit
-fill(57,59,64,67)                                   # tall crate
-carve(50,54,58,64)                                  # the hole into the ice hall
+carve(47,56,58,64)                                  # the hole into the ice hall
 zone("sakura",0,W,58,72)
 
 # ── Z1 ICE HALL x6..58 y32..58: zigzag down (L1 left, L2 right), icicles
@@ -35,7 +37,7 @@ carve(6,58,32,58)
 fill(16,58,51,52)                                   # L1 top 52, run LEFT
 spikes(44,46,52); fill(36,37,52,54); ceilspikes(22,34,58)   # spikes, ice stub, icicles: no double jump
 fill(6,46,44,45)                                    # L2 top 45, run RIGHT
-carve(20,26,44,45); plat(22,24,45)                  # broken ice: hop on the float
+carve(20,26,44,45); crumble(22,24,45)               # broken ice: the float cracks under you
 fill(32,34,45,46); spikes(38,40,45)
 spikes(6,45,32)                                     # floor under L2 is deadly
 B(CP,52,34.5,0.4,4.5)
@@ -44,10 +46,12 @@ zone("ice",6,58,32,58)
 
 # ── Z2 CRIMSON SHAFT x64..74 y32..60: climb UP, saws sweep across
 carve(64,74,32,60)
-for i,top in enumerate([34.5,37,39.5,42,44.5,47,49.5,52,54.5]):
-    if i%2==0: plat(71,74,top)
-    else:      plat(64,67,top)
-saw(69,41,2.6,2.2); saw(69,48.5,2.6,2.6); saw(69,56,2.6,3.0)
+for i in range(7):
+    top=35+i*3                                     # same side = 6 apart (> double jump): you must zigzag
+    if i%2==0: fill(70,74,int(top)-1,int(top))     # rock ledges on the walls (not thin planks: no head-bumps)
+    else:      fill(64,68,int(top)-1,int(top))
+ceilspikes(64,68,43); ceilspikes(70,74,46)              # spiky undersides: don't jump too high
+B(CP,72,42.6,0.4,3)                                 # mid-shaft checkpoint
 carve(74,82,56,60)                                  # exit tunnel at the top, to the right
 B(CP,78,58.5,0.4,4)
 zone("crimson",64,74,32,60)
@@ -59,14 +63,14 @@ plat(93,96,54); plat(99,102,52); plat(105,108,50)   # leaves
 fill(110,121,46,47); spikes(114,116,47)             # ledge A top 47
 B(CP,112,49.5,0.4,4.5)
 plat(123,126,44); plat(128,131,41)                  # leaves
-fill(126,138,36,37); carve(131,135,36,37)           # ledge B with a hole -> mines
+fill(126,138,36,37); carve(130,138,36,37)           # ledge B with a hole -> mines
 spikes(82,126,30)                                   # poison pool
 fill(96,98,30,38); mush(97,38)                      # mushroom island: bounce back up if you fall short
 fill(118,120,30,36); mush(119,36)
 zone("grotto",80,140,30,60)
 
 # ── Z4 MINES y6..18: long run LEFT with steps down
-carve(131,135,18,36)                                # drop shaft
+carve(130,138,18,36)                                # drop shaft
 carve(4,136,12,18); carve(4,96,9,12); carve(4,50,6,9)
 B(CP,128,14.5,0.4,4)
 carve(122,125,10,12); spikes(122,125,10)            # pit
@@ -95,17 +99,24 @@ def bumps(x0,x1,floor,maxh):
     for x in range(x0,x1):
         n=min(PAT[(x*5+3)%len(PAT)],maxh)
         if n: fill(x,x+1,floor,floor+n)
-teeth(6,58,58,2,skip=((48,56),))                     # ice ceiling
+teeth(6,58,58,2,skip=((45,58),))                     # ice ceiling
 teeth(82,138,60,2,skip=((82,124),))                   # grotto ceiling
 fill(6,8,32,58); teeth(8,10,58,3)                    # ice left wall thicker
-bumps(126,138,30,2)                                  # grotto floor right (safe rock)
+bumps(124,130,30,2)                                  # grotto floor right (safe rock)
 # ice: crystal pillar between the ledges + float path alternative
 fill(26,28,45,48); plat(10,13,49)                    # crystal + a high float
 # grotto extras: hanging vines over the leaf gaps, a high mushroom shortcut
 B(ROPE,103.5,57,0.3,4); B(ROPE,126,55,0.3,6)
-mush(88,56)                                          # from the entrance: bounce to the upper leaf route
-plat(95,99,57); plat(103,108,57); plat(112,117,56.5)   # upper leaves (human-only, faster)
+plat(95,99,57); crumble(103,108,57); plat(112,117,56.5)   # upper leaves (faster, saws); the middle one crumbles
+saw(101,58.3,1.6,2.0); saw(110,58.0,1.4,2.4)
 fill(120,124,53,54)                                  # catches the upper route, drop to ledge B side
+
+# ── NEW MECHANICS: updraft in the shaft (human shortcut) + sakura coins (risky lines pay)
+wind(68.1,69.9,36,59)
+for y in (42,47,52,56.5): coin(69,y)
+for x,y in [(74,65),(71,67.4),(64,65.2),(40,53.2),(30,53.2),(11.5,50.4),(23,46.4),(14,45.8),
+            (97,58.4),(105.5,58.6),(114.5,58.2),(119,48),(100,13),(88.5,10.6),(35,7.2),(15,7.2),(133,40),(129.5,42.4)]:
+    coin(x,y)
 
 # ── frame
 B(WALL,-0.275,36,0.55,72); B(WALL,W+0.275,36,0.55,72)

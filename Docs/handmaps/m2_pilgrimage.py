@@ -8,7 +8,9 @@ def fill(x0,x1,y0,y1,v=True):
 def carve(x0,x1,y0,y1): fill(x0,x1,y0,y1,False)
 extra=[]
 def B(t,x,y,w,h,**k): extra.append(dict(type=t,x=x,y=y,w=w,h=h,speed=k.get('speed',2.0),distance=k.get('distance',3.2),colorHex=""))
-GROUND,PLAT,MOVH,MOVV,BOUNCE,SPEED,WALL,KILL,CP,FIN,ROPE=range(11)
+GROUND,PLAT,MOVH,MOVV,BOUNCE,SPEED,WALL,KILL,CP,FIN,ROPE,SAW,WIND,CRUMBLE,COIN=range(15)
+def coin(x,y): B(COIN,x,y,0.8,0.8)
+def wind(x0,x1,y0,y1,lift=13.0): B(WIND,(x0+x1)/2,(y0+y1)/2,x1-x0,y1-y0,speed=lift)
 def spikes(x0,x1,y): B(KILL,(x0+x1)/2,y+0.3,x1-x0-0.2,0.6)
 def ceilspikes(x0,x1,y): B(KILL,(x0+x1)/2,y-0.3,x1-x0-0.2,0.6)
 def plat(x0,x1,top): B(PLAT,(x0+x1)/2,top-0.21,x1-x0,0.42)
@@ -88,6 +90,13 @@ carve(177,180,12,14); spikes(177,180,12)
 fill(182,184,14,16); fill(184,186,14,18); fill(186,196,14,20)
 B(FIN,193,23,0.5,6)
 zone("shrine",164,196,10,40)
+
+# ── NEW MECHANICS: bamboo updraft between the poles → high coin arc → land on the hanging trunk
+wind(114.2,115.8,39,50)
+for x,y in [(115,47),(115,50.6),(118,51.4),(121,51),(124,50),(127,47.4)]: coin(x,y)
+for x,y in [(9.5,11.2),(20,11.4),(30,11.6),(51,19.4),(64,19.4),(70,19.4),(76,19.2),(59,5.6),(64.5,5.6),
+            (110,30.2),(122,15.6),(132,15.4),(171.5,14.6),(178.5,14.6)]:
+    coin(x,y)
 
 # ── frame
 B(WALL,-0.275,25,0.55,50); B(WALL,196.275,27,0.55,54)

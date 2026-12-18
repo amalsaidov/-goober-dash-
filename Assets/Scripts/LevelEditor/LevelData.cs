@@ -21,7 +21,10 @@ public enum BlockType
     Checkpoint = 8,   // checkpoint (CP)
     Finish = 9,       // finish line (Fin)
     Rope = 10,        // swing rope: anchor at top centre, h = rope length (Rop)
-    Saw = 11          // spinning saw blade, sweeps horizontally +-distance at speed (kills)
+    Saw = 11,         // spinning saw blade, sweeps horizontally +-distance at speed (kills)
+    Wind = 12,        // updraft column (w x h): lifts the player, refills the air jump; speed = lift (>=5, else 13)
+    Crumble = 13,     // platform that cracks ~0.55 s after being stood on, comes back after ~2.6 s
+    Coin = 14         // sakura coin pickup (+1 profile coin)
 }
 
 /// <summary>

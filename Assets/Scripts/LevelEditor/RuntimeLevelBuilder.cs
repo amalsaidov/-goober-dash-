@@ -300,6 +300,32 @@ public static class RuntimeLevelBuilder
                 var scc = go.AddComponent<CircleCollider2D>(); scc.isTrigger = true; scc.radius = 0.4f;   // a bit inside the teeth: fair
                 if (interactive) { go.AddComponent<KillZone>(); var sb = go.AddComponent<SawBlade>(); sb.distance = b.distance; sb.speed = b.speed > 0 ? b.speed : 2f; }
                 break;
+            case BlockType.Wind:
+                go = Trigger(parent, b, new Color(0.7f, 1f, 0.92f, interactive ? 0.07f : 0.25f));
+                go.GetComponent<SpriteRenderer>().sortingOrder = -1;
+                if (interactive) { var wc = go.AddComponent<WindColumn>(); if (b.speed >= 5f) wc.strength = b.speed; }
+                break;
+            case BlockType.Crumble:
+                go = Solid(parent, b, new Color(0.55f, 0.4f, 0.3f), true);
+                if (interactive)
+                {
+                    var ct = TexOverlay(parent, b, false, new Color(1f, 0.86f, 0.7f));   // pale sandstone, not wood: reads as "fragile"
+                    if (ct != null) ct.transform.SetParent(go.transform, true);
+                    var cracks = new GameObject("cracks"); cracks.transform.SetParent(go.transform, false);
+                    cracks.transform.localPosition = new Vector3(0, 0, -0.06f);
+                    cracks.transform.localScale = new Vector3(1f, 4f, 1f);   // sprite is 1 x 0.25 → fill the plank's height
+                    var csr = cracks.AddComponent<SpriteRenderer>(); csr.sprite = CrackSprite; csr.sortingOrder = 1;
+                    go.AddComponent<CrumblePlatform>();
+                }
+                break;
+            case BlockType.Coin:
+                go = new GameObject("Coin");
+                go.transform.SetParent(parent, false);
+                go.transform.position = b.Pos;
+                var csr2 = go.AddComponent<SpriteRenderer>(); csr2.sprite = SakuraCoin.CoinSprite; csr2.sortingOrder = 3;
+                var ccol = go.AddComponent<CircleCollider2D>(); ccol.isTrigger = true; ccol.radius = 0.45f;
+                if (interactive) go.AddComponent<SakuraCoin>();
+                break;
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -318,6 +344,24 @@ public static class RuntimeLevelBuilder
         if (onGroundLayer) go.layer = GroundLayer;
         go.AddComponent<BoxCollider2D>();
         return go;
+    }
+
+    static Sprite _crack;
+    /// Dark crack lines drawn over a crumble platform (stretched to the block).
+    static Sprite CrackSprite
+    {
+        get
+        {
+            if (_crack != null) return _crack;
+            var t = new Texture2D(32, 8) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var clear = new Color(0, 0, 0, 0); var dk = new Color(0.18f, 0.1f, 0.06f, 0.9f);
+            for (int y = 0; y < 8; y++) for (int x = 0; x < 32; x++) t.SetPixel(x, y, clear);
+            int[][] lines = { new[] { 5, 7, 6, 5, 7, 3, 6, 1 }, new[] { 15, 7, 14, 6, 16, 4, 15, 2, 17, 0 }, new[] { 25, 7, 26, 5, 24, 4, 25, 2 } };
+            foreach (var l in lines) for (int i = 0; i + 3 < l.Length; i += 2)
+                { int x0 = l[i], y0 = l[i + 1], x1 = l[i + 2], y1 = l[i + 3]; for (int k = 0; k <= 4; k++) t.SetPixel(Mathf.RoundToInt(Mathf.Lerp(x0, x1, k / 4f)), Mathf.RoundToInt(Mathf.Lerp(y0, y1, k / 4f)), dk); }
+            t.Apply();
+            return _crack = Sprite.Create(t, new Rect(0, 0, 32, 8), new Vector2(0.5f, 0.5f), 32f);
+        }
     }
 
     static Sprite _saw;
@@ -443,6 +487,9 @@ public static class RuntimeLevelBuilder
             case BlockType.Finish:   return new Vector2(0.5f, 12f);
             case BlockType.Rope:     return new Vector2(0.3f, 4.5f);
             case BlockType.Saw:      return new Vector2(1.3f, 1.3f);
+            case BlockType.Wind:     return new Vector2(2.5f, 8f);
+            case BlockType.Crumble:  return new Vector2(3f, 0.5f);
+            case BlockType.Coin:     return new Vector2(0.8f, 0.8f);
         }
         return new Vector2(2f, 1f);
     }
