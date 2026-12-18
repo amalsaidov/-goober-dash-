@@ -14,6 +14,9 @@ public class SakuraPetals : MonoBehaviour
 
     void Start()
     {
+        // Kris 2026-12-19: "remove the snow / rain" — no falling particles anywhere.
+        Destroy(gameObject); return;
+#pragma warning disable CS0162
         _cam = Camera.main;
         if (_petal == null) _petal = MakePetal();
 

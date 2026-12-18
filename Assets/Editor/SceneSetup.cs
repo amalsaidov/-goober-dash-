@@ -1647,7 +1647,6 @@ public class SceneSetup : Editor
         KitRow(pg, "Quality",          new[]{"LOW","MED","HIGH","ULTRA"}, SettingButton.SettingId.Quality, ref y);
         KitRow(pg, "Theme",            new[]{"STANDARD","B & W"},   SettingButton.SettingId.Theme,        ref y);
         KitSection(pg, "EFFECTS", ref y);
-        KitRow(pg, "Sakura Petals",    new[]{"OFF","LIGHT","FULL"}, SettingButton.SettingId.Petals,       ref y);
         KitRow(pg, "Debug Overlay",    new[]{"ON","OFF"},           SettingButton.SettingId.DebugOverlay, ref y);
 
         // PLAYER
