@@ -57,7 +57,10 @@ public class CustomMapRace : MonoBehaviour
         RuntimeLevelBuilder.Build(level, true, "CustomTrack");
         System.Array.Sort(racers, (a, b) => a.isHuman.CompareTo(b.isHuman));
         Vector3 s = level.StartPos;
-        for (int i = 0; i < racers.Length; i++) racers[i].SetSpawn(s + new Vector3(0.3f * i, 0.4f, 0f));
+        // the human stands a body-width behind the bot pack (they're solid to each other now)
+        int bi = 0;
+        for (int i = 0; i < racers.Length; i++)
+            racers[i].SetSpawn(racers[i].isHuman ? s + new Vector3(-1.2f, 0.4f, 0f) : s + new Vector3(0.3f * bi++, 0.4f, 0f));
         var cam = Camera.main;
         if (cam != null) cam.transform.position = new Vector3(s.x, s.y + 2f, cam.transform.position.z);
     }

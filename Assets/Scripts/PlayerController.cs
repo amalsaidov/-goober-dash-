@@ -5,6 +5,7 @@ public class PlayerController : MonoBehaviour
 {
     [Header("Movement")]
     public float moveSpeed = 8f;
+    RacerBody _body;
     public float jumpForce = 15f;
 
     [Header("Dash")]
@@ -202,7 +203,12 @@ public class PlayerController : MonoBehaviour
                 // Setting vx=0 removes horizontal fighting against the wall surface.
                 rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
             else
-                rb.linearVelocity = new Vector2(moveInput * moveSpeed, rb.linearVelocity.y);
+            {
+                float ivx = moveInput * moveSpeed;
+                if (_body == null) _body = GetComponent<RacerBody>();
+                if (_body != null) _body.IntentVx = ivx;
+                rb.linearVelocity = new Vector2(ivx + (_body != null ? _body.ExtVx : 0f), rb.linearVelocity.y);
+            }
         }
 
         // Wall slide: gravity still acts, but we cap the fall to a slow glide
@@ -225,6 +231,8 @@ public class PlayerController : MonoBehaviour
         dashCooldownTimer = dashCooldown;
         float dir = sr.flipX ? -1f : 1f;
         rb.linearVelocity = new Vector2(dir * dashForce, rb.linearVelocity.y * 0.5f);
+        if (_body == null) _body = GetComponent<RacerBody>();
+        if (_body != null) _body.IntentVx = dir * dashForce;
         StartCoroutine(DashFlash());
     }
 
@@ -237,28 +245,23 @@ public class PlayerController : MonoBehaviour
         if (isWallSliding)
         {
             // Squish flat against wall, stretch tall — classic wall-cling look
-            transform.localScale = originalScale;
             if (!isBoosted) sr.color = Color.Lerp(BaseColor(), Color.green, 0.45f); // lime tint
         }
         else if (!isGrounded && rb.linearVelocity.y > 0.5f)
         {
-            transform.localScale = originalScale;
             if (!isBoosted) sr.color = BaseColor();
         }
         else if (!isGrounded && rb.linearVelocity.y < -0.5f)
         {
-            transform.localScale = originalScale;
             if (!isBoosted) sr.color = BaseColor();
         }
         else
         {
-            transform.localScale = originalScale;
             if (!isBoosted) sr.color = BaseColor();
         }
 
         if (!wasGrounded && isGrounded)
         {
-            transform.localScale = originalScale;
             float fallSpeed = Mathf.Abs(rb.linearVelocity.y);
             // (no camera shake on landing — it fired on almost every jump and made the screen feel jittery)
         }
@@ -267,7 +270,6 @@ public class PlayerController : MonoBehaviour
     System.Collections.IEnumerator WallJumpFlash()
     {
         sr.color = new Color(0.4f, 1f, 0.5f);
-        transform.localScale = originalScale;
         yield return new WaitForSeconds(0.1f);
         sr.color = BaseColor();
     }
@@ -275,7 +277,6 @@ public class PlayerController : MonoBehaviour
     System.Collections.IEnumerator DoubleJumpFlash()
     {
         sr.color = new Color(1f, 1f, 0.3f);
-        transform.localScale = originalScale;
         yield return new WaitForSeconds(0.12f);
         sr.color = BaseColor();
     }
@@ -283,7 +284,6 @@ public class PlayerController : MonoBehaviour
     System.Collections.IEnumerator DashFlash()
     {
         sr.color = new Color(0.6f, 0.9f, 1f);
-        transform.localScale = originalScale;
         yield return new WaitForSeconds(dashDuration);
         sr.color = BaseColor();
     }

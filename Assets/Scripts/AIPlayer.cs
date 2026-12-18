@@ -7,6 +7,7 @@ public class AIPlayer : MonoBehaviour
     public LayerMask groundLayer;
     [HideInInspector] public bool  canMove  = false;
     [HideInInspector] public float speed    = 6f;
+    RacerBody _body;
     [HideInInspector] public bool  isBoosted = false;
 
     // ── Difficulty-set intelligence parameters ────────────────────────────
@@ -527,6 +528,8 @@ public class AIPlayer : MonoBehaviour
         dashCooldownTimer = Random.Range(dashCooldownMin, dashCooldownMax);
         float dashVel = Mathf.Min(speed * 2.2f, maxVelocity) * (NavActive && _navDir < 0 ? -1f : 1f);
         rb.linearVelocity = new Vector2(dashVel, rb.linearVelocity.y);
+        if (_body == null) _body = GetComponent<RacerBody>();
+        if (_body != null) _body.IntentVx = dashVel;
 
         sr.color = new Color(
             Mathf.Min(baseColor.r + 0.4f, 1f),
@@ -560,7 +563,9 @@ public class AIPlayer : MonoBehaviour
         {
             float navSpeed = _flight != null ? speed * Mathf.Max(1f, _speedMul) : speed * _speedMul * HumanSpeed();   // full speed while executing a jump
             float runVx = NavGraph.Building ? 0f : NavActive ? _navDir * navSpeed : speed * CatchUpBoost();
-            rb.linearVelocity = new Vector2(runVx, rb.linearVelocity.y);
+            if (_body == null) _body = GetComponent<RacerBody>();
+            if (_body != null) _body.IntentVx = runVx;
+            rb.linearVelocity = new Vector2(runVx + (_body != null ? _body.ExtVx : 0f), rb.linearVelocity.y);
         }
 
         float vx = Mathf.Clamp(rb.linearVelocity.x, -maxVelocity, maxVelocity);
