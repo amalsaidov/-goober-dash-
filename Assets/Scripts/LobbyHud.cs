@@ -158,11 +158,16 @@ public class LobbyHud : MonoBehaviour
         if (!has) { if (_mem[i]) _mem[i].SetActive(false); return; }
         if (_mem[i] == null)
         {
-            var go = UI("LH_Member" + i, transform, typeof(RawImage));
+            var go = UI("LH_Member" + i, transform);
             go.transform.SetSiblingIndex(slot.GetSiblingIndex());
-            var shadow = UI("Shadow", go.transform, typeof(RawImage));
-            var sr = RT(shadow); sr.anchorMin = sr.anchorMax = new Vector2(0.5f, 0f); sr.sizeDelta = new Vector2(220, 40);
-            shadow.GetComponent<RawImage>().texture = Resources.Load<Texture2D>("UI/circle_mask"); shadow.GetComponent<RawImage>().color = new Color(0.05f, 0.02f, 0.1f, 0.45f);
+            // the teammate is a full MenuHero (breathing, flutter, weight shift + dust, glances) with THEIR hero/skin
+            var hgo = new GameObject("Hero", typeof(RectTransform)); hgo.SetActive(false);
+            hgo.transform.SetParent(go.transform, false);
+            var hr = (RectTransform)hgo.transform; hr.anchorMin = hr.anchorMax = new Vector2(0.5f, 0f); hr.pivot = new Vector2(0.5f, 0f); hr.sizeDelta = new Vector2(300, 770); hr.anchoredPosition = Vector2.zero;
+            hgo.AddComponent<RawImage>().raycastTarget = false;
+            var mh = hgo.AddComponent<MenuHero>(); mh.keepAspect = true; mh.targetHeight = 770f; mh.rimGlow = true;
+            mh.heroOverride = Mathf.Abs(m.Value.hero) % CharacterRunner.SETS.Length; mh.skinOverride = m.Value.skin;
+            hgo.SetActive(true);
             var tag = UI("Tag", go.transform, typeof(Image)); var tr = RT(tag); tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 1f); tr.pivot = new Vector2(0.5f, 0f); tr.anchoredPosition = new Vector2(0, 14); tr.sizeDelta = new Vector2(240, 96);
             tag.GetComponent<Image>().color = new Color(1, 1, 1, 0); Skin(tag.transform, "hud_tag", new Vector2(220, 80));
             var nm = Label(tag.transform, "", 28, Color.white, TextAnchor.MiddleCenter); nm.name = "Name"; var nr = RT(nm.gameObject); nr.anchorMin = nr.anchorMax = new Vector2(0.5f, 1f); nr.anchoredPosition = new Vector2(-10, -26); nr.sizeDelta = new Vector2(170, 36);
@@ -173,17 +178,10 @@ public class LobbyHud : MonoBehaviour
         var mg = _mem[i]; mg.SetActive(true);
         var srt = (RectTransform)slot;
         var r = RT(mg); r.anchorMin = r.anchorMax = new Vector2(0.5f, 0f); r.pivot = new Vector2(0.5f, 0f);
-        var set = CharacterRunner.SETS[Mathf.Abs(m.Value.hero) % CharacterRunner.SETS.Length];
-        var raw = mg.GetComponent<RawImage>(); raw.raycastTarget = false;
-        if (raw.texture == null || raw.texture.name != set + "_" + m.Value.skin)
-        {
-            var t = Skins.Load("menu_" + set + "_idle", m.Value.skin) ?? Skins.Load(set + "_idle", m.Value.skin) ?? Skins.Load(set + "_0", m.Value.skin);
-            if (t != null) { t.filterMode = FilterMode.Point; raw.texture = t; }
-        }
-        float h = 600f, w = raw.texture != null ? h * raw.texture.width / raw.texture.height : 260f;
-        r.sizeDelta = new Vector2(w, h);
-        r.anchoredPosition = new Vector2(srt.anchoredPosition.x, 112 + Mathf.Sin(Time.time * 2f + i) * 3f);
-        var sh = mg.transform.Find("Shadow") as RectTransform; if (sh) sh.anchoredPosition = new Vector2(0, 4);
+        var hmh = mg.transform.Find("Hero")?.GetComponent<MenuHero>();
+        if (hmh) { hmh.heroOverride = Mathf.Abs(m.Value.hero) % CharacterRunner.SETS.Length; hmh.skinOverride = m.Value.skin; }
+        r.sizeDelta = new Vector2(300, 600);
+        r.anchoredPosition = new Vector2(srt.anchoredPosition.x, 112);
         var nmT = mg.transform.Find("Tag/Name").GetComponent<Text>(); nmT.text = m.Value.name;
         var stT = mg.transform.Find("Tag/State").GetComponent<Text>();
         stT.text = m.Value.ready ? "READY" : "CHOOSING...";

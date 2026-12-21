@@ -12,6 +12,16 @@ public class MenuHero : MonoBehaviour
     public float targetHeight = 0f;
     public bool rimGlow = false;          // true = big animated hero
     public Color glowColor = new Color(233/255f, 30/255f, 99/255f, 0.75f);   // kept for scene compatibility
+    /// Squad teammates in the lobby show THEIR hero/skin, not the local player's (>= 0 = override).
+    public int heroOverride = -1, skinOverride = -1;
+    int HeroIdx => heroOverride >= 0 ? heroOverride : Mathf.Max(0, CharacterRunner.PlayerChoice);
+    int SkinIdx => skinOverride >= 0 ? skinOverride : Skins.Selected;
+
+    // ── "alive" layer (Kris 2026-12-22): shins flutter in gusts, weight shifts with a dust puff, glances aside ──
+    RawImage _shin, _feet; RectTransform _dustRoot;
+    const float CUT_FEET = 0.07f, CUT_SHIN = 0.36f;   // fractions of sprite height: feet | shins | body
+    float _shiftX, _flutter, _gustAt, _gustEnd = -1f, _shiftAt, _lookAt, _lookEnd = -1f;
+    readonly System.Collections.Generic.List<(RawImage img, Vector2 v, float t0)> _dust = new System.Collections.Generic.List<(RawImage, Vector2, float)>();
 
     RawImage _img;        // the component on this object (avatar) / invisible container (hero)
     RawImage _spr, _shadow;
@@ -41,9 +51,9 @@ public class MenuHero : MonoBehaviour
     void Awake() { _img = GetComponent<RawImage>(); }
     void OnEnable() { Refresh(); }
 
-    static Texture2D Load(string n)
+    Texture2D Load(string n)
     {
-        var t = Skins.Load(n, Skins.Selected);
+        var t = Skins.Load(n, SkinIdx);
         if (t != null) { t.filterMode = FilterMode.Point; t.wrapMode = TextureWrapMode.Clamp; }
         return t;
     }
@@ -61,12 +71,70 @@ public class MenuHero : MonoBehaviour
         go.transform.SetParent(transform, false);
         _spr = go.GetComponent<RawImage>(); _spr.raycastTarget = false;
         var rt = _spr.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f); rt.pivot = new Vector2(0.5f, 0f);
+        _shin = Slice("Shins"); _feet = Slice("Feet");
+        var dr = new GameObject("Dust", typeof(RectTransform)); dr.transform.SetParent(transform, false);
+        _dustRoot = (RectTransform)dr.transform; _dustRoot.anchorMin = _dustRoot.anchorMax = new Vector2(0.5f, 0f); _dustRoot.sizeDelta = Vector2.zero;
+        float n0 = CaptureMode.Now + Random.Range(0f, 2f);          // each hero on its own rhythm
+        _gustAt = n0 + Random.Range(2f, 5f); _shiftAt = n0 + Random.Range(3f, 6f); _lookAt = n0 + Random.Range(5f, 9f);
     }
+
+    RawImage Slice(string n)
+    {
+        var go = new GameObject(n, typeof(RectTransform), typeof(RawImage));
+        go.transform.SetParent(transform, false);
+        var r = go.GetComponent<RawImage>(); r.raycastTarget = false;
+        var rt = r.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f); rt.pivot = new Vector2(0.5f, 0f);
+        return r;
+    }
+
+    void Place(RawImage r, Texture2D t, float y0, float y1, float x, float lift, bool flip)
+    {
+        if (r.texture != t) r.texture = t;
+        float W = t.width * _ppu, H = t.height * _ppu;
+        r.rectTransform.sizeDelta = new Vector2(W, H * (y1 - y0));
+        r.rectTransform.anchoredPosition = new Vector2(x, lift + H * y0);
+        r.uvRect = flip ? new Rect(1, y0, -1, y1 - y0) : new Rect(0, y0, 1, y1 - y0);
+    }
+
+    void Puff()
+    {
+        if (_dustRoot == null || _idle == null) return;
+        float w = _idle.width * _ppu;
+        for (int i = 0; i < 5; i++)
+        {
+            var go = new GameObject("p", typeof(RectTransform), typeof(RawImage)); go.transform.SetParent(_dustRoot, false);
+            var img = go.GetComponent<RawImage>(); img.raycastTarget = false; img.color = new Color(0.98f, 0.86f, 0.78f, 0.75f);
+            float px = Mathf.Max(2f, _ppu * Random.Range(1f, 2f));
+            img.rectTransform.sizeDelta = new Vector2(px, px);
+            float side = Random.value < 0.5f ? -1f : 1f;
+            img.rectTransform.anchoredPosition = new Vector2(side * w * Random.Range(0.12f, 0.3f) + _shiftX, Random.Range(0f, 6f));
+            _dust.Add((img, new Vector2(side * Random.Range(14f, 34f), Random.Range(16f, 36f)), CaptureMode.Now));
+        }
+    }
+
+    void TickLife(float now)
+    {
+        // jeans/clothes flutter: shins step ±1 sprite pixel at ~12 Hz during a short gust
+        if (now >= _gustAt) { _gustEnd = now + Random.Range(0.45f, 0.8f); _gustAt = now + Random.Range(3f, 6.5f); }
+        _flutter = (_gustEnd > 0f && now < _gustEnd) ? (((int)(now * 12f) & 1) == 0 ? _ppu : 0f) : 0f;
+        // weight shift: one pixel left/right, with a tiny dust puff at the feet
+        if (now >= _shiftAt) { _shiftX = _shiftX != 0f ? 0f : (Random.value < 0.5f ? -_ppu : _ppu); _shiftAt = now + Random.Range(4f, 8f); Puff(); }
+        // glance aside for a moment
+        if (now >= _lookAt) { _lookEnd = now + Random.Range(1.3f, 2.3f); _lookAt = now + Random.Range(7f, 13f); }
+        for (int i = _dust.Count - 1; i >= 0; i--)
+        {
+            var d = _dust[i]; float a = (now - d.t0) / 0.7f;
+            if (a >= 1f || d.img == null) { if (d.img) Destroy(d.img.gameObject); _dust.RemoveAt(i); continue; }
+            var rt = d.img.rectTransform; rt.anchoredPosition += d.v * Time.unscaledDeltaTime;
+            var c = d.img.color; c.a = 0.75f * (1f - a); d.img.color = c;
+        }
+    }
+    bool Looking(float now) => _lookEnd > 0f && now < _lookEnd;
 
     void Refresh()
     {
-        int c = Mathf.Max(0, CharacterRunner.PlayerChoice);
-        _shown = c; _shownSkin = Skins.Selected;
+        int c = HeroIdx;
+        _shown = c; _shownSkin = SkinIdx;
         var set = CharacterRunner.SETS[c % CharacterRunner.SETS.Length];
         if (_img == null) return;
 
@@ -108,24 +176,33 @@ public class MenuHero : MonoBehaviour
         if (_spr.texture != t) _spr.texture = t;
         // snap to the sprite's pixel grid so motion reads as pixel art, never sub-pixel smear
         lift = Mathf.Round(lift / _ppu) * _ppu;
-        var rt = _spr.rectTransform;
-        rt.sizeDelta = new Vector2(t.width * _ppu, t.height * _ppu);
-        rt.anchoredPosition = new Vector2(0f, lift);
-        _spr.uvRect = flip ? new Rect(1, 0, -1, 1) : new Rect(0, 0, 1, 1);
+        if (_shin != null)
+        {   // three slices: planted feet | fluttering shins | body (weight shift moves all, flutter only the shins)
+            Place(_spr, t, CUT_SHIN, 1f, _shiftX, lift, flip);
+            Place(_shin, t, CUT_FEET, CUT_SHIN, _shiftX + (flip ? -_flutter : _flutter), lift, flip);
+            Place(_feet, t, 0f, CUT_FEET, _shiftX, lift, flip);
+        }
+        else
+        {
+            var rt = _spr.rectTransform;
+            rt.sizeDelta = new Vector2(t.width * _ppu, t.height * _ppu);
+            rt.anchoredPosition = new Vector2(0f, lift);
+            _spr.uvRect = flip ? new Rect(1, 0, -1, 1) : new Rect(0, 0, 1, 1);
+        }
         float w = (_idle != null ? _idle.width : t.width) * _ppu * 1.5f;
         float k = Mathf.Clamp01(1f - lift / (180f));
         _shadow.rectTransform.sizeDelta = new Vector2(w * (0.6f + 0.4f * k), w * 0.22f * (0.6f + 0.4f * k));
-        _shadow.rectTransform.anchoredPosition = new Vector2(0f, 6f);
+        _shadow.rectTransform.anchoredPosition = new Vector2(_shiftX, 6f);
         _shadow.color = new Color(0.05f, 0.02f, 0.10f, 0.45f * (0.5f + 0.5f * k));
     }
 
     void Update()
     {
-        int c = Mathf.Max(0, CharacterRunner.PlayerChoice);
-        if (c != _shown || Skins.Selected != _shownSkin) Refresh();
+        if (HeroIdx != _shown || SkinIdx != _shownSkin) Refresh();
         if (!rimGlow || _spr == null || _idle == null) return;
 
         float now = CaptureMode.Now;
+        TickLife(now);
         // no jumps / actions in the lobby any more (Kris 2026-12-17) — idle breathing only
         float t = now - _actT;
 
@@ -165,7 +242,7 @@ public class MenuHero : MonoBehaviour
                     else { _double = false; _blinkAt = now + Random.Range(3f, 6f); }
                 }
                 Texture2D f = inhale ? (closed ? _breathBlinkT : _breathT) : (closed ? _blinkT : _idle);
-                Show(f != null ? f : (inhale && _breathT != null ? _breathT : _idle), 0f, false);
+                Show(f != null ? f : (inhale && _breathT != null ? _breathT : _idle), 0f, Looking(now));
                 break;
         }
     }
@@ -192,7 +269,7 @@ public class MenuHero : MonoBehaviour
         float t = now - _beatT;
         foreach (var st in BEATS[_beat])
         {
-            if (t < st.d) { Show(st.f == "idle" ? _idle : _beatTex[st.f], 0f, false); return true; }
+            if (t < st.d) { Show(st.f == "idle" ? _idle : _beatTex[st.f], 0f, Looking(now)); return true; }
             t -= st.d;
         }
         _beat = -1; _beatNext = now + Random.Range(5f, 10f);
