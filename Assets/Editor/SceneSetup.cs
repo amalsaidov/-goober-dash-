@@ -1302,7 +1302,7 @@ public class SceneSetup : Editor
             var slot = new GameObject("MM_PartySlot" + ps, typeof(RectTransform), typeof(Image), typeof(Button), typeof(MenuButton));
             slot.transform.SetParent(panel.transform, false);
             var sRt = slot.GetComponent<RectTransform>(); sRt.anchorMin = sRt.anchorMax = new Vector2(0.5f,0f); sRt.pivot = new Vector2(0.5f,0f);
-            sRt.anchoredPosition = new Vector2(ps == 0 ? -300 : 340, 236); sRt.sizeDelta = new Vector2(175, 250);   // squad: one slot each side of the hero
+            sRt.anchoredPosition = new Vector2(ps == 0 ? -360 : 400, 236); sRt.sizeDelta = new Vector2(175, 250);   // squad: one slot each side of the hero
             var sImg = slot.GetComponent<Image>(); sImg.sprite = RoundSprite(); sImg.type = Image.Type.Sliced; sImg.color = new Color(0.06f,0.03f,0.12f,0.62f);
             var sOl = slot.AddComponent<Outline>(); sOl.effectColor = new Color(233/255f,30/255f,99/255f,0.95f); sOl.effectDistance = new Vector2(3,-3);
             slot.GetComponent<Button>().targetGraphic = sImg;
