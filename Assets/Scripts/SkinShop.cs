@@ -6,10 +6,17 @@ using UnityEngine.UI;
 public class SkinShop : MonoBehaviour
 {
     Image[] _rim; Text[] _price; Text _hint;
+    Sprite _chip, _sw;
+    static Sprite Spr(string n)
+    {
+        var t = Resources.Load<Texture2D>("UI/" + n);
+        return t != null ? Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f) : null;
+    }
     int _armed = -1; float _armedT;
 
     void Start()
     {
+        _chip = Spr("hud_chipcard"); _sw = Spr("hud_swatch");
         int n = Skins.NAMES.Length;
         _rim = new Image[n]; _price = new Text[n];
         float w = 118f, gap = 12f, total = n * w + (n - 1) * gap;
@@ -25,6 +32,9 @@ public class SkinShop : MonoBehaviour
             var rim = go.GetComponent<Image>(); UIKit.Rounded(rim, UIKit.Raised); _rim[i] = rim;
             var fill = UIKit.Inset(go.transform, "Fill", UIKit.Glass, 4f); fill.raycastTarget = false;
             var sw = UIKit.Inset(go.transform, "Swatch", Skins.SWATCH[i], 0f); sw.raycastTarget = false;
+            // racing-HUD look (matches the lobby): chamfered chip + slanted colour swatch
+            if (_chip != null) { rim.sprite = _chip; rim.type = Image.Type.Simple; fill.sprite = _chip; fill.type = Image.Type.Simple; fill.color = new Color(0.06f, 0.04f, 0.10f, 0.92f); }
+            if (_sw != null) { sw.sprite = _sw; sw.type = Image.Type.Simple; }
             var srt = sw.rectTransform; srt.anchorMin = srt.anchorMax = new Vector2(0.5f, 1f); srt.pivot = new Vector2(0.5f, 1f);
             srt.sizeDelta = new Vector2(w - 24, 34); srt.anchoredPosition = new Vector2(0, -10);
             var nm = Label(go.transform, Skins.NAMES[i], 17, new Vector2(0, -6), new Vector2(w, 24)); nm.color = UIKit.Cream;
@@ -41,7 +51,7 @@ public class SkinShop : MonoBehaviour
         var rt = go.GetComponent<RectTransform>(); rt.anchoredPosition = pos; rt.sizeDelta = sz;
         var t = go.GetComponent<Text>(); t.font = UIKit.Font(); t.fontSize = size; t.text = s;
         t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
-        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow; t.fontStyle = FontStyle.Italic;
         return t;
     }
 
@@ -72,7 +82,7 @@ public class SkinShop : MonoBehaviour
         for (int i = 0; i < _rim.Length; i++)
         {
             bool own = Skins.Owned(i);
-            _rim[i].color = i == sel ? UIKit.Pink : (i == _armed ? new Color(1f, 0.8f, 0.25f) : UIKit.Raised);
+            _rim[i].color = i == sel ? UIKit.Pink : (i == _armed ? new Color(1f, 0.8f, 0.25f) : new Color(0.55f, 0.5f, 0.65f, 0.45f));
             _price[i].text = i == sel ? "WEARING" : own ? "OWNED" : (i == _armed ? "BUY?" : Skins.PRICES[i] + " c");
             _price[i].color = own ? UIKit.Muted : new Color(1f, 0.82f, 0.3f);
         }
