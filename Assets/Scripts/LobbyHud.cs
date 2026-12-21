@@ -130,7 +130,7 @@ public class LobbyHud : MonoBehaviour
         var gear = t.Find("MM_Settings") as RectTransform;
         if (gear) { Skin(gear, "hud_chip_sm", new Vector2(104, 62)); gear.anchoredPosition = new Vector2(-24, -28); var g = gear.Find("gear") as RectTransform; if (g) g.sizeDelta = new Vector2(38, 38); }
         var coin = t.Find("MM_CoinPill") as RectTransform;
-        if (coin) { Skin(coin, "hud_chip", new Vector2(210, 62)); coin.anchoredPosition = new Vector2(-130, -28); var ci = coin.Find("MM_CoinIc") as RectTransform; if (ci) { ci.sizeDelta = new Vector2(36, 36); ci.anchoredPosition = new Vector2(34, 0); } var ct = coin.Find("MM_Coins") as RectTransform; if (ct) ct.anchoredPosition = new Vector2(-40, 0); }
+        if (coin) { Skin(coin, "hud_chip", new Vector2(210, 62)); coin.anchoredPosition = new Vector2(-130, -28); var ci = coin.Find("MM_CoinIc") as RectTransform; if (ci) { ci.sizeDelta = new Vector2(44, 44); ci.anchoredPosition = new Vector2(30, 0); } var ct = coin.Find("MM_Coins") as RectTransform; if (ct) ct.anchoredPosition = new Vector2(-40, 0); }
         // bottom nav strip + PLAY
         Skin(t.Find("MM_Bar/MM_Strip"), "hud_strip");
         foreach (var n in new[] { "MM_Bar/MM_Strip/MM_StripEdge", "MM_Bar/MM_Strip/MM_StripLine" }) { var e = t.Find(n); if (e) e.gameObject.SetActive(false); }
