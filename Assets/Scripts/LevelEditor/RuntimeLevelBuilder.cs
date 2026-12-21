@@ -302,7 +302,7 @@ public static class RuntimeLevelBuilder
                 if (interactive) { go.AddComponent<KillZone>(); var sb = go.AddComponent<SawBlade>(); sb.distance = b.distance; sb.speed = b.speed > 0 ? b.speed : 2f; }
                 break;
             case BlockType.Wind:
-                go = Trigger(parent, b, new Color(0.7f, 1f, 0.92f, interactive ? 0.07f : 0.25f));
+                go = Trigger(parent, b, new Color(0.7f, 1f, 0.92f, interactive ? 0f : 0.25f));   // in-race: no flat box (read as a grey glitch pillar on iPhone) — the rising streaks show the updraft
                 go.GetComponent<SpriteRenderer>().sortingOrder = -1;
                 if (interactive) { var wc = go.AddComponent<WindColumn>(); if (b.speed >= 5f) wc.strength = b.speed; }
                 break;
