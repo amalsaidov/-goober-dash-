@@ -868,7 +868,7 @@ public class SceneSetup : Editor
     {
         // LOBBY ≠ GAME (Kris): the menu is a rooftop terrace over the city (from his reference);
         // the race keeps the riverside night town.
-        var tex = Resources.Load<Texture2D>("Backgrounds/lobby_terrace");
+        var tex = Resources.Load<Texture2D>("Backgrounds/lobby_shrine");   // Kris picked "9 shrine stage" 2026-12-22; old: lobby_terrace
 
         var bgGO = new GameObject("MenuBackground", typeof(RectTransform), typeof(RawImage));
         bgGO.transform.SetParent(canvasRoot, false);
