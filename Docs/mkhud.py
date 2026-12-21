@@ -59,3 +59,15 @@ d.ellipse([8 * S, 8 * S, R - 8 * S, R - 8 * S], fill=DARK)
 d.ellipse([11 * S, 11 * S, R - 11 * S, R - 11 * S], outline=(235, 225, 240, 70), width=2 * S)
 save(img, "hud_round.png", 96, 96)
 print("ok")
+
+# ── hero card (HEROES screen): chamfered shape, white so Image.color tints it (rim = selection colour) ──
+def chamfer(W, H, c, inset=0):
+    w, h = W * S, H * S; img = Image.new("RGBA", (w, h), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    i = inset * S; k = c * S
+    d.polygon([(i, i), (w - i - k, i), (w - i, i + k), (w - i, h - i), (i + k, h - i), (i, h - i - k)], fill=(255, 255, 255, 255))
+    return img
+save(chamfer(250, 330, 40), "hud_herocard.png", 250, 330)
+# selected chip: pink parallelogram
+img = Image.new("RGBA", (180 * S, 44 * S), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+para(d, 2 * S, 2 * S, 178 * S, 42 * S, 14 * S, fill=PINK); save(img, "hud_sel.png", 180, 44)
+print("ok2")
