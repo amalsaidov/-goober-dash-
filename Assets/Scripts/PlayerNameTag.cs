@@ -11,6 +11,10 @@ public class PlayerNameTag : MonoBehaviour
 {
     TextMesh _tm;
     [SerializeField] Transform _target;
+    // all live tags: stacked racers get their names fanned out upward instead of printed on top of each other
+    static readonly System.Collections.Generic.List<PlayerNameTag> _all = new System.Collections.Generic.List<PlayerNameTag>();
+    void OnEnable()  { if (!_all.Contains(this)) _all.Add(this); }
+    void OnDisable() { _all.Remove(this); }
 
     TextMesh _shadow;
     Renderer _targetR;
@@ -69,7 +73,16 @@ public class PlayerNameTag : MonoBehaviour
             foreach (var r in _target.GetComponentsInChildren<SpriteRenderer>())
                 if (r.enabled && r.sprite != null) { _targetR = r; break; }
         float top = _targetR != null ? _targetR.bounds.max.y : _target.position.y + 1f;
-        transform.position = new Vector3(_target.position.x, top + 0.32f, -0.1f);
+        // count earlier tags whose owners stand close to ours (uses owner positions → stable, no jitter)
+        int stack = 0; int myId = GetInstanceID();
+        Vector3 me = _target.position;
+        foreach (var o in _all)
+        {
+            if (o == this || o._target == null || o.GetInstanceID() > myId) continue;
+            Vector3 d = o._target.position - me;
+            if (Mathf.Abs(d.x) < 1.3f && Mathf.Abs(d.y) < 0.9f) stack++;
+        }
+        transform.position = new Vector3(_target.position.x, top + 0.32f + stack * 0.42f, -0.1f);
         if (_tm != null && string.IsNullOrEmpty(_tm.text) && _target.name == "Player")
         { _tm.text = "YOU"; _tm.color = new Color(1f, 0.45f, 0.70f); }
         if (_shadow != null && _shadow.text != _tm.text) _shadow.text = _tm.text;

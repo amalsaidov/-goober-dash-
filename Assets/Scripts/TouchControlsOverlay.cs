@@ -116,8 +116,8 @@ public class TouchControlsOverlay : MonoBehaviour
         // ── Left ──────────────────────────────────────────────────────────
         MakeBtn(parentT, "UI/ic_left", "Left",
             anchorMin: new Vector2(0, 0), anchorMax: new Vector2(0, 0),
-            size: new Vector2(170, 170),
-            pos: new Vector2(130, 130),
+            size: new Vector2(140, 140),
+            pos: new Vector2(105, 100),
             bg: new Color(1f, 1f, 1f, 0.20f),
             onDown: () => _moveLeft = true,
             onUp:   () => _moveLeft = false);
@@ -125,8 +125,8 @@ public class TouchControlsOverlay : MonoBehaviour
         // ── Right ─────────────────────────────────────────────────────────
         MakeBtn(parentT, "UI/ic_right", "Right",
             anchorMin: new Vector2(0, 0), anchorMax: new Vector2(0, 0),
-            size: new Vector2(170, 170),
-            pos: new Vector2(320, 130),
+            size: new Vector2(140, 140),
+            pos: new Vector2(265, 100),
             bg: new Color(1f, 1f, 1f, 0.20f),
             onDown: () => _moveRight = true,
             onUp:   () => _moveRight = false);
@@ -134,8 +134,8 @@ public class TouchControlsOverlay : MonoBehaviour
         // ── Jump ──────────────────────────────────────────────────────────
         MakeBtn(parentT, "UI/ic_jump", "Jump",
             anchorMin: new Vector2(1, 0), anchorMax: new Vector2(1, 0),
-            size: new Vector2(200, 200),
-            pos: new Vector2(-145, 145),
+            size: new Vector2(165, 165),
+            pos: new Vector2(-115, 115),
             bg: new Color(0.25f, 0.75f, 1f, 0.25f),
             onDown: () => { _jumpHeld = true;  _jumpDownBuf = true; },
             onUp:   () =>   _jumpHeld = false);
@@ -143,8 +143,8 @@ public class TouchControlsOverlay : MonoBehaviour
         // ── Dash ──────────────────────────────────────────────────────────
         MakeBtn(parentT, "UI/ic_dash", "Dash",
             anchorMin: new Vector2(1, 0), anchorMax: new Vector2(1, 0),
-            size: new Vector2(150, 150),
-            pos: new Vector2(-350, 115),
+            size: new Vector2(125, 125),
+            pos: new Vector2(-290, 90),
             bg: new Color(1f, 0.85f, 0.15f, 0.22f),
             onDown: () => _dashDownBuf = true,
             onUp:   () => { });
