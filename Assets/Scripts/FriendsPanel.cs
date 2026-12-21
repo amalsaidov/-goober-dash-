@@ -47,6 +47,7 @@ public class FriendsPanel : MonoBehaviour
             _inst.Build();
         }
         _inst.Populate();
+        PanelSkin.Apply(_inst.gameObject);
         _inst._root.SetActive(true);
         _inst.transform.SetAsLastSibling();
         UIManager.Instance?.HideMainMenu();

@@ -1,0 +1,42 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+/// Brings the remaining screens (settings, records, difficulty, multiplayer, end, pause, friends) into the
+/// lobby's racing-HUD language without rebuilding them: italic labels + slanted BACK chip.
+public static class PanelSkin
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Boot()
+    {
+        if (Application.isBatchMode) return;
+        var ui = UIManager.Instance; if (ui == null) return;
+        foreach (var p in new[] { ui.settingsPanel, ui.recordsPanel, ui.difficultyPanel, ui.lobbyPanel, ui.endPanel, ui.pausePanel })
+            Apply(p);
+    }
+
+    static Sprite _chip;
+    static Sprite Chip()
+    {
+        if (_chip != null) return _chip;
+        var t = Resources.Load<Texture2D>("UI/hud_chip");
+        return _chip = t != null ? Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f) : null;
+    }
+
+    public static void Apply(GameObject panel)
+    {
+        if (panel == null) return;
+        foreach (var tx in panel.GetComponentsInChildren<Text>(true))
+            if (tx.text.Length > 1) tx.fontStyle = tx.fontStyle == FontStyle.Bold || tx.fontStyle == FontStyle.BoldAndItalic ? FontStyle.BoldAndItalic : FontStyle.Italic;
+        foreach (var b in panel.GetComponentsInChildren<Button>(true))
+        {
+            var n = b.gameObject.name;
+            bool isBack = n.EndsWith("_Back") || n == "Back";
+            if (!isBack) { var t = b.GetComponentInChildren<Text>(true); isBack = t != null && t.text.Trim().ToUpperInvariant().EndsWith("BACK"); }
+            if (!isBack) continue;
+            foreach (var o in b.GetComponents<Shadow>()) Object.Destroy(o);
+            var img = b.GetComponent<Image>(); var sp = Chip();
+            if (img != null && sp != null) { img.sprite = sp; img.type = Image.Type.Simple; img.color = Color.white; }
+            var fill = b.transform.Find("Fill")?.GetComponent<Image>(); if (fill != null) fill.color = new Color(1, 1, 1, 0.001f);
+        }
+    }
+}
