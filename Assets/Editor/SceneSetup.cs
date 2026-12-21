@@ -1296,6 +1296,27 @@ public class SceneSetup : Editor
         heroGO.GetComponent<RawImage>().raycastTarget = false;
         var hMH = heroGO.GetComponent<MenuHero>(); hMH.keepAspect = true; hMH.targetHeight = 930f; hMH.rimGlow = true;
 
+        // ── Party slots (lobby): empty "+ INVITE" places beside the hero → open MULTI (invite by room code)
+        for (int ps = 0; ps < 2; ps++)
+        {
+            var slot = new GameObject("MM_PartySlot" + ps, typeof(RectTransform), typeof(Image), typeof(Button), typeof(MenuButton));
+            slot.transform.SetParent(panel.transform, false);
+            var sRt = slot.GetComponent<RectTransform>(); sRt.anchorMin = sRt.anchorMax = new Vector2(0.5f,0f); sRt.pivot = new Vector2(0.5f,0f);
+            sRt.anchoredPosition = new Vector2(320 + ps * 205, 236); sRt.sizeDelta = new Vector2(175, 250);
+            var sImg = slot.GetComponent<Image>(); sImg.sprite = RoundSprite(); sImg.type = Image.Type.Sliced; sImg.color = new Color(0.06f,0.03f,0.12f,0.62f);
+            var sOl = slot.AddComponent<Outline>(); sOl.effectColor = new Color(233/255f,30/255f,99/255f,0.95f); sOl.effectDistance = new Vector2(3,-3);
+            slot.GetComponent<Button>().targetGraphic = sImg;
+            slot.GetComponent<MenuButton>().action = MenuButton.Action.Multiplayer;
+            slot.AddComponent<ButtonHover>();
+            var plus = T(slot.transform, "MM_PartyPlus" + ps, "+", new Vector2(0.5f,0.5f), new Vector2(0,30), new Vector2(160,140), 120, TextAnchor.MiddleCenter);
+            plus.color = new Color(1f,0.45f,0.68f,0.95f); plus.raycastTarget = false;
+            var inv = Pan(slot.transform, "MM_PartyTag" + ps, new Color(0.06f,0.04f,0.12f,0.92f), new Vector2(0.5f,0f), new Vector2(0.5f,0f));
+            var iRt = inv.GetComponent<RectTransform>(); iRt.pivot = new Vector2(0.5f,1f); iRt.anchoredPosition = new Vector2(0,-10); iRt.sizeDelta = new Vector2(175,46);
+            inv.GetComponent<Image>().raycastTarget = false;
+            var iT = T(inv.transform, "MM_PartyTagLbl" + ps, "INVITE", new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(170,44), 26, TextAnchor.MiddleCenter);
+            iT.color = Color.white; iT.fontStyle = FontStyle.Bold; iT.raycastTarget = false;
+        }
+
         // Logo v2 (reference style), left of the hero
         AddLogo(panel.transform, new Vector2(0f,1f), new Vector2(470,-300), 800f, "UI/sakura_logo2");
 
@@ -1617,8 +1638,8 @@ public class SceneSetup : Editor
         KitRow(pg, "Camera Shake",     new[]{"ON","OFF"},           SettingButton.SettingId.CameraShake,  ref y);
         KitRow(pg, "Player Trails",    new[]{"ON","OFF"},           SettingButton.SettingId.PlayerTrails, ref y);
         KitSection(pg, "AUDIO", ref y);
-        KitRow(pg, "Sound",            new[]{"ON","OFF"},           SettingButton.SettingId.Sound,        ref y);
-        KitRow(pg, "Music",            new[]{"ON","OFF"},           SettingButton.SettingId.Music,        ref y);
+        KitRow(pg, "Sound",            new[]{"HIGH","MID","LOW","OFF"}, SettingButton.SettingId.Sound,        ref y);
+        KitRow(pg, "Music",            new[]{"HIGH","MID","LOW","OFF"}, SettingButton.SettingId.Music,        ref y);
 
         // CONTROLS
         pg = tabs.pages[1].transform; y = 0;

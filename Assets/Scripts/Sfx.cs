@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// Game audio: one-shot SFX by name (Resources/Audio/<name>) + a looping music track.
-/// Settings in PlayerPrefs: "sfx_on", "music_on" (1 by default).
+/// Settings in PlayerPrefs: "sfx_vol", "music_vol" (0..3 = OFF/LOW/MID/HIGH; legacy "sfx_on"/"music_on" kept in sync).
 public class Sfx : MonoBehaviour
 {
     static Sfx _i;
@@ -12,8 +12,22 @@ public class Sfx : MonoBehaviour
     readonly Dictionary<string, AudioClip> _clips = new Dictionary<string, AudioClip>();
     readonly Dictionary<string, float> _last = new Dictionary<string, float>();
 
-    public static bool SfxOn { get => PlayerPrefs.GetInt("sfx_on", 1) == 1; set { PlayerPrefs.SetInt("sfx_on", value ? 1 : 0); PlayerPrefs.Save(); } }
-    public static bool MusicOn { get => PlayerPrefs.GetInt("music_on", 1) == 1; set { PlayerPrefs.SetInt("music_on", value ? 1 : 0); PlayerPrefs.Save(); I?.ApplyMusic(); } }
+    // Volume levels 0=OFF 1=LOW 2=MID 3=HIGH. Migrates the old on/off keys ("sfx_on"/"music_on").
+    public static readonly float[] Levels = { 0f, 0.35f, 0.7f, 1f };
+    public static int SfxLevel
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetInt("sfx_vol", PlayerPrefs.GetInt("sfx_on", 1) == 1 ? 3 : 0), 0, 3);
+        set { PlayerPrefs.SetInt("sfx_vol", Mathf.Clamp(value, 0, 3)); PlayerPrefs.SetInt("sfx_on", value > 0 ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static int MusicLevel
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetInt("music_vol", PlayerPrefs.GetInt("music_on", 1) == 1 ? 2 : 0), 0, 3);
+        set { PlayerPrefs.SetInt("music_vol", Mathf.Clamp(value, 0, 3)); PlayerPrefs.SetInt("music_on", value > 0 ? 1 : 0); PlayerPrefs.Save(); I?.ApplyMusic(); }
+    }
+    public static bool SfxOn { get => SfxLevel > 0; set => SfxLevel = value ? 3 : 0; }
+    public static bool MusicOn { get => MusicLevel > 0; set => MusicLevel = value ? 2 : 0; }
+    static float SfxGain => Levels[SfxLevel];
+    const float MusicBase = 0.6f;   // HIGH = 0.6, MID = 0.42 (old fixed volume was 0.45)
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -28,7 +42,7 @@ public class Sfx : MonoBehaviour
         _one = gameObject.AddComponent<AudioSource>(); _one.playOnAwake = false;
         _loop = gameObject.AddComponent<AudioSource>(); _loop.playOnAwake = false; _loop.loop = true; _loop.volume = 0f;
         _ui = gameObject.AddComponent<AudioSource>(); _ui.playOnAwake = false;
-        _music = gameObject.AddComponent<AudioSource>(); _music.playOnAwake = false; _music.loop = true; _music.volume = 0.45f;
+        _music = gameObject.AddComponent<AudioSource>(); _music.playOnAwake = false; _music.loop = true; _music.volume = MusicBase * Levels[MusicLevel];
         _music.clip = Resources.Load<AudioClip>("Audio/music");
         ApplyMusic();
     }
@@ -36,6 +50,7 @@ public class Sfx : MonoBehaviour
     void ApplyMusic()
     {
         if (_music == null || _music.clip == null) return;
+        _music.volume = MusicBase * Levels[MusicLevel];
         if (MusicOn && !_music.isPlaying) _music.Play();
         if (!MusicOn && _music.isPlaying) _music.Stop();
     }
@@ -54,9 +69,9 @@ public class Sfx : MonoBehaviour
         if (_i._last.TryGetValue(name, out var l) && now - l < minGap) return;
         _i._last[name] = now;
         var c = _i.Clip(name); if (c == null) return;
-        if (UI.Contains(name)) { _i._ui.PlayOneShot(c, vol * 0.8f); return; }
+        if (UI.Contains(name)) { _i._ui.PlayOneShot(c, vol * 0.8f * SfxGain); return; }
         _i._one.pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
-        _i._one.PlayOneShot(c, vol * 0.8f);
+        _i._one.PlayOneShot(c, vol * 0.8f * SfxGain);
     }
 
     /// Hold a looping ambience (wind, zipline) while `on` is true this frame; fades out by itself.
@@ -66,7 +81,7 @@ public class Sfx : MonoBehaviour
         var c = _i.Clip(name); if (c == null) return;
         if (_i._loop.clip != c) { _i._loop.clip = c; _i._loop.Play(); }
         if (!_i._loop.isPlaying) _i._loop.Play();
-        _i._holdVol = vol; _i._holdT = 0.12f;
+        _i._holdVol = vol * SfxGain; _i._holdT = 0.12f;
     }
     float _holdVol, _holdT;
     bool _unlocked;

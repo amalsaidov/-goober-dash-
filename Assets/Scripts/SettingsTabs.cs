@@ -46,6 +46,7 @@ public class SettingsTabs : MonoBehaviour
     {
         GameSettings.Instance?.ResetDefaults();
         TouchControlsOverlay.Instance?.ResetLayoutPublic();
+        Sfx.SfxLevel = 3; Sfx.MusicLevel = 2;
         SettingButton.RefreshAll();
     }
 }

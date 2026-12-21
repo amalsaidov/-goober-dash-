@@ -37,8 +37,8 @@ public class SettingButton : MonoBehaviour
             return;
         }
 
-        if (setting == SettingId.Sound) { Sfx.SfxOn = valueIndex == 0; Sfx.Play("click"); RefreshAll(); return; }
-        if (setting == SettingId.Music) { Sfx.MusicOn = valueIndex == 0; RefreshAll(); return; }
+        if (setting == SettingId.Sound) { Sfx.SfxLevel = 3 - valueIndex; Sfx.Play("click"); RefreshAll(); return; }
+        if (setting == SettingId.Music) { Sfx.MusicLevel = 3 - valueIndex; RefreshAll(); return; }
 
         var gs = GameSettings.Instance;
         if (gs == null) return;
@@ -71,8 +71,8 @@ public class SettingButton : MonoBehaviour
             ApplyVisual(langSel);
             return;
         }
-        if (setting == SettingId.Sound) { ApplyVisual((valueIndex == 0) == Sfx.SfxOn); return; }
-        if (setting == SettingId.Music) { ApplyVisual((valueIndex == 0) == Sfx.MusicOn); return; }
+        if (setting == SettingId.Sound) { ApplyVisual(3 - valueIndex == Sfx.SfxLevel); return; }
+        if (setting == SettingId.Music) { ApplyVisual(3 - valueIndex == Sfx.MusicLevel); return; }
 
         var gs = GameSettings.Instance;
         if (gs == null) return;
