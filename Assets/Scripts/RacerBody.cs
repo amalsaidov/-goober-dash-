@@ -45,6 +45,22 @@ public class RacerBody : MonoBehaviour
     {
         _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
         ExtVx = Mathf.MoveTowards(ExtVx, 0f, 14f * Time.fixedDeltaTime);   // slower decay = the shoved one keeps sliding (Kris: more push inertia)
+        // Bots don't physically collide with each other, so they used to run as one blob and take off from the
+        // same pixel → a pile of overlapping bodies in the air (Kris 2026-12-22 screenshot). While on the ground,
+        // overlapping bots ease apart a little so they jump at different moments. Small + ground-only: routes stay valid.
+        if (!_human && Mathf.Abs(_rb.linearVelocity.y) < 0.05f)
+        {
+            Vector2 me = _rb.position;
+            foreach (var o in All)
+            {
+                if (o == this || o._human) continue;
+                Vector2 d = me - o._rb.position;
+                if (Mathf.Abs(d.y) > 0.8f || Mathf.Abs(d.x) > 0.7f) continue;
+                float side = Mathf.Abs(d.x) > 0.02f ? Mathf.Sign(d.x) : (GetInstanceID() > o.GetInstanceID() ? 1f : -1f);
+                ExtVx += side * 1.4f * (1f - Mathf.Abs(d.x) / 0.7f) * Time.fixedDeltaTime * 10f;
+            }
+            ExtVx = Mathf.Clamp(ExtVx, -12f, 12f);
+        }
     }
 
     void OnCollisionStay2D(Collision2D c) => Touch(c);
