@@ -50,7 +50,7 @@ public class LobbyHud : MonoBehaviour
         _modeMap = Label(card.transform, "", 26, UIKit.Cream, TextAnchor.MiddleLeft);
         var m2r = RT(_modeMap.gameObject); m2r.anchorMin = m2r.anchorMax = new Vector2(0, 0.5f); m2r.pivot = new Vector2(0, 0.5f); m2r.anchoredPosition = new Vector2(40, -16); m2r.sizeDelta = new Vector2(320, 34);
         var chg = Label(card.transform, "CHANGE", 18, new Color(233 / 255f, 30 / 255f, 99 / 255f), TextAnchor.MiddleRight);
-        var chr = RT(chg.gameObject); chr.anchorMin = chr.anchorMax = new Vector2(1, 0.5f); chr.pivot = new Vector2(1, 0.5f); chr.anchoredPosition = new Vector2(-88, -16); chr.sizeDelta = new Vector2(140, 30);
+        var chr = RT(chg.gameObject); chr.anchorMin = chr.anchorMax = new Vector2(1, 0.5f); chr.pivot = new Vector2(1, 0.5f); chr.anchoredPosition = new Vector2(-86, 18); chr.sizeDelta = new Vector2(140, 30);
         card.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); MapSelectPanel.Show(); });
         card.AddComponent<ButtonHover>(); Italic(card.transform);
         SkinMenu();
@@ -109,6 +109,8 @@ public class LobbyHud : MonoBehaviour
             if (tx.text != "/") tx.fontStyle = FontStyle.Italic;
     }
 
+    Text _xpCap;
+
     void SkinMenu()
     {
         var t = transform;
@@ -116,7 +118,14 @@ public class LobbyHud : MonoBehaviour
         var prof = t.Find("MM_ProfilePill") as RectTransform;
         if (prof) { Skin(prof, "hud_profile", new Vector2(430, 72)); prof.anchoredPosition = new Vector2(78, -30); }
         var xp = t.Find("MM_Xp/f"); if (xp) xp.GetComponent<Image>().color = new Color(233 / 255f, 30 / 255f, 99 / 255f);
-        var xpt = t.Find("MM_Xp"); if (xpt) { xpt.GetComponent<Image>().color = new Color(1, 1, 1, 0.18f); ((RectTransform)xpt).sizeDelta = new Vector2(240, 8); ((RectTransform)xpt).anchoredPosition = new Vector2(150, -74); }
+        var xpt = t.Find("MM_Xp");
+        if (xpt && xpt.Find("Cap") == null)
+        {
+            var cap = Label(xpt, "", 18, new Color(1, 1, 1, 0.85f), TextAnchor.MiddleRight); cap.name = "Cap"; cap.fontStyle = FontStyle.Italic;
+            var cr = RT(cap.gameObject); cr.anchorMin = cr.anchorMax = new Vector2(1, 0.5f); cr.pivot = new Vector2(1, 0f); cr.anchoredPosition = new Vector2(0, 6); cr.sizeDelta = new Vector2(220, 24);
+            _xpCap = cap;
+        }
+        if (xpt) { xpt.GetComponent<Image>().color = new Color(1, 1, 1, 0.18f); ((RectTransform)xpt).sizeDelta = new Vector2(240, 8); ((RectTransform)xpt).anchoredPosition = new Vector2(150, -74); }
         // top-right coins + gear
         var gear = t.Find("MM_Settings") as RectTransform;
         if (gear) { Skin(gear, "hud_chip_sm", new Vector2(104, 62)); gear.anchoredPosition = new Vector2(-24, -28); var g = gear.Find("gear") as RectTransform; if (g) g.sizeDelta = new Vector2(38, 38); }
@@ -130,7 +139,7 @@ public class LobbyHud : MonoBehaviour
         {
             Skin(play, "hud_play", new Vector2(400, 100)); play.anchoredPosition = new Vector2(-24, 0);
             var ic = play.Find("MM_PlayIc"); if (ic) ic.gameObject.SetActive(false);
-            var l = play.Find("MM_Play_Lbl") as RectTransform; if (l) { l.anchoredPosition = new Vector2(-46, 0); var lt = l.GetComponent<Text>(); lt.fontSize = 46; lt.alignment = TextAnchor.MiddleLeft; }
+            var l = play.Find("MM_Play_Lbl") as RectTransform; if (l) { l.anchoredPosition = new Vector2(-22, 0); var lt = l.GetComponent<Text>(); lt.fontSize = 46; lt.alignment = TextAnchor.MiddleLeft; }
         }
         Italic(t.Find("MM_Bar")); Italic(prof); Italic(coin);
         var nm = t.Find("MM_Name"); if (nm) nm.GetComponent<Text>().fontStyle = FontStyle.Italic;
@@ -170,8 +179,8 @@ public class LobbyHud : MonoBehaviour
             hgo.SetActive(true);
             var tag = UI("Tag", go.transform, typeof(Image)); var tr = RT(tag); tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 1f); tr.pivot = new Vector2(0.5f, 0f); tr.anchoredPosition = new Vector2(0, 14); tr.sizeDelta = new Vector2(240, 96);
             tag.GetComponent<Image>().color = new Color(1, 1, 1, 0); Skin(tag.transform, "hud_tag", new Vector2(220, 80));
-            var nm = Label(tag.transform, "", 28, Color.white, TextAnchor.MiddleCenter); nm.name = "Name"; var nr = RT(nm.gameObject); nr.anchorMin = nr.anchorMax = new Vector2(0.5f, 1f); nr.anchoredPosition = new Vector2(-10, -26); nr.sizeDelta = new Vector2(170, 36);
-            var st = Label(tag.transform, "", 18, Color.white, TextAnchor.MiddleCenter); st.name = "State"; var str = RT(st.gameObject); str.anchorMin = str.anchorMax = new Vector2(0.5f, 0f); str.anchoredPosition = new Vector2(-14, 20); str.sizeDelta = new Vector2(170, 26);
+            var nm = Label(tag.transform, "", 28, Color.white, TextAnchor.MiddleCenter); nm.name = "Name"; var nr = RT(nm.gameObject); nr.anchorMin = nr.anchorMax = new Vector2(0.5f, 1f); nr.anchoredPosition = new Vector2(-16, -26); nr.sizeDelta = new Vector2(150, 36);
+            var st = Label(tag.transform, "", 16, Color.white, TextAnchor.MiddleCenter); st.name = "State"; var str = RT(st.gameObject); str.anchorMin = str.anchorMax = new Vector2(0.5f, 0f); str.anchoredPosition = new Vector2(-20, 20); str.sizeDelta = new Vector2(150, 24);
             Italic(tag.transform);
             _mem[i] = go;
         }
@@ -184,7 +193,7 @@ public class LobbyHud : MonoBehaviour
         r.anchoredPosition = new Vector2(srt.anchoredPosition.x, 112);
         var nmT = mg.transform.Find("Tag/Name").GetComponent<Text>(); nmT.text = m.Value.name;
         var stT = mg.transform.Find("Tag/State").GetComponent<Text>();
-        stT.text = m.Value.ready ? "READY" : "CHOOSING...";
+        stT.text = m.Value.ready ? "READY" : "PICKING";
         stT.color = m.Value.ready ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.82f, 0.25f);
         if (r.localScale.x > 0 == (i == 0)) r.localScale = new Vector3(i == 0 ? -1 : 1, 1, 1);   // left teammate faces the hero
         var tagT = mg.transform.Find("Tag"); tagT.localScale = r.localScale;                        // keep the text readable
@@ -192,6 +201,7 @@ public class LobbyHud : MonoBehaviour
 
     void Refresh()
     {
+        try { CoinHud.RefreshMenu(); } catch { }
         var cur = CustomMapRace.Current;
         _modeMap.text = (cur != null ? cur.name : "Choose a map").ToUpperInvariant();
         int n = FriendsPanel.Friends().Count;

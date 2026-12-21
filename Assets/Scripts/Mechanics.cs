@@ -264,7 +264,7 @@ public static class CoinHud
         if (_profile != null) { _profile.coins += n; Repos.Profile.Save(_profile, _ => { }); RefreshMenu(); }
     }
 
-    static void RefreshMenu()
+    public static void RefreshMenu()
     {
         LoadProfile();
         if (_profile == null) return;
@@ -280,6 +280,9 @@ public static class CoinHud
             var f = xp.transform.GetChild(0) as RectTransform;
             float w = ((RectTransform)xp.transform).sizeDelta.x;
             if (f != null) f.sizeDelta = new Vector2(w * Mathf.Clamp01(_profile.xp / (float)XpToNext(_profile.level)), 0f);
+            var cap = xp.transform.Find("Cap");   // "120 / 260 XP" caption added by the lobby skin
+            if (cap != null && cap.TryGetComponent<UnityEngine.UI.Text>(out var ct))
+                ct.text = _profile.xp + " / <color=#E91E63>" + XpToNext(_profile.level) + " XP</color>";
         }
     }
 

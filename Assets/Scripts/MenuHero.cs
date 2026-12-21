@@ -140,6 +140,17 @@ public class MenuHero : MonoBehaviour
 
         if (!rimGlow)
         {
+            // avatar = a face portrait cropped from the front-facing menu idle (was a cut-off run frame)
+            var face = Load("menu_" + set + "_idle");
+            if (face != null)
+            {
+                _img.texture = face;
+                float fw = 0.56f, fh = fw * face.width / face.height;           // square crop in pixels
+                _img.uvRect = new Rect(0.5f - fw / 2f, 1f - fh - 0.015f, fw, fh);
+                var rt0 = _img.rectTransform; float sz = targetHeight > 0f ? targetHeight * 0.86f : 100f;
+                rt0.sizeDelta = new Vector2(sz, sz); rt0.anchoredPosition = Vector2.zero;
+                return;
+            }
             var tex = Load(set + "_0");
             if (tex == null) return;
             _img.texture = tex;
