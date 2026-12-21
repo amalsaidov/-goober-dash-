@@ -43,16 +43,17 @@ public class LobbyHud : MonoBehaviour
         // mode / map card above PLAY
         var card = UI("LH_Mode", transform, typeof(Image), typeof(Button));
         var crt = RT(card); crt.anchorMin = crt.anchorMax = new Vector2(1, 0); crt.pivot = new Vector2(1, 0); crt.anchoredPosition = new Vector2(-40, 138); crt.sizeDelta = new Vector2(360, 86);
-        UIKit.Rounded(card.GetComponent<Image>(), new Color(0.06f, 0.03f, 0.12f, 0.86f));
-        var ol = card.AddComponent<Outline>(); ol.effectColor = new Color(1f, 0.82f, 0.25f, 0.9f); ol.effectDistance = new Vector2(2, -2);
+        card.GetComponent<Image>().color = new Color(1, 1, 1, 0);
+        Skin(card.transform, "hud_card", new Vector2(420, 92));
         var m1 = Label(card.transform, "RACE  ·  8 PLAYERS", 20, new Color(1f, 0.82f, 0.25f), TextAnchor.MiddleLeft);
-        var m1r = RT(m1.gameObject); m1r.anchorMin = m1r.anchorMax = new Vector2(0, 0.5f); m1r.pivot = new Vector2(0, 0.5f); m1r.anchoredPosition = new Vector2(20, 18); m1r.sizeDelta = new Vector2(320, 28);
+        var m1r = RT(m1.gameObject); m1r.anchorMin = m1r.anchorMax = new Vector2(0, 0.5f); m1r.pivot = new Vector2(0, 0.5f); m1r.anchoredPosition = new Vector2(44, 18); m1r.sizeDelta = new Vector2(320, 28);
         _modeMap = Label(card.transform, "", 26, UIKit.Cream, TextAnchor.MiddleLeft);
-        var m2r = RT(_modeMap.gameObject); m2r.anchorMin = m2r.anchorMax = new Vector2(0, 0.5f); m2r.pivot = new Vector2(0, 0.5f); m2r.anchoredPosition = new Vector2(20, -16); m2r.sizeDelta = new Vector2(320, 34);
-        var chg = Label(card.transform, "CHANGE", 18, UIKit.Muted, TextAnchor.MiddleRight);
-        var chr = RT(chg.gameObject); chr.anchorMin = chr.anchorMax = new Vector2(1, 0.5f); chr.pivot = new Vector2(1, 0.5f); chr.anchoredPosition = new Vector2(-16, -16); chr.sizeDelta = new Vector2(140, 30);
+        var m2r = RT(_modeMap.gameObject); m2r.anchorMin = m2r.anchorMax = new Vector2(0, 0.5f); m2r.pivot = new Vector2(0, 0.5f); m2r.anchoredPosition = new Vector2(40, -16); m2r.sizeDelta = new Vector2(320, 34);
+        var chg = Label(card.transform, "CHANGE", 18, new Color(233 / 255f, 30 / 255f, 99 / 255f), TextAnchor.MiddleRight);
+        var chr = RT(chg.gameObject); chr.anchorMin = chr.anchorMax = new Vector2(1, 0.5f); chr.pivot = new Vector2(1, 0.5f); chr.anchoredPosition = new Vector2(-88, -16); chr.sizeDelta = new Vector2(140, 30);
         card.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); MapSelectPanel.Show(); });
-        card.AddComponent<ButtonHover>();
+        card.AddComponent<ButtonHover>(); Italic(card.transform);
+        SkinMenu();
         StartCoroutine(OpenScreenFromUrl());
         if (Demo()) { Party[0] = new Member { name = "Rin", hero = 1, skin = 2, ready = true }; Party[1] = new Member { name = "senpai", hero = 3, skin = 0, ready = false }; }
         Refresh();
@@ -78,6 +79,61 @@ public class LobbyHud : MonoBehaviour
             case "records": ui?.ShowRecords(); break;
             case "multi": ui?.HideMainMenu(); ui?.ShowLobbyPanel(); break;
         }
+    }
+
+
+    // ── Racing-HUD skin (Kris pick: lobby mockup #9) ─────────────────────────────────────────────
+    // Sprites drawn by Docs/mkhud.py: slanted plates, thin light outline, pink end-cap, checkered flags.
+    static Texture2D Tex(string n) => Resources.Load<Texture2D>("UI/" + n);
+
+    /// Hide the element's own plate and put a stretched sprite underneath its content.
+    static void Skin(Transform t, string tex, Vector2? size = null)
+    {
+        if (t == null) return;
+        foreach (var o in t.GetComponents<Shadow>()) Destroy(o);          // Outline derives from Shadow
+        var img = t.GetComponent<Image>(); if (img) img.color = new Color(1, 1, 1, 0);
+        var raw0 = t.GetComponent<RawImage>(); if (raw0) { raw0.texture = Tex(tex); raw0.color = Color.white; if (size.HasValue) ((RectTransform)t).sizeDelta = size.Value; return; }
+        if (t.Find("Skin") == null)
+        {
+            var go = UI("Skin", t, typeof(RawImage)); go.transform.SetAsFirstSibling();
+            var r = RT(go); r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero;
+            var raw = go.GetComponent<RawImage>(); raw.texture = Tex(tex); raw.raycastTarget = false;
+        }
+        if (size.HasValue) ((RectTransform)t).sizeDelta = size.Value;
+    }
+
+    static void Italic(Transform root)
+    {
+        if (root == null) return;
+        foreach (var tx in root.GetComponentsInChildren<Text>(true))
+            if (tx.text != "/") tx.fontStyle = FontStyle.Italic;
+    }
+
+    void SkinMenu()
+    {
+        var t = transform;
+        // top-left profile plate (behind name + XP)
+        var prof = t.Find("MM_ProfilePill") as RectTransform;
+        if (prof) { Skin(prof, "hud_profile", new Vector2(430, 72)); prof.anchoredPosition = new Vector2(78, -30); }
+        var xp = t.Find("MM_Xp/f"); if (xp) xp.GetComponent<Image>().color = new Color(233 / 255f, 30 / 255f, 99 / 255f);
+        var xpt = t.Find("MM_Xp"); if (xpt) { xpt.GetComponent<Image>().color = new Color(1, 1, 1, 0.18f); ((RectTransform)xpt).sizeDelta = new Vector2(240, 8); ((RectTransform)xpt).anchoredPosition = new Vector2(150, -74); }
+        // top-right coins + gear
+        var gear = t.Find("MM_Settings") as RectTransform;
+        if (gear) { Skin(gear, "hud_chip_sm", new Vector2(104, 62)); gear.anchoredPosition = new Vector2(-24, -28); var g = gear.Find("gear") as RectTransform; if (g) g.sizeDelta = new Vector2(38, 38); }
+        var coin = t.Find("MM_CoinPill") as RectTransform;
+        if (coin) { Skin(coin, "hud_chip", new Vector2(210, 62)); coin.anchoredPosition = new Vector2(-130, -28); var ci = coin.Find("MM_CoinIc") as RectTransform; if (ci) { ci.sizeDelta = new Vector2(36, 36); ci.anchoredPosition = new Vector2(34, 0); } var ct = coin.Find("MM_Coins") as RectTransform; if (ct) ct.anchoredPosition = new Vector2(-40, 0); }
+        // bottom nav strip + PLAY
+        Skin(t.Find("MM_Bar/MM_Strip"), "hud_strip");
+        foreach (var n in new[] { "MM_Bar/MM_Strip/MM_StripEdge", "MM_Bar/MM_Strip/MM_StripLine" }) { var e = t.Find(n); if (e) e.gameObject.SetActive(false); }
+        var play = t.Find("MM_Bar/MM_Play") as RectTransform;
+        if (play)
+        {
+            Skin(play, "hud_play", new Vector2(400, 100)); play.anchoredPosition = new Vector2(-24, 0);
+            var ic = play.Find("MM_PlayIc"); if (ic) ic.gameObject.SetActive(false);
+            var l = play.Find("MM_Play_Lbl") as RectTransform; if (l) { l.anchoredPosition = new Vector2(-46, 0); var lt = l.GetComponent<Text>(); lt.fontSize = 46; lt.alignment = TextAnchor.MiddleLeft; }
+        }
+        Italic(t.Find("MM_Bar")); Italic(prof); Italic(coin);
+        var nm = t.Find("MM_Name"); if (nm) nm.GetComponent<Text>().fontStyle = FontStyle.Italic;
     }
 
     // ── Party (squad) members standing in the slots ─────────────────────────────────────────────
@@ -108,9 +164,10 @@ public class LobbyHud : MonoBehaviour
             var sr = RT(shadow); sr.anchorMin = sr.anchorMax = new Vector2(0.5f, 0f); sr.sizeDelta = new Vector2(220, 40);
             shadow.GetComponent<RawImage>().texture = Resources.Load<Texture2D>("UI/circle_mask"); shadow.GetComponent<RawImage>().color = new Color(0.05f, 0.02f, 0.1f, 0.45f);
             var tag = UI("Tag", go.transform, typeof(Image)); var tr = RT(tag); tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 1f); tr.pivot = new Vector2(0.5f, 0f); tr.anchoredPosition = new Vector2(0, 14); tr.sizeDelta = new Vector2(240, 96);
-            UIKit.Rounded(tag.GetComponent<Image>(), new Color(0.06f, 0.03f, 0.12f, 0.85f));
-            var nm = Label(tag.transform, "", 34, Color.white, TextAnchor.MiddleCenter); nm.name = "Name"; var nr = RT(nm.gameObject); nr.anchorMin = nr.anchorMax = new Vector2(0.5f, 1f); nr.anchoredPosition = new Vector2(0, -30); nr.sizeDelta = new Vector2(230, 44);
-            var st = Label(tag.transform, "", 24, Color.white, TextAnchor.MiddleCenter); st.name = "State"; var str = RT(st.gameObject); str.anchorMin = str.anchorMax = new Vector2(0.5f, 0f); str.anchoredPosition = new Vector2(0, 24); str.sizeDelta = new Vector2(230, 34);
+            tag.GetComponent<Image>().color = new Color(1, 1, 1, 0); Skin(tag.transform, "hud_tag", new Vector2(220, 80));
+            var nm = Label(tag.transform, "", 28, Color.white, TextAnchor.MiddleCenter); nm.name = "Name"; var nr = RT(nm.gameObject); nr.anchorMin = nr.anchorMax = new Vector2(0.5f, 1f); nr.anchoredPosition = new Vector2(-10, -26); nr.sizeDelta = new Vector2(170, 36);
+            var st = Label(tag.transform, "", 18, Color.white, TextAnchor.MiddleCenter); st.name = "State"; var str = RT(st.gameObject); str.anchorMin = str.anchorMax = new Vector2(0.5f, 0f); str.anchoredPosition = new Vector2(-14, 20); str.sizeDelta = new Vector2(170, 26);
+            Italic(tag.transform);
             _mem[i] = go;
         }
         var mg = _mem[i]; mg.SetActive(true);
@@ -148,15 +205,15 @@ public class LobbyHud : MonoBehaviour
     {
         var b = UI(name, transform, typeof(Image), typeof(Button));
         var r = RT(b); r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0.5f, 0.5f); r.anchoredPosition = new Vector2(pos.x + 60, pos.y); r.sizeDelta = new Vector2(84, 84);
-        var img = b.GetComponent<Image>(); img.sprite = UIKit.Round(); img.color = new Color(0.06f, 0.03f, 0.12f, 0.86f);
-        var ol = b.AddComponent<Outline>(); ol.effectColor = new Color(233 / 255f, 30 / 255f, 99 / 255f, 0.95f); ol.effectDistance = new Vector2(2, -2);
+        var img = b.GetComponent<Image>(); img.sprite = UIKit.Round(); img.color = new Color(1, 1, 1, 0);
+        Skin(b.transform, "hud_round");
         var ic = UI("ic", b.transform, typeof(RawImage)); var ir = RT(ic); ir.sizeDelta = new Vector2(44, 44); ir.anchoredPosition = new Vector2(0, 2);
         ic.GetComponent<RawImage>().texture = Resources.Load<Texture2D>(icon); ic.GetComponent<RawImage>().raycastTarget = false;
         var t = Label(b.transform, label, 19, Color.white, TextAnchor.MiddleCenter);
         var tr = RT(t.gameObject); tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0); tr.anchoredPosition = new Vector2(0, -16); tr.sizeDelta = new Vector2(200, 34);
         var sh = t.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.8f); sh.effectDistance = new Vector2(0, -2);
         b.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); onClick(); });
-        b.AddComponent<ButtonHover>();
+        b.AddComponent<ButtonHover>(); Italic(b.transform);
         // count badge (top-right)
         badge = UI("Badge", b.transform, typeof(Image)); var br = RT(badge); br.anchorMin = br.anchorMax = new Vector2(1, 1); br.anchoredPosition = new Vector2(-8, -8); br.sizeDelta = new Vector2(30, 30);
         badge.GetComponent<Image>().sprite = UIKit.Round(); badge.GetComponent<Image>().color = new Color(233 / 255f, 30 / 255f, 99 / 255f);

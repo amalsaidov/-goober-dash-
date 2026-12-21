@@ -1401,7 +1401,7 @@ public class SceneSetup : Editor
         var slRt = sLine.GetComponent<RectTransform>(); slRt.pivot = new Vector2(0.5f,0); slRt.sizeDelta = new Vector2(0,3); slRt.anchoredPosition = Vector2.zero;
 
         const float IC = 46f, LBLSZ = 30f, GAP = 40f;
-        float bx = 70f;
+        float bx = 104f;   // room for the checkered flag at the strip's left end
         void BarItem(string nm, string tex, string lbl, MenuButton.Action act, float lblW) {
             var go = new GameObject(nm, typeof(RectTransform), typeof(Image), typeof(Button), typeof(MenuButton));
             go.transform.SetParent(bar.transform, false);
@@ -1417,9 +1417,9 @@ public class SceneSetup : Editor
             var t = T(go.transform, nm+"_Lbl", lbl, new Vector2(0,0.5f), new Vector2(IC+14,0), new Vector2(lblW+40,40), (int)LBLSZ, TextAnchor.MiddleLeft);
             t.color = Color.white; t.fontStyle = FontStyle.Bold; t.raycastTarget = false;
             bx += w + GAP;
-            if (nm == "MM_Multi") { stRt.sizeDelta = new Vector2(bx - GAP - 36 + 40, 84); return; }   // strip hugs the items
+            if (nm == "MM_Multi") { stRt.sizeDelta = new Vector2(bx - GAP - 36 + 60, 64); return; }   // strip hugs the items
             var dv = T(bar.transform, nm+"_Div", "/", new Vector2(0,0.5f), new Vector2(bx-GAP/2-6,2), new Vector2(30,50), 36, TextAnchor.MiddleCenter);
-            dv.color = new Color(1,1,1,0.22f); dv.raycastTarget = false;
+            dv.color = new Color(PINK.r,PINK.g,PINK.b,0.9f); dv.raycastTarget = false;
         }
         BarItem("MM_Heroes",  "UI/ic_heroes",  "HEROES",  MenuButton.Action.Heroes,        130);
         // MAPS (community maps + map editor) hidden 2026-12-21 per Kris — code kept, re-add this line to bring it back:
