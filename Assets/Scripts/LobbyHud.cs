@@ -53,11 +53,32 @@ public class LobbyHud : MonoBehaviour
         var chr = RT(chg.gameObject); chr.anchorMin = chr.anchorMax = new Vector2(1, 0.5f); chr.pivot = new Vector2(1, 0.5f); chr.anchoredPosition = new Vector2(-22, -20); chr.sizeDelta = new Vector2(140, 30);
         card.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); MapSelectPanel.Show(); });
         card.AddComponent<ButtonHover>();
+        StartCoroutine(OpenScreenFromUrl());
         if (Demo()) { Party[0] = new Member { name = "Rin", hero = 1, skin = 2, ready = true }; Party[1] = new Member { name = "senpai", hero = 3, skin = 0, ready = false }; }
         Refresh();
     }
 
     void OnEnable() { if (_modeMap != null) Refresh(); }
+
+    /// ?screen=settings|heroes|friends|maps|records|multi opens that screen on load (UI review screenshots).
+    System.Collections.IEnumerator OpenScreenFromUrl()
+    {
+        var u = Application.absoluteURL ?? "";
+        int k = u.IndexOf("screen=");
+        if (k < 0) yield break;
+        var sc = u.Substring(k + 7).Split('&')[0];
+        yield return new WaitForSeconds(2.5f);   // after the splash
+        var ui = UIManager.Instance;
+        switch (sc)
+        {
+            case "settings": ui?.ShowSettings(); break;
+            case "heroes": ui?.ShowCharSelect(); break;
+            case "friends": FriendsPanel.Show(); break;
+            case "maps": MapSelectPanel.Show(); break;
+            case "records": ui?.ShowRecords(); break;
+            case "multi": ui?.HideMainMenu(); ui?.ShowLobbyPanel(); break;
+        }
+    }
 
     // ── Party (squad) members standing in the slots ─────────────────────────────────────────────
     public struct Member { public string name; public int hero; public int skin; public bool ready; }

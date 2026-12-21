@@ -93,7 +93,7 @@ public class FriendsPanel : MonoBehaviour
         var crt = RT(card); crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 0.5f); crt.anchoredPosition = new Vector2(-430, -40); crt.sizeDelta = new Vector2(640, 640);
         UIKit.Rounded(card.GetComponent<Image>(), UIKit.Glass);
         var l1 = Label(card.transform, "YOUR FRIEND CODE", 30, UIKit.Muted, TextAnchor.MiddleCenter); var l1r = RT(l1.gameObject); l1r.anchorMin = l1r.anchorMax = new Vector2(0.5f, 1); l1r.anchoredPosition = new Vector2(0, -60); l1r.sizeDelta = new Vector2(600, 40);
-        var code = Label(card.transform, MyCode, 96, UIKit.Pink, TextAnchor.MiddleCenter); UIKit.Title(code); var cr = RT(code.gameObject); cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 1); cr.anchoredPosition = new Vector2(0, -145); cr.sizeDelta = new Vector2(600, 110);
+        var code = Label(card.transform, MyCode, 96, UIKit.Pink, TextAnchor.MiddleCenter); UIKit.Title(code); code.verticalOverflow = VerticalWrapMode.Overflow; code.horizontalOverflow = HorizontalWrapMode.Overflow; if (string.IsNullOrEmpty(code.text)) code.text = MyCode; var cr = RT(code.gameObject); cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 1); cr.anchoredPosition = new Vector2(0, -145); cr.sizeDelta = new Vector2(600, 110);
         var copy = Btn(card.transform, "COPY", false, new Vector2(240, 70), () => { GUIUtility.systemCopyBuffer = MyCode; Hint("Code copied: send it to a friend"); });
         var cpr = RT(copy); cpr.anchorMin = cpr.anchorMax = new Vector2(0.5f, 1); cpr.anchoredPosition = new Vector2(0, -250);
 

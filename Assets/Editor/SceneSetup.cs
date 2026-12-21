@@ -12,7 +12,7 @@ using Unity.Netcode.Transports.UTP;
 [InitializeOnLoad]          // запускается при старте Unity и после компиляции
 public class SceneSetup : Editor
 {
-    const string VERSION = "v7.0 — full UI redesign";
+    const string VERSION = "v0.9 beta";
 
     // ── Автозапуск при нажатии Play ▶ ─────────────────────────────────────
     static SceneSetup()

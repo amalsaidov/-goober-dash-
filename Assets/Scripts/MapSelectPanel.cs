@@ -158,7 +158,7 @@ public class MapSelectPanel : MonoBehaviour
             case BlockType.Finish: return new Color(1f, 0.85f, 0.3f);
             case BlockType.Checkpoint: return new Color(0.5f, 0.8f, 1f, 0.6f);
             case BlockType.MovingH: case BlockType.MovingV: return new Color(1f, 0.55f, 0.75f);
-            default: return new Color(0.86f, 0.88f, 0.95f);
+            default: return Color.Lerp(new Color(0.42f, 0.36f, 0.58f), accent, 0.25f);   // soft stone, not glaring white
         }
     }
 
