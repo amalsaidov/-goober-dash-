@@ -39,7 +39,7 @@ public class MapSelectPanel : MonoBehaviour
     static Text Label(Transform p, string s, int size, Color c, TextAnchor a)
     {
         var t = UI("T", p, typeof(Text)).GetComponent<Text>();
-        t.font = UIKit.Font(); t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.raycastTarget = false;
+        t.font = UIKit.Font(); t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.raycastTarget = false; t.fontStyle = FontStyle.Italic;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         return t;
     }
@@ -60,6 +60,9 @@ public class MapSelectPanel : MonoBehaviour
         var brt = RT(back); brt.anchorMin = brt.anchorMax = new Vector2(0, 1); brt.pivot = new Vector2(0, 1); brt.anchoredPosition = new Vector2(40, -40); brt.sizeDelta = new Vector2(200, 80);
         var bl = Label(back.transform, "BACK", 32, UIKit.Cream, TextAnchor.MiddleCenter); var blr = RT(bl.gameObject); blr.anchorMin = Vector2.zero; blr.anchorMax = Vector2.one; blr.offsetMin = blr.offsetMax = Vector2.zero;
         UIKit.StyleButton(back, false);
+        foreach (var o in back.GetComponents<Shadow>()) Destroy(o);
+        var bimg = back.GetComponent<Image>(); var bsp = Spr("hud_chip"); if (bsp) { bimg.sprite = bsp; bimg.type = Image.Type.Simple; bimg.color = Color.white; }
+        var bfill = back.transform.Find("Fill")?.GetComponent<Image>(); if (bfill) bfill.color = new Color(1, 1, 1, 0.001f);   // keep as tap target, invisible
         back.GetComponent<Button>().onClick.AddListener(() => { _root.SetActive(false); UIManager.Instance?.ShowMainMenu(); });
 
         // horizontal scroller
@@ -73,8 +76,20 @@ public class MapSelectPanel : MonoBehaviour
         var sr = view.GetComponent<ScrollRect>(); sr.content = _content; sr.horizontal = true; sr.vertical = false; sr.movementType = ScrollRect.MovementType.Clamped; sr.scrollSensitivity = 40;
     }
 
+    /// Center the cards when they all fit; otherwise start at the left so the row scrolls.
+    System.Collections.IEnumerator CenterRow()
+    {
+        yield return null;
+        var hl = _content.GetComponent<HorizontalLayoutGroup>(); if (hl == null) yield break;
+        hl.padding.left = 20; LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
+        float vw = ((RectTransform)_content.parent).rect.width, cw = LayoutUtility.GetPreferredWidth(_content);
+        hl.padding.left = (int)Mathf.Max(20f, 20f + (vw - cw) / 2f);
+        LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
+    }
+
     void Populate()
     {
+        StartCoroutine(CenterRow());
         for (int i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
         var green = new Color(0.30f, 0.85f, 0.45f); var blue = new Color(0.45f, 0.75f, 1f); var orange = new Color(1f, 0.6f, 0.2f); var red = new Color(1f, 0.35f, 0.35f); var pink = new Color(1f, 0.45f, 0.7f);
 
@@ -113,14 +128,26 @@ public class MapSelectPanel : MonoBehaviour
         return tag;
     }
 
+    static Sprite _sCard, _sPara, _sSel, _sChip;
+    static Sprite Spr(string n)
+    {
+        var t = Resources.Load<Texture2D>("UI/" + n);
+        return t != null ? Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f) : null;
+    }
+    static void Use(Image im, Sprite sp) { if (im != null && sp != null) { im.sprite = sp; im.type = Image.Type.Simple; } }
+
     void Card(string name, string tag, Color accent, LevelData level, Action extra)
     {
+        if (_sCard == null) { _sCard = Spr("hud_herocard"); _sPara = Spr("hud_swatch"); _sSel = Spr("hud_sel"); _sChip = Spr("hud_chip"); }
         bool current = CustomMapRace.Current == null ? level == null : (level != null && CustomMapRace.Current.name == level.name);
         var card = UI("Card_" + name, _content, typeof(Image), typeof(Button), typeof(LayoutElement));
         var le = card.GetComponent<LayoutElement>(); le.preferredWidth = 420; le.preferredHeight = 560;
         UIKit.Rounded(card.GetComponent<Image>(), current ? UIKit.Pink : new Color(accent.r, accent.g, accent.b, 0.55f));
         var fill = UIKit.Inset(card.transform, "Fill", UIKit.Glass, current ? 6f : 3f);
         card.GetComponent<Button>().targetGraphic = fill;
+        // racing-HUD look (matches lobby/HEROES): chamfered card, dark fill
+        Use(card.GetComponent<Image>(), _sCard); Use(fill, _sCard); fill.color = new Color(0.06f, 0.04f, 0.10f, 0.92f);
+        if (!current) card.GetComponent<Image>().color = new Color(0.55f, 0.5f, 0.65f, 0.45f);
 
         // preview window
         var prev = UI("Preview", card.transform, typeof(Image), typeof(Mask));
@@ -135,10 +162,15 @@ public class MapSelectPanel : MonoBehaviour
         var chip = UI("Tag", card.transform, typeof(Image));
         var crt = RT(chip); crt.anchorMin = crt.anchorMax = new Vector2(0, 1); crt.pivot = new Vector2(0, 1); crt.anchoredPosition = new Vector2(28, -378); crt.sizeDelta = new Vector2(tag.Contains("\n") ? 360 : (tag.Length > 16 ? 330 : 230), tag.Contains("\n") ? 70 : 44);
         UIKit.Rounded(chip.GetComponent<Image>(), new Color(accent.r, accent.g, accent.b, 0.25f));
+        if (!tag.Contains("\n")) Use(chip.GetComponent<Image>(), _sPara);
         var ct = Label(chip.transform, tag, 22, accent, TextAnchor.MiddleCenter); ct.resizeTextForBestFit = true; ct.resizeTextMinSize = 14; ct.resizeTextMaxSize = 22; var ctr = RT(ct.gameObject); ctr.anchorMin = Vector2.zero; ctr.anchorMax = Vector2.one; ctr.offsetMin = ctr.offsetMax = Vector2.zero;
 
-        var go = Label(card.transform, current ? "SELECTED" : "TAP TO PLAY", 26, current ? UIKit.Pink : UIKit.Muted, TextAnchor.MiddleCenter);
-        var grt = RT(go.gameObject); grt.anchorMin = new Vector2(0, 0); grt.anchorMax = new Vector2(1, 0); grt.pivot = new Vector2(0.5f, 0); grt.anchoredPosition = new Vector2(0, 30); grt.sizeDelta = new Vector2(0, 50);
+        // slanted pink "PLAY" chip at the bottom (like the lobby's PLAY)
+        var pl = UI("PlayChip", card.transform, typeof(Image)); pl.GetComponent<Image>().raycastTarget = false;
+        var plr = RT(pl); plr.anchorMin = plr.anchorMax = new Vector2(0.5f, 0); plr.pivot = new Vector2(0.5f, 0); plr.anchoredPosition = new Vector2(0, 26); plr.sizeDelta = new Vector2(250, 58);
+        Use(pl.GetComponent<Image>(), _sSel); pl.GetComponent<Image>().color = current ? Color.white : new Color(1, 1, 1, 0.85f);
+        var go = Label(pl.transform, current ? "SELECTED" : "PLAY", 28, Color.white, TextAnchor.MiddleCenter);
+        var grt = RT(go.gameObject); grt.anchorMin = Vector2.zero; grt.anchorMax = Vector2.one; grt.offsetMin = grt.offsetMax = Vector2.zero;
 
         card.GetComponent<Button>().onClick.AddListener(() =>
         {
