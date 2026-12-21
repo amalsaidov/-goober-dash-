@@ -36,21 +36,21 @@ public class LobbyHud : MonoBehaviour
     void Start()
     {
         // left column
-        Round("LH_Friends", "FRIENDS", "UI/ic_multi", new Vector2(70, -250), () => FriendsPanel.Show(), out var fb);
-        Round("LH_Shop", "SHOP", "UI/ic_heroes", new Vector2(70, -430), () => UIManager.Instance?.ShowCharSelect(), out _);
+        Round("LH_Friends", "FRIENDS", "UI/ic_multi", new Vector2(40, -220), () => FriendsPanel.Show(), out var fb);
+        Round("LH_Shop", "SHOP", "UI/ic_heroes", new Vector2(40, -340), () => UIManager.Instance?.ShowCharSelect(), out _);
         _badgeGo = fb;
 
         // mode / map card above PLAY
         var card = UI("LH_Mode", transform, typeof(Image), typeof(Button));
-        var crt = RT(card); crt.anchorMin = crt.anchorMax = new Vector2(1, 0); crt.pivot = new Vector2(1, 0); crt.anchoredPosition = new Vector2(-30, 168); crt.sizeDelta = new Vector2(460, 118);
+        var crt = RT(card); crt.anchorMin = crt.anchorMax = new Vector2(1, 0); crt.pivot = new Vector2(1, 0); crt.anchoredPosition = new Vector2(-40, 138); crt.sizeDelta = new Vector2(360, 86);
         UIKit.Rounded(card.GetComponent<Image>(), new Color(0.06f, 0.03f, 0.12f, 0.86f));
         var ol = card.AddComponent<Outline>(); ol.effectColor = new Color(1f, 0.82f, 0.25f, 0.9f); ol.effectDistance = new Vector2(2, -2);
-        var m1 = Label(card.transform, "RACE  ·  8 PLAYERS", 26, new Color(1f, 0.82f, 0.25f), TextAnchor.MiddleLeft);
-        var m1r = RT(m1.gameObject); m1r.anchorMin = m1r.anchorMax = new Vector2(0, 0.5f); m1r.pivot = new Vector2(0, 0.5f); m1r.anchoredPosition = new Vector2(26, 24); m1r.sizeDelta = new Vector2(420, 36);
-        _modeMap = Label(card.transform, "", 34, UIKit.Cream, TextAnchor.MiddleLeft);
-        var m2r = RT(_modeMap.gameObject); m2r.anchorMin = m2r.anchorMax = new Vector2(0, 0.5f); m2r.pivot = new Vector2(0, 0.5f); m2r.anchoredPosition = new Vector2(26, -20); m2r.sizeDelta = new Vector2(420, 44);
-        var chg = Label(card.transform, "CHANGE", 22, UIKit.Muted, TextAnchor.MiddleRight);
-        var chr = RT(chg.gameObject); chr.anchorMin = chr.anchorMax = new Vector2(1, 0.5f); chr.pivot = new Vector2(1, 0.5f); chr.anchoredPosition = new Vector2(-22, -20); chr.sizeDelta = new Vector2(140, 30);
+        var m1 = Label(card.transform, "RACE  ·  8 PLAYERS", 20, new Color(1f, 0.82f, 0.25f), TextAnchor.MiddleLeft);
+        var m1r = RT(m1.gameObject); m1r.anchorMin = m1r.anchorMax = new Vector2(0, 0.5f); m1r.pivot = new Vector2(0, 0.5f); m1r.anchoredPosition = new Vector2(20, 18); m1r.sizeDelta = new Vector2(320, 28);
+        _modeMap = Label(card.transform, "", 26, UIKit.Cream, TextAnchor.MiddleLeft);
+        var m2r = RT(_modeMap.gameObject); m2r.anchorMin = m2r.anchorMax = new Vector2(0, 0.5f); m2r.pivot = new Vector2(0, 0.5f); m2r.anchoredPosition = new Vector2(20, -16); m2r.sizeDelta = new Vector2(320, 34);
+        var chg = Label(card.transform, "CHANGE", 18, UIKit.Muted, TextAnchor.MiddleRight);
+        var chr = RT(chg.gameObject); chr.anchorMin = chr.anchorMax = new Vector2(1, 0.5f); chr.pivot = new Vector2(1, 0.5f); chr.anchoredPosition = new Vector2(-16, -16); chr.sizeDelta = new Vector2(140, 30);
         card.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); MapSelectPanel.Show(); });
         card.AddComponent<ButtonHover>();
         StartCoroutine(OpenScreenFromUrl());
@@ -147,18 +147,18 @@ public class LobbyHud : MonoBehaviour
     void Round(string name, string label, string icon, Vector2 pos, Action onClick, out GameObject badge)
     {
         var b = UI(name, transform, typeof(Image), typeof(Button));
-        var r = RT(b); r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0.5f, 0.5f); r.anchoredPosition = new Vector2(pos.x + 60, pos.y); r.sizeDelta = new Vector2(124, 124);
+        var r = RT(b); r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0.5f, 0.5f); r.anchoredPosition = new Vector2(pos.x + 60, pos.y); r.sizeDelta = new Vector2(84, 84);
         var img = b.GetComponent<Image>(); img.sprite = UIKit.Round(); img.color = new Color(0.06f, 0.03f, 0.12f, 0.86f);
-        var ol = b.AddComponent<Outline>(); ol.effectColor = new Color(233 / 255f, 30 / 255f, 99 / 255f, 0.95f); ol.effectDistance = new Vector2(3, -3);
-        var ic = UI("ic", b.transform, typeof(RawImage)); var ir = RT(ic); ir.sizeDelta = new Vector2(66, 66); ir.anchoredPosition = new Vector2(0, 6);
+        var ol = b.AddComponent<Outline>(); ol.effectColor = new Color(233 / 255f, 30 / 255f, 99 / 255f, 0.95f); ol.effectDistance = new Vector2(2, -2);
+        var ic = UI("ic", b.transform, typeof(RawImage)); var ir = RT(ic); ir.sizeDelta = new Vector2(44, 44); ir.anchoredPosition = new Vector2(0, 2);
         ic.GetComponent<RawImage>().texture = Resources.Load<Texture2D>(icon); ic.GetComponent<RawImage>().raycastTarget = false;
-        var t = Label(b.transform, label, 24, Color.white, TextAnchor.MiddleCenter);
-        var tr = RT(t.gameObject); tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0); tr.anchoredPosition = new Vector2(0, -22); tr.sizeDelta = new Vector2(200, 34);
+        var t = Label(b.transform, label, 19, Color.white, TextAnchor.MiddleCenter);
+        var tr = RT(t.gameObject); tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0); tr.anchoredPosition = new Vector2(0, -16); tr.sizeDelta = new Vector2(200, 34);
         var sh = t.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.8f); sh.effectDistance = new Vector2(0, -2);
         b.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); onClick(); });
         b.AddComponent<ButtonHover>();
         // count badge (top-right)
-        badge = UI("Badge", b.transform, typeof(Image)); var br = RT(badge); br.anchorMin = br.anchorMax = new Vector2(1, 1); br.anchoredPosition = new Vector2(-14, -14); br.sizeDelta = new Vector2(40, 40);
+        badge = UI("Badge", b.transform, typeof(Image)); var br = RT(badge); br.anchorMin = br.anchorMax = new Vector2(1, 1); br.anchoredPosition = new Vector2(-8, -8); br.sizeDelta = new Vector2(30, 30);
         badge.GetComponent<Image>().sprite = UIKit.Round(); badge.GetComponent<Image>().color = new Color(233 / 255f, 30 / 255f, 99 / 255f);
         var bt = Label(badge.transform, "0", 22, Color.white, TextAnchor.MiddleCenter); var btr = RT(bt.gameObject); btr.anchorMin = Vector2.zero; btr.anchorMax = Vector2.one; btr.offsetMin = btr.offsetMax = Vector2.zero;
         if (name == "LH_Friends") _friendsBadge = bt; else badge.SetActive(false);

@@ -1302,7 +1302,7 @@ public class SceneSetup : Editor
             var slot = new GameObject("MM_PartySlot" + ps, typeof(RectTransform), typeof(Image), typeof(Button), typeof(MenuButton));
             slot.transform.SetParent(panel.transform, false);
             var sRt = slot.GetComponent<RectTransform>(); sRt.anchorMin = sRt.anchorMax = new Vector2(0.5f,0f); sRt.pivot = new Vector2(0.5f,0f);
-            sRt.anchoredPosition = new Vector2(ps == 0 ? -360 : 400, 236); sRt.sizeDelta = new Vector2(175, 250);   // squad: one slot each side of the hero
+            sRt.anchoredPosition = new Vector2(ps == 0 ? -360 : 400, 236); sRt.sizeDelta = new Vector2(130, 180);   // squad: one slot each side of the hero
             var sImg = slot.GetComponent<Image>(); sImg.sprite = RoundSprite(); sImg.type = Image.Type.Sliced; sImg.color = new Color(0.06f,0.03f,0.12f,0.62f);
             var sOl = slot.AddComponent<Outline>(); sOl.effectColor = new Color(233/255f,30/255f,99/255f,0.95f); sOl.effectDistance = new Vector2(3,-3);
             slot.GetComponent<Button>().targetGraphic = sImg;
@@ -1387,18 +1387,26 @@ public class SceneSetup : Editor
         var coinT = T(coinPill.transform,"MM_Coins","1 250",new Vector2(1,0.5f),new Vector2(-18,0),new Vector2(150,48),34,TextAnchor.MiddleRight); coinT.color = Color.white; coinT.fontStyle = FontStyle.Bold; coinT.raycastTarget = false;
 
         // ── Bottom action bar: one dark bar, icon+label items, pink PLAY ──
-        var bar = Pan(panel.transform,"MM_Bar", new Color(0.03f,0.03f,0.06f,0.92f), new Vector2(0,0), new Vector2(1,0));
-        var barRt = bar.GetComponent<RectTransform>(); barRt.pivot = new Vector2(0.5f,0); barRt.offsetMin = Vector2.zero; barRt.offsetMax = new Vector2(0,148);
-        var edge = Pan(bar.transform,"MM_BarEdge", new Color(PINK.r,PINK.g,PINK.b,0.95f), new Vector2(0,1), new Vector2(1,1));
-        var eRt = edge.GetComponent<RectTransform>(); eRt.pivot = new Vector2(0.5f,1); eRt.sizeDelta = new Vector2(0,4); eRt.anchoredPosition = Vector2.zero;
+        // Compact (Kris 2026-12-22 picked style #4 "racing HUD", smaller buttons): the full-width bar is now an
+        // invisible row; a slim dark strip sits behind the nav items only, PLAY is a compact angled panel.
+        var bar = Pan(panel.transform,"MM_Bar", new Color(0,0,0,0f), new Vector2(0,0), new Vector2(1,0));
+        var barRt = bar.GetComponent<RectTransform>(); barRt.pivot = new Vector2(0.5f,0); barRt.offsetMin = new Vector2(0,18); barRt.offsetMax = new Vector2(0,18+104);
+        bar.GetComponent<Image>().raycastTarget = false;
+        var strip = Pan(bar.transform,"MM_Strip", new Color(0.04f,0.03f,0.08f,0.82f), new Vector2(0,0.5f), new Vector2(0,0.5f));
+        var stRt = strip.GetComponent<RectTransform>(); stRt.pivot = new Vector2(0,0.5f); stRt.anchoredPosition = new Vector2(36,0);
+        strip.GetComponent<Image>().raycastTarget = false;
+        var sEdge = Pan(strip.transform,"MM_StripEdge", new Color(PINK.r,PINK.g,PINK.b,0.95f), new Vector2(0,0), new Vector2(0,1));
+        var seRt = sEdge.GetComponent<RectTransform>(); seRt.pivot = new Vector2(0,0.5f); seRt.sizeDelta = new Vector2(8,0); seRt.anchoredPosition = Vector2.zero;
+        var sLine = Pan(strip.transform,"MM_StripLine", new Color(PINK.r,PINK.g,PINK.b,0.55f), new Vector2(0,0), new Vector2(1,0));
+        var slRt = sLine.GetComponent<RectTransform>(); slRt.pivot = new Vector2(0.5f,0); slRt.sizeDelta = new Vector2(0,3); slRt.anchoredPosition = Vector2.zero;
 
-        const float IC = 70f, LBLSZ = 42f, GAP = 58f;
-        float bx = 72f;
+        const float IC = 46f, LBLSZ = 30f, GAP = 40f;
+        float bx = 70f;
         void BarItem(string nm, string tex, string lbl, MenuButton.Action act, float lblW) {
             var go = new GameObject(nm, typeof(RectTransform), typeof(Image), typeof(Button), typeof(MenuButton));
             go.transform.SetParent(bar.transform, false);
-            float w = IC + 20 + lblW;
-            var rt = go.GetComponent<RectTransform>(); rt.anchorMin = rt.anchorMax = new Vector2(0,0.5f); rt.pivot = new Vector2(0,0.5f); rt.anchoredPosition = new Vector2(bx,0); rt.sizeDelta = new Vector2(w,110);
+            float w = IC + 14 + lblW;
+            var rt = go.GetComponent<RectTransform>(); rt.anchorMin = rt.anchorMax = new Vector2(0,0.5f); rt.pivot = new Vector2(0,0.5f); rt.anchoredPosition = new Vector2(bx,0); rt.sizeDelta = new Vector2(w,84);
             var bg = go.GetComponent<Image>(); bg.color = new Color(1,1,1,0f);
             go.GetComponent<Button>().targetGraphic = bg;
             go.GetComponent<MenuButton>().action = act;
@@ -1406,31 +1414,31 @@ public class SceneSetup : Editor
             var ic = new GameObject("ic", typeof(RectTransform), typeof(RawImage)); ic.transform.SetParent(go.transform, false);
             var icRt = ic.GetComponent<RectTransform>(); icRt.anchorMin = icRt.anchorMax = new Vector2(0,0.5f); icRt.pivot = new Vector2(0,0.5f); icRt.anchoredPosition = new Vector2(0,0); icRt.sizeDelta = new Vector2(IC,IC);
             var icR = ic.GetComponent<RawImage>(); icR.texture = Resources.Load<Texture2D>(tex); icR.raycastTarget = false;
-            var t = T(go.transform, nm+"_Lbl", lbl, new Vector2(0,0.5f), new Vector2(IC+20,0), new Vector2(lblW+40,52), (int)LBLSZ, TextAnchor.MiddleLeft);
+            var t = T(go.transform, nm+"_Lbl", lbl, new Vector2(0,0.5f), new Vector2(IC+14,0), new Vector2(lblW+40,40), (int)LBLSZ, TextAnchor.MiddleLeft);
             t.color = Color.white; t.fontStyle = FontStyle.Bold; t.raycastTarget = false;
             bx += w + GAP;
-            if (nm == "MM_Multi") return;   // no divider after the last item
-            var dv = T(bar.transform, nm+"_Div", "/", new Vector2(0,0.5f), new Vector2(bx-GAP/2-6,2), new Vector2(30,64), 48, TextAnchor.MiddleCenter);
+            if (nm == "MM_Multi") { stRt.sizeDelta = new Vector2(bx - GAP - 36 + 40, 84); return; }   // strip hugs the items
+            var dv = T(bar.transform, nm+"_Div", "/", new Vector2(0,0.5f), new Vector2(bx-GAP/2-6,2), new Vector2(30,50), 36, TextAnchor.MiddleCenter);
             dv.color = new Color(1,1,1,0.22f); dv.raycastTarget = false;
         }
-        BarItem("MM_Heroes",  "UI/ic_heroes",  "HEROES",  MenuButton.Action.Heroes,        180);
+        BarItem("MM_Heroes",  "UI/ic_heroes",  "HEROES",  MenuButton.Action.Heroes,        130);
         // MAPS (community maps + map editor) hidden 2026-12-21 per Kris — code kept, re-add this line to bring it back:
         // BarItem("MM_Maps",    "UI/ic_maps",    "MAPS",    MenuButton.Action.CommunityMaps, 130);
-        BarItem("MM_Records", "UI/ic_records", "RECORDS", MenuButton.Action.Records,       205);
-        BarItem("MM_Multi",   "UI/ic_multi",   "MULTI",   MenuButton.Action.Multiplayer,   140);
+        BarItem("MM_Records", "UI/ic_records", "RECORDS", MenuButton.Action.Records,       150);
+        BarItem("MM_Multi",   "UI/ic_multi",   "MULTI",   MenuButton.Action.Multiplayer,   118);
 
         // PLAY — pink angled panel with racing stripes
         var play = new GameObject("MM_Play", typeof(RectTransform), typeof(RawImage), typeof(Button), typeof(MenuButton));
         play.transform.SetParent(bar.transform, false);
-        var plRt = play.GetComponent<RectTransform>(); plRt.anchorMin = plRt.anchorMax = new Vector2(1,0.5f); plRt.pivot = new Vector2(1,0.5f); plRt.anchoredPosition = new Vector2(0,0); plRt.sizeDelta = new Vector2(520,148);
+        var plRt = play.GetComponent<RectTransform>(); plRt.anchorMin = plRt.anchorMax = new Vector2(1,0.5f); plRt.pivot = new Vector2(1,0.5f); plRt.anchoredPosition = new Vector2(-28,0); plRt.sizeDelta = new Vector2(380,104);
         var plRaw = play.GetComponent<RawImage>(); plRaw.texture = Resources.Load<Texture2D>("UI/play_panel");
         play.GetComponent<Button>().targetGraphic = plRaw;
         play.GetComponent<MenuButton>().action = MenuButton.Action.Play;
         play.AddComponent<ButtonHover>();
         var pic = new GameObject("MM_PlayIc", typeof(RectTransform), typeof(RawImage)); pic.transform.SetParent(play.transform, false);
-        var picRt = pic.GetComponent<RectTransform>(); picRt.anchorMin = picRt.anchorMax = new Vector2(0.5f,0.5f); picRt.pivot = new Vector2(0.5f,0.5f); picRt.anchoredPosition = new Vector2(44,2); picRt.sizeDelta = new Vector2(52,52);
+        var picRt = pic.GetComponent<RectTransform>(); picRt.anchorMin = picRt.anchorMax = new Vector2(0.5f,0.5f); picRt.pivot = new Vector2(0.5f,0.5f); picRt.anchoredPosition = new Vector2(30,2); picRt.sizeDelta = new Vector2(38,38);
         var picR = pic.GetComponent<RawImage>(); picR.texture = Resources.Load<Texture2D>("UI/ic_play"); picR.raycastTarget = false;
-        var plLbl = T(play.transform,"MM_Play_Lbl","PLAY", new Vector2(0.5f,0.5f), new Vector2(96,0), new Vector2(280,60), 48, TextAnchor.MiddleLeft);
+        var plLbl = T(play.transform,"MM_Play_Lbl","PLAY", new Vector2(0.5f,0.5f), new Vector2(70,0), new Vector2(220,50), 40, TextAnchor.MiddleLeft);
         plLbl.color = Color.white; plLbl.fontStyle = FontStyle.Bold; plLbl.raycastTarget = false;
 
         var ver = T(panel.transform,"MM_Ver", VERSION,
