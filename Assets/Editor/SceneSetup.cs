@@ -1318,11 +1318,18 @@ public class SceneSetup : Editor
         }
 
         // Logo v2 (reference style), left of the hero
-        AddLogo(panel.transform, new Vector2(0f,1f), new Vector2(470,-300), 800f, "UI/sakura_logo2");
+        // (logo removed from the main menu 2026-12-21: Kris — too big, useless, scaled differently per aspect)
 
         // ── Top-left profile: circular avatar + ring + level + name + XP ──
         var circTex = Resources.Load<Texture2D>("UI/circle_mask");
         Sprite circSpr = circTex != null ? Sprite.Create(circTex, new Rect(0,0,circTex.width,circTex.height), new Vector2(0.5f,0.5f)) : null;
+
+        var profPill = new GameObject("MM_ProfilePill", typeof(RectTransform), typeof(Image));
+        profPill.transform.SetParent(panel.transform, false);
+        var ppRt = profPill.GetComponent<RectTransform>(); ppRt.anchorMin = ppRt.anchorMax = new Vector2(0,1); ppRt.pivot = new Vector2(0,1);
+        ppRt.anchoredPosition = new Vector2(60,-26); ppRt.sizeDelta = new Vector2(370,84);
+        var ppImg = profPill.GetComponent<Image>(); ppImg.sprite = RoundSprite(); ppImg.type = Image.Type.Sliced; ppImg.color = new Color(0.06f,0.03f,0.12f,0.80f); ppImg.raycastTarget = false;
+        var ppOl = profPill.AddComponent<Outline>(); ppOl.effectColor = new Color(233/255f,30/255f,99/255f,0.9f); ppOl.effectDistance = new Vector2(2,-2);
 
         var maskGO = new GameObject("MM_Avatar", typeof(RectTransform), typeof(Image), typeof(Mask));
         maskGO.transform.SetParent(panel.transform, false);
@@ -1346,32 +1353,38 @@ public class SceneSetup : Editor
         var bImg = badge.GetComponent<Image>(); bImg.sprite = circSpr; bImg.color = UI_GOLD;
         var lvlT = T(badge.transform,"lvl","8",new Vector2(0.5f,0.5f),Vector2.zero,new Vector2(40,40),22,TextAnchor.MiddleCenter); lvlT.color = new Color(0.12f,0.06f,0f); lvlT.fontStyle = FontStyle.Bold;
 
-        var nameT = T(panel.transform,"MM_Name","Amal",new Vector2(0,1),new Vector2(140,-26),new Vector2(320,38),30,TextAnchor.UpperLeft); nameT.color = Color.white; nameT.fontStyle = FontStyle.Bold;
+        var nameT = T(panel.transform,"MM_Name","Amal",new Vector2(0,1),new Vector2(140,-34),new Vector2(270,38),30,TextAnchor.UpperLeft); nameT.color = Color.white; nameT.fontStyle = FontStyle.Bold;
         var nSh = nameT.gameObject.AddComponent<Shadow>(); nSh.effectColor = new Color(0,0,0,0.6f); nSh.effectDistance = new Vector2(0,-2);
 
         var xpTrack = Pan(panel.transform,"MM_Xp",new Color(0,0,0,0.5f),new Vector2(0,1),new Vector2(0,1));
-        var xrt = xpTrack.GetComponent<RectTransform>(); xrt.pivot = new Vector2(0,1); xrt.anchoredPosition = new Vector2(140,-76); xrt.sizeDelta = new Vector2(250,18);
+        var xrt = xpTrack.GetComponent<RectTransform>(); xrt.pivot = new Vector2(0,1); xrt.anchoredPosition = new Vector2(140,-78); xrt.sizeDelta = new Vector2(260,14);
         var xpFill = Pan(xpTrack.transform,"f",UI_CYAN,new Vector2(0,0),new Vector2(0,1));
         var xf = xpFill.GetComponent<RectTransform>(); xf.pivot = new Vector2(0,0.5f); xf.anchorMin = new Vector2(0,0); xf.anchorMax = new Vector2(0,1); xf.offsetMin = Vector2.zero; xf.offsetMax = Vector2.zero; xf.sizeDelta = new Vector2(155,0);
 
         // ── Top-right coins + settings gear ───────────────────────────
         var setGo = new GameObject("MM_Settings", typeof(RectTransform), typeof(Image), typeof(Button), typeof(MenuButton));
         setGo.transform.SetParent(panel.transform, false);
-        var sgRt = setGo.GetComponent<RectTransform>(); sgRt.anchorMin = sgRt.anchorMax = new Vector2(1,1); sgRt.pivot = new Vector2(1,1); sgRt.anchoredPosition = new Vector2(-28,-24); sgRt.sizeDelta = new Vector2(64,64);
-        var sgImg = setGo.GetComponent<Image>(); sgImg.color = new Color(1,1,1,0f);
+        var sgRt = setGo.GetComponent<RectTransform>(); sgRt.anchorMin = sgRt.anchorMax = new Vector2(1,1); sgRt.pivot = new Vector2(1,1); sgRt.anchoredPosition = new Vector2(-28,-26); sgRt.sizeDelta = new Vector2(84,84);
+        var sgImg = setGo.GetComponent<Image>(); sgImg.sprite = RoundSprite(); sgImg.type = Image.Type.Sliced; sgImg.color = new Color(0.06f,0.03f,0.12f,0.80f);
+        var sgOl = setGo.AddComponent<Outline>(); sgOl.effectColor = new Color(233/255f,30/255f,99/255f,0.9f); sgOl.effectDistance = new Vector2(2,-2);
         setGo.GetComponent<Button>().targetGraphic = sgImg;
         setGo.GetComponent<MenuButton>().action = MenuButton.Action.Settings;
         setGo.AddComponent<ButtonHover>();
         var gi = new GameObject("gear", typeof(RectTransform), typeof(RawImage)); gi.transform.SetParent(setGo.transform, false);
-        var giRt = gi.GetComponent<RectTransform>(); giRt.anchorMin = giRt.anchorMax = new Vector2(0.5f,0.5f); giRt.pivot = new Vector2(0.5f,0.5f); giRt.sizeDelta = new Vector2(52,52); giRt.anchoredPosition = Vector2.zero;
+        var giRt = gi.GetComponent<RectTransform>(); giRt.anchorMin = giRt.anchorMax = new Vector2(0.5f,0.5f); giRt.pivot = new Vector2(0.5f,0.5f); giRt.sizeDelta = new Vector2(54,54); giRt.anchoredPosition = Vector2.zero;
         var giRaw = gi.GetComponent<RawImage>(); giRaw.texture = Resources.Load<Texture2D>("UI/gear"); giRaw.raycastTarget = false;
 
-        // divider between coins and gear
-        var cDiv = T(panel.transform,"MM_CDiv","|",new Vector2(1,1),new Vector2(-82,-20),new Vector2(20,56),34,TextAnchor.UpperCenter); cDiv.color = new Color(1,1,1,0.3f);
-        var coinIc = new GameObject("MM_CoinIc", typeof(RectTransform), typeof(RawImage)); coinIc.transform.SetParent(panel.transform, false);
-        var ciRt = coinIc.GetComponent<RectTransform>(); ciRt.anchorMin = ciRt.anchorMax = new Vector2(1,1); ciRt.pivot = new Vector2(1,0.5f); ciRt.anchoredPosition = new Vector2(-228,-46); ciRt.sizeDelta = new Vector2(44,44);
+        // coins capsule, a fixed gap left of the gear — nothing overlaps at any aspect (all anchored top-right)
+        var coinPill = new GameObject("MM_CoinPill", typeof(RectTransform), typeof(Image));
+        coinPill.transform.SetParent(panel.transform, false);
+        var cpRt = coinPill.GetComponent<RectTransform>(); cpRt.anchorMin = cpRt.anchorMax = new Vector2(1,1); cpRt.pivot = new Vector2(1,1);
+        cpRt.anchoredPosition = new Vector2(-132,-30); cpRt.sizeDelta = new Vector2(230,76);
+        var cpImg = coinPill.GetComponent<Image>(); cpImg.sprite = RoundSprite(); cpImg.type = Image.Type.Sliced; cpImg.color = new Color(0.06f,0.03f,0.12f,0.80f); cpImg.raycastTarget = false;
+        var cpOl = coinPill.AddComponent<Outline>(); cpOl.effectColor = new Color(1f,0.82f,0.25f,0.85f); cpOl.effectDistance = new Vector2(2,-2);
+        var coinIc = new GameObject("MM_CoinIc", typeof(RectTransform), typeof(RawImage)); coinIc.transform.SetParent(coinPill.transform, false);
+        var ciRt = coinIc.GetComponent<RectTransform>(); ciRt.anchorMin = ciRt.anchorMax = new Vector2(0,0.5f); ciRt.pivot = new Vector2(0,0.5f); ciRt.anchoredPosition = new Vector2(14,0); ciRt.sizeDelta = new Vector2(48,48);
         var ciRaw = coinIc.GetComponent<RawImage>(); ciRaw.texture = Resources.Load<Texture2D>("UI/ic_coin"); ciRaw.raycastTarget = false;
-        var coinT = T(panel.transform,"MM_Coins","1 250",new Vector2(1,1),new Vector2(-104,-24),new Vector2(118,48),30,TextAnchor.UpperRight); coinT.color = Color.white; coinT.fontStyle = FontStyle.Bold;
+        var coinT = T(coinPill.transform,"MM_Coins","1 250",new Vector2(1,0.5f),new Vector2(-18,0),new Vector2(150,48),34,TextAnchor.MiddleRight); coinT.color = Color.white; coinT.fontStyle = FontStyle.Bold; coinT.raycastTarget = false;
 
         // ── Bottom action bar: one dark bar, icon+label items, pink PLAY ──
         var bar = Pan(panel.transform,"MM_Bar", new Color(0.03f,0.03f,0.06f,0.92f), new Vector2(0,0), new Vector2(1,0));
