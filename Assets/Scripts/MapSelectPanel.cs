@@ -204,6 +204,14 @@ public class MapSelectPanel : MonoBehaviour
             if (bg != null) { var ri = UI("Bg", parent, typeof(RawImage)).GetComponent<RawImage>(); ri.texture = bg; ri.raycastTarget = false; var br = RT(ri.gameObject); br.anchorMin = Vector2.zero; br.anchorMax = Vector2.one; br.offsetMin = br.offsetMax = Vector2.zero; ri.transform.SetAsFirstSibling(); }
             return;
         }
+        // built-in maps have a real rendered thumbnail (ShotTest frame) — far nicer than the block silhouette
+        var thumb = Resources.Load<Texture2D>("UI/mapthumb_" + (level.name ?? "").ToLowerInvariant().Replace(" ", ""));
+        if (thumb != null)
+        {
+            var ti = UI("Thumb", parent, typeof(RawImage)).GetComponent<RawImage>(); ti.texture = thumb; ti.raycastTarget = false;
+            var tr = RT(ti.gameObject); tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one; tr.offsetMin = tr.offsetMax = Vector2.zero;
+            return;
+        }
         float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
         foreach (var b in level.blocks)
         {
