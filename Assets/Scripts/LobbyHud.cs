@@ -214,7 +214,7 @@ public class LobbyHud : MonoBehaviour
         var stT = mg.transform.Find("Tag/State").GetComponent<Text>();
         stT.text = m.Value.ready ? "READY" : "PICKING";
         stT.color = m.Value.ready ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.82f, 0.25f);
-        if (r.localScale.x > 0 == (i == 0)) r.localScale = new Vector3(i == 0 ? -1 : 1, 1, 1);   // left teammate faces the hero
+        r.localScale = Vector3.one;   // Kris: no mirrored characters, ever
         var tagT = mg.transform.Find("Tag"); tagT.localScale = r.localScale;                        // keep the text readable
     }
 

@@ -52,6 +52,26 @@ public class MenuHero : MonoBehaviour
     readonly System.Collections.Generic.Dictionary<string, Texture2D> _beatTex = new System.Collections.Generic.Dictionary<string, Texture2D>();
     int _beat = -1, _lastBeat = -1; float _beatT, _beatNext = 4f;
     Texture2D[] _run;
+    // 2026-12-22 Kris: real frame-by-frame animation (image→video clips, ~15 fps) instead of pose-swaps.
+    // Resources/Characters/anim/<set>/<clip>/f_NNN.png + info.txt "scale count fps" (scale = idle-canvas px per stored px)
+    static readonly string[] CLIP_ACTIONS = { "smell", "wave", "scratch", "thumb", "look", "stretch" };
+    class Clip { public string path; public float scale; public int n; public float fps; public Texture2D[] f; }
+    Clip _idleClip, _actClip; readonly System.Collections.Generic.List<Clip> _clips = new System.Collections.Generic.List<Clip>();
+    float _clipT, _clipNext; int _lastClip = -1; float _texK = 1f;
+    Clip LoadClip(string set, string name)
+    {
+        var info = Resources.Load<TextAsset>("Characters/anim/" + set + "/" + name + "/info");
+        if (info == null) return null;
+        var p = info.text.Trim().Split(' ');
+        var c = new Clip { path = "anim/" + set + "/" + name + "/f_", scale = float.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture), n = int.Parse(p[1]), fps = p.Length > 2 ? float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture) : 15f };
+        c.f = new Texture2D[c.n]; return c;
+    }
+    Texture2D Frame(Clip c, int i)
+    {   // lazy: a frame is loaded (and skin-recoloured) the first time it is shown
+        i = Mathf.Clamp(i, 0, c.n - 1);
+        if (c.f[i] == null) c.f[i] = Load(c.path + i.ToString("000"));
+        return c.f[i];
+    }
     float _ppu;           // screen units per sprite pixel (from the idle pose → every pose has the same pixel size)
 
     enum Act { Idle, Cheer, Hop, Jog, Look }
@@ -100,7 +120,7 @@ public class MenuHero : MonoBehaviour
     void Place(RawImage r, Texture2D t, float y0, float y1, float x, float lift, bool flip)
     {
         if (r.texture != t) r.texture = t;
-        float W = t.width * _ppu, H = t.height * _ppu;
+        float W = t.width * _ppu * _texK, H = t.height * _ppu * _texK;
         r.rectTransform.sizeDelta = new Vector2(W, H * (y1 - y0));
         r.rectTransform.anchoredPosition = new Vector2(x, lift + H * y0);
         r.uvRect = flip ? new Rect(1, y0, -1, y1 - y0) : new Rect(0, y0, 1, y1 - y0);
@@ -124,6 +144,7 @@ public class MenuHero : MonoBehaviour
 
     void TickLife(float now)
     {
+        if (_idleClip != null) { _flutter = 0f; _shiftX = 0f; return; }   // real animation clip → no code-driven fake motion
         // jeans/clothes flutter: shins step ±1 sprite pixel at ~12 Hz during a short gust
         if (now >= _gustAt) { _gustEnd = now + Random.Range(0.45f, 0.8f); _gustAt = now + Random.Range(3f, 6.5f); }
         _flutter = (_gustEnd > 0f && now < _gustEnd) ? (((int)(now * 12f) & 1) == 0 ? _ppu : 0f) : 0f;
@@ -139,7 +160,8 @@ public class MenuHero : MonoBehaviour
             var c = d.img.color; c.a = 0.75f * (1f - a); d.img.color = c;
         }
     }
-    bool Looking(float now) => _lookEnd > 0f && now < _lookEnd;
+    // Kris 2026-12-22: never mirror the character ("поворот инверс нельзя") — looks come from real drawn frames only
+    bool Looking(float now) => false;
 
     void Refresh()
     {
@@ -181,6 +203,9 @@ public class MenuHero : MonoBehaviour
         foreach (var n in new[] { "lookl", "lookr", "tug", "nod", "blink", "scratch", "stretch", "thumb", "hair", "smell", "tuck", "wave", "face", "wind" })
         { var bt = Load("menu_" + set + "_" + n); if (bt != null) _beatTex[n] = bt; }
         _beat = -1; _beatNext = CaptureMode.Now + Random.Range(3f, 5f);
+        _idleClip = LoadClip(set, "idle"); _actClip = null; _clips.Clear();
+        foreach (var n in CLIP_ACTIONS) { var lc = LoadClip(set, n); if (lc != null) _clips.Add(lc); }
+        _clipNext = CaptureMode.Now + Random.Range(3f, 5f);
         _victory = Load(set + "_victory");
         _jump    = Load(set + "_jump");
         _land    = Load(set + "_land");
@@ -249,6 +274,21 @@ public class MenuHero : MonoBehaviour
                 else EndAct(now);
                 break;
             default:
+                if (_idleClip != null)
+                {   // real animation: idle loop, with an action clip every few seconds (all clips start/end on the idle pose)
+                    _flutter = 0f; _shiftX = 0f;
+                    if (_actClip == null && _clips.Count > 0 && now >= _clipNext)
+                    {
+                        int k = Random.Range(0, _clips.Count); if (_clips.Count > 1 && k == _lastClip) k = (k + 1) % _clips.Count;
+                        _lastClip = k; _actClip = _clips[k]; _clipT = now;
+                    }
+                    Clip c = _actClip ?? _idleClip;
+                    int fi = (int)((now - (_actClip != null ? _clipT : 0f)) * c.fps);
+                    if (_actClip != null && fi >= c.n) { _actClip = null; _clipNext = now + Random.Range(3f, 6f); c = _idleClip; fi = (int)(now * c.fps); }
+                    if (c == _idleClip) fi %= c.n;
+                    _texK = c.scale; Show(Frame(c, fi), 0f, false); _texK = 1f;
+                    break;
+                }
                 if (_beat < 0 && now >= _beatNext) StartBeat(now);
                 if (_beat >= 0 && PlayBeat(now)) break;
                 // inhale (shoulders/head up one step) ~1.2 s, exhale ~1.6 s — stepped like pixel-art idles
