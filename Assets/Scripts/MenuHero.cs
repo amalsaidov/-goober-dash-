@@ -38,6 +38,16 @@ public class MenuHero : MonoBehaviour
         new[] { ("tug", 0.16f), ("idle", 0.12f), ("tug", 0.16f), ("idle", 0.1f) },     // tugs hoodie strings
         new[] { ("nod", 0.18f), ("idle", 0.14f), ("nod", 0.18f) },                     // nods
         new[] { ("lookr", 1.6f), ("blink", 0.13f), ("lookr", 0.6f) },                  // glances away, blinks
+        // 2026-12-22 Kris: more actions (generated key poses, same art; REN + HANA first)
+        new[] { ("scratch", 1.4f), ("idle", 0.2f) },                                    // sheepish head scratch
+        new[] { ("stretch", 1.5f), ("idle", 0.25f) },                                   // big stretch / yawn
+        new[] { ("thumb", 1.3f), ("idle", 0.2f) },                                      // thumbs-up + wink
+        new[] { ("hair", 0.9f), ("idle", 0.15f), ("hair", 0.6f) },                      // gust in the hair
+        new[] { ("smell", 1.8f), ("idle", 0.3f) },                                      // smells the bouquet
+        new[] { ("tuck", 1.3f), ("idle", 0.2f) },                                       // tucks hair behind ear
+        new[] { ("wave", 0.32f), ("idle", 0.14f), ("wave", 0.32f), ("idle", 0.14f), ("wave", 0.4f) },   // waves
+        new[] { ("face", 1.5f), ("blink", 0.13f), ("face", 0.7f) },                    // turns to the viewer, blinks
+        new[] { ("wind", 1.3f), ("idle", 0.2f) },                                       // breeze, petals fly
     };
     readonly System.Collections.Generic.Dictionary<string, Texture2D> _beatTex = new System.Collections.Generic.Dictionary<string, Texture2D>();
     int _beat = -1, _lastBeat = -1; float _beatT, _beatNext = 4f;
@@ -168,7 +178,7 @@ public class MenuHero : MonoBehaviour
         _blinkT = Load("menu_" + set + "_blink");
         _breathBlinkT = Load("menu_" + set + "_breathblink");
         _beatTex.Clear();
-        foreach (var n in new[] { "lookl", "lookr", "tug", "nod", "blink" })
+        foreach (var n in new[] { "lookl", "lookr", "tug", "nod", "blink", "scratch", "stretch", "thumb", "hair", "smell", "tuck", "wave", "face", "wind" })
         { var bt = Load("menu_" + set + "_" + n); if (bt != null) _beatTex[n] = bt; }
         _beat = -1; _beatNext = CaptureMode.Now + Random.Range(3f, 5f);
         _victory = Load(set + "_victory");
@@ -283,7 +293,7 @@ public class MenuHero : MonoBehaviour
             if (t < st.d) { Show(st.f == "idle" ? _idle : _beatTex[st.f], 0f, Looking(now)); return true; }
             t -= st.d;
         }
-        _beat = -1; _beatNext = now + Random.Range(5f, 10f);
+        _beat = -1; _beatNext = now + Random.Range(3f, 6f);   // Kris: more going on
         _blinkAt = Mathf.Max(_blinkAt, now + 1.2f);
         return false;
     }
