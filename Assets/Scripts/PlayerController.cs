@@ -20,13 +20,17 @@ public class PlayerController : MonoBehaviour
     const float DASH_RAMP = 0.06f; const int DASH_CHARGES = 2; const float DASH_CHAIN_MIN = 0.08f;
     float _charges = DASH_CHARGES, _dashElapsed, _dashV0, _curDashV;
     // A6c (Kris 19:28): HOLD dash = one BIG accelerated slide that spends both charges; jumping out of it = higher, farther arc
-    const float HOLD_T = 0.14f, BIG_PEAK = 28f, BIG_ACC = 0.2f, BIG_CRUISE = 0.08f, BIG_EASE = 0.3f, BIG_VY_MAX = 1.6f, BIG_CARRY = 0.75f;
+    const float HOLD_T = 0.14f, BIG_PEAK = 28f, BIG_ACC = 0.2f, BIG_CRUISE = 0.08f, BIG_EASE = 0.3f, BIG_VY_MAX = 1.46f, BIG_TAU = 0.26f;
     bool _bigDash, _dashHeldSinceStart; float _bigT, _bigV0;
     public bool IsBigDash => isDashing && _bigDash;
     /// 0..2 charges (HUD pips on the dash button)
     public float DashCharges => _charges;
     // Dash + jump = rounded diagonal arc: launch height scales with the CURRENT slide speed (full speed ≈ 2.2× a normal jump)
-    const float COMBO_WINDOW = 0.12f, SUPER_VY_MIN = 1.12f, SUPER_VY_MAX = 1.47f, SUPER_VX_MUL = 0.68f, SUPER_CARRY = 0.6f;
+    // P0 (Kris 21:51) dash-jump keeps its INERTIA: the slide velocity is carried into the air and decays exponentially (tau)
+    // toward the player's air speed, so the path bends into an arc instead of a straight diagonal.
+    // P5 balance: top multiplier 1.47 -> 1.42 (peak ≈6.5 u = 2.1x a plain jump; 7 u steps are no longer skipped)
+    const float COMBO_WINDOW = 0.12f, SUPER_VY_MIN = 1.12f, SUPER_VY_MAX = 1.42f, SUPER_TAU = 0.22f, CARRY_MAX_T = 1.2f;
+    float _carryTau = SUPER_TAU;
     const float HANG_VY = 3.2f, HANG_G = 0.3f, HANG_T = 0.22f, HANG_T_HELD = 0.38f;
     bool _comboUsed, _superAir, _jumpHeldNow, _hangStarted; float _dashEndTimer, _dashDir = 1f, _superT, _superVx, _hangT;
     public bool IsSuperJumping => _superAir;
@@ -131,7 +135,7 @@ public class PlayerController : MonoBehaviour
             // dashed into a wall on the ground: plain jump up the wall (then kick off it), no super launch into the wall
             else if (jp && isGrounded && TouchingWall(_dashDir)) { EndDash(); _dashEndTimer = 0f; _comboUsed = true; }
             else if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
-            if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) isDashing = false;
+            if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) { isDashing = false; _superVx = rb.linearVelocity.x; _superT = CARRY_MAX_T; _carryTau = SUPER_TAU; }
             else if (isDashing) { if (_bigDash ? _bigT >= BIG_ACC + BIG_CRUISE + BIG_EASE : _dashElapsed >= dashDuration) EndDash(); return; }
         }
 
@@ -215,7 +219,7 @@ public class PlayerController : MonoBehaviour
         {
             int wd = isWallSliding ? wallDir : _touchDir;
             // Kick away from wall + upward; the kick is held for a moment so input/FixedUpdate don't cancel it
-            _kickVx            = -wd * wallJumpX;
+            _kickVx            = -wd * wallJumpX; _superT = 0f;
             rb.linearVelocity  = new Vector2(_kickVx, jumpForce);
             wallJumpLockTimer  = 0.22f;   // briefly override horizontal input
             _wallTouchT        = 0f;
@@ -339,13 +343,17 @@ public class PlayerController : MonoBehaviour
                 if (isGrounded && OnIce()) { _slideVx = Mathf.MoveTowards(_slideVx, ivx, (Mathf.Abs(ivx) > 0.1f && Mathf.Sign(ivx) == Mathf.Sign(_slideVx) ? 26f : 12f) * Time.fixedDeltaTime); ivx = _slideVx; }
                 else if (!isGrounded && _iceAir) ivx = Mathf.Abs(ivx) > 0.1f ? Mathf.MoveTowards(_slideVx, ivx, 30f * Time.fixedDeltaTime) : _slideVx;   // keep the slide through a hop
                 _slideVx = ivx; _iceAir = !isGrounded ? _iceAir : _onIce;
-                // A6: the super jump keeps 60 % of the dash speed for a moment, easing back to normal air control
+                // P0: inertia carry — the velocity we left the dash with decays exponentially toward the air input
+                // (no snap, no overwrite); holding forward faster than the carry simply hands over to the input
                 if (_superT > 0f)
                 {
-                    float w = _superT / SUPER_CARRY; w = w * w * (3f - 2f * w);   // smooth hand-over → rounded arc, no kink
-                    // keep pushing forward if the player holds the same direction (never slower than their own input)
-                    ivx = Mathf.Sign(ivx) == Mathf.Sign(_superVx) && Mathf.Abs(ivx) > Mathf.Abs(_superVx) ? ivx : Mathf.Lerp(ivx, _superVx, w);
-                    _superT -= Time.fixedDeltaTime;
+                    if (Mathf.Abs(ivx) > 0.1f && Mathf.Sign(ivx) == Mathf.Sign(_superVx) && Mathf.Abs(ivx) >= Mathf.Abs(_superVx)) _superT = 0f;
+                    else
+                    {
+                        _superVx = ivx + (_superVx - ivx) * Mathf.Exp(-Time.fixedDeltaTime / _carryTau);
+                        if (Mathf.Abs(_superVx - ivx) < 0.05f) _superT = 0f;
+                        ivx = _superVx; _superT -= Time.fixedDeltaTime;
+                    }
                 }
                 if (_body == null) _body = GetComponent<RacerBody>();
                 if (_body != null) _body.IntentVx = ivx;
@@ -360,6 +368,7 @@ public class PlayerController : MonoBehaviour
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, vy);
         }
 
+        if (_dashLog && !isGrounded && !isDashing) Debug.Log($"[DashLog] traj sa={(_superAir ? 1 : 0)} x={rb.position.x:F2} y={rb.position.y:F2} vx={rb.linearVelocity.x:F1} vy={rb.linearVelocity.y:F1}");
         // Hard velocity limits every tick
         float vx      = Mathf.Clamp(rb.linearVelocity.x, -MAX_H_SPEED, MAX_H_SPEED);
         float vyClamped = Mathf.Clamp(rb.linearVelocity.y, MAX_FALL, MAX_RISE);
@@ -399,8 +408,13 @@ public class PlayerController : MonoBehaviour
         float run = Mathf.Max(CurrentSpeed, 0.1f);
         float spd = wasDash ? Mathf.Max(_curDashV, Mathf.Abs(rb.linearVelocity.x)) : run;
         float s = Mathf.Clamp01((spd - run) / Mathf.Max(0.1f, (_bigDash ? BIG_PEAK : dashForce) - run));
-        _superVx = _dashDir * Mathf.Max(run * AIR_CARRY, spd * SUPER_VX_MUL); _superT = _bigDash ? BIG_CARRY : SUPER_CARRY;
-        rb.linearVelocity = new Vector2(_superVx, Mathf.Min(jumpForce * Mathf.Lerp(SUPER_VY_MIN, _bigDash ? BIG_VY_MAX : SUPER_VY_MAX, s), MAX_RISE));
+        // keep the CURRENT horizontal velocity (never overwrite / zero it) and ADD the upward impulse
+        float vx0 = rb.linearVelocity.x;
+        if (wasDash && Mathf.Sign(vx0) == _dashDir && Mathf.Abs(vx0) < _curDashV) vx0 = _dashDir * _curDashV;   // physics step lag
+        if (!wasDash || Mathf.Abs(vx0) < 0.1f) vx0 = _dashDir * Mathf.Max(Mathf.Abs(vx0), run * AIR_CARRY);
+        _superVx = vx0; _superT = CARRY_MAX_T; _carryTau = _bigDash ? BIG_TAU : SUPER_TAU;
+        float imp = jumpForce * Mathf.Lerp(SUPER_VY_MIN, _bigDash ? BIG_VY_MAX : SUPER_VY_MAX, s);
+        rb.linearVelocity = new Vector2(_superVx, Mathf.Min(imp + Mathf.Max(0f, rb.linearVelocity.y) * 0.5f, MAX_RISE));
         _hangT = HANG_T; _hangStarted = false;
         jumpsRemaining--; jumpBufferTimer = 0f; coyoteTimer = 0f;
         _walkedOff = false; _jumpT = Time.time; _cutPending = false; _superAir = true;
@@ -427,7 +441,7 @@ public class PlayerController : MonoBehaviour
         // ramp from the speed we already have in the dash direction (a chained second dash keeps the slide going)
         _dashV0 = Mathf.Max(0f, rb.linearVelocity.x * dir);
         if (!chain) { _dashX0 = rb.position.x; _dashT0 = Time.time; }
-        isDashing = true; _comboUsed = false; _dashElapsed = 0f; _dashDir = dir; _curDashV = _dashV0;
+        _superT = 0f; isDashing = true; _comboUsed = false; _dashElapsed = 0f; _dashDir = dir; _curDashV = _dashV0;
         _bigDash = false; _bigT = 0f; _dashHeldSinceStart = true;
         _charges = Mathf.Max(0f, _charges - 1f);
         if (_dashLog) Debug.Log($"[DashLog] dash start x={rb.position.x:F2} y={rb.position.y:F2} grounded={isGrounded} chain={chain} charges={_charges:F2}");

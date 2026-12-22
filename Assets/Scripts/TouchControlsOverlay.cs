@@ -78,7 +78,7 @@ public class TouchControlsOverlay : MonoBehaviour
     public void ResetState()
     {
         _moveLeft = _moveRight = _jumpHeld = _prevJumpHeld = false;
-        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = false;
+        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = false; _touchOn.Clear();
         TouchInput.moveLeft = TouchInput.moveRight = TouchInput.jumpHeld = TouchInput.jumpDown = TouchInput.jumpUp = TouchInput.dashDown = TouchInput.dashHeld = false; _dashHeld = _dashHeldPtr = false;
         foreach (var kv in _btns) { var img = kv.Value != null ? kv.Value.GetComponent<Image>() : null; if (img != null) Press(kv.Value, img, false); }
         _shown.Clear();
@@ -108,11 +108,17 @@ public class TouchControlsOverlay : MonoBehaviour
         _btns.TryGetValue("Left", out var L); _btns.TryGetValue("Right", out var R);
         _btns.TryGetValue("Jump", out var J); _btns.TryGetValue("Dash", out var D);
         bool l = false, r = false, j = false, d = false;
+        _seen.Clear();
         foreach (var t in ts.touches)
         {
             if (!t.press.isPressed) continue;
             Vector2 p = t.position.ReadValue();
-            bool down = t.press.wasPressedThisFrame;
+            // P0 (Kris 21:51): a finger SLIDING onto Jump/Dash (held, not lifted) presses it, like a fresh tap
+            int id = t.touchId.ReadValue(); _seen.Add(id);
+            _touchOn.TryGetValue(id, out int was);
+            int now = Hit(J, p, 30f, out _) ? 1 : Hit(D, p, 30f, out _) ? 2 : 0;
+            _touchOn[id] = now;
+            bool down = t.press.wasPressedThisFrame || (now != 0 && now != was);
             bool inL = Hit(L, p, 40f, out float lx), inR = Hit(R, p, 40f, out float rx);
             if (inL || inR)
             {
@@ -122,9 +128,12 @@ public class TouchControlsOverlay : MonoBehaviour
             if (Hit(J, p, 30f, out _)) { j = true; if (down) _jumpDownBuf = true; }
             else if (Hit(D, p, 30f, out _)) { d = true; if (down) _dashDownBuf = true; }
         }
+        if (_touchOn.Count > _seen.Count) { _gone.Clear(); foreach (var k in _touchOn.Keys) if (!_seen.Contains(k)) _gone.Add(k); foreach (var k in _gone) _touchOn.Remove(k); }
         _moveLeft = l; _moveRight = r; _jumpHeld = j; _dashHeld = d;
         Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j);
     }
+    readonly Dictionary<int, int> _touchOn = new Dictionary<int, int>();
+    readonly HashSet<int> _seen = new HashSet<int>(); readonly List<int> _gone = new List<int>();
     void Visual(string key, RectTransform rt, bool down)
     {
         if (rt == null || _shown.Contains(key) == down) return;
@@ -338,6 +347,21 @@ public class TouchControlsOverlay : MonoBehaviour
         upE.callback.AddListener(_ => { if (_editing) { SaveLayout(); return; } onUp(); if (!(TouchPoll && Polled(rt))) Press(rt, img, false); });
         trigger.triggers.Add(upE);
 
+        // P0: pointer slides ONTO the button while pressed (finger dragged from DASH to JUMP) → press it
+        if (objName != "Pause")
+        {
+            var enterE = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            enterE.callback.AddListener(e =>
+            {
+                if (_editing || TouchPoll) return;
+                var pe = e as PointerEventData;
+                bool held = pe != null && (pe.pointerPress != null || pe.dragging || (pe.pointerId >= 0) || (UnityEngine.InputSystem.Pointer.current != null && UnityEngine.InputSystem.Pointer.current.press.isPressed));
+                if (pe != null && pe.pointerId < 0) held = UnityEngine.InputSystem.Pointer.current != null && UnityEngine.InputSystem.Pointer.current.press.isPressed;
+                if (!held) return;
+                onDown(); Press(rt, img, true);
+            });
+            trigger.triggers.Add(enterE);
+        }
         // Safety: finger slides off button → treat as release
         var exitE = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
         exitE.callback.AddListener(_ => { if (_editing) return; onUp(); if (!(TouchPoll && Polled(rt))) Press(rt, img, false); });

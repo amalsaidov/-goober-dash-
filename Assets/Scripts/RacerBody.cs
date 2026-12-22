@@ -36,7 +36,8 @@ public class RacerBody : MonoBehaviour
         {
             _matrixSet = true;
             Physics2D.IgnoreLayerCollision(BotLayer, BotLayer, true);
-            Physics2D.IgnoreLayerCollision(pl, BotLayer, false);
+            // review aid ?solo=1: the human passes through bots (clean trajectory logs without shoves)
+            Physics2D.IgnoreLayerCollision(pl, BotLayer, (Application.absoluteURL ?? "").Contains("solo=1"));
             Physics2D.IgnoreLayerCollision(BotLayer, LayerMask.NameToLayer("Ground"), false);
         }
     }
