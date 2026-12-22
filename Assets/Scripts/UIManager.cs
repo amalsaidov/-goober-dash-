@@ -85,11 +85,13 @@ public class UIManager : MonoBehaviour
 
     public void UpdateLives(int lives) { }
 
+    int _lastTimerSec = -1, _lastPos = -1, _lastPosTotal = -1;
     public void UpdateTimer(float time)
     {
         if (!timerText) return;
         int t = Mathf.Max(0, Mathf.CeilToInt(time));
-        timerText.text = (t / 60) + ":" + (t % 60).ToString("00");
+        if (t != _lastTimerSec)                       // called every frame: no string garbage unless the second changed
+        { _lastTimerSec = t; timerText.text = (t / 60) + ":" + (t % 60).ToString("00"); }
         // last 10 s: red + pulse
         bool hurry = t <= 10;
         timerText.color = hurry ? new Color(1f, 0.35f, 0.35f) : new Color(0.96f, 0.92f, 0.79f);
@@ -265,6 +267,8 @@ public class UIManager : MonoBehaviour
     public void UpdatePosition(int pos, int total)
     {
         if (!positionText) return;
+        if (pos == _lastPos && total == _lastPosTotal) return;
+        _lastPos = pos; _lastPosTotal = total;
         bool isRussian = LocalizationManager.Instance?.Current == LocalizationManager.Lang.Russian;
         string suf = (!isRussian && pos < suffixes.Length) ? suffixes[pos] : "";
         positionText.text = pos + suf + " / " + total;

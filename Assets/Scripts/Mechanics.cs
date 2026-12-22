@@ -329,6 +329,7 @@ public static class CoinHud
         Object.DontDestroyOnLoad(canvasGo);
     }
 
+    static int _shownRace = -1;
     class CoinHudDriver : MonoBehaviour
     {
         float _menuT;
@@ -342,7 +343,7 @@ public static class CoinHud
                 var hud = UIManager.Instance != null ? UIManager.Instance.hudRoot : null;
                 bool on = hud != null && hud.activeInHierarchy && (SakuraCoinCount() > 0 || _race > 0);
                 if (hud == null || !hud.activeInHierarchy) _race = 0;   // back in the menu → next race counts from 0
-                if (_label) _label.text = _race.ToString();
+                if (_label && _race != _shownRace) { _shownRace = _race; _label.text = _race.ToString(); }
                 _chip.SetActive(on);
                 _pop = Mathf.Max(0, _pop - Time.unscaledDeltaTime);
                 _chip.transform.localScale = Vector3.one * (1f + _pop * 1.2f);
