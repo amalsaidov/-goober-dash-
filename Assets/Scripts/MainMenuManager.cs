@@ -106,6 +106,13 @@ public class MainMenuManager : MonoBehaviour
         LevelData pick = null; string last = PlayerPrefs.GetString("last_map", "");
         foreach (var m in DefaultLevels.Parkour()) { if (pick == null) pick = m.level; if (m.level.name == last) { pick = m.level; break; } }
         if (CustomMapRace.Current != null) pick = CustomMapRace.Current;   // a map picked on the map screen wins
+        // review aid: ?map=castle / caverns / pilgrimage picks that built-in map for this visit
+        var u = Application.absoluteURL ?? ""; int mi = u.IndexOf("map=");
+        if (mi >= 0)
+        {
+            string id = u.Substring(mi + 4); int amp = id.IndexOf('&'); if (amp >= 0) id = id.Substring(0, amp); id = id.ToLower();
+            foreach (var m in DefaultLevels.Parkour()) if (id.Length > 2 && m.level.name.ToLower().Contains(id)) { pick = m.level; break; }
+        }
         if (pick != null) { CustomMapRace.Apply(pick); PlayerPrefs.SetString("last_map", pick.name); }
         ui.HideMainMenu();
         DifficultyManager.Instance?.Select((DifficultyManager.Diff)PlayerPrefs.GetInt("last_diff", 0));

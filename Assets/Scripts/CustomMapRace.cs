@@ -60,6 +60,8 @@ public class CustomMapRace : MonoBehaviour
         Vector3 s = level.StartPos;
         // M7: a map with a start-zone gate spawns everybody across its wide deck (32 racers need ~26 u)
         _scan = level.blocks.Exists(b => b.Type == BlockType.Gate) ? 32f : SCAN;
+        // M9: a map whose every gate is LEFT of the start runs leftwards → the line faces left (human in front = leftmost)
+        _faceLeft = level.blocks.Exists(b => b.Type == BlockType.Gate) && level.blocks.TrueForAll(b => b.Type != BlockType.Gate || b.x < s.x);
         if (!LineUp(racers, s))
         {   // no usable floor found around the start: old pack layout
             int bi = 0;
@@ -78,6 +80,7 @@ public class CustomMapRace : MonoBehaviour
     const float SPOT_GAP = 0.85f, SPOT_MIN_GAP = 0.4f, SCAN = 8f;
     static int _groundMask;
     static float _scan = SCAN;
+    static bool _faceLeft;
     static float _halfH = 0.7f;
 
     static bool LineUp(RacePlayer[] racers, Vector3 s)
@@ -101,14 +104,15 @@ public class CustomMapRace : MonoBehaviour
         float gap = SPOT_GAP;
         if (n > 1 && (R - L) < gap * (n - 1)) gap = Mathf.Max(SPOT_MIN_GAP, (R - L) / (n - 1));
         float len = gap * (n - 1);
-        float front = Mathf.Min(Mathf.Max(s.x, L + len), R);   // keep the start spot if the line fits behind it
+        float front = _faceLeft ? Mathf.Max(Mathf.Min(s.x, R - len), L)    // facing left: line runs back to the right
+                                : Mathf.Min(Mathf.Max(s.x, L + len), R);   // keep the start spot if the line fits behind it
 
         // human first (front spot), bots behind in a stable order
         var order = new List<RacePlayer>(racers);
         order.Sort((a, b) => a.isHuman != b.isHuman ? (a.isHuman ? -1 : 1) : string.CompareOrdinal(a.name, b.name));
         for (int i = 0; i < order.Count; i++)
         {
-            float x = Mathf.Max(L, front - gap * i);
+            float x = _faceLeft ? Mathf.Min(R, front + gap * i) : Mathf.Max(L, front - gap * i);
             if (!Spot(x, s.y, out float gy)) gy = y0;
             order[i].SetSpawn(new Vector3(x, gy + _halfH + 0.04f, 0f));
         }

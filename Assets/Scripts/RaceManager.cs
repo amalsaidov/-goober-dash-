@@ -364,16 +364,32 @@ public class RaceManager : MonoBehaviour
     {
         _gateRun = false; _gateGo.Clear();
         if (SurvivalOn || BotSim.Active || !StartGate.Any) return;
-        float gx = float.MaxValue;
-        foreach (var g in StartGate.All) if (g != null) gx = Mathf.Min(gx, g.MinX);
+        // M8/M9: any number of gates (twin-gate zones have one each side, some maps run left). Each bot takes the
+        // nearest gate; its pen is on the deck's side of that gate; bots line up nearest-first from the gate.
+        var gates = StartGate.All.FindAll(g => g != null);
         var bots = players.FindAll(p => p != null && p.isActiveAndEnabled && !p.isHuman);
-        bots.Sort((a, b) => b.transform.position.x.CompareTo(a.transform.position.x));
-        for (int i = 0; i < bots.Count; i++)
-            _gateGo[bots[i]] = new Vector2(gx - 0.55f - 0.34f * i - Random.Range(0f, 0.08f), Random.Range(5.4f, 7.2f));
+        float deckX = 0f; foreach (var b in bots) deckX += b.transform.position.x; deckX = bots.Count > 0 ? deckX / bots.Count : 0f;
+        var queue = new Dictionary<StartGate, List<RacePlayer>>();
+        foreach (var g in gates) queue[g] = new List<RacePlayer>();
+        foreach (var b in bots)
+        {
+            StartGate best = gates[0]; float bd = float.MaxValue;
+            foreach (var g in gates) { float d = Mathf.Abs(g.transform.position.x - b.transform.position.x); if (d < bd) { bd = d; best = g; } }
+            queue[best].Add(b);
+        }
+        foreach (var g in gates)
+        {
+            var q = queue[g]; float gxc = g.MinX * 0.5f + g.MaxX * 0.5f;
+            int side = deckX >= gxc ? 1 : -1;   // the pen lies toward the deck
+            float edge = side > 0 ? g.MaxX : g.MinX;
+            q.Sort((a, b) => Mathf.Abs(a.transform.position.x - gxc).CompareTo(Mathf.Abs(b.transform.position.x - gxc)));
+            for (int i = 0; i < q.Count; i++)
+                _gateGo[q[i]] = new Vector2(edge + side * (0.55f + 0.34f * i + Random.Range(0f, 0.08f)), Random.Range(5.4f, 7.2f));
+        }
         var h = players.Find(p => p != null && p.isHuman && p.isActiveAndEnabled);
         if (h != null && h.TryGetComponent<PlayerController>(out var pc)) pc.canControl = true;
         _gateRun = true;
-        Debug.Log($"[StartZone] gate x={gx:F1}: {bots.Count} bots jog into the pen, human free");
+        Debug.Log($"[StartZone] {gates.Count} gate(s): {bots.Count} bots jog into the pens (deck x={deckX:F1}), human free");
     }
 
     void GateRun(RacePlayer p, Rigidbody2D rb)

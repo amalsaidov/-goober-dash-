@@ -169,8 +169,8 @@ public class NavGraph
         int reach = 0; foreach (var s in surfaces) if (s.cost < float.MaxValue) reach++;
         var rp = Object.FindAnyObjectByType<AIPlayer>();
         var st = rp != null ? SurfaceAt(new Vector2(rp.transform.position.x, rp.transform.position.y - halfH)) : null;
-        if (BotSim.Active)
-            foreach (var sf in surfaces) Debug.Log($"[NavSurf] {sf.x0:F1}..{sf.x1:F1}@{sf.y:F2} goal={sf.goal} cost={(sf.cost < float.MaxValue ? sf.cost.ToString("F1") : "INF")}");
+        if (BotSim.Active || (Application.absoluteURL ?? "").Contains("botlog=1"))
+            foreach (var sf in surfaces) Debug.Log($"[NavSurf] {sf.x0:F1}..{sf.x1:F1}@{sf.y:F2} goal={sf.goal} cost={(sf.cost < float.MaxValue ? sf.cost.ToString("F1") : "INF")} best={(sf.best != null ? $"k{sf.best.kind} d{sf.best.dir} tx={sf.best.takeoffX:F1} -> {sf.best.to.x0:F1}@{sf.best.to.y:F1}" : "-")}");
         Debug.Log($"[NavGraph] surfaces={surfaces.Count} edges={edges.Count} reachable={reach} startReach={(st != null && st.cost < float.MaxValue)} startCost={(st != null ? st.cost : -1f):F1} startEdge={(st != null && st.best != null ? $"k{st.best.kind} tx={st.best.takeoffX:F1} d{st.best.dir} -> {st.best.to.x0:F1}..{st.best.to.x1:F1}@{st.best.to.y:F2}" : "-")} startSurf={(st != null ? $"{st.x0:F1}..{st.x1:F1}@{st.y:F2}" : "-")}");
     }
 
@@ -229,10 +229,18 @@ public class NavGraph
             { edges.Add(new Edge { from = a, to = b, takeoffX = dir > 0 ? a.x1 : a.x0, dir = dir, kind = 0, landX = dir > 0 ? b.x0 + 0.3f : b.x1 - 0.3f, time = Mathf.Max(gap, 0f) / runSpeed }); return; }
         }
         // overlapping horizontally & b higher → can jump straight up onto it from under its edge
+        if (LinkDir(a, b, dir, edges)) return;
+        // M8: a lower surface that runs under a (tunnels below pens/floors) can also be reached off the OTHER edge —
+        // the centres alone pick the wrong side when the drop is at the far end (twin-gate start zones).
+        // Only tried when the usual side has no move at all, so existing maps keep exactly their old links.
+        if (b.y < a.y - 0.5f && b.x0 < a.x1 && b.x1 > a.x0) LinkDir(a, b, -dir, edges);
+    }
+
+    bool LinkDir(Surface a, Surface b, int dir, List<Edge> edges)
+    {
         for (int kind = 0; kind <= 2; kind++)
         {
             Edge bestE = null; float bestT = float.MaxValue;
-            // try takeoff points along a
             // takeoff samples across a, ALWAYS including both edges (a drop must leave from the edge,
             // and the stepped samples didn't always land on it)
             float stp = Mathf.Max(0.6f, (a.x1 - a.x0) / 6f);
@@ -245,8 +253,9 @@ public class NavGraph
                 if (kind == 0 && Mathf.Abs(tx - edgeX) > 0.01f) continue;   // drops leave from the edge
                 if (Flight(a, b, tx, dir, kind, out float t, out float lx) && t < bestT) { bestT = t; bestE = new Edge { from = a, to = b, takeoffX = tx, dir = dir, kind = kind, landX = lx, time = t }; }
             }
-            if (bestE != null) { edges.Add(bestE); return; }   // simplest working move only
+            if (bestE != null) { edges.Add(bestE); return true; }   // simplest working move only
         }
+        return false;
     }
 
     // Simulate the arc (with full air control toward the target) and see if we land on b.

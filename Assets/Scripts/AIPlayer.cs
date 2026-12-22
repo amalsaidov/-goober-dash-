@@ -163,7 +163,12 @@ public class AIPlayer : MonoBehaviour
             {
                 // off the graph (e.g. pushed into a corner): head back toward the nearest known surface, not blindly toward the finish
                 var near = g.Nearest(feet);
-                _navDir = near != null ? (feet.x < near.x0 ? 1 : feet.x > near.x1 ? -1 : (g.finishX >= feet.x ? 1 : -1)) : (g.finishX >= feet.x ? 1 : -1);
+                _navDir = near != null ? (feet.x < near.x0 ? 1 : feet.x > near.x1 ? -1
+                                          : (g.finishX >= feet.x ? 1 : -1)) : (g.finishX >= feet.x ? 1 : -1);
+                // M8: still on the lip just past the edge of a planned drop (box collider holds it, SurfaceAt doesn't) → keep going off
+                if (near != null && near.best != null && near.best.kind == 0
+                    && ((near.best.dir < 0 && feet.x < near.x0 && feet.x > near.x0 - 1.3f) || (near.best.dir > 0 && feet.x > near.x1 && feet.x < near.x1 + 1.3f)))
+                    _navDir = near.best.dir;
                 if (BotSim.Active && now > _climbDbg) { _climbDbg = now + 2f; Debug.Log($"[OffGraph] {name} feet=({feet.x:F2},{feet.y:F2}) near={(near != null ? $"{near.x0:F1}..{near.x1:F1}@{near.y:F2}" : "-")}"); }
                 return;
             }
@@ -494,11 +499,12 @@ public class AIPlayer : MonoBehaviour
     }
 
     float _dbgT; Vector3 _dbgPos;
+    static int _urlBotLog = -1; static bool UrlBotLog { get { if (_urlBotLog < 0) _urlBotLog = (Application.absoluteURL ?? "").Contains("botlog=1") ? 1 : 0; return _urlBotLog == 1; } }   // review aid: [BotStuck] in the browser
     float _footW;
     void StuckCheck()
     {
         // diagnostics: report a bot that hasn't progressed in 3 s
-        if (BotSim.Active && NavActive && Time.time > _dbgT)
+        if ((BotSim.Active || UrlBotLog) && NavActive && Time.time > _dbgT)
         {
             if (_dbgT > 0f && Vector3.Distance(transform.position, _dbgPos) < 1f && _raceT > _startDelay + 3f && Time.time > _idleUntil + 3f)
             {
