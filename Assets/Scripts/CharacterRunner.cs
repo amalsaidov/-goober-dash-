@@ -30,6 +30,7 @@ public class CharacterRunner : MonoBehaviour
         new Style { fps = 1.12f, bob = 0.035f, lean = 5f, breathe = 0.010f, sway = 1f,   hop = 0.15f }, // KENJI — hurried courier
     };
     Style _style = STYLES[0];
+    const float LAND_DUR = 0.2f;
     bool _running, _idle, _victory;
 
     static readonly string[] POSES =
@@ -50,12 +51,20 @@ public class CharacterRunner : MonoBehaviour
         get { if (_choice == -2) _choice = PlayerPrefs.GetInt("hero_choice", 0); return _choice; }
         set { _choice = value; PlayerPrefs.SetInt("hero_choice", value); PlayerPrefs.Save(); }
     }
+    /// pick a hero for this session without saving it (?hero=N review links)
+    public static void SessionChoice(int idx) { _choice = Mathf.Abs(idx) % SETS.Length; }
 
     int _skin;
     SpriteRenderer _root, _sr;
     Rigidbody2D    _rb;
     Transform      _t;
     Sprite[]       _frames;
+    // 2026-12-23: smooth air sequences (<set>_jump_NN / _fall_NN / _land_NN, cut from a painted jump clip).
+    // Empty for heroes without them -> the single jump/fall poses are used as before.
+    Sprite[]       _jumpSeq = new Sprite[0], _fallSeq = new Sprite[0], _landSeq = new Sprite[0];
+    float          _vy0 = 12f;      // take-off speed of the current jump (sets the rise phase -> frame mapping)
+    int            _jumpIdx, _fallIdx;
+    float          _landSeqT = -1f;  // start time of the landing sequence
     readonly Dictionary<string, Sprite> _poses = new Dictionary<string, Sprite>();
     float          _anim;
 
@@ -141,6 +150,23 @@ public class CharacterRunner : MonoBehaviour
             _poses[pose] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                                          new Vector2(0.5f, 0f), ppu);
         }
+        _jumpSeq = LoadSeq(set + "_jump_", ppu);
+        _fallSeq = LoadSeq(set + "_fall_", ppu);
+        _landSeq = LoadSeq(set + "_land_", ppu);
+    }
+
+    // frames baked at the run-frame pixel density (taller canvas where the pose needs it), pivot bottom-centre
+    Sprite[] LoadSeq(string prefix, float ppu)
+    {
+        var l = new List<Sprite>();
+        for (int i = 0; i < 40; i++)
+        {
+            var tex = Skins.Load(prefix + i.ToString("00"), _skin);
+            if (tex == null) break;
+            tex.filterMode = FilterMode.Bilinear;
+            l.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0f), ppu));
+        }
+        return l.Count >= 3 ? l.ToArray() : new Sprite[0];
     }
 
     /// Switch character at runtime (called when the player picks one in the menu).
@@ -187,6 +213,10 @@ public class CharacterRunner : MonoBehaviour
         bool airPose = !grounded && (v.y > 2f || _airT > 0.12f || v.y < -4f);
         if (!grounded) _minAirVy = Mathf.Min(_minAirVy, v.y);
         if (!_wasGrounded && grounded && _minAirVy < -7f) _landT = now + 0.12f;      // hard landing
+        if (!_wasGrounded && grounded && _minAirVy < -7f && _landSeq.Length > 0) _landSeqT = now;
+        if (_wasGrounded && !grounded) { _vy0 = Mathf.Max(v.y, 6f); _jumpIdx = 0; _fallIdx = 0; }   // take-off / walked off
+        if (!grounded && v.y > _vy0) _vy0 = v.y;                                                    // wall / pad boost
+        if (!grounded && !wall && v.y - _prevVy > 5f) { _vy0 = Mathf.Max(v.y, 6f); _jumpIdx = 0; } // any new impulse restarts the rise
         if (grounded) _minAirVy = 0f;
         if (!grounded && !wall && v.y - _prevVy > 5f && _prevVy < 6f) _airJumpT = now + 0.35f; // mid-air jump
         _wasGrounded = grounded; _prevVy = v.y;
@@ -204,9 +234,33 @@ public class CharacterRunner : MonoBehaviour
         else if (airPose)
         {
             if (now < _airJumpT)                       pick = Pose("double_jump");
-            else if (v.y > 0.5f)                       pick = Pose("jump");
-            else                                       pick = Pose("fall");
+            else if (v.y > 0.5f)
+            {
+                // rise: crouch -> take-off -> tuck at the apex. Under constant gravity v.y falls linearly in
+                // time, so 1 - v/v0 is the share of the rise done; never step backwards.
+                if (_jumpSeq.Length > 0)
+                {
+                    int i = Mathf.Clamp((int)((1f - v.y / _vy0) * _jumpSeq.Length), 0, _jumpSeq.Length - 1);
+                    _jumpIdx = Mathf.Max(_jumpIdx, i); _fallIdx = 0;
+                    pick = _jumpSeq[_jumpIdx];
+                }
+                else pick = Pose("jump");
+            }
+            else
+            {
+                // fall: apex -> legs reaching for the ground, paced by the fall speed (holds the last frame)
+                if (_fallSeq.Length > 0)
+                {
+                    int i = Mathf.Clamp((int)(-v.y / Mathf.Max(_vy0, 8f) * _fallSeq.Length), 0, _fallSeq.Length - 1);
+                    _fallIdx = Mathf.Max(_fallIdx, i);
+                    pick = _fallSeq[_fallIdx];
+                }
+                else pick = Pose("fall");
+            }
         }
+        // short absorb on hard landings only, ~0.2 s, cut short as soon as the hero runs off (no "jolt")
+        else if (_landSeqT >= 0f && grounded && now - _landSeqT < LAND_DUR && !(Mathf.Abs(v.x) > 0.3f && now - _landSeqT > LAND_DUR * 0.5f))
+            pick = _landSeq[Mathf.Min(_landSeq.Length - 1, (int)((now - _landSeqT) / LAND_DUR * _landSeq.Length))];
         // (no 0.12 s "land" pose: the sprite swap on every landing read as a jolt)
         else if (Mathf.Abs(v.x) <= 0.3f && grounded)   pick = Pose("idle");
 

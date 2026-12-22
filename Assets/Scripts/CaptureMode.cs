@@ -8,6 +8,9 @@ public static class CaptureMode
     static void Init()
     {
         string url = Application.absoluteURL ?? "";
+        // ?hero=N plays hero N for this visit only (not saved) — review shots of every hero's animations
+        int hi = url.IndexOf("hero=");
+        if (hi >= 0 && hi + 5 < url.Length && char.IsDigit(url[hi + 5])) CharacterRunner.SessionChoice(url[hi + 5] - '0');
         int i = url.IndexOf("capture=");
         if (i < 0) return;
         int end = i + 8; while (end < url.Length && char.IsDigit(url[end])) end++;
