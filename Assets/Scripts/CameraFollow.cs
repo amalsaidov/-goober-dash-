@@ -24,6 +24,9 @@ public class CameraFollow : MonoBehaviour
     {
         Instance = this;
         cam = GetComponent<Camera>();
+        // review 2026-12-22: view was tight and low (≈45% of the screen = stone under the feet, ~1 screen ahead).
+        // Set here, not as field defaults: the scene serializes the old values.
+        baseSize = 7.2f; offset = new Vector3(0f, 3.0f, -10f);
     }
 
     void Start()
@@ -81,7 +84,7 @@ public class CameraFollow : MonoBehaviour
         // (frame-rate independent, no stepping) instead of Lerp(…, k*dt).
         if (targetRb != null)
         {   // gentle look-ahead that eases in (direction flips don't yank the view)
-            _look = Mathf.MoveTowards(_look, Mathf.Clamp(targetRb.linearVelocity.x * 0.30f, -3f, 3f), 4f * Time.deltaTime);   // net ~1.5 u ahead after the follow lag
+            _look = Mathf.MoveTowards(_look, Mathf.Clamp(targetRb.linearVelocity.x * 0.50f, -5f, 5f), 5f * Time.deltaTime);   // net ~1.5 u ahead after the follow lag
             desired.x += _look;
         }
         // x follows with a spring; y is already eased above (smoothing it twice made landings lurch)

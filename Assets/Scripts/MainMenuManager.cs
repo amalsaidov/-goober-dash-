@@ -18,7 +18,7 @@ public class MainMenuManager : MonoBehaviour
 
         // Offline: pick a map first (multiplayer lobbies keep the classic track for now)
         var nm = Unity.Netcode.NetworkManager.Singleton;
-        if (nm == null || !nm.IsListening) { MapSelectPanel.Show(); return; }
+        if (nm == null || !nm.IsListening) { QuickRace(); return; }
 
         if (MenuAnimator.Instance != null)
             MenuAnimator.Instance.Transition(ui.mainMenuPanel, ui.difficultyPanel);
@@ -96,5 +96,18 @@ public class MainMenuManager : MonoBehaviour
     public void OnGoToMainMenu()
     {
         RaceManager.Instance?.ReturnToMainMenu();
+    }
+
+    // Kris/review 2026-12-22: PLAY = race in ONE tap (was PLAY → map → difficulty → race).
+    // Map is the last one raced (or the first built-in); map/difficulty change via the lobby mode card.
+    public static void QuickRace()
+    {
+        var ui = UIManager.Instance; if (ui == null) return;
+        LevelData pick = null; string last = PlayerPrefs.GetString("last_map", "");
+        foreach (var m in DefaultLevels.Parkour()) { if (pick == null) pick = m.level; if (m.level.name == last) { pick = m.level; break; } }
+        if (CustomMapRace.Current != null) pick = CustomMapRace.Current;   // a map picked on the map screen wins
+        if (pick != null) { CustomMapRace.Apply(pick); PlayerPrefs.SetString("last_map", pick.name); }
+        ui.HideMainMenu();
+        DifficultyManager.Instance?.Select((DifficultyManager.Diff)PlayerPrefs.GetInt("last_diff", 1));
     }
 }

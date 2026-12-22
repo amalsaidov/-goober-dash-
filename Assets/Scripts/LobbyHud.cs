@@ -95,7 +95,7 @@ public class LobbyHud : MonoBehaviour
             case "records": ui?.ShowRecords(); break;
             case "multi": ui?.HideMainMenu(); ui?.ShowLobbyPanel(); break;
             case "race":   // straight into a Normal race on the first map (HUD review screenshots)
-                if (ui != null) ui.StartCoroutine(RaceLink(ui));   // ui stays active; this panel gets hidden
+                MainMenuManager.QuickRace();                       // exactly what the PLAY button does
                 break;
         }
     }

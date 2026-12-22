@@ -16,6 +16,7 @@ public class DifficultyButton : MonoBehaviour
 
     void OnClick()
     {
+        PlayerPrefs.SetInt("last_diff", diffIndex);
         DifficultyManager.Instance?.Select((DifficultyManager.Diff)diffIndex);
     }
 }

@@ -175,6 +175,7 @@ public class MapSelectPanel : MonoBehaviour
         card.GetComponent<Button>().onClick.AddListener(() =>
         {
             CustomMapRace.Apply(level);
+            if (level != null) PlayerPrefs.SetString("last_map", level.name);
             _root.SetActive(false);
             UIManager.Instance?.ShowDifficultyPanel();
         });
