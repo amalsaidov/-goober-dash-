@@ -13,14 +13,17 @@ public class SpectateHud : MonoBehaviour
     public static bool Out { get; private set; }
     /// D4: the finished human chose ПРИЗРАК (free-flying ghost) instead of watching.
     public static bool Ghosting { get; private set; }
+    /// M1: the finished ghost's FLY toggle (off = physical ghost that runs/jumps and uses the mechanics)
+    public static bool Flying { get; private set; }
+    const string PREF_FLY = "spec_fly";
     /// review-2 R2: the out banner has shrunk into the compact top strip (after 2.5 s)
     public static bool Compact { get; private set; }
     static SpectateHud _inst;
 
     RacePlayer _human, _watch;
     GameObject _root;
-    Text _banner, _name, _hint, _sub, _tabWatch, _tabGhost, _home;
-    GameObject _barL, _barR, _barN, _tabs, _homeGo;
+    Text _banner, _name, _hint, _sub, _tabWatch, _tabGhost, _home, _fly;
+    GameObject _barL, _barR, _barN, _tabs, _homeGo, _flyGo;
     float _bannerT, _outT;
     static readonly Vector2 BANNER_FULL = new Vector2(0f, -190f), BANNER_SMALL = new Vector2(0f, -165f);
     static readonly Vector2 SUB_FULL = new Vector2(0f, -300f), SUB_SMALL = new Vector2(0f, -228f);
@@ -70,6 +73,7 @@ public class SpectateHud : MonoBehaviour
         var s = _inst;
         if (!Active || !Out || !Ghosting || s == null || s._human == null) return;
         GhostFly.Stop(s._human.gameObject);
+        GhostFly.StopPhysical(s._human.gameObject);
         s._human.ReviveAsGhostHost(true, start + new Vector3(0f, 1.5f, 0f));
         Physics2D.SyncTransforms();
         GhostFly.Begin(s._human.gameObject);
@@ -90,6 +94,7 @@ public class SpectateHud : MonoBehaviour
         if (Ghosting && s._human != null)
         {
             GhostFly.Stop(s._human.gameObject);
+            GhostFly.StopPhysical(s._human.gameObject);
             if (wasOut) s._human.gameObject.SetActive(false);   // an eliminated ghost doesn't stay in the world as a body
         }
         Ghosting = false; s._wasOut = false;
@@ -123,13 +128,17 @@ public class SpectateHud : MonoBehaviour
                 if (_human.TryGetComponent<GhostFx>(out var efx) && efx.Active && !efx.Free) efx.End();   // colliders back → GhostFly reads the body size
                 Physics2D.SyncTransforms();
             }
-            GhostFly.Begin(_human.gameObject);
+            // M1: after a finish the ghost is PHYSICAL (runs, jumps, rides pads/ropes/ziplines) unless FLY is on;
+            // an eliminated ghost (its body already left the race) keeps the free flight
+            Flying = Out || PlayerPrefs.GetInt(PREF_FLY, 0) == 1;
+            if (Flying) GhostFly.Begin(_human.gameObject); else GhostFly.BeginPhysical(_human.gameObject);
             CameraFollow.Instance?.SetTarget(_human.transform);
             TouchControlsOverlay.Instance?.SetMoveButtonsVisible(true);
         }
         else
         {
             GhostFly.Stop(_human.gameObject);
+            GhostFly.StopPhysical(_human.gameObject);
             if (Out) _human.gameObject.SetActive(false);
             TouchControlsOverlay.Instance?.SetMoveButtonsVisible(false);
             WatchIndex(0);
@@ -137,6 +146,18 @@ public class SpectateHud : MonoBehaviour
         Sfx.Play("beep", 0.25f);
         Layout(); Refresh();
         Debug.Log("[Spectate] mode " + (on ? "ghost" : "watch"));
+    }
+
+    /// M1: FLY toggle for the finished ghost (button / F key)
+    void ToggleFly()
+    {
+        if (!Active || !Ghosting || Out || _human == null) return;
+        Flying = !Flying;
+        PlayerPrefs.SetInt(PREF_FLY, Flying ? 1 : 0);
+        if (Flying) GhostFly.Begin(_human.gameObject); else GhostFly.BeginPhysical(_human.gameObject);
+        Sfx.Play("beep", 0.25f);
+        Refresh();
+        Debug.Log("[Spectate] fly " + (Flying ? "on" : "off"));
     }
 
     void GoHome()
@@ -154,6 +175,7 @@ public class SpectateHud : MonoBehaviour
         if (_hint) _hint.gameObject.SetActive(true);
         // Kris 00:25: СМОТРЕТЬ / ПРИЗРАК also when out — shown once the result shrank into the top strip
         if (_tabs) _tabs.SetActive(!Out || Compact);
+        if (_flyGo) _flyGo.SetActive(Ghosting && !Out);
         if (_homeGo)
         {
             _homeGo.SetActive(Out);
@@ -189,6 +211,7 @@ public class SpectateHud : MonoBehaviour
         if (!Active) return;
         if (PauseManager.Instance != null && PauseManager.Instance.IsPaused) return;
         var kb = Keyboard.current;
+        if (kb != null && Ghosting && !Out && kb.fKey.wasPressedThisFrame) ToggleFly();
         if (kb != null && !Ghosting)
         {
             if (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame) Cycle(+1);
@@ -225,12 +248,15 @@ public class SpectateHud : MonoBehaviour
         var L = LocalizationManager.Instance;
         bool ru = L != null && L.Current == LocalizationManager.Lang.Russian;
         _banner.text = Out ? (ru ? "ТЫ ВЫБЫЛ!" : "YOU'RE OUT!") : (L != null ? L.Get("spectate.qualified") : "YOU QUALIFIED!");
-        _hint.text = Ghosting ? (ru ? "ты призрак: летай где хочешь, никому не мешаешь" : "you're a ghost: fly anywhere, you can't touch anyone")
+        _hint.text = Ghosting && !Flying && !Out ? (ru ? "ты призрак: бегай, прыгай, батуты и верёвки работают — сквозь гонщиков" : "you're a ghost: run, jump, use pads and ropes — racers pass through you")
+                   : Ghosting ? (ru ? "ты призрак: летай где хочешь, никому не мешаешь" : "you're a ghost: fly anywhere, you can't touch anyone")
                               : (L != null ? L.Get("spectate.hint") : "<  >   switch racer");
         if (_sub) _sub.text = Compact ? CompactSub(_subText) : _subText;
         if (_tabWatch) { _tabWatch.text = ru ? "СМОТРЕТЬ" : "WATCH"; _tabWatch.color = Ghosting ? new Color(0.96f, 0.92f, 0.79f, 0.55f) : new Color(1f, 0.84f, 0.30f); }
         if (_tabGhost) { _tabGhost.text = ru ? "ПРИЗРАК" : "GHOST"; _tabGhost.color = Ghosting ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f, 0.55f); }
         if (_home) _home.text = ru ? "ДОМОЙ" : "HOME";
+        if (_fly) { _fly.text = Flying ? (ru ? "ПОЛЁТ: ВКЛ  (F)" : "FLY: ON  (F)") : (ru ? "ПОЛЁТ: ВЫКЛ  (F)" : "FLY: OFF  (F)");
+                    _fly.color = Flying ? new Color(0.62f, 0.9f, 1f) : new Color(0.96f, 0.92f, 0.79f); }
         SetName();
     }
 
@@ -316,8 +342,13 @@ public class SpectateHud : MonoBehaviour
         _tabs = new GameObject("SpecTabs", typeof(RectTransform));
         var trt = (RectTransform)_tabs.transform; trt.SetParent(_root.transform, false);
         trt.anchorMin = trt.anchorMax = trt.pivot = new Vector2(0.5f, 1f); trt.anchoredPosition = new Vector2(0f, -310f); trt.sizeDelta = new Vector2(10, 10);
-        _tabWatch = ChipClone(chip, "SpecTabWatch", new Vector2(-170f, 0f), new Vector2(300, 80), 36, _tabs.transform, 1f);
-        _tabGhost = ChipClone(chip, "SpecTabGhost", new Vector2(170f, 0f), new Vector2(300, 80), 36, _tabs.transform, 1f);
+        // M1: big and clear right after the finish
+        _tabWatch = ChipClone(chip, "SpecTabWatch", new Vector2(-200f, 0f), new Vector2(360, 100), 46, _tabs.transform, 1f);
+        _tabGhost = ChipClone(chip, "SpecTabGhost", new Vector2(200f, 0f), new Vector2(360, 100), 46, _tabs.transform, 1f);
+        // M1: FLY toggle under the tabs (ghost mode only)
+        _fly = ChipClone(chip, "SpecFly", new Vector2(0f, -118f), new Vector2(380, 72), 32, _tabs.transform, 1f);
+        _flyGo = _fly.transform.parent.gameObject;
+        MakeButton(_flyGo, ToggleFly);
         MakeButton(_tabWatch.transform.parent.gameObject, () => SetGhost(false));
         MakeButton(_tabGhost.transform.parent.gameObject, () => SetGhost(true));
 

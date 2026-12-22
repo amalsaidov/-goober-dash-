@@ -247,7 +247,7 @@ public class CharacterRunner : MonoBehaviour
         if (preStart && !grounded && Mathf.Abs(v.y) < 0.05f) grounded = true;
         bool dashing   = (_pc != null && _pc.IsDashing) || (_ai != null && _ai.IsDashing);
         bool wall      = _pc != null && _pc.IsWallSliding;
-        bool finished  = _race != null && _race.hasFinished;
+        bool finished  = _race != null && _race.hasFinished && !GhostFly.IsPhys(this);   // M1: the running ghost animates normally
         float now      = Time.time;
 
         // ── transient events ─────────────────────────────────────────────

@@ -23,7 +23,7 @@ public class Coin : MonoBehaviour
 
     void OnTriggerEnter2D(Collider2D other)
     {
-        if (other.GetComponent<PlayerController>() != null)
+        if (other.GetComponent<PlayerController>() != null && !GhostFly.IsPhys(other))
         {
             ScoreManager.Instance?.AddScore(value);
             Destroy(gameObject);

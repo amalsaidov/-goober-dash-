@@ -117,7 +117,8 @@ public class RaceManager : MonoBehaviour
         // B4 (Kris 17:33 «лобби не на старте, ОТДЕЛЬНО»): round 1 of a fresh match opens in the separate parkour hub
         // (Resources/Levels/hub.json) while the other 15 join one by one; then the race map is loaded.
         // Not on rematch / later rounds / BotSim / ?elimtest; ?nolobby=1 skips it.
-        bool gather = round <= 1 && !_rematch && !BotSim.Active && !CaptureMode.ElimTest
+        // M2 (Kris 00:37): EVERY play goes through the hub — PLAY AGAIN too
+        bool gather = round <= 1 && !BotSim.Active && !CaptureMode.ElimTest
                       && !(Application.absoluteURL ?? "").Contains("nolobby=1") && !FinalTest && !R2Test;
         if (R2Test && round <= 1)
         {   // review aid ?r2test=1: straight into round 2 on the vertical map (human + 7 bots)
@@ -231,13 +232,17 @@ public class RaceManager : MonoBehaviour
         ui?.UpdatePlayerCount(n);
         ui?.ShowLobbyCount(n, total, false);
         Debug.Log($"[Lobby] gathering {total} racers, floor x=[{_gMinX:F1},{_gMaxX:F1}]");
-        yield return new WaitForSeconds(0.9f);
+        _forceStart = false;
+        if (_hubOn) HubHud.ShowForceStart(ForceStart);   // TEMP (Kris 00:37): FORCE START button
+        yield return new WaitForSeconds(0.6f);
 
         // random join order
         for (int i = bots.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (bots[i], bots[j]) = (bots[j], bots[i]); }
+        // M2: tighter wait (Kris: feel the hub, ~15-20 s total): joins every 0.12-0.32 s, then a short stay + 3-2-1
+        float gap = bots.Count > 20 ? 0.22f : 0.3f;
         foreach (var b in bots)
         {
-            yield return new WaitForSeconds(Random.Range(0.25f, 0.6f));
+            if (!_forceStart) { float w = Random.Range(gap * 0.5f, gap * 1.4f); float t0 = Time.time; while (Time.time - t0 < w && !_forceStart) yield return null; }
             if (b == null) continue;
             b.gameObject.SetActive(true);
             b.ResetForRound();
@@ -251,14 +256,15 @@ public class RaceManager : MonoBehaviour
             ui?.ShowLobbyCount(n, total, true);
             ui?.UpdatePlayerCount(n);
         }
-        Debug.Log($"[Lobby] full {n}/{total}");
-        yield return new WaitForSeconds(0.6f);
-        // the hub is a place to play, not only a queue: stay ~12 s in total (?hubtest=1: ~60 s for reviews)
+        Debug.Log($"[Lobby] full {n}/{total}{(_forceStart ? " (forced)" : "")}");
+        if (!_forceStart) yield return new WaitForSeconds(0.4f);
+        // the hub is a place to play, not only a queue: M2 stay ~10 s before the 3-2-1 (?hubtest=1: ~60 s for reviews)
         if (_hubOn)
         {
-            float stay = HubTest ? 60f : 12f;
-            while (Time.time - _gatherT0 < stay) yield return null;
+            float stay = HubTest ? 60f : 10f;
+            while (Time.time - _gatherT0 < stay && !_forceStart) yield return null;
         }
+        HubHud.HideForceStart();
         for (int i = 3; i >= 1; i--)
         {
             ui?.ShowCountdown(string.Format(L != null ? L.Get("lobby.startin.fmt") : "STARTING IN {0}", i));
@@ -276,9 +282,20 @@ public class RaceManager : MonoBehaviour
         }
     }
 
+    // TEMP (Kris 00:37, remove once the lobby timing is settled): FORCE START fills the hub with the remaining bots at once
+    // and jumps straight to the 3-2-1.
+    bool _forceStart;
+    void ForceStart()
+    {
+        if (!Gathering || _forceStart) return;
+        _forceStart = true;
+        Debug.Log("[Lobby] TEMP force start");
+    }
+
     void EndGathering()
     {
         Gathering = false;
+        HubHud.HideForceStart();
         foreach (var p in players) if (p != null && p.isHuman && p.TryGetComponent<PlayerController>(out var pc)) pc.canControl = false;
         UIManager.Instance?.HideCountdown();
         UIManager.Instance?.HideLobby();
@@ -512,6 +529,20 @@ public class RaceManager : MonoBehaviour
         return t;
     }
 
+    /// review aid ?fintest=1: 3 s after GO the human is put just before the finish line (tests the after-finish flow)
+    IEnumerator FinTestWarp()
+    {
+        yield return new WaitForSeconds(3f);
+        var fl = FindFirstObjectByType<FinishLine>(); var h = players.Find(p => p != null && p.isHuman);
+        if (fl == null || h == null || !racing) yield break;
+        var c = fl.GetComponent<Collider2D>();
+        Vector3 at = c != null ? new Vector3(c.bounds.min.x - 1.2f, c.bounds.min.y + 0.6f, 0f) : fl.transform.position - new Vector3(1.5f, 0f, 0f);
+        if (h.TryGetComponent<Rigidbody2D>(out var rb)) { rb.position = at; rb.linearVelocity = new Vector2(6f, 0f); }
+        h.transform.position = at;
+        CameraFollow.Instance?.Snap();
+        Debug.Log($"[FinTest] warp {at.x:F1},{at.y:F1}");
+    }
+
     void StartRace()
     {
         racing = true; _raceStart = Time.time;
@@ -519,6 +550,7 @@ public class RaceManager : MonoBehaviour
         _best.Clear(); _firstFinishCut = false;
         finished.Clear(); FinishFeed.Clear(); if (round <= 1) { RacerBody.Bonks = RacerBody.Bonked = 0; _resultGranted = false; _outTitle = _outSub = ""; }
         foreach (var p in players) p.OnRaceStart();
+        if (round <= 1 && (Application.absoluteURL ?? "").Contains("fintest=1")) StartCoroutine(FinTestWarp());
         if (SurvivalOn)
         {
             timer = SURVIVAL_TIME;
@@ -1127,7 +1159,7 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.HideEndScreen();
         ReviveAllPlayers();
         round = 1;
-        _rematch = true;   // PLAY AGAIN goes straight to the start, no waiting room
+        _rematch = true;   // same map + difficulty; M2: still through the hub (the waiting moment is part of the match)
         // one-tap rematch: same map, same difficulty (the extra difficulty screen was a dead step)
         UIManager.Instance?.HideHUD();
         if (DifficultyManager.Instance != null)

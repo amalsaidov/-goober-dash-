@@ -90,7 +90,7 @@ public class CrumblePlatform : MonoBehaviour
     void OnCollisionStay2D(Collision2D c)
     {
         if (_t >= 0f || _down) return;
-        if (c.rigidbody == null) return;
+        if (c.rigidbody == null || GhostFly.IsPhys(c.rigidbody)) return;   // M1: a ghost's weight breaks nothing
         foreach (var ct in c.contacts) if (ct.normal.y < -0.5f) { _t = 0f; return; }   // something is standing on top
     }
 
@@ -197,6 +197,7 @@ public class SakuraCoin : MonoBehaviour
         if (_taken) return;
         var pc = other.GetComponent<PlayerController>();
         if (pc == null || !pc.isActiveAndEnabled) return;   // bots carry a disabled PlayerController
+        if (GhostFly.IsPhys(pc)) return;                     // M1: a ghost takes nothing from the race
         _taken = true;
         var c = GetComponent<Collider2D>(); if (c) c.enabled = false;
         if (_secret != null)
@@ -537,6 +538,7 @@ public class PowerUp : MonoBehaviour
         if (_gone >= 0f || RaceManager.Gathering) return;   // B4 lobby: power-ups wait for the race
         var pc = other.GetComponent<PlayerController>();
         if (pc == null || !pc.isActiveAndEnabled) return;
+        if (GhostFly.IsPhys(pc)) return;                     // M1: ghosts don't steal power-ups
         if (!pc.TryGetComponent<RacerBuffs>(out var buffs)) buffs = pc.gameObject.AddComponent<RacerBuffs>();
         if (kind == 0) buffs.GiveShield(); else buffs.GiveBoost();
         Sfx.Play(kind == 0 ? "shield" : "boost");

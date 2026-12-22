@@ -13,8 +13,54 @@ public class GhostFly : MonoBehaviour
     readonly RaycastHit2D[] _hits = new RaycastHit2D[8];
     GhostFx _fx;
 
+    // ── M1 (Kris 00:51): PHYSICAL ghost after finishing — the normal controller runs/jumps/dashes and the world reacts
+    // (pads, ropes, ziplines, wind…), but racers pass through it and it takes nothing from them (coins, power-ups,
+    // crumble tiles ignore it — see IsPhys guards). Begin() below = the FLY toggle (no physics, free flight).
+    public static GameObject PhysHost { get; private set; }
+    public static bool IsPhys(Component c) => PhysHost != null && c != null && c.gameObject == PhysHost;
+
+    public static void BeginPhysical(GameObject hero)
+    {
+        if (hero == null) return;
+        Stop(hero);
+        if (!hero.TryGetComponent<GhostFx>(out var fx)) fx = hero.AddComponent<GhostFx>();
+        fx.BeginPhysical();
+        PhysHost = hero;
+        SetPassThrough(true);
+        if (hero.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = Vector2.zero;
+        if (hero.TryGetComponent<RacerBody>(out var body)) { body.ExtVx = 0f; body.IntentVx = 0f; }
+        if (hero.TryGetComponent<PlayerController>(out var pc)) { pc.ResetMotion(); pc.canControl = true; }
+        Debug.Log($"[Ghost] physical ghost on at {hero.transform.position.x:F1},{hero.transform.position.y:F1}");
+    }
+
+    public static void StopPhysical(GameObject hero)
+    {
+        if (hero == null || PhysHost != hero) return;
+        if (hero.TryGetComponent<GhostFx>(out var fx) && fx.Physical) fx.End();   // → OnPhysEnded
+        else OnPhysEnded(hero);
+        if (hero.TryGetComponent<PlayerController>(out var pc)) pc.canControl = false;
+        if (hero.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+    }
+
+    /// GhostFx.End on a physical ghost (also from RacePlayer.ResetForRound): racers collide with the human again
+    public static void OnPhysEnded(GameObject hero)
+    {
+        if (PhysHost != hero) return;
+        PhysHost = null;
+        SetPassThrough(false);
+        Debug.Log("[Ghost] physical ghost off");
+    }
+
+    static void SetPassThrough(bool on)
+    {
+        int pl = LayerMask.NameToLayer("Player"); if (pl < 0) return;
+        bool solo = (Application.absoluteURL ?? "").Contains("solo=1");
+        Physics2D.IgnoreLayerCollision(pl, RacerBody.BotLayer, on || solo);
+    }
+
     public static GhostFly Begin(GameObject hero)
     {
+        StopPhysical(hero);
         if (hero == null) return null;
         if (!hero.TryGetComponent<GhostFly>(out var gf)) gf = hero.AddComponent<GhostFly>();
         // body shape (before GhostFx turns the colliders off)

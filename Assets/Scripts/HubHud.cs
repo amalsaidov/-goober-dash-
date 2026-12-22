@@ -22,6 +22,43 @@ public class HubHud : MonoBehaviour
         _inst._t = 0f;
     }
 
+    // ── TEMP (Kris 00:37): «FORCE START (временно)» in the hub — remove together with RaceManager.ForceStart ──
+    GameObject _force;
+    public static void ShowForceStart(System.Action onClick)
+    {
+        var ui = UIManager.Instance; if (ui == null || ui.hudRoot == null) return;
+        if (_inst == null) _inst = ui.gameObject.AddComponent<HubHud>();
+        var h = _inst;
+        if (h._force == null)
+        {
+            Font font = ui.timerText != null ? ui.timerText.font : (ui.positionText != null ? ui.positionText.font : null);
+            h._force = new GameObject("TempForceStart", typeof(RectTransform));
+            var rt = (RectTransform)h._force.transform;
+            rt.SetParent(ui.hudRoot.transform, false);
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0.5f);
+            rt.anchoredPosition = new Vector2(-30f, 120f); rt.sizeDelta = new Vector2(330, 84);
+            var img = h._force.AddComponent<Image>(); img.color = new Color(0.91f, 0.12f, 0.39f, 0.92f);
+            var ol = h._force.AddComponent<Outline>(); ol.effectColor = new Color(1f, 0.84f, 0.30f, 1f); ol.effectDistance = new Vector2(3, -3);
+            var tgo = new GameObject("Label", typeof(RectTransform));
+            tgo.transform.SetParent(h._force.transform, false);
+            var trt = (RectTransform)tgo.transform; trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = trt.offsetMax = Vector2.zero;
+            var t = tgo.AddComponent<Text>(); t.font = font; t.raycastTarget = false;
+            t.fontSize = 28; t.alignment = TextAnchor.MiddleCenter; t.lineSpacing = 0.9f;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.color = new Color(1f, 0.92f, 0.55f);
+            t.text = "FORCE START\n<size=20>(временно)</size>";
+            var tol = tgo.AddComponent<Outline>(); tol.effectColor = new Color(0.11f, 0.06f, 0.19f, 1f); tol.effectDistance = new Vector2(2, -2);
+            h._force.AddComponent<Button>().targetGraphic = img;
+        }
+        var btn = h._force.GetComponent<Button>();
+        btn.onClick.RemoveAllListeners();
+        btn.onClick.AddListener(() => { Sfx.Play("beep", 0.4f); HideForceStart(); onClick?.Invoke(); });
+        h._force.transform.SetAsLastSibling();
+        h._force.SetActive(true);
+    }
+
+    public static void HideForceStart() { if (_inst != null && _inst._force != null) _inst._force.SetActive(false); }
+
     void Update()
     {
         if (_t < 0f || _root == null) return;
