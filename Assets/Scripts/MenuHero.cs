@@ -53,25 +53,66 @@ public class MenuHero : MonoBehaviour
     int _beat = -1, _lastBeat = -1; float _beatT, _beatNext = 4f;
     Texture2D[] _run;
     // 2026-12-22 Kris: real frame-by-frame animation (image→video clips, ~15 fps) instead of pose-swaps.
-    // Resources/Characters/anim/<set>/<clip>/f_NNN.png + info.txt "scale count fps" (scale = idle-canvas px per stored px)
+    // StreamingAssets/anim/<set>/<clip>/{c.jpg colour sheet, a.jpg alpha sheet, info.txt "scale count fps cols w h"}.
+    // Streamed AFTER the menu is up (not in the build data → fast iPhone start); until a clip arrives the static pose shows.
     static readonly string[] CLIP_ACTIONS = { "smell", "wave", "scratch", "thumb", "look", "stretch" };
-    class Clip { public string path; public float scale; public int n; public float fps; public Texture2D[] f; }
+    class Clip { public float scale; public int n; public float fps; public Texture2D[] f; }
     Clip _idleClip, _actClip; readonly System.Collections.Generic.List<Clip> _clips = new System.Collections.Generic.List<Clip>();
     float _clipT, _clipNext; int _lastClip = -1; float _texK = 1f;
-    Clip LoadClip(string set, string name)
+    static readonly System.Collections.Generic.Dictionary<string, Clip> _clipCache = new System.Collections.Generic.Dictionary<string, Clip>();
+    int _clipGen;
+    void StartClips(string set)
     {
-        var info = Resources.Load<TextAsset>("Characters/anim/" + set + "/" + name + "/info");
-        if (info == null) return null;
-        var p = info.text.Trim().Split(' ');
-        var c = new Clip { path = "anim/" + set + "/" + name + "/f_", scale = float.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture), n = int.Parse(p[1]), fps = p.Length > 2 ? float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture) : 15f };
-        c.f = new Texture2D[c.n]; return c;
+        _clipGen++; _idleClip = null; _actClip = null; _clips.Clear();
+        if (!isActiveAndEnabled) return;
+        StartCoroutine(StreamClips(set, SkinIdx, _clipGen));
     }
-    Texture2D Frame(Clip c, int i)
-    {   // lazy: a frame is loaded (and skin-recoloured) the first time it is shown
-        i = Mathf.Clamp(i, 0, c.n - 1);
-        if (c.f[i] == null) c.f[i] = Load(c.path + i.ToString("000"));
-        return c.f[i];
+    System.Collections.IEnumerator StreamClips(string set, int skin, int gen)
+    {
+        var names = new System.Collections.Generic.List<string> { "idle" }; names.AddRange(CLIP_ACTIONS);
+        foreach (var name in names)
+        {
+            string key = set + "/" + name + "#" + skin;
+            if (!_clipCache.TryGetValue(key, out var c))
+            {
+                string url = Application.streamingAssetsPath + "/anim/" + set + "/" + name + "/";
+                string info = null; byte[] cb = null, ab = null;
+                using (var r = UnityEngine.Networking.UnityWebRequest.Get(url + "info.txt")) { yield return r.SendWebRequest(); if (r.result == UnityEngine.Networking.UnityWebRequest.Result.Success) info = r.downloadHandler.text; }
+                if (gen != _clipGen) yield break;
+                if (string.IsNullOrEmpty(info)) continue;   // this hero has no such clip
+                using (var r = UnityEngine.Networking.UnityWebRequest.Get(url + "c.jpg")) { yield return r.SendWebRequest(); if (r.result == UnityEngine.Networking.UnityWebRequest.Result.Success) cb = r.downloadHandler.data; }
+                using (var r = UnityEngine.Networking.UnityWebRequest.Get(url + "a.jpg")) { yield return r.SendWebRequest(); if (r.result == UnityEngine.Networking.UnityWebRequest.Result.Success) ab = r.downloadHandler.data; }
+                if (gen != _clipGen) yield break;
+                if (cb == null || ab == null) continue;
+                var p = info.Trim().Split(' '); var ci = System.Globalization.CultureInfo.InvariantCulture;
+                c = new Clip { scale = float.Parse(p[0], ci), n = int.Parse(p[1]), fps = float.Parse(p[2], ci) };
+                int cols = int.Parse(p[3]), w = int.Parse(p[4]), h = int.Parse(p[5]);
+                var ct = new Texture2D(2, 2, TextureFormat.RGB24, false); ct.LoadImage(cb);
+                var at = new Texture2D(2, 2, TextureFormat.RGB24, false); at.LoadImage(ab);
+                var cpx = ct.GetPixels32(); var apx = at.GetPixels32(); int SW = ct.width, SH = ct.height;
+                Destroy(ct); Destroy(at);
+                c.f = new Texture2D[c.n]; var buf = new Color32[w * h];
+                for (int i = 0; i < c.n; i++)
+                {
+                    int x0 = (i % cols) * w, yTop = (i / cols) * h;          // sheet row 0 is the TOP; textures are bottom-up
+                    for (int y = 0; y < h; y++)
+                    {
+                        int sy = SH - 1 - (yTop + (h - 1 - y)), so = sy * SW + x0, d = y * w;
+                        for (int x = 0; x < w; x++) { var q = cpx[so + x]; q.a = apx[so + x].r; buf[d + x] = q; }
+                    }
+                    var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                    t.SetPixels32(buf); t.Apply(false, true);
+                    if (skin > 0) { var rc = Skins.RecolorTex(t, skin); if (rc != null && rc != t) { Destroy(t); t = rc; } }
+                    c.f[i] = t;
+                    if ((i & 7) == 7) { yield return null; if (gen != _clipGen) yield break; }   // spread the work: no menu hitch
+                }
+                _clipCache[key] = c;
+            }
+            if (gen != _clipGen) yield break;
+            if (name == "idle") { _idleClip = c; _clipNext = CaptureMode.Now + Random.Range(3f, 5f); } else _clips.Add(c);
+        }
     }
+    Texture2D Frame(Clip c, int i) => c.f[Mathf.Clamp(i, 0, c.n - 1)];
     float _ppu;           // screen units per sprite pixel (from the idle pose → every pose has the same pixel size)
 
     enum Act { Idle, Cheer, Hop, Jog, Look }
@@ -203,9 +244,7 @@ public class MenuHero : MonoBehaviour
         foreach (var n in new[] { "lookl", "lookr", "tug", "nod", "blink", "scratch", "stretch", "thumb", "hair", "smell", "tuck", "wave", "face", "wind" })
         { var bt = Load("menu_" + set + "_" + n); if (bt != null) _beatTex[n] = bt; }
         _beat = -1; _beatNext = CaptureMode.Now + Random.Range(3f, 5f);
-        _idleClip = LoadClip(set, "idle"); _actClip = null; _clips.Clear();
-        foreach (var n in CLIP_ACTIONS) { var lc = LoadClip(set, n); if (lc != null) _clips.Add(lc); }
-        _clipNext = CaptureMode.Now + Random.Range(3f, 5f);
+        StartClips(set);
         _victory = Load(set + "_victory");
         _jump    = Load(set + "_jump");
         _land    = Load(set + "_land");

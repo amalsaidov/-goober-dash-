@@ -45,6 +45,7 @@ public static class Skins
     }
 
     // GPU read-back: works without Read/Write enabled on the import.
+    public static Texture2D RecolorTex(Texture2D src, int k) => (src == null || k <= 0 || Application.isBatchMode) ? src : Recolor(src, k);
     static Texture2D Recolor(Texture2D src, int k)
     {
         var rt = RenderTexture.GetTemporary(src.width, src.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);

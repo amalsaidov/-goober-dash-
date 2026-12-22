@@ -64,6 +64,7 @@ public class CharacterRunner : MonoBehaviour
     RacePlayer       _race;
     Vector3          _baseScale;
     int              _face = 1;
+    float            _cycleK = 1f;   // run frames / 4
 
     // transient poses
     bool    _wasGrounded = true;
@@ -114,11 +115,16 @@ public class CharacterRunner : MonoBehaviour
         _style = STYLES[Mathf.Abs(setIndex) % STYLES.Length];
         var list = new List<Sprite>();
         float ppu = 0f;
-        for (int i = 0; i < 4; i++)
+        // 2026-12-22: smooth hand-cleaned run cycles (<set>_run_00..NN, 16-24 frames) replace the 4-frame run when present
+        var names = new List<string>();
+        for (int i = 0; i < 40; i++) { string n = set + "_run_" + i.ToString("00"); if (Resources.Load<Texture2D>("Characters/" + n) == null) break; names.Add(n); }
+        if (names.Count < 8) { names.Clear(); for (int i = 0; i < 4; i++) names.Add(set + "_" + i); }
+        _cycleK = names.Count / 4f;
+        foreach (var name in names)
         {
-            var tex = Skins.Load(set + "_" + i, _skin);
+            var tex = Skins.Load(name, _skin);
             if (tex == null) continue;
-            tex.filterMode = FilterMode.Point;   // crisp pixel-art (no bilinear blur when scaled)
+            tex.filterMode = _cycleK > 1f ? FilterMode.Bilinear : FilterMode.Point;   // painted cycle frames: smooth; old 4-frame pixel art: crisp
             ppu = tex.height / worldHeight;
             list.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                                    new Vector2(0.5f, 0f), ppu));
@@ -209,7 +215,7 @@ public class CharacterRunner : MonoBehaviour
             int frame;
             if (Mathf.Abs(v.x) > 0.3f)                 // animate while running
             {
-                _anim += Time.deltaTime * fps * _style.fps;
+                _anim += Time.deltaTime * fps * _style.fps * _cycleK;   // same strides/sec whatever the frame count
                 frame = ((int)_anim) % _frames.Length;
             }
             else frame = 0;
@@ -241,8 +247,11 @@ public class CharacterRunner : MonoBehaviour
         if (_running)
         {
             // review: an 11-13 Hz bob read as shaking/falling → one bob per stride, half the lean
-            y += Mathf.Abs(Mathf.Sin(_anim * Mathf.PI * 0.5f)) * _style.bob;
-            rot = -_style.lean * 0.5f * _face;
+            if (_cycleK <= 1f)   // the smooth cycles already carry their own bob + lean
+            {
+                y += Mathf.Abs(Mathf.Sin(_anim * Mathf.PI * 0.5f)) * _style.bob;
+                rot = -_style.lean * 0.5f * _face;
+            }
         }
         else if (_victory)
         {
