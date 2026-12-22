@@ -160,6 +160,11 @@ public class LocalizationManager : MonoBehaviour
         { "lobby.mode.fmt",      new[] { "RACE  \u00b7  {0} PLAYERS", "ГОНКА  \u00b7  {0} ИГРОКОВ" }},
 
         // ── HUD ───────────────────────────────────────────────────────────
+        { "lobby.joined.fmt",    new[] { "{0} joined",          "{0} зашёл" }},
+        { "lobby.count.fmt",     new[] { "PLAYERS  {0} / {1}",  "ИГРОКИ  {0} / {1}" }},
+        { "lobby.startin.fmt",   new[] { "STARTING IN {0}",     "СТАРТ ЧЕРЕЗ {0}" }},
+        { "lobby.hud",           new[] { "Lobby",               "Лобби" }},
+        { "lobby.wait",          new[] { "WAITING FOR PLAYERS…", "ЖДЁМ ИГРОКОВ…" }},
         { "hud.qualified.fmt",   new[] { "{0} / {1} QUALIFIED", "ПРОШЛИ {0} из {1}" }},
         { "hud.final.rule",      new[] { "FINAL \u00b7 first wins", "ФИНАЛ \u00b7 кто первый" }},
         { "hud.getready",        new[] { "GET READY!",     "ПРИГОТОВЬСЯ!" }},

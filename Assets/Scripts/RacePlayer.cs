@@ -7,6 +7,7 @@ public class RacePlayer : MonoBehaviour
     public bool hasFinished = false;
 
     private Vector3 spawnPoint;
+    public  Vector3 SpawnPoint => spawnPoint;
     private Color   originalColor;
 
     void Start()

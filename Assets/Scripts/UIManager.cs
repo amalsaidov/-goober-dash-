@@ -364,6 +364,92 @@ public class UIManager : MonoBehaviour
         while (d < 0.2f) { d += Time.unscaledDeltaTime; float k = Mathf.Lerp(1.15f, 1f, d / 0.2f); t.localScale = new Vector3(k, k, 1f); yield return null; }
         t.localScale = Vector3.one; _qualPulse = null;
     }
+    // ── B4 lobby: "X joined" feed (top-left, under the pause button) + big "PLAYERS N / 16" chip ─────────
+    /// Race-only chips (timer, place, qualified) are hidden while racers gather in the lobby.
+    public void SetRaceChips(bool on)
+    {
+        if (timerText) timerText.transform.parent.gameObject.SetActive(on);
+        if (positionText) positionText.transform.parent.gameObject.SetActive(on);
+        var q = QualChip(); if (q != null) q.transform.parent.gameObject.SetActive(on);
+    }
+
+    Text _lobbyText; Coroutine _lobbyPulse;
+    Text LobbyChip()
+    {
+        if (_lobbyText != null) return _lobbyText;
+        if (!positionText) return null;
+        var src = positionText.transform.parent;
+        var go = Instantiate(src.gameObject, src.parent, false); go.name = "Lobby_HBg";
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0f, -168f); rt.sizeDelta = new Vector2(440, 76);   // under the coin chip
+        go.transform.localScale = Vector3.one; go.SetActive(true);
+        _lobbyText = go.GetComponentInChildren<Text>(true); _lobbyText.gameObject.name = "LobbyCount";
+        _lobbyText.fontSize = 38; _lobbyText.text = ""; _lobbyText.supportRichText = true;
+        _lobbyText.color = new Color(0.96f, 0.92f, 0.79f);
+        _lobbyText.transform.localScale = Vector3.one;
+        return _lobbyText;
+    }
+    public void ShowLobbyCount(int n, int total, bool pulse)
+    {
+        var t = LobbyChip(); if (t == null) return;
+        t.transform.parent.gameObject.SetActive(true);
+        var L = LocalizationManager.Instance;
+        t.text = string.Format(L != null ? L.Get("lobby.count.fmt") : "PLAYERS  {0} / {1}", n, total);
+        t.color = n >= total ? new Color(0.45f, 0.95f, 0.5f) : new Color(0.96f, 0.92f, 0.79f);
+        if (pulse && isActiveAndEnabled) { if (_lobbyPulse != null) StopCoroutine(_lobbyPulse); _lobbyPulse = StartCoroutine(PulseLobby(t.transform.parent)); }
+    }
+    IEnumerator PulseLobby(Transform t)
+    {
+        float d = 0f;
+        while (d < 0.22f) { d += Time.captureFramerate > 0 ? Time.deltaTime : Time.unscaledDeltaTime; float k = Mathf.Lerp(1.12f, 1f, d / 0.22f); t.localScale = new Vector3(k, k, 1f); yield return null; }
+        t.localScale = Vector3.one; _lobbyPulse = null;
+    }
+
+    readonly System.Collections.Generic.List<Text> _feed = new System.Collections.Generic.List<Text>();
+    const int FEED_MAX = 3; const float FEED_LINE = 38f;
+    public void LobbyJoined(string who)
+    {
+        if (!hudRoot) return;
+        var L = LocalizationManager.Instance;
+        string s = string.Format(L != null ? L.Get("lobby.joined.fmt") : "{0} joined", who);
+        while (_feed.Count >= FEED_MAX) { var old = _feed[0]; _feed.RemoveAt(0); if (old) Destroy(old.gameObject); }
+        var go = new GameObject("LobbyFeed", typeof(RectTransform));
+        go.transform.SetParent(hudRoot.transform, false);
+        var tx = go.AddComponent<Text>(); tx.raycastTarget = false;
+        tx.font = timerText ? timerText.font : null; tx.fontSize = 26; tx.alignment = TextAnchor.MiddleLeft;
+        tx.horizontalOverflow = HorizontalWrapMode.Overflow; tx.verticalOverflow = VerticalWrapMode.Overflow;
+        tx.supportRichText = true;
+        tx.text = "<color=#FF8FB8>+</color> " + s; tx.color = new Color(0.96f, 0.92f, 0.79f);
+        var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0.11f, 0.06f, 0.19f, 0.95f); ol.effectDistance = new Vector2(2, -2);
+        var rt = (RectTransform)go.transform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
+        rt.sizeDelta = new Vector2(520, FEED_LINE);
+        _feed.Add(tx); LayoutFeed();
+        StartCoroutine(FadeFeed(tx));
+    }
+    void LayoutFeed()
+    {
+        for (int i = 0; i < _feed.Count; i++)
+            if (_feed[i]) ((RectTransform)_feed[i].transform).anchoredPosition = new Vector2(28f, -118f - FEED_LINE * i);
+    }
+    IEnumerator FadeFeed(Text tx)
+    {
+        float d = 0f;
+        while (tx != null && d < 2.4f)
+        {
+            d += Time.captureFramerate > 0 ? Time.deltaTime : Time.unscaledDeltaTime;
+            var c = tx.color; c.a = d < 2f ? 1f : 1f - (d - 2f) / 0.4f; tx.color = c;
+            yield return null;
+        }
+        if (tx != null) { _feed.Remove(tx); Destroy(tx.gameObject); LayoutFeed(); }
+    }
+    public void HideLobby()
+    {
+        if (_lobbyText != null) _lobbyText.transform.parent.gameObject.SetActive(false);
+        foreach (var t in _feed) if (t) Destroy(t.gameObject);
+        _feed.Clear();
+    }
+
     public void UpdatePosition(int pos, int total) => UpdatePosition(pos, total, total);
     /// keep = how many advance this round: outside the cut the chip is red, inside green-ish/gold.
     public void UpdatePosition(int pos, int total, int keep)

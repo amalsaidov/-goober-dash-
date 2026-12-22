@@ -232,7 +232,8 @@ public class CharacterRunner : MonoBehaviour
 
         Vector2 v = _rb != null ? _rb.linearVelocity : Vector2.zero;
         bool grounded  = Grounded();
-        bool preStart  = RaceManager.PreStart;
+        // B4 lobby: bots that already joined stand idle on the line like before GO; the human runs freely
+        bool preStart  = RaceManager.PreStart || (RaceManager.Gathering && _ai != null);
         // before GO the bots' controllers are idle (their ground flag is stale) → standing still on the line = grounded
         if (preStart && !grounded && Mathf.Abs(v.y) < 0.05f) grounded = true;
         bool dashing   = (_pc != null && _pc.IsDashing) || (_ai != null && _ai.IsDashing);

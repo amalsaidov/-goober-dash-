@@ -65,6 +65,14 @@ public class PlayerNameTag : MonoBehaviour
     /// <returns>True if this tag is already following <paramref name="target"/>.</returns>
     public bool IsFollowing(Transform target) => _target == target;
 
+    /// Display name shown over this racer (B4 lobby "X joined"); falls back to the object name.
+    public static string NameOf(Transform target)
+    {
+        foreach (var t in FindObjectsByType<PlayerNameTag>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (t._target == target && t.GetComponent<TextMesh>() is TextMesh tm && !string.IsNullOrEmpty(tm.text)) return tm.text;
+        return target != null ? target.name : "?";
+    }
+
     GhostFx _ghost;
 
     void LateUpdate()

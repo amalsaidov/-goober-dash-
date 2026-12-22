@@ -489,7 +489,7 @@ public class PowerUp : MonoBehaviour
     }
     void OnTriggerEnter2D(Collider2D other)
     {
-        if (_gone >= 0f) return;
+        if (_gone >= 0f || RaceManager.Gathering) return;   // B4 lobby: power-ups wait for the race
         var pc = other.GetComponent<PlayerController>();
         if (pc == null || !pc.isActiveAndEnabled) return;
         if (!pc.TryGetComponent<RacerBuffs>(out var buffs)) buffs = pc.gameObject.AddComponent<RacerBuffs>();

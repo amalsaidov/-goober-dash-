@@ -30,6 +30,7 @@ public class RaceManager : MonoBehaviour
 
     void Awake()
     {
+        Gathering = false; PreStart = false;
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
     }
@@ -116,7 +117,86 @@ public class RaceManager : MonoBehaviour
         yield return new WaitForSecondsRealtime(1.3f);
         UIManager.Instance?.HideLoading();
         UIManager.Instance?.ShowHUD();
+        // B4 (Kris): round 1 of a fresh match opens in a waiting room — run around the start floor while the
+        // other 15 join one by one. Not on rematch / later rounds / BotSim / ?elimtest; ?nolobby=1 skips it.
+        bool gather = round <= 1 && !_rematch && !BotSim.Active && !CaptureMode.ElimTest
+                      && !(Application.absoluteURL ?? "").Contains("nolobby=1");
+        _rematch = false;
+        if (gather) yield return StartCoroutine(GatherRoutine());
         yield return StartCoroutine(Countdown());
+    }
+
+    /// True while racers gather in the pre-race lobby (the human runs free, bots stand where they joined).
+    public static bool Gathering;
+    bool _rematch;
+    float _gMinX, _gMaxX;
+
+    IEnumerator GatherRoutine()
+    {
+        var ui = UIManager.Instance;
+        var L  = LocalizationManager.Instance;
+        PreStart = false;
+        players.RemoveAll(p => p == null);
+        foreach (var p in players) p.ResetForRound();
+        int total = players.Count;
+        var human = players.Find(p => p.isHuman);
+        var bots  = players.FindAll(p => !p.isHuman);
+
+        // the human may roam the start floor only: span of the start spots + a little margin
+        _gMinX = float.MaxValue; _gMaxX = float.MinValue;
+        foreach (var p in players) { float x = p.SpawnPoint.x; _gMinX = Mathf.Min(_gMinX, x); _gMaxX = Mathf.Max(_gMaxX, x); }
+        float pad = CustomMapRace.Current != null ? 0.3f : 0.8f;
+        _gMinX -= pad; _gMaxX += pad;
+        if (_gMaxX - _gMinX < 4f) { float c = (_gMinX + _gMaxX) * 0.5f; _gMinX = c - 2f; _gMaxX = c + 2f; }
+
+        foreach (var b in bots) b.gameObject.SetActive(false);
+        Gathering = true;
+        if (human != null && human.TryGetComponent<PlayerController>(out var hpc)) hpc.canControl = true;
+
+        ui?.SetRaceChips(false);
+        ui?.ShowRoundText(L != null ? L.Get("lobby.hud") : "Lobby");
+        int n = human != null ? 1 : 0;
+        ui?.UpdatePlayerCount(n);
+        ui?.ShowLobbyCount(n, total, false);
+        Debug.Log($"[Lobby] gathering {total} racers, floor x=[{_gMinX:F1},{_gMaxX:F1}]");
+        yield return new WaitForSeconds(0.9f);
+
+        // random join order
+        for (int i = bots.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (bots[i], bots[j]) = (bots[j], bots[i]); }
+        foreach (var b in bots)
+        {
+            yield return new WaitForSeconds(Random.Range(0.25f, 0.6f));
+            if (b == null) continue;
+            b.gameObject.SetActive(true);
+            b.ResetForRound();
+            int order = 10;
+            if (b.TryGetComponent<CharacterRunner>(out _))
+                foreach (var sr in b.GetComponentsInChildren<SpriteRenderer>()) order = Mathf.Max(order, sr.sortingOrder + 1);
+            JoinPuff.At(b.transform.position, order);
+            Sfx.Play("coin", 0.25f);
+            n++;
+            ui?.LobbyJoined(PlayerNameTag.NameOf(b.transform));
+            ui?.ShowLobbyCount(n, total, true);
+            ui?.UpdatePlayerCount(n);
+        }
+        Debug.Log($"[Lobby] full {n}/{total}");
+        yield return new WaitForSeconds(0.6f);
+        for (int i = 3; i >= 1; i--)
+        {
+            ui?.ShowCountdown(string.Format(L != null ? L.Get("lobby.startin.fmt") : "STARTING IN {0}", i));
+            Sfx.Play("beep", 0.4f);
+            yield return new WaitForSeconds(1f);
+        }
+        EndGathering();
+    }
+
+    void EndGathering()
+    {
+        Gathering = false;
+        foreach (var p in players) if (p != null && p.isHuman && p.TryGetComponent<PlayerController>(out var pc)) pc.canControl = false;
+        UIManager.Instance?.HideCountdown();
+        UIManager.Instance?.HideLobby();
+        UIManager.Instance?.SetRaceChips(true);
     }
 
     /// True from the round reset until GO: racers stand on their start spots, facing right, frozen.
@@ -125,6 +205,29 @@ public class RaceManager : MonoBehaviour
 
     void FixedUpdate()
     {
+        if (Gathering)
+        {
+            foreach (var p in players)
+            {
+                if (p == null || !p.isActiveAndEnabled || !p.TryGetComponent<Rigidbody2D>(out var rb)) continue;
+                if (p.isHuman)
+                {   // free run, but only on the start floor
+                    float x = rb.position.x;
+                    if (x < _gMinX || x > _gMaxX)
+                    {
+                        rb.position = new Vector2(Mathf.Clamp(x, _gMinX, _gMaxX), rb.position.y);
+                        rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                        if (p.TryGetComponent<RacerBody>(out var hb)) hb.ExtVx = 0f;
+                    }
+                }
+                else
+                {   // joined bots stand idle where they appeared
+                    rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y));
+                    if (p.TryGetComponent<RacerBody>(out var b)) { b.ExtVx = 0f; b.IntentVx = 0f; }
+                }
+            }
+            return;
+        }
         if (!PreStart) return;
         // frozen until GO: no sliding, no shove carried over, no hitch (gravity still settles them on the floor)
         foreach (var p in players)
@@ -194,6 +297,7 @@ public class RaceManager : MonoBehaviour
         foreach (var p in players) p.ResetForRound();
         UIManager.Instance?.ResetPosition(players.Count);
         UIManager.Instance?.ShowQualified(0, ToKeep(players.Count), IsFinal);
+        UIManager.Instance?.UpdateTimer(RoundTime());   // GET READY shows this round's real time (was last round's 1:15 / 0:00)
         SakuraCoin.ResetAll();
         CoinHud.ResetRace();
 
@@ -244,18 +348,24 @@ public class RaceManager : MonoBehaviour
         if (r < b) { b = r; _best[p] = b; }
         return b == float.MaxValue ? float.MinValue : -b;
     }
-    void StartRace()
+    float RoundTime()
     {
-        racing = true; _raceStart = Time.time;
-        timer  = roundDuration;
+        float t = roundDuration;
         var lvl = CustomMapRace.Current ?? LevelSession.LevelToPlay;
         // Review 2026-12-19: hand maps showed ~20:00 on 1-minute courses (EstimateSeconds sums blocks in list
         // order). Use the measured par time when the map has one.
         if (lvl != null && lvl.parSeconds > 0f && !BotSim.Active)
-            timer = Mathf.Clamp(Mathf.Ceil(lvl.parSeconds * 2.2f / 5f) * 5f, 90f, 480f);
+            t = Mathf.Clamp(Mathf.Ceil(lvl.parSeconds * 2.2f / 5f) * 5f, 90f, 480f);
         else if (lvl != null)
-            timer = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(lvl) * 1.6f + 30f) / 15f) * 15f);
-        if (CaptureMode.ElimTest) timer = 6f;
+            t = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(lvl) * 1.6f + 30f) / 15f) * 15f);
+        if (CaptureMode.ElimTest) t = 6f;
+        return t;
+    }
+
+    void StartRace()
+    {
+        racing = true; _raceStart = Time.time;
+        timer  = RoundTime();
         _best.Clear(); _firstFinishCut = false;
         finished.Clear(); if (round <= 1) RacerBody.Bonks = RacerBody.Bonked = 0;
         foreach (var p in players) p.OnRaceStart();
@@ -398,6 +508,7 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.HideEndScreen();
         ReviveAllPlayers();
         round = 1;
+        _rematch = true;   // PLAY AGAIN goes straight to the start, no waiting room
         // one-tap rematch: same map, same difficulty (the extra difficulty screen was a dead step)
         UIManager.Instance?.HideHUD();
         if (DifficultyManager.Instance != null)
@@ -419,6 +530,7 @@ public class RaceManager : MonoBehaviour
         round = 1;
         UIManager.Instance?.HideHUD();     // HUD belongs to the game, not the menu
         UIManager.Instance?.ShowMainMenu();
+        _rematch = false;
         _flownMap = null;   // a race started from the menu again shows the course once more
     }
 
@@ -427,6 +539,7 @@ public class RaceManager : MonoBehaviour
         racing = false;
         StopAllCoroutines();
         PreStart = false;
+        if (Gathering) EndGathering();
         if (CameraFollow.Instance != null) CameraFollow.Instance.enabled = true;   // a flyover cut short by the menu
         players.Clear();
         finished.Clear();
