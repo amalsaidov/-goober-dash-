@@ -394,6 +394,7 @@ public class RaceManager : MonoBehaviour
             : (LocalizationManager.Instance?.Get("hud.round") ?? "Round ") + round);
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
+        FinishFeed.Clear();
         foreach (var p in players) p.ResetForRound();
         UIManager.Instance?.ResetPosition(players.Count);
         UIManager.Instance?.ShowQualified(0, ToKeep(players.Count), IsFinal);
@@ -475,7 +476,7 @@ public class RaceManager : MonoBehaviour
         racing = true; _raceStart = Time.time;
         timer  = RoundTime();
         _best.Clear(); _firstFinishCut = false;
-        finished.Clear(); if (round <= 1) RacerBody.Bonks = RacerBody.Bonked = 0;
+        finished.Clear(); FinishFeed.Clear(); if (round <= 1) RacerBody.Bonks = RacerBody.Bonked = 0;
         foreach (var p in players) p.OnRaceStart();
         if (!IsFinal && (Application.absoluteURL ?? "").Contains("finishtest=1")) StartCoroutine(FinishTest());
     }
@@ -534,6 +535,7 @@ public class RaceManager : MonoBehaviour
         if (!racing || player == null || player.hasFinished) return;
         player.hasFinished = true;
         finished.Add(player); Debug.Log($"[Finish] {player.name} t={Time.time - _raceStart:F1}");
+        FinishFeed.OnFinish(player, finished.Count);   // C3 feed + C4 "+10" popup
 
         if (player.isHuman) Sfx.Play("finish");
         if (player.isHuman) GameStats.OnFinish(finished.Count, Time.time - _raceStart);
@@ -684,6 +686,7 @@ public class RaceManager : MonoBehaviour
     void ReviveAllPlayers()
     {
         racing = false;
+        FinishFeed.Clear();
         StopAllCoroutines();
         PreStart = false;
         if (Gathering) EndGathering();

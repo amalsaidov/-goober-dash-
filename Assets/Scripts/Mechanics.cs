@@ -300,6 +300,7 @@ public static class CoinHud
         var t = GameObject.Find("MM_Coins");
         if (t != null && t.TryGetComponent<UnityEngine.UI.Text>(out var tx))
             tx.text = _profile.coins.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", " ");
+        Normalize();
         // real level badge + XP bar (were hard-coded "8" and a fixed bar)
         var lv = GameObject.Find("MM_Lvl");
         if (lv != null) { var lt = lv.GetComponentInChildren<UnityEngine.UI.Text>(); if (lt != null) lt.text = Mathf.Max(1, _profile.level).ToString(); }
@@ -316,6 +317,20 @@ public static class CoinHud
     }
 
     public static int XpToNext(int level) => 100 + 40 * Mathf.Max(1, level);
+
+    /// G2: a stored profile can carry level 0 / xp above the threshold (old saves) → the badge showed "0" next to "340 XP".
+    /// Roll the surplus XP into levels so badge, bar and caption always agree.
+    static void Normalize()
+    {
+        if (_profile == null) return;
+        bool ch = false;
+        if (_profile.level < 1) { _profile.level = 1; ch = true; }
+        if (_profile.xp < 0) { _profile.xp = 0; ch = true; }
+        while (_profile.xp >= XpToNext(_profile.level)) { _profile.xp -= XpToNext(_profile.level); _profile.level++; ch = true; }
+        if (ch) Repos.Profile.Save(_profile, _ => { });
+    }
+    public static int Level { get { LoadProfile(); Normalize(); return _profile != null ? _profile.level : 1; } }
+    public static int Xp { get { LoadProfile(); Normalize(); return _profile != null ? _profile.xp : 0; } }
 
     /// End-of-game rewards (built-in maps only, so editor/community maps can't farm coins).
     /// Returns a short "+60 coins · +80 XP" line, or "" if nothing was granted.

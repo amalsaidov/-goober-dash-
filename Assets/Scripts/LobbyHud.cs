@@ -37,7 +37,7 @@ public class LobbyHud : MonoBehaviour
     {
         // left column
         Round("LH_Friends", "FRIENDS", "UI/ic_multi", new Vector2(40, -220), () => FriendsPanel.Show(), out var fb);
-        Round("LH_Shop", "SHOP", "UI/ic_heroes", new Vector2(40, -340), () => UIManager.Instance?.ShowCharSelect(), out _);
+        Round("LH_Shop", "SHOP", "UI/ic_shop", new Vector2(40, -340), () => UIManager.Instance?.ShowCharSelect(), out _);
         _badgeGo = fb;
 
         // mode / map card above PLAY
@@ -54,6 +54,7 @@ public class LobbyHud : MonoBehaviour
         card.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); MapSelectPanel.Show(); });
         card.AddComponent<ButtonHover>(); Italic(card.transform);
         SkinMenu();
+        SoonSlots();
         StartCoroutine(OpenScreenFromUrl());
         if (Demo()) { Party[0] = new Member { name = "Rin", hero = 1, skin = 2, ready = true }; Party[1] = new Member { name = "senpai", hero = 3, skin = 0, ready = false }; }
         Refresh();
@@ -183,7 +184,69 @@ public class LobbyHud : MonoBehaviour
 
     static bool Demo() => Application.absoluteURL != null && Application.absoluteURL.Contains("partydemo");
 
-    void Update() { for (int i = 0; i < 2; i++) ShowMember(i); }
+    float _lvT;
+    void Update()
+    {
+        for (int i = 0; i < 2; i++) ShowMember(i);
+        if ((_lvT -= Time.unscaledDeltaTime) <= 0f) { _lvT = 0.5f; RefreshLevel(); }
+        if (_shake > 0f) Shake();
+    }
+
+    // ── G2: level badge reads the profile directly (GameObject.Find in CoinHud misses it while the menu is hidden) ──
+    Text _lvlText;
+    void RefreshLevel()
+    {
+        if (_lvlText == null)
+        {
+            var b = transform.Find("MM_Lvl") as RectTransform; if (b == null) return;
+            b.sizeDelta = new Vector2(48, 48); b.anchoredPosition = new Vector2(62, -110);
+            _lvlText = b.GetComponentInChildren<Text>(true); if (_lvlText == null) return;
+            var tr = (RectTransform)_lvlText.transform; tr.sizeDelta = new Vector2(48, 48);
+            _lvlText.fontSize = 26; _lvlText.fontStyle = FontStyle.Bold; _lvlText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        }
+        int lv = CoinHud.Level, xp = CoinHud.Xp, need = CoinHud.XpToNext(lv);
+        _lvlText.text = lv.ToString();
+        var xpt = transform.Find("MM_Xp") as RectTransform;
+        if (xpt != null)
+        {
+            var f = xpt.Find("f") as RectTransform; if (f) f.sizeDelta = new Vector2(xpt.sizeDelta.x * Mathf.Clamp01(xp / (float)need), 0f);
+            if (_xpCap != null) _xpCap.text = "LV " + lv + "  ·  " + xp + " / <color=#E91E63>" + need + " XP</color>";
+        }
+    }
+
+    // ── G4: the web build has no online squad yet → the "+ INVITE" places say SOON instead of opening a dead lobby ──
+    static bool WebSoon() => Application.platform == RuntimePlatform.WebGLPlayer || (Application.absoluteURL ?? "").Contains("soon=1");
+    float _shake; RectTransform _shakeRt; Vector2 _shakeBase;
+    void SoonSlots()
+    {
+        if (!WebSoon()) return;
+        bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+        for (int i = 0; i < 2; i++)
+        {
+            var slot = transform.Find("MM_PartySlot" + i) as RectTransform; if (slot == null) continue;
+            var mb = slot.GetComponent<MenuButton>(); if (mb) DestroyImmediate(mb);
+            var btn = slot.GetComponent<Button>(); btn.onClick.RemoveAllListeners();
+            var rt = slot; var basePos = slot.anchoredPosition;
+            btn.onClick.AddListener(() => { Sfx.Play("click"); _shakeRt = rt; _shakeBase = basePos; _shake = 0.4f; });
+            var img = slot.GetComponent<Image>(); if (img) img.color = new Color(0.06f, 0.03f, 0.12f, 0.45f);
+            var ol = slot.GetComponent<Outline>(); if (ol) ol.effectColor = new Color(1f, 0.82f, 0.25f, 0.55f);
+            var plus = slot.Find("MM_PartyPlus" + i)?.GetComponent<Text>();
+            if (plus) { plus.text = "?"; plus.fontSize = 96; plus.color = new Color(1f, 0.82f, 0.25f, 0.55f); }
+            var lbl = slot.Find("MM_PartyTag" + i + "/MM_PartyTagLbl" + i)?.GetComponent<Text>();
+            if (lbl) { lbl.text = ru ? "СКОРО" : "SOON"; lbl.color = new Color(1f, 0.82f, 0.25f); lbl.fontStyle = FontStyle.BoldAndItalic; }
+            var sub = Label(slot, ru ? "онлайн-отряд" : "online squad", 17, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleCenter);
+            var sr = RT(sub.gameObject); sr.anchorMin = sr.anchorMax = new Vector2(0.5f, 0f); sr.anchoredPosition = new Vector2(0, -70); sr.sizeDelta = new Vector2(200, 24);
+            sub.fontStyle = FontStyle.Italic; sub.name = "Soon";
+        }
+    }
+    void Shake()
+    {
+        _shake -= Time.unscaledDeltaTime;
+        if (_shakeRt == null) return;
+        float k = Mathf.Max(0f, _shake) / 0.4f;
+        _shakeRt.anchoredPosition = _shakeBase + new Vector2(Mathf.Sin(_shake * 70f) * 10f * k, 0f);
+        if (_shake <= 0f) _shakeRt.anchoredPosition = _shakeBase;
+    }
 
     void ShowMember(int i)
     {
