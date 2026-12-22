@@ -22,7 +22,11 @@ public class CameraBackdrop : MonoBehaviour
     const int O_SKY = -80, O_MOON = -79, O_CLOUD = -78, O_MOUNT = -77, O_FOG = -76, O_DECOR = -75;
 
     static Dictionary<string, Sprite> _spr;
-    static Sprite _sky, _moon, _fogSpr, _skirtSpr;
+    static Sprite _sky, _moon, _fogSpr, _skirtSpr, _dawnSky, _dawnFog;
+    /// Level theme (set by CustomMapRace.ApplyTheme). "dawn" = warm sunrise sky, low pink sun, rose fog.
+    public static string Theme = "";
+    string _appliedTheme;
+    bool Dawn => _appliedTheme == "dawn";
 
     SpriteRenderer _skyR, _moonR, _fogR;
     SpriteRenderer[] _clouds, _mount;
@@ -88,6 +92,30 @@ public class CameraBackdrop : MonoBehaviour
                 kt.SetPixel(x, y, new Color(0.10f, 0.085f, 0.19f, a));
             }
         kt.Apply();
+        // P4 dawn: no stars, deep violet top → rose → warm peach horizon (screen-fixed like the night sky)
+        var dt = new Texture2D(1, 128) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        Color dTop = new Color(0.17f, 0.12f, 0.30f), dMid = new Color(0.55f, 0.27f, 0.44f), dLow = new Color(0.96f, 0.56f, 0.42f), dHor = new Color(1f, 0.78f, 0.55f);
+        for (int y = 0; y < 128; y++)
+        {
+            float v = y / 127f;   // 0 bottom … 1 top
+            Color c = v > 0.55f ? Color.Lerp(dMid, dTop, (v - 0.55f) / 0.45f)
+                    : v > 0.25f ? Color.Lerp(dLow, dMid, (v - 0.25f) / 0.30f)
+                    : Color.Lerp(dHor, dLow, v / 0.25f);
+            dt.SetPixel(0, y, c);
+        }
+        dt.Apply();
+        _dawnSky = Sprite.Create(dt, new Rect(0, 0, 1, 128), new Vector2(0.5f, 0.5f), 128f, 0, SpriteMeshType.FullRect);   // 1 x 1 u
+        // dawn fog: pinkish haze → dusky plum ground
+        var df = new Texture2D(1, 64) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        for (int y = 0; y < 64; y++)
+        {
+            float k = 1f - y / 63f;
+            float a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k / 0.45f));
+            var c = Color.Lerp(new Color(0.78f, 0.45f, 0.55f), new Color(0.22f, 0.12f, 0.19f), Mathf.Clamp01((k - 0.3f) / 0.7f));
+            c.a = a; df.SetPixel(0, y, c);
+        }
+        df.Apply();
+        _dawnFog = Sprite.Create(df, new Rect(0, 0, 1, 64), new Vector2(0.5f, 1f), 64f, 0, SpriteMeshType.FullRect);
         _skirtSpr = Sprite.Create(kt, new Rect(0, 0, 8, 32), new Vector2(0.5f, 0.5f), 8f, 0, SpriteMeshType.FullRect);   // 1 x 4 u
     }
     [System.Serializable] class Entry { public string name; public int x, y, w, h; }
@@ -112,7 +140,7 @@ public class CameraBackdrop : MonoBehaviour
         _spr.TryGetValue("mountains", out var ms);
         for (int i = 0; i < _mount.Length; i++) _mount[i] = MakeR("Mountains" + i, ms, O_MOUNT);
         _fogR = MakeR("FogBand", _fogSpr, O_FOG);
-        _lastDark = -1f;
+        _lastDark = -1f; _appliedTheme = null;
     }
 
     // ── zones: caves / mines darken everything ──────────────────────────
@@ -208,6 +236,13 @@ public class CameraBackdrop : MonoBehaviour
     {
         if (_cam == null) { _cam = Camera.main; if (_cam == null) return; }
         if (_skyR == null) { LoadKit(); BuildLayers(); }
+        if (_appliedTheme != Theme)
+        {
+            _appliedTheme = Theme;
+            _skyR.sprite = Dawn && _dawnSky != null ? _dawnSky : _sky;
+            _fogR.sprite = Dawn && _dawnFog != null ? _dawnFog : _fogSpr;
+            _lastDark = -1f;   // re-tint (the map tint changed with the theme)
+        }
         SyncDecor();
         var p = _cam.transform.position;
         if (!_hasOrigin) { _origin = p; _hasOrigin = true; }
@@ -215,12 +250,12 @@ public class CameraBackdrop : MonoBehaviour
         const float Z = 9f;
 
         // sky: covers the view
-        if (_sky != null)
+        if (_skyR.sprite != null)
         {
-            Vector2 b = _sky.bounds.size;
+            Vector2 b = _skyR.sprite.bounds.size;
             float s = Mathf.Max(w / b.x, h / b.y) * 1.02f;
             _skyR.transform.position = new Vector3(p.x, p.y, Z + 0.5f);
-            _skyR.transform.localScale = new Vector3(s, s, 1f);
+            _skyR.transform.localScale = Dawn ? new Vector3(w / b.x * 1.02f, h / b.y * 1.02f, 1f) : new Vector3(s, s, 1f);   // dawn gradient: stretch to the view
         }
         // gentle vertical parallax for the far layers (climbing = mountains sink a little)
         float oy = Mathf.Clamp(-(p.y - _origin.y) * 0.06f, -hh * 0.28f, hh * 0.18f);
@@ -231,7 +266,9 @@ public class CameraBackdrop : MonoBehaviour
             float ms = h * 0.36f / _moon.bounds.size.y;
             _moonR.transform.localScale = new Vector3(ms, ms, 1f);
             float mx = Mathf.Clamp(-(p.x - _origin.x) * 0.004f, -w * 0.08f, w * 0.08f);
-            _moonR.transform.position = new Vector3(p.x + w * 0.27f + mx, p.y + hh * 0.52f + oy * 0.3f, Z + 0.4f);
+            float my = Dawn ? hh * 0.12f : hh * 0.52f;   // dawn: low rising sun-moon just over the mountains
+            if (Dawn) { ms *= 1.15f; _moonR.transform.localScale = new Vector3(ms, ms, 1f); }
+            _moonR.transform.position = new Vector3(p.x + w * 0.27f + mx, p.y + my + oy * 0.3f, Z + 0.4f);
         }
         // clouds: wrap band 1.8 screens wide, drift + slight parallax
         float band = w * 1.8f, t = Time.time;
@@ -266,7 +303,8 @@ public class CameraBackdrop : MonoBehaviour
             // fog band: from the forest line down past the screen bottom
             float fogH = mTop - (p.y - hh) + 2f;
             _fogR.transform.position = new Vector3(p.x, mTop, Z + 0.1f);
-            _fogR.transform.localScale = new Vector3(w + 2f, Mathf.Max(1f, fogH), 1f);
+            var fb = _fogR.sprite != null ? (Vector2)_fogR.sprite.bounds.size : Vector2.one;   // 1 px wide texture → 1/64 u: scale by bounds
+            _fogR.transform.localScale = new Vector3((w + 2f) / Mathf.Max(fb.x, 1e-4f), Mathf.Max(1f, fogH) / Mathf.Max(fb.y, 1e-4f), 1f);
         }
 
         // decor: world-anchored, parallax by depth (pos + (cam - lift - pos) * depth)
@@ -284,11 +322,22 @@ public class CameraBackdrop : MonoBehaviour
     void ApplyDark(float k)
     {
         Color tint = _sr != null ? _sr.color : Color.white;
+        if (Dawn) tint = Color.white;   // dawn colours come from its own sky / fog, not the map tint
         Color C(float v, float a = 1f) => new Color(v * tint.r, v * tint.g, v * tint.b, a);
+        Color W(Color c, float v, float a = 1f) => new Color(v * c.r, v * c.g, v * c.b, a);
         _skyR.color = C(k);
-        _moonR.color = C(1f, Mathf.Lerp(0.15f, 1f, (k - 0.4f) / 0.6f));       // hidden in caves
-        for (int i = 0; i < _clouds.Length; i++) _clouds[i].color = C(0.62f * k, 0.9f);
-        for (int i = 0; i < _mount.Length; i++) _mount[i].color = C(0.80f * k);
+        if (Dawn)
+        {
+            _moonR.color = new Color(1f, 0.80f, 0.62f, Mathf.Lerp(0.15f, 1f, (k - 0.4f) / 0.6f));   // warm sun-moon
+            for (int i = 0; i < _clouds.Length; i++) _clouds[i].color = W(new Color(1f, 0.70f, 0.78f), 0.95f * k, 0.9f);   // sunlit pink clouds
+            for (int i = 0; i < _mount.Length; i++) _mount[i].color = W(new Color(0.95f, 0.70f, 0.82f), 0.85f * k);        // rose-lit ridges
+        }
+        else
+        {
+            _moonR.color = C(1f, Mathf.Lerp(0.15f, 1f, (k - 0.4f) / 0.6f));       // hidden in caves
+            for (int i = 0; i < _clouds.Length; i++) _clouds[i].color = C(0.62f * k, 0.9f);
+            for (int i = 0; i < _mount.Length; i++) _mount[i].color = C(0.80f * k);
+        }
         _fogR.color = C(Mathf.Lerp(0.6f, 1f, k));
     }
 }

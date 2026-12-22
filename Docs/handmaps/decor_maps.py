@@ -65,6 +65,34 @@ MAPS = {
   D('trees_4', -4, 0, .8, .4), D('buildings_1', 6, 0, .9, .35), D('trees_0', 14, 0, .8, .35), D('props_0', 20, 0, .45, .25),
   D('buildings_0', 27, 0, 1.0, .5), D('trees_1', 33, 0, .8, .3), D('buildings_2', 39, 0, .9, .3),
   D('buildings_4', 48, 0, .9, .3), D('props_1', 54, 0, .45, .25), D('trees_2', 60, 0, .8, .35),
+  # P4: upper levels of the hub (climb shows something besides sky)
+  D('trees_4', 2, 9, .9, .5), D('buildings_3', 17, 8, 1.0, .55), D('trees_2', 28, 16.75, .55, .25),
+  D('buildings_0', 52, 8, 1.1, .55), D('props_1', 43, 22.5, .4, .2), D('trees_1', 48, 22.5, .55, .25),
+ ],
+ # P4 Lantern Tower (theme dawn): shrine town at sunrise
+ 'Levels/round2_tower.json': [
+  # start yard (floor 0) + tall pagoda landmark beside the first shaft
+  D('props_0', -3, 0, .45, .25), D('buildings_4', 2, 0, .9, .3), D('buildings_0', 7, 0, 1.4, .55), D('trees_0', 10, 0, .8, .35),
+  D('props_1', 12.5, 0, .45, .25),
+  # roof run (tops 28 / 30)
+  D('trees_2', 30, 28, .7, .3), D('props_0', 38, 28, .45, .25), D('buildings_3', 48, 30, .8, .45), D('trees_1', 58, 30, .7, .3),
+  D('props_1', 70, 30, .45, .25),
+  # zipline drop: distant valley
+  D('trees_4', 78, 9, .9, .45), D('buildings_0', 86, 9, 1.2, .55), D('props_5', 95, 8, .8, .4),
+  # landing (top 14)
+  D('props_0', 99, 14, .45, .25), D('trees_0', 106, 14, .75, .35),
+  # rope swings over spikes: red bridge + bamboo below
+  D('trees_3', 114, 3.6, .9, .3), D('props_3', 123, 3.6, 1.0, .3), D('trees_5', 131, 3.6, .9, .3), D('props_1', 141, 13.5, .45, .25),
+  # crumble bridge: cliffs and pines in the gorge
+  D('props_5', 152, 3, .7, .35), D('trees_4', 160, 4, .8, .4), D('props_6', 167, 3.5, .6, .3), D('trees_2', 172, 4, .7, .35),
+  # finish terrace (top 38)
+  D('props_1', 188, 38, .45, .25), D('buildings_3', 192, 38, .9, .45), D('buildings_4', 199, 38, .8, .3), D('trees_0', 203, 38, .7, .35),
+ ],
+ # P4 final crater arena (theme oni)
+ 'Levels/final_arena.json': [
+  D('props_5', 3, 0, .8, .3), D('props_7', 10, 0, .6, .25), D('props_6', 21, 0, .6, .25), D('props_5', 27, 0, .8, .3),
+  D('trees_4', 4, 11, .8, .45), D('trees_4', 26, 11, .8, .45), D('buildings_3', 15, 12, 1.0, .55),
+  D('props_0', 7, 15, .4, .25), D('props_1', 23, 15, .4, .25), D('buildings_4', 15, 21, .7, .3),
  ],
 }
 for f, dec in MAPS.items():

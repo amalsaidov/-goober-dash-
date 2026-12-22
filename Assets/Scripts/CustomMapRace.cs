@@ -151,6 +151,7 @@ public class CustomMapRace : MonoBehaviour
     static Sprite _origBg; static Color _origCol;
     static void ApplyTheme(string theme)
     {
+        CameraBackdrop.Theme = theme ?? "";   // P4: backdrop swaps sky / moon / fog per theme (dawn)
         var bd = FindAnyObjectByType<CameraBackdrop>();
         var sr = bd != null ? bd.GetComponent<SpriteRenderer>() : null;
         if (sr == null) return;

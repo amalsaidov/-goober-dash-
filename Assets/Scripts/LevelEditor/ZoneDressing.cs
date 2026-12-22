@@ -101,9 +101,15 @@ public static class ZoneDressing
 
     public static void Dress(Transform root, LevelData level)
     {
-        if (level == null || level.zones == null || level.zones.Count == 0) return;
+        if (level == null) return;
         LoadAtlas(); if (_spr == null || _spr.Count == 0) return;
         var zones = level.zones;
+        // P6: zoneless maps (hub / tower / arena) still get rock shading + a top lip on the floor
+        // from one virtual zone picked by the level theme (no auto props / hangers there: those maps are hand-dressed)
+        bool lipOnly = zones == null || zones.Count == 0;
+        if (lipOnly)
+            zones = new List<ZoneData> { new ZoneData { theme = level.theme == "oni" ? "cave" : level.theme == "dawn" ? "shrine" : "town",
+                                                         x0 = -1e5f, y0 = -1e5f, x1 = 1e5f, y1 = 1e5f } };
 
         // ── rasterise solid rock ──
         float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
@@ -144,7 +150,7 @@ public static class ZoneDressing
         BuildShade(holder);
         // platforms get caps too (thin wood planks in the grotto/ice read better with moss/snow)
         var plats = new List<BlockData>();
-        foreach (var b in level.blocks) if (b.Type == BlockType.Platform) plats.Add(b);
+        if (!lipOnly) foreach (var b in level.blocks) if (b.Type == BlockType.Platform) plats.Add(b);
 
         var rng = 0;
         // ── scan surfaces column by column (unit steps) ──
@@ -182,6 +188,8 @@ public static class ZoneDressing
                 if (sr != null) sr.transform.localScale = new Vector3(sx, 1f, 1f);
             }
         }
+
+        if (lipOnly) return;
 
         // hangers under ceilings
         foreach (var bt in bottoms)
