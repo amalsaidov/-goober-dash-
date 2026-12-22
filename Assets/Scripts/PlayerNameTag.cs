@@ -65,6 +65,8 @@ public class PlayerNameTag : MonoBehaviour
     /// <returns>True if this tag is already following <paramref name="target"/>.</returns>
     public bool IsFollowing(Transform target) => _target == target;
 
+    GhostFx _ghost;
+
     void LateUpdate()
     {
         if (_target == null) return;
@@ -74,6 +76,8 @@ public class PlayerNameTag : MonoBehaviour
                 if (r.enabled && r.sprite != null) { _targetR = r; break; }
         float top = _targetR != null ? _targetR.bounds.max.y : _target.position.y + 1f;
         if (_layoutFrame != Time.frameCount) Layout();
+        if (_ghost == null) _target.TryGetComponent(out _ghost);
+        if (_ghost != null && _ghost.Active) top += 0.42f;   // A5: clear the petal halo
         transform.position = new Vector3(_target.position.x, top + 0.32f + _row * 0.42f, -0.1f);
         if (_tm != null && string.IsNullOrEmpty(_tm.text) && _target.name == "Player")
         { _tm.text = "YOU"; _tm.color = new Color(1f, 0.45f, 0.70f); }

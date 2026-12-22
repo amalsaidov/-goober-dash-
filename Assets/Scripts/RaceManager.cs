@@ -248,6 +248,7 @@ public class RaceManager : MonoBehaviour
             timer = Mathf.Clamp(Mathf.Ceil(lvl.parSeconds * 2.2f / 5f) * 5f, 90f, 480f);
         else if (lvl != null)
             timer = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(lvl) * 1.6f + 30f) / 15f) * 15f);
+        if (CaptureMode.ElimTest) timer = 6f;
         _best.Clear(); _firstFinishCut = false;
         finished.Clear(); if (round <= 1) RacerBody.Bonks = RacerBody.Bonked = 0;
         foreach (var p in players) p.OnRaceStart();
@@ -321,7 +322,7 @@ public class RaceManager : MonoBehaviour
         runners.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
         ranking.AddRange(runners);
 
-        int toKeep = Mathf.Max(1, players.Count - eliminatePerRound);
+        int toKeep = Mathf.Max(1, players.Count - (CaptureMode.ElimTest ? Mathf.Max(3, eliminatePerRound) : eliminatePerRound));
         List<RacePlayer> didntFinish = new List<RacePlayer>();
         for (int i = toKeep; i < ranking.Count; i++) didntFinish.Add(ranking[i]);
 
@@ -358,7 +359,7 @@ public class RaceManager : MonoBehaviour
             }
             Color  col     = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
 
-            yield return new WaitForSeconds(1.5f);
+            yield return new WaitForSeconds(humanOut ? 2.6f : 1.5f);   // A5: let the player watch their own ghost float off
             UIManager.Instance?.ShowEndScreen(title, sub, col);
             yield break;
         }

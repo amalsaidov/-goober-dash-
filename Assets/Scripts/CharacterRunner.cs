@@ -211,9 +211,13 @@ public class CharacterRunner : MonoBehaviour
 
     Sprite Pose(string key) => _poses.TryGetValue(key, out var s) ? s : null;
 
+    /// A5: eliminated racers float off as a ghost — GhostFx owns the art then (pose frozen, no body language).
+    [System.NonSerialized] public bool Ghost;
+    public SpriteRenderer BodyRenderer => _sr;
+
     void Update()
     {
-        if (_sr == null || _frames.Length == 0) return;
+        if (_sr == null || _frames.Length == 0 || Ghost) return;
 
         Vector2 v = _rb != null ? _rb.linearVelocity : Vector2.zero;
         bool grounded  = Grounded();
@@ -308,7 +312,7 @@ public class CharacterRunner : MonoBehaviour
     {
         if (_t == null) return;
         ApplyScale();
-        ApplyStyle();
+        if (!Ghost) ApplyStyle();
         // PlayerController re-tints the root box every frame (BaseColor, wall/jump flashes),
         // which restores its alpha -> a coloured square behind the art. Keep it hidden.
         if (_root != null && _root.color.a > 0f) { var c = _root.color; c.a = 0f; _root.color = c; }

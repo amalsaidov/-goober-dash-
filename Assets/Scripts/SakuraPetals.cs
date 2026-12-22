@@ -83,7 +83,7 @@ public class SakuraPetals : MonoBehaviour
         }
     }
 
-    static Sprite MakePetal()
+    internal static Sprite MakePetal()
     {
         int n = 8;
         var tex = new Texture2D(n, n);

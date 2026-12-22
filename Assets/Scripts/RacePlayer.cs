@@ -44,8 +44,10 @@ public class RacePlayer : MonoBehaviour
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
 
-        var sr = GetComponent<SpriteRenderer>();
-        if (sr) sr.color = new Color(0.4f, 0.4f, 0.4f, 0.5f);
+        // A5: the root box is invisible (CharacterRunner hides it) → the old grey tint was never seen and the racer
+        // just popped out. Now the painted body turns into a translucent ghost with a sakura-petal halo and floats off.
+        if (!TryGetComponent<GhostFx>(out var ghost)) ghost = gameObject.AddComponent<GhostFx>();
+        ghost.Begin();
 
         if (isHuman)
             UIManager.Instance?.ShowMessage(
@@ -56,7 +58,7 @@ public class RacePlayer : MonoBehaviour
 
     IEnumerator FadeAndDisable()
     {
-        yield return new WaitForSeconds(2f);
+        yield return new WaitForSeconds(GhostFx.DURATION);
         gameObject.SetActive(false);
     }
 
@@ -65,6 +67,7 @@ public class RacePlayer : MonoBehaviour
     {
         StopAllCoroutines();
         gameObject.SetActive(true);
+        if (TryGetComponent<GhostFx>(out var ghost)) ghost.End();   // opaque again, collider/physics back, halo gone
         hasFinished = false;
         _hasCheckpoint = false;
         Teleport(spawnPoint);
@@ -116,6 +119,7 @@ public class RacePlayer : MonoBehaviour
 
     public void ResetForRound()
     {
+        if (TryGetComponent<GhostFx>(out var ghost)) ghost.End();   // nobody starts a round translucent
         ClearMotion();
         if (TryGetComponent<PlayerController>(out var rpc)) { rpc.padBonus = 0f; rpc.orbBonus = 0f; rpc.isBoosted = false; }
         _hasCheckpoint = false;
