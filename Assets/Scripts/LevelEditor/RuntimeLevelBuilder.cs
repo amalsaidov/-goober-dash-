@@ -427,6 +427,21 @@ public static class RuntimeLevelBuilder
                 if (!interactive) wm.enabled = false;
                 break;
             }
+            case BlockType.Pusher:
+            {
+                go = new GameObject("Pusher"); go.transform.SetParent(parent, false);
+                bool horiz = b.w >= b.h; float sg = b.speed < 0f ? -1f : 1f;
+                var pu = go.AddComponent<Pusher>();
+                pu.dir = horiz ? new Vector2(sg, 0f) : new Vector2(0f, sg);
+                float len = horiz ? b.w : b.h;
+                pu.thick = Mathf.Clamp(horiz ? b.h : b.w, 0.5f, 2.5f);
+                pu.stroke = Mathf.Max(0.6f, len - Pusher.HOUSING - 0.35f);
+                pu.period = Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f;
+                pu.phase = b.distance >= 0f && b.distance < 30f ? b.distance : 0f;
+                pu.Init(b.Pos - (Vector3)(pu.dir * (len * 0.5f - Pusher.HOUSING * 0.5f)));
+                if (!interactive) pu.enabled = false;
+                break;
+            }
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -623,6 +638,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Barrier:  return new Vector2(4.5f, 0.4f);
             case BlockType.Seesaw:   return new Vector2(5f, 0.35f);
             case BlockType.Windmill: return new Vector2(5.2f, 0.45f);
+            case BlockType.Pusher:   return new Vector2(4f, 1f);
         }
         return new Vector2(2f, 1f);
     }

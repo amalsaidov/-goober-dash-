@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// Match 2.0 M10–M12 — physics contraptions (hand-placed in map scripts, Docs/handmaps/contraptions.py).
+/// Match 2.0 M10–M13 — physics contraptions (hand-placed in map scripts, Docs/handmaps/contraptions.py).
 ///   Barrier  (BlockType 20): a striped boom lying on the floor; every `distance` s it SNAPS UP and flings whoever stands
 ///                            on it up + toward its free end (pivot on the left when speed >= 0). Telegraphs with a lamp.
 ///   Seesaw   (BlockType 21): a solid plank on a fulcrum; tilts under the riders' weight, springs back level; a hard
 ///                            landing on one end catapults the riders on the other end.
 ///   Windmill (BlockType 22): 2–4 lacquered arms turning around a hub (speed = rad/s, + = counter-clockwise);
 ///                            an arm that hits you bats you along its swing (carries / knocks back, never kills).
+///   Pusher   (BlockType 23): a piston in a housing that punches out on a rhythm (period + phase) and shoves whoever its
+///                            head meets along the stroke; a row of them with stepped phases = a "ride the beat" alley.
 /// Barrier and Windmill have NO colliders (NavGraph routes over the floor under them, bots just get flung and re-plan);
 /// the seesaw is a normal Ground-layer box that is level while the graph is built, so it's a plain surface for bots.
 /// Bot helper: Windmill.Danger (like SawBlade.Danger) — bots wait for a gap before jumping / walking into the arms.
@@ -337,4 +339,145 @@ public class Windmill : MonoBehaviour
         if (d2 < 6f) return Contraption.Gold;
         return d2 > 40f ? Contraption.StoneDark : Contraption.Stone;
     }, new Vector2(0.5f, 0.5f), 18);
+}
+
+// ───────────────────────────────── M13 PUSHER ─────────────────────────────────
+/// Block = the whole stroke envelope (housing + fully extended head). Long side = stroke axis.
+///   horizontal (w >= h): speed > 0 punches RIGHT (housing at the left end), < 0 punches LEFT
+///   vertical   (h >  w): speed > 0 punches UP (housing at the bottom), < 0 punches DOWN (housing at the top)
+///   |speed| = period in s (default 2.4), distance = phase offset in s (stagger a row for a rhythm).
+public class Pusher : MonoBehaviour
+{
+    public Vector2 dir = Vector2.right;   // punch direction (unit axis)
+    public float stroke = 3f, thick = 1f, period = 2.4f, phase;
+    public static readonly List<Pusher> All = new List<Pusher>();
+    void OnEnable() { All.Add(this); }
+    void OnDisable() { All.Remove(this); }
+    public const float HOUSING = 0.8f, TELL = 0.45f, OUT = 0.13f, HOLD = 0.45f, BACK = 0.5f;
+    Transform _head, _rod; SpriteRenderer _lamp; Vector2 _base;   // _base = the housing's face (rod root)
+    readonly Dictionary<RacerBody, float> _cd = new Dictionary<RacerBody, float>();
+
+    public void Init(Vector2 housingCentre)
+    {
+        transform.position = housingCentre;
+        _base = housingCentre + dir * (HOUSING * 0.5f);
+        float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+        var body = new GameObject("piston").transform; body.SetParent(transform, false);
+        body.localRotation = Quaternion.Euler(0, 0, ang);
+        _rod = Contraption.Part(body, "rod", RodSprite, new Vector3(HOUSING * 0.5f, 0, 0), new Vector3(0.01f, thick * 0.35f, 1f), 3).transform;
+        _head = Contraption.Part(body, "head", HeadSprite, new Vector3(HOUSING * 0.5f, 0, 0), new Vector3(1f, thick, 1f), 4).transform;
+        Contraption.Part(body, "housing", HousingSprite, Vector3.zero, new Vector3(HOUSING, thick + 0.3f, 1f), 5);
+        _lamp = Contraption.Part(transform, "lamp", LampSprite, Vector3.zero, Vector3.one, 6);
+    }
+
+    /// head extension 0..1 at absolute time t
+    public float Ext(float t)
+    {
+        float c = Mathf.Repeat(t + phase, period);
+        if (c < OUT) { float k = c / OUT; return 1f - (1f - k) * (1f - k); }
+        if (c < OUT + HOLD) return 1f;
+        if (c < OUT + HOLD + BACK) { float k = (c - OUT - HOLD) / BACK; return 1f - k * k * (3f - 2f * k); }
+        return 0f;
+    }
+    bool Telling(float t) => Mathf.Repeat(t + phase, period) > period - TELL;
+
+    /// world rectangle covered by rod + head at extension e (min/max corners)
+    void Rect(float e, out Vector2 lo, out Vector2 hi)
+    {
+        Vector2 a = _base, b = _base + dir * (stroke * e + 0.35f);   // the head is 0.35 u deep even when retracted
+        Vector2 side = new Vector2(Mathf.Abs(dir.y), Mathf.Abs(dir.x)) * (thick * 0.5f);
+        lo = Vector2.Min(a, b) - side; hi = Vector2.Max(a, b) + side;
+    }
+
+    void Update()
+    {
+        if (_head == null) return;
+        float t = Time.time, e = Ext(t);
+        bool tell = Telling(t);
+        float jit = tell ? Mathf.Sin(t * 80f) * 0.04f : 0f;
+        _head.localPosition = new Vector3(HOUSING * 0.5f + stroke * e + jit, 0, 0);
+        _rod.localScale = new Vector3(Mathf.Max(0.01f, stroke * e + jit), _rod.localScale.y, 1f);
+        _lamp.color = tell ? (Mathf.Repeat(t * 10f, 1f) < 0.5f ? new Color(1f, 0.25f, 0.2f) : Color.white) : (e > 0.02f ? new Color(1f, 0.85f, 0.3f) : new Color(0.45f, 0.45f, 0.5f));
+    }
+
+    void FixedUpdate()
+    {
+        if (_head == null) return;
+        float t = Time.time, e = Ext(t), e0 = Ext(t - Time.fixedDeltaTime);
+        if (e < 0.02f && e0 < 0.02f) return;
+        bool punching = e > e0 + 0.001f;
+        Rect(Mathf.Max(e, e0), out var lo, out var hi);
+        foreach (var r in RacerBody.All)
+        {
+            if (r == null) continue;
+            Vector2 p = r.transform.position;
+            if (p.x + Contraption.HALF_W < lo.x || p.x - Contraption.HALF_W > hi.x || p.y + Contraption.HALF_H < lo.y || p.y - Contraption.HALF_H > hi.y) continue;
+            if (_cd.TryGetValue(r, out var until) && Time.time < until) continue;
+            _cd[r] = Time.time + 0.35f;
+            if (dir.y == 0f)
+            {   // sideways punch: shoved hard along the stroke, a little hop so the floor doesn't eat it
+                Contraption.Fling(r, dir.x * (punching ? 12f : 7f), punching ? 7f : 4f, punching);
+            }
+            else if (dir.y > 0f) Contraption.Fling(r, r.Rb != null ? r.Rb.linearVelocity.x * 0.5f : 0f, punching ? 17f : 9f, false);   // floor piston: a launch
+            else
+            {   // ceiling stomper: knocked out of the column (whichever side you're on), never squashed
+                float sx = Mathf.Sign(p.x - transform.position.x + 0.001f);
+                Contraption.Fling(r, sx * (punching ? 9f : 6f), 3f, punching);
+            }
+        }
+    }
+
+    /// Bots: is p (with radius rad) inside the head's sweep at any moment of the next `horizon` seconds?
+    public static bool Danger(Vector2 p, float rad, float horizon)
+    {
+        foreach (var w in All)
+        {
+            if (w == null || w._head == null) continue;
+            w.Rect(1f, out var lo, out var hi);
+            if (p.x + rad < lo.x || p.x - rad > hi.x || p.y + rad < lo.y || p.y - rad > hi.y) continue;   // outside the full stroke
+            for (float t = 0f; t <= horizon; t += 0.05f)
+            {
+                float e = w.Ext(Time.time + t);
+                if (w.Telling(Time.time + t)) e = Mathf.Max(e, 0.15f);
+                w.Rect(e, out lo, out hi);
+                if (!(p.x + rad < lo.x || p.x - rad > hi.x || p.y + rad < lo.y || p.y - rad > hi.y)) return true;
+            }
+        }
+        return false;
+    }
+
+    /// Already inside some stroke envelope → keep going rather than freeze under the piston.
+    public static bool Inside(Vector2 p)
+    {
+        foreach (var w in All)
+        {
+            if (w == null || w._head == null) continue;
+            w.Rect(1f, out var lo, out var hi);
+            if (p.x > lo.x && p.x < hi.x && p.y > lo.y - 0.2f && p.y < hi.y + 0.2f) return true;
+        }
+        return false;
+    }
+
+    static Sprite _rodS, _headS, _houseS, _lampS;
+    // rod: 1 x 1 u steel bar (scaled along x), pivot at the root
+    static Sprite RodSprite => _rodS ??= Contraption.Tex(8, 8, (x, y) =>
+        y == 0 || y == 7 ? Contraption.StoneDark : (y == 2 ? Contraption.Ivory : new Color(0.66f, 0.66f, 0.72f)), new Vector2(0f, 0.5f), 8);
+    // head: 0.35 u deep striped ram plate with a gold face (pivot at its back), 1 u tall (scaled to thick)
+    static Sprite HeadSprite => _headS ??= Contraption.Tex(12, 32, (x, y) =>
+    {
+        if (x >= 9) return Contraption.Gold;
+        if (y < 2 || y > 29 || x < 1) return Contraption.LacquerDark;
+        return ((y / 5) % 2 == 0) ? Contraption.Lacquer : Contraption.Ivory;
+    }, new Vector2(0f, 0.5f), 32);
+    // housing: dark lacquered wood box with gold bolts, 1 x 1 u (scaled), centred
+    static Sprite HousingSprite => _houseS ??= Contraption.Tex(16, 16, (x, y) =>
+    {
+        if (x == 0 || y == 0 || x == 15 || y == 15) return Contraption.StoneDark;
+        if ((x == 3 || x == 12) && (y == 3 || y == 12)) return Contraption.Gold;
+        return y % 5 == 0 ? Contraption.WoodDark : Contraption.LacquerDark;
+    }, new Vector2(0.5f, 0.5f), 16);
+    static Sprite LampSprite => _lampS ??= Contraption.Tex(6, 6, (x, y) =>
+    {
+        float dx = x - 2.5f, dy = y - 2.5f; return dx * dx + dy * dy < 7.5f ? Color.white : Contraption.C;
+    }, new Vector2(0.5f, 0.5f), 24);
 }

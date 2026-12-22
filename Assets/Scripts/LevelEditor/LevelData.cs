@@ -32,7 +32,8 @@ public enum BlockType
     Gate = 19,        // M7 start-zone gate: holds the pen during GET READY 3-2-1, lifts on GO (StartGate)
     Barrier = 20,     // M10 boom on the floor (block = boom: x0..x1 at floor y0); snaps up every `distance` s, flings riders toward the free end (speed < 0: pivot on the right)
     Seesaw = 21,      // M11 tilting plank on a fulcrum (block = plank); a hard landing on one end catapults the other end
-    Windmill = 22     // M12 turning arms (centre = hub, w = diameter, h = arm thickness, speed = rad/s (+ CCW), distance = arm count 2..4)
+    Windmill = 22,    // M12 turning arms (centre = hub, w = diameter, h = arm thickness, speed = rad/s (+ CCW), distance = arm count 2..4)
+    Pusher = 23       // M13 piston (block = stroke envelope, long side = axis; speed sign = direction (+ right/up), |speed| = period s, distance = phase s)
 }
 
 /// <summary>

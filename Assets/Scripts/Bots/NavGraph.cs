@@ -7,7 +7,7 @@ using UnityEngine;
 /// Dijkstra from the finish gives every surface its best next move → bots find their way on ANY map.
 public class NavGraph
 {
-    public class Surface { public int id; public float x0, x1, y; public Collider2D col; public bool goal; public float cost = float.MaxValue; public Edge best; }
+    public class Surface { public int id; public float x0, x1, y; public Collider2D col; public bool goal; public float cost = float.MaxValue; public Edge best; public Edge alt; public float altCost; }
     public class Edge
     {
         public Surface from, to;
@@ -166,11 +166,24 @@ public class NavGraph
                 if (c < e.from.cost) { e.from.cost = c; e.from.best = e; }
             }
         }
+        // M14: a second route out of a surface (another lane of a fork) that is nearly as fast → some bots take it, so a
+        // pack splits over tunnels / roofs instead of one conga line. Same heading as the best move, and the alt target's own
+        // best route must not lead back here (AIPlayer also uses each surface's alt at most once per bot per graph).
+        foreach (var e in edges)
+        {
+            var f = e.from; if (f.best == null || e == f.best || e.kind > 2 || e.to == f.best.to || e.dir != f.best.dir || e.to.cost == float.MaxValue) continue;
+            float run = Mathf.Abs(e.takeoffX - (f.x0 + f.x1) * 0.5f) / runSpeed;
+            float c = e.to.cost + e.time + run * 0.5f + (e.kind == 2 ? 0.25f : 0f) + Mathf.Abs(e.landX - (e.to.goal ? finishX : (e.to.x0 + e.to.x1) * 0.5f)) / runSpeed * 0.5f;
+            if (c > f.cost + 3.0f || (f.alt != null && c >= f.altCost)) continue;
+            bool loops = false; var w = e.to;
+            for (int i = 0; i < 400 && w != null && w.best != null; i++) { if (w == f) { loops = true; break; } w = w.best.to; }
+            if (!loops) { f.alt = e; f.altCost = c; }
+        }
         int reach = 0; foreach (var s in surfaces) if (s.cost < float.MaxValue) reach++;
         var rp = Object.FindAnyObjectByType<AIPlayer>();
         var st = rp != null ? SurfaceAt(new Vector2(rp.transform.position.x, rp.transform.position.y - halfH)) : null;
         if (BotSim.Active || (Application.absoluteURL ?? "").Contains("botlog=1"))
-            foreach (var sf in surfaces) Debug.Log($"[NavSurf] {sf.x0:F1}..{sf.x1:F1}@{sf.y:F2} goal={sf.goal} cost={(sf.cost < float.MaxValue ? sf.cost.ToString("F1") : "INF")} best={(sf.best != null ? $"k{sf.best.kind} d{sf.best.dir} tx={sf.best.takeoffX:F1} -> {sf.best.to.x0:F1}@{sf.best.to.y:F1}" : "-")}");
+            foreach (var sf in surfaces) Debug.Log($"[NavSurf] {sf.x0:F1}..{sf.x1:F1}@{sf.y:F2} goal={sf.goal} cost={(sf.cost < float.MaxValue ? sf.cost.ToString("F1") : "INF")} best={(sf.best != null ? $"k{sf.best.kind} d{sf.best.dir} tx={sf.best.takeoffX:F1} -> {sf.best.to.x0:F1}@{sf.best.to.y:F1}" : "-")}{(sf.alt != null ? $" alt=k{sf.alt.kind} -> {sf.alt.to.x0:F1}@{sf.alt.to.y:F1} (+{sf.altCost - sf.cost:F1}s)" : "")}");
         Debug.Log($"[NavGraph] surfaces={surfaces.Count} edges={edges.Count} reachable={reach} startReach={(st != null && st.cost < float.MaxValue)} startCost={(st != null ? st.cost : -1f):F1} startEdge={(st != null && st.best != null ? $"k{st.best.kind} tx={st.best.takeoffX:F1} d{st.best.dir} -> {st.best.to.x0:F1}..{st.best.to.x1:F1}@{st.best.to.y:F2}" : "-")} startSurf={(st != null ? $"{st.x0:F1}..{st.x1:F1}@{st.y:F2}" : "-")}");
     }
 

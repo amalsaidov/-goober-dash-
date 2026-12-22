@@ -129,6 +129,8 @@ public class AIPlayer : MonoBehaviour
         }
     }
 
+    NavGraph _altGraph; readonly System.Collections.Generic.HashSet<int> _altUsed = new System.Collections.Generic.HashSet<int>(); int _altOn = -1;   // M14 fork lanes
+
     void NavUpdate()
     {
         var g = NavGraph.Current;
@@ -179,6 +181,11 @@ public class AIPlayer : MonoBehaviour
                 return;
             }
             var e = s.best;
+            // M14: forks — each bot has its own taste for the other lane (stable per bot and surface, no flip-flopping)
+            if (_altGraph != g) { _altGraph = g; _altUsed.Clear(); _altOn = -1; }
+            if (s.id != _altOn) _altOn = -1;
+            if (_altOn < 0 && s.alt != null && ((GetInstanceID() * 7919 + s.id * 104729) & 1023) < 420 && _altUsed.Add(s.id)) _altOn = s.id;
+            if (_altOn == s.id) e = s.alt;
             if (e.kind == 3)
             {
                 float dc = e.takeoffX - feet.x;
@@ -225,6 +232,14 @@ public class AIPlayer : MonoBehaviour
                     if (Windmill.Danger(mid, 1.1f, 0.45f) || Windmill.Danger(new Vector2(feet.x + e.dir * 0.8f, feet.y + 0.9f), 0.9f, 0.3f))
                     { _navDir = 0; return; }
                 }
+                // M13: a piston about to punch through the jump path / the landing → wait for the beat
+                if (!jumpQueued && Pusher.All.Count > 0 && !Pusher.Inside(feet + Vector2.up * 0.7f))
+                {
+                    float topY = Mathf.Max(e.from.y, e.to.y);
+                    var mid = new Vector2((feet.x + e.landX) * 0.5f, topY + 1.0f);
+                    if (Pusher.Danger(mid, 0.8f, 0.45f) || Pusher.Danger(new Vector2(e.landX, e.to.y + 0.7f), 0.7f, 0.6f))
+                    { _navDir = 0; return; }
+                }
                 if (!jumpQueued && jumpCooldown <= 0f)
                 {
                     bool botch = mistakeChance > 0f && Random.value < mistakeChance * 0.5f;
@@ -238,6 +253,10 @@ public class AIPlayer : MonoBehaviour
             }
             // M12: don't run into a windmill arm that's about to sweep the path ahead
             if (!jumpQueued && _navDir != 0 && Windmill.All.Count > 0 && !Windmill.Inside(feet + Vector2.up * 0.7f) && Windmill.Danger(new Vector2(feet.x + _navDir * 1.0f, feet.y + 0.7f), 0.8f, 0.3f))
+            { _navDir = 0; return; }
+            // M13: don't run into a piston's stroke right before it punches (the head needs ~0.45 s of clear passage)
+            if (!jumpQueued && _navDir != 0 && Pusher.All.Count > 0 && !Pusher.Inside(feet + Vector2.up * 0.7f)
+                && Pusher.Danger(new Vector2(feet.x + _navDir * 1.1f, feet.y + 0.7f), 0.6f, 0.5f))
             { _navDir = 0; return; }
             if (!jumpQueued) { MaybeDash(e); MaybeJostle(e); }
         }
