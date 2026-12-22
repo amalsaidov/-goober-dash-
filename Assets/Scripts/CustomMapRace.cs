@@ -48,6 +48,7 @@ public class CustomMapRace : MonoBehaviour
         if (level == null)
         {
             if (track != null) track.SetActive(true);
+            RuntimeLevelBuilder.CurrentDecor = null;
             foreach (var r in racers) if (_classicSpawn.TryGetValue(r, out var p)) r.SetSpawn(p);
             NavGraph.Current = null;
             return;

@@ -110,6 +110,7 @@ public static class RuntimeLevelBuilder
     static System.Collections.Generic.List<ZoneData> _zones;
     /// Zones of the level being played (camera backdrop switches per zone).
     public static System.Collections.Generic.List<ZoneData> CurrentZones;
+    public static System.Collections.Generic.List<DecorData> CurrentDecor;   // CameraBackdrop places these (null = none)
     /// Stone overlay for a rock block, cut at zone borders so each piece gets its zone's tint
     /// (the collider stays one piece: seams in colliders snag runners).
     static bool ZonedStone(Transform parent, BlockData b)
@@ -220,7 +221,7 @@ public static class RuntimeLevelBuilder
 
         _zones = level.zones;
         _blocks = level.blocks;
-        if (interactive) CurrentZones = level.zones;
+        if (interactive) { CurrentZones = level.zones; CurrentDecor = level.decor; }
         float minX = float.MaxValue, maxX = float.MinValue;
         foreach (var b in level.blocks)
         {

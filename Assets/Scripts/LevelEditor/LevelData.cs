@@ -83,6 +83,7 @@ public class LevelData
     public string theme = "";      // backdrop mood: night / sunset / dawn / mist / oni (empty = night)
     public List<BlockData> blocks = new List<BlockData>();
     public List<ZoneData> zones = new List<ZoneData>();   // locations along the route (backdrop / tileset per zone)
+    public List<DecorData> decor = new List<DecorData>(); // hand-placed backdrop pieces (Backgrounds/Kit atlas), behind the track
 
     public Vector3 StartPos => new Vector3(startX, startY, 0f);
 
@@ -107,6 +108,15 @@ public class LevelData
     }
 }
 
+
+/// One hand-placed backdrop piece. x/y = world spot of its bottom-centre (stand it on the floor behind the track),
+/// scale = size, depth 0..1 = parallax (0 = moves with the track, 0.5 = half speed, further away + dimmer).
+[Serializable]
+public class DecorData
+{
+    public string piece = "";
+    public float x, y, scale = 1f, depth = 0.35f;
+}
 
 /// One location of a level: the area it covers and its look ("town", "bamboo", "cave", "roofs", "shrine", …).
 [Serializable]

@@ -1,228 +1,294 @@
+using System.Collections.Generic;
 using UnityEngine;
 
-/// World-space night-town backdrop for gameplay. Follows the camera and scales to
-/// cover the viewport (any aspect, incl. phone portrait), sitting far behind the
-/// track so platforms/characters render in front. Gives the race the same pixel-art
-/// night-town look as the menu, while still scrolling gameplay on top.
+/// Gameplay backdrop built from the modular kit (Resources/Backgrounds/Kit, F1 — Kris 17:52):
+///   sky gradient + stars (camera-fixed) → one moon with a soft halo → slow drifting clouds →
+///   tileable mountains (parallax) → fog band → hand-placed mid-row decor from the level data
+///   (houses / trees / lanterns / torii / rocks; world-anchored, parallax by depth, dimmed).
+/// Everything sits behind the track (sorting orders -80…-66). Cave / mine zones darken the whole stack.
+/// The old screen-fixed painted town + cross-faded zone panels are gone. No per-frame allocations.
 [DisallowMultipleComponent]
+[DefaultExecutionOrder(1000)]   // after CameraFollow moved the camera → no jitter
 public class CameraBackdrop : MonoBehaviour
 {
     Camera _cam;
-    SpriteRenderer _sr;
+    SpriteRenderer _sr;          // legacy renderer (hidden); its colour is the map mood tint (CustomMapRace.ApplyTheme)
     Vector3 _origin; bool _hasOrigin;
-    public float parallaxX = 0.03f, parallaxY = 0.10f;
+    public float parallaxX = 0.03f, parallaxY = 0.10f;   // kept for old scenes (unused)
+
+    const float PPU = 40f;                  // atlas pieces (half-res kit) → world units
+    const float LIFT = 3f;                  // camera centre sits ~3 u above the runner's floor
+    const float BLEND = 6f;                 // zone darkness fades in over this distance
+    const int O_SKY = -80, O_MOON = -79, O_CLOUD = -78, O_MOUNT = -77, O_FOG = -76, O_DECOR = -75;
+
+    static Dictionary<string, Sprite> _spr;
+    static Sprite _sky, _moon, _fogSpr, _skirtSpr;
+
+    SpriteRenderer _skyR, _moonR, _fogR;
+    SpriteRenderer[] _clouds, _mount;
+    static readonly string[] CLOUDS = { "clouds_0", "clouds_2", "clouds_3", "clouds_1", "clouds_4" };
+    static readonly float[] CLOUD_U = { 0.05f, 0.32f, 0.55f, 0.78f, 0.95f };      // spread along the wrap band
+    static readonly float[] CLOUD_Y = { 0.36f, 0.24f, 0.40f, 0.18f, 0.30f };      // fraction of half-height above centre
+    static readonly float[] CLOUD_S = { 0.75f, 0.70f, 0.60f, 0.65f, 0.55f };
+    static readonly float[] CLOUD_V = { 0.10f, 0.16f, 0.12f, 0.20f, 0.14f };      // drift u/s
 
     static CameraBackdrop _inst;
     void Awake()
     {
-        if (_inst != null && _inst != this) { Destroy(gameObject); return; }   // exactly one full-screen backdrop
+        if (_inst != null && _inst != this) { Destroy(gameObject); return; }
         _inst = this;
         _cam = Camera.main;
         _sr = GetComponent<SpriteRenderer>();
-        // Build the sprite at runtime from a power-of-two copy (2048x1024, mirrored padding) and
-        // show only the original 1536x1024 region with a FullRect mesh. The NPOT original showed a
-        // stretched/smeared band on the right ~1/8 of the screen on WebGL (Kris, 2026-12-17).
-        // Gameplay uses the NIGHT town; the menu keeps the sunset town (Kris: they must differ).
-        var tex = Resources.Load<Texture2D>("Backgrounds/night_town_pot");
-        if (_sr != null && tex != null)
-        {
-            tex.filterMode = FilterMode.Point;
-            tex.wrapMode = TextureWrapMode.Clamp;
-            _sr.sprite = Sprite.Create(tex, new Rect(0, 0, 1774, 887), new Vector2(0.5f, 0.5f), 100f,
-                                       0, SpriteMeshType.FullRect);
-        }
+        if (_sr != null) _sr.enabled = false;
+        transform.position = Vector3.zero; transform.localScale = Vector3.one;
+        LoadKit();
+        BuildLayers();
     }
 
-    // ── per-zone backdrops (hand maps): two overlay children cross-fade over the map's base backdrop ──
-    SpriteRenderer[] _ov; int _ovActive = -1; string _zoneTheme, _pendingTheme = "\u0000"; float _zoneCheckT, _pendingT;
-    static readonly System.Collections.Generic.Dictionary<string, Sprite> _zoneSprites = new System.Collections.Generic.Dictionary<string, Sprite>();
-    static string BgFor(string theme)
+    // ── assets ──────────────────────────────────────────────────────────
+    static void LoadKit()
+    {
+        if (_spr != null && _spr.TryGetValue("mountains", out var probe) && probe != null && _sky != null) return;   // runtime sprites die on scene change
+        _spr = new Dictionary<string, Sprite>();
+        var tex = Resources.Load<Texture2D>("Backgrounds/Kit/bgkit_atlas");
+        var js = Resources.Load<TextAsset>("Backgrounds/Kit/bgkit_atlas");
+        if (tex != null && js != null)
+        {
+            tex.filterMode = FilterMode.Bilinear; tex.wrapMode = TextureWrapMode.Clamp;
+            foreach (var e in JsonUtility.FromJson<Manifest>(js.text).sprites)
+            {
+                // mountains: shave 1 px each side so bilinear doesn't bleed at the tile seam
+                var r = e.name == "mountains" ? new Rect(e.x + 1, e.y, e.w - 2, e.h) : new Rect(e.x, e.y, e.w, e.h);
+                _spr[e.name] = Sprite.Create(tex, r, new Vector2(0.5f, 0f), PPU, 0, SpriteMeshType.FullRect);
+            }
+        }
+        var st = Resources.Load<Texture2D>("Backgrounds/Kit/bg_sky");
+        if (st != null) { st.filterMode = FilterMode.Point; st.wrapMode = TextureWrapMode.Clamp; _sky = Sprite.Create(st, new Rect(0, 0, st.width, st.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect); }
+        var mt = Resources.Load<Texture2D>("Backgrounds/Kit/bg_moon");
+        if (mt != null) { mt.filterMode = FilterMode.Bilinear; mt.wrapMode = TextureWrapMode.Clamp; _moon = Sprite.Create(mt, new Rect(0, 0, mt.width, mt.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect); }
+        // fog band: transparent top → misty violet → opaque night ground (covers below the mountains)
+        var ft = new Texture2D(1, 64) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        for (int y = 0; y < 64; y++)
+        {
+            float k = 1f - y / 63f;   // 0 top … 1 bottom
+            float a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k / 0.45f));
+            var c = Color.Lerp(new Color(0.16f, 0.13f, 0.27f), new Color(0.05f, 0.045f, 0.10f), Mathf.Clamp01((k - 0.3f) / 0.7f));
+            c.a = a; ft.SetPixel(0, y, c);
+        }
+        ft.Apply();
+        _fogSpr = Sprite.Create(ft, new Rect(0, 0, 1, 64), new Vector2(0.5f, 1f), 64f, 0, SpriteMeshType.FullRect);   // 1 x 1 u, pivot top
+        // decor skirt: mist pooling around each piece's base (hides floating bases under parallax)
+        var kt = new Texture2D(8, 32) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 8; x++)
+            {
+                float v = y / 31f;                                  // 0 bottom … 1 top
+                float a = v > 0.55f ? Mathf.SmoothStep(0.75f, 0f, (v - 0.55f) / 0.45f) : Mathf.Lerp(0.15f, 0.75f, v / 0.55f);
+                float ex = Mathf.Abs(x - 3.5f) / 3.5f; a *= 1f - ex * ex * 0.85f;
+                kt.SetPixel(x, y, new Color(0.10f, 0.085f, 0.19f, a));
+            }
+        kt.Apply();
+        _skirtSpr = Sprite.Create(kt, new Rect(0, 0, 8, 32), new Vector2(0.5f, 0.5f), 8f, 0, SpriteMeshType.FullRect);   // 1 x 4 u
+    }
+    [System.Serializable] class Entry { public string name; public int x, y, w, h; }
+    [System.Serializable] class Manifest { public Entry[] sprites; }
+
+    SpriteRenderer MakeR(string name, Sprite s, int order)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(transform, false);
+        var r = go.AddComponent<SpriteRenderer>(); r.sprite = s; r.sortingOrder = order;
+        return r;
+    }
+
+    void BuildLayers()
+    {
+        if (_skyR != null) return;
+        _skyR = MakeR("Sky", _sky, O_SKY);
+        _moonR = MakeR("Moon", _moon, O_MOON);
+        _clouds = new SpriteRenderer[CLOUDS.Length];
+        for (int i = 0; i < CLOUDS.Length; i++) { _spr.TryGetValue(CLOUDS[i], out var s); _clouds[i] = MakeR("Cloud" + i, s, O_CLOUD); }
+        _mount = new SpriteRenderer[4];
+        _spr.TryGetValue("mountains", out var ms);
+        for (int i = 0; i < _mount.Length; i++) _mount[i] = MakeR("Mountains" + i, ms, O_MOUNT);
+        _fogR = MakeR("FogBand", _fogSpr, O_FOG);
+        _lastDark = -1f;
+    }
+
+    // ── zones: caves / mines darken everything ──────────────────────────
+    static float DarkOf(string theme)
     {
         switch (theme)
         {
-            case "ice": return "zone_ice";
-            case "crimson": return "zone_crimson";
-            case "grotto": case "bamboo": return "zone_grotto";
-            case "mine": case "cellar": case "cave": return "zone_mine";
-            case "sakura": return "zone_sakura";
+            case "cave": case "mine": case "cellar": return 0.40f;
+            case "grotto": return 0.55f;
+            case "crimson": return 0.65f;
+            case "ice": return 0.80f;
         }
-        return null;
+        return 1f;
     }
-    Sprite ZoneSprite(string file)
-    {
-        if (_zoneSprites.TryGetValue(file, out var sp) && sp != null) return sp;
-        var tex = Resources.Load<Texture2D>("Backgrounds/" + file);
-        if (tex == null || _sr == null || _sr.sprite == null) return null;
-        tex.filterMode = FilterMode.Point; tex.wrapMode = TextureWrapMode.Clamp;
-        float ppu = tex.width / Mathf.Max(0.01f, _sr.sprite.bounds.size.x);   // same world size as the base backdrop
-        sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
-        _zoneSprites[file] = sp;
-        return sp;
-    }
-    // Kris 2026-12-19: zone backdrops switched abruptly and looked off-theme. Now the blend is SPATIAL: every zone
-    // within BLEND units of the camera contributes by distance, so walking from the town into a cave fades the
-    // cave in over ~9 u of track (no timers, no flicker at borders). Outside every zone we keep the last mix
-    // (no night sky flashing in tunnels). The procedural panels are darkened so they sit under the painted town.
-    const float BLEND = 9f;
-    readonly System.Collections.Generic.Dictionary<string, float> _w = new System.Collections.Generic.Dictionary<string, float>();
-    float[] _ovTarget = new float[2];
-    static float Tint(string file) => file == "zone_mine" || file == "zone_crimson" || file == "zone_ice" ? 0.55f : 0.66f;
-
-    void UpdateZone(Vector3 camPos, bool instant = false)
+    static float ZoneDarkAt(float px, float py)
     {
         var zones = RuntimeLevelBuilder.CurrentZones;
-        EnsureOverlays();
-        _w.Clear();
-        float total = 0f;
-        if (zones != null)
-            foreach (var z in zones)
-            {
-                float dx = camPos.x < z.x0 ? z.x0 - camPos.x : camPos.x > z.x1 ? camPos.x - z.x1 : 0f;
-                float dy = camPos.y < z.y0 ? z.y0 - camPos.y : camPos.y > z.y1 ? camPos.y - z.y1 : 0f;
-                float k = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy) / BLEND);
-                if (k <= 0f) continue;
-                k = k * k * (3f - 2f * k);                       // smoothstep
-                string key = BgFor(z.theme) ?? "";
-                _w.TryGetValue(key, out var old);
-                if (k > old) { total += k - old; _w[key] = k; }
-            }
-        if (total > 0.001f)
+        float dark = 1f;
+        if (zones == null) return dark;
+        for (int i = 0; i < zones.Count; i++)
         {
-            // two strongest panels (the town = base sprite, key "")
-            string a = null, b = null; float wa = 0f, wb = 0f;
-            foreach (var kv in _w)
-            {
-                if (kv.Key.Length == 0) continue;
-                if (kv.Value > wa) { b = a; wb = wa; a = kv.Key; wa = kv.Value; }
-                else if (kv.Value > wb) { b = kv.Key; wb = kv.Value; }
-            }
-            // each panel's opacity = its own proximity (inside its zone = fully opaque); the town is the base
-            // underneath, so it never 'leaks' into a cave just because a town zone is nearby too.
-            if (wa > 0f && wb > 0f && wa + wb > 1f) wb = Mathf.Max(0f, 1f - wa) + wb * 0.25f;
-            SetSlotTargets(a, wa, b, wb);
+            var z = zones[i];
+            float zd = DarkOf(z.theme); if (zd >= 1f) continue;
+            float dx = px < z.x0 ? z.x0 - px : px > z.x1 ? px - z.x1 : 0f;
+            float dy = py < z.y0 ? z.y0 - py : py > z.y1 ? py - z.y1 : 0f;
+            float k = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy) / BLEND);
+            if (k <= 0f) continue;
+            k = k * k * (3f - 2f * k);
+            dark = Mathf.Min(dark, Mathf.Lerp(1f, zd, k));
         }
-        else if (zones == null || zones.Count == 0) SetSlotTargets(null, 0f, null, 0f);
-        // else: between zones → keep the current mix
-
-        float rate = instant ? 99f : 1.5f;
-        for (int i = 0; i < 2; i++)
-        {
-            var c = _ov[i].color;
-            c.a = Mathf.MoveTowards(c.a, _ovTarget[i], Time.deltaTime * rate);
-            if (instant) c.a = _ovTarget[i];
-            _ov[i].color = c;
-            _ov[i].enabled = c.a > 0.003f;   // perf: a transparent full-screen quad still costs fill-rate on phones
-        }
-        // perf: an opaque zone panel hides everything beneath it — don't draw the town / lower panel under it
-        int topI = _ov[0].sortingOrder >= _ov[1].sortingOrder ? 0 : 1;
-        bool covered = _ov[topI].enabled && _ov[topI].color.a >= 0.995f;
-        if (_sr != null) _sr.enabled = !covered;
-        if (covered) _ov[1 - topI].enabled = false;
-        UpdateFloorFade();
+        return dark;
     }
 
-    void EnsureOverlays()
+    // ── decor (hand-placed per level) ───────────────────────────────────
+    struct Deco { public Transform t, skirt; public float x, y, d; }
+    readonly List<Deco> _decor = new List<Deco>();
+    readonly List<GameObject> _pool = new List<GameObject>();
+    List<DecorData> _decorSrc; bool _decorBuilt; Color _tint = Color.white;
+
+    void SyncDecor()
     {
-        if (_ov != null) return;
-        _ov = new SpriteRenderer[2];
-        for (int i = 0; i < 2; i++)
-        {
-            var go = new GameObject("ZoneBackdrop" + i);
-            go.transform.SetParent(transform, false);
-            _ov[i] = go.AddComponent<SpriteRenderer>();
-            _ov[i].sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 1 + i;
-            _ov[i].color = new Color(0.7f, 0.7f, 0.75f, 0f);
-        }
-    }
-
-    string[] _slotFile = new string[2];
-    void SetSlotTargets(string a, float wa, string b, float wb)
-    {
-        _ovTarget[0] = _ovTarget[1] = 0f;
-        Slot(a, wa, a, b); Slot(b, wb, a, b);   // no per-frame tuple array (GC on WebGL)
-        // the stronger panel draws on top
-        int top = _ovTarget[0] >= _ovTarget[1] ? 0 : 1;
-        int baseOrder = _sr != null ? _sr.sortingOrder : -50;
-        _ov[top].sortingOrder = baseOrder + 2; _ov[1 - top].sortingOrder = baseOrder + 1;
-    }
-    void Slot(string file, float w, string a, string b)
-    {
-        {
-            if (file == null || w <= 0f) return;
-            int slot = _slotFile[0] == file ? 0 : _slotFile[1] == file ? 1 : -1;
-            if (slot < 0)
+        var src = RuntimeLevelBuilder.CurrentDecor;
+        Color tint = _sr != null ? _sr.color : Color.white;
+        if (_decorBuilt && src == _decorSrc && tint == _tint) return;
+        _decorBuilt = true; _decorSrc = src; _tint = tint;
+        _decor.Clear();
+        int used = 0;
+        if (src != null)
+            foreach (var dd in src)
             {
-                // reuse the fainter slot that isn't wanted this frame
-                int s0 = (_slotFile[0] == a || _slotFile[0] == b) ? 1 : (_slotFile[1] == a || _slotFile[1] == b) ? 0 : (_ov[0].color.a <= _ov[1].color.a ? 0 : 1);
-                var spr = ZoneSprite(file); if (spr == null) return;
-                slot = s0; _slotFile[slot] = file; _ov[slot].sprite = spr;
-                float t = Tint(file); var c = _ov[slot].color; _ov[slot].color = new Color(t, t, t * 1.08f, c.a);
+                if (dd == null || string.IsNullOrEmpty(dd.piece) || !_spr.TryGetValue(dd.piece, out var s) || s == null) continue;
+                GameObject go;
+                if (used < _pool.Count) go = _pool[used];
+                else
+                {
+                    go = new GameObject("Decor");
+                    go.transform.SetParent(transform, false);
+                    go.AddComponent<SpriteRenderer>();
+                    var sk = new GameObject("Skirt"); sk.transform.SetParent(go.transform, false);
+                    sk.AddComponent<SpriteRenderer>().sprite = _skirtSpr;
+                    _pool.Add(go);
+                }
+                used++;
+                go.SetActive(true);
+                float d = Mathf.Clamp(dd.depth, 0f, 0.95f), sc = dd.scale > 0f ? dd.scale : 1f;
+                int bucket = Mathf.Clamp(Mathf.RoundToInt((1f - d) * 4f), 0, 4);   // deeper = drawn first
+                var r = go.GetComponent<SpriteRenderer>();
+                r.sprite = s; r.sortingOrder = O_DECOR + bucket * 2;
+                float dim = Mathf.Clamp(0.9f - 0.4f * d, 0.45f, 0.85f) * ZoneDarkAt(dd.x, dd.y + 1f);
+                r.color = new Color(dim * 0.96f * tint.r, dim * 0.96f * tint.g, dim * 1.04f * tint.b, 1f);
+                go.transform.localScale = new Vector3(sc, sc, 1f);
+                var skirt = go.transform.GetChild(0);
+                var sr = skirt.GetComponent<SpriteRenderer>();
+                sr.sortingOrder = O_DECOR + bucket * 2 + 1;
+                float wU = s.bounds.size.x;   // at scale 1 (local)
+                skirt.localScale = new Vector3(wU * 1.15f, 0.5f / sc + 0.35f, 1f);    // ≈ 2 u of mist whatever the scale
+                skirt.localPosition = new Vector3(0f, 0.1f / sc, -0.01f);
+                _decor.Add(new Deco { t = go.transform, skirt = skirt, x = dd.x, y = dd.y, d = d });
             }
-            _ovTarget[slot] = Mathf.Clamp01(w);
-        }
+        for (int i = used; i < _pool.Count; i++) _pool[i].SetActive(false);
     }
 
-    // The painted town has a walkway along its bottom: under a pit it read as solid floor. A dark gradient over the
-    // lower part of the BACKDROP (still behind every world object) makes pits read as drops.
-    SpriteRenderer _fade; static Sprite _fadeSpr;
-    void UpdateFloorFade()
-    {
-        if (_cam == null) return;
-        if (_fade == null)
-        {
-            if (_fadeSpr == null)
-            {
-                var t = new Texture2D(1, 64) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                for (int y = 0; y < 64; y++) { float k = 1f - y / 63f; t.SetPixel(0, y, new Color(0.02f, 0.02f, 0.06f, Mathf.SmoothStep(0f, 0.88f, k))); }
-                t.Apply();
-                _fadeSpr = Sprite.Create(t, new Rect(0, 0, 1, 64), new Vector2(0.5f, 0f), 64f, 0, SpriteMeshType.FullRect);
-            }
-            var go = new GameObject("FloorFade");
-            _fade = go.AddComponent<SpriteRenderer>(); _fade.sprite = _fadeSpr;
-            _fade.sortingOrder = (_sr != null ? _sr.sortingOrder : -50) + 4;
-        }
-        float h = _cam.orthographicSize * 2f, w = h * _cam.aspect;
-        var p = _cam.transform.position;
-        _fade.transform.position = new Vector3(p.x, p.y - _cam.orthographicSize - 0.05f, 8.9f);
-        _fade.transform.localScale = new Vector3(w + 1f, h * 0.42f, 1f);   // sprite is 1 x 1 unit (64 px @ 64 ppu)
-    }
-
-    /// Edit-mode screenshots (ShotTest): set up and apply the zone mix instantly for this camera.
+    /// Edit-mode screenshots (ShotTest): set up for this camera and place everything once.
     public void RenderFor(Camera cam)
     {
-        _cam = cam; if (_sr == null) Awake(); _cam = cam;
-        _hasOrigin = false;
-        UpdateZone(cam.transform.position, true);
+        if (_sr == null) Awake();
+        _cam = cam; _hasOrigin = false;
         LateUpdate();
     }
 
+    float _lastDark = -1f;
     void LateUpdate()
     {
         if (_cam == null) { _cam = Camera.main; if (_cam == null) return; }
+        if (_skyR == null) { LoadKit(); BuildLayers(); }
+        SyncDecor();
         var p = _cam.transform.position;
-        UpdateZone(p);
         if (!_hasOrigin) { _origin = p; _hasOrigin = true; }
+        float h = _cam.orthographicSize * 2f, w = h * _cam.aspect, hh = h * 0.5f;
+        const float Z = 9f;
 
-        transform.position = new Vector3(p.x, p.y, 9f);   // far layer; sortingOrder gives depth
-        if (_sr != null && _sr.sprite != null)
+        // sky: covers the view
+        if (_sky != null)
         {
-            float h = _cam.orthographicSize * 2f;
-            float w = h * _cam.aspect;
-            Vector2 b = _sr.sprite.bounds.size;
-            if (b.x > 0 && b.y > 0)
-            {
-                float s = Mathf.Max(w / b.x, h / b.y) * 1.22f;   // margin = room for parallax
-                transform.localScale = new Vector3(s, s, 1f);
-                // Parallax: the far town drifts slowly against camera motion (it used to be glued to the
-                // camera, so falling/jumping felt like only the platforms moved). Clamped to the margin.
-                float slackX = (b.x * s - w) * 0.5f - 0.05f, slackY = (b.y * s - h) * 0.5f - 0.05f;
-                float ox = Mathf.Clamp(-(p.x - _origin.x) * parallaxX, -slackX, slackX);
-                float oy = Mathf.Clamp(-(p.y - _origin.y) * parallaxY, -slackY, slackY);
-                // wrap X smoothly so a long course doesn't pin the image at the edge
-                if (slackX > 0.01f) ox = Mathf.PingPong(-(p.x - _origin.x) * parallaxX + slackX, slackX * 2f) - slackX;
-                transform.position = new Vector3(p.x + ox, p.y + oy, 9f);
-                return;
-            }
+            Vector2 b = _sky.bounds.size;
+            float s = Mathf.Max(w / b.x, h / b.y) * 1.02f;
+            _skyR.transform.position = new Vector3(p.x, p.y, Z + 0.5f);
+            _skyR.transform.localScale = new Vector3(s, s, 1f);
         }
+        // gentle vertical parallax for the far layers (climbing = mountains sink a little)
+        float oy = Mathf.Clamp(-(p.y - _origin.y) * 0.06f, -hh * 0.28f, hh * 0.18f);
+
+        // moon: one, upper right, barely moves
+        if (_moon != null)
+        {
+            float ms = h * 0.36f / _moon.bounds.size.y;
+            _moonR.transform.localScale = new Vector3(ms, ms, 1f);
+            float mx = Mathf.Clamp(-(p.x - _origin.x) * 0.004f, -w * 0.08f, w * 0.08f);
+            _moonR.transform.position = new Vector3(p.x + w * 0.27f + mx, p.y + hh * 0.52f + oy * 0.3f, Z + 0.4f);
+        }
+        // clouds: wrap band 1.8 screens wide, drift + slight parallax
+        float band = w * 1.8f, t = Time.time;
+        for (int i = 0; i < _clouds.Length; i++)
+        {
+            var c = _clouds[i]; if (c.sprite == null) continue;
+            float sc = CLOUD_S[i] * h / 13f;
+            c.transform.localScale = new Vector3(sc, sc, 1f);
+            float u = CLOUD_U[i] * band - p.x * 0.04f + t * CLOUD_V[i];
+            u = Mathf.Repeat(u, band) - band * 0.5f;
+            c.transform.position = new Vector3(p.x + u, p.y + hh * CLOUD_Y[i] + oy * 0.5f, Z + 0.3f);
+        }
+        // mountains: tiled strip, bottom at ~30 % of the screen
+        float mTop = 0f;
+        if (_mount[0].sprite != null)
+        {
+            Vector2 mb = _mount[0].sprite.bounds.size;
+            float ms = Mathf.Max(h * 0.46f / mb.y, 0.01f), tw = mb.x * ms;
+            float baseY = p.y - hh + h * 0.26f + oy;
+            float off = Mathf.Repeat(-(p.x - _origin.x) * 0.08f, tw);
+            float x0 = p.x - w * 0.5f - tw + off + tw * 0.5f;
+            int need = Mathf.Min(_mount.Length, Mathf.CeilToInt(w / tw) + 2);
+            for (int i = 0; i < _mount.Length; i++)
+            {
+                var m = _mount[i];
+                m.enabled = i < need;
+                if (!m.enabled) continue;
+                m.transform.localScale = new Vector3(ms * 1.003f, ms, 1f);
+                m.transform.position = new Vector3(x0 + i * tw, baseY, Z + 0.2f);
+            }
+            mTop = baseY + mb.y * ms * 0.42f;   // fog starts over the forest line
+            // fog band: from the forest line down past the screen bottom
+            float fogH = mTop - (p.y - hh) + 2f;
+            _fogR.transform.position = new Vector3(p.x, mTop, Z + 0.1f);
+            _fogR.transform.localScale = new Vector3(w + 2f, Mathf.Max(1f, fogH), 1f);
+        }
+
+        // decor: world-anchored, parallax by depth (pos + (cam - lift - pos) * depth)
+        for (int i = 0; i < _decor.Count; i++)
+        {
+            var d = _decor[i];
+            d.t.position = new Vector3(d.x + (p.x - d.x) * d.d, d.y + (p.y - LIFT - d.y) * d.d, Z - 0.5f + d.d);
+        }
+
+        // zone mood (cave / mine darker) × map tint, only when it changes
+        float dark = ZoneDarkAt(p.x, p.y - LIFT * 0.5f);
+        if (Mathf.Abs(dark - _lastDark) > 0.004f) { _lastDark = dark; ApplyDark(dark); }
+    }
+
+    void ApplyDark(float k)
+    {
+        Color tint = _sr != null ? _sr.color : Color.white;
+        Color C(float v, float a = 1f) => new Color(v * tint.r, v * tint.g, v * tint.b, a);
+        _skyR.color = C(k);
+        _moonR.color = C(1f, Mathf.Lerp(0.15f, 1f, (k - 0.4f) / 0.6f));       // hidden in caves
+        for (int i = 0; i < _clouds.Length; i++) _clouds[i].color = C(0.62f * k, 0.9f);
+        for (int i = 0; i < _mount.Length; i++) _mount[i].color = C(0.80f * k);
+        _fogR.color = C(Mathf.Lerp(0.6f, 1f, k));
     }
 }
