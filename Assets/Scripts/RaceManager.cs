@@ -30,7 +30,7 @@ public class RaceManager : MonoBehaviour
 
     void Awake()
     {
-        Gathering = false; PreStart = false;
+        Gathering = false; PreStart = false; SurvivalOn = false;
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
     }
@@ -118,7 +118,14 @@ public class RaceManager : MonoBehaviour
         // (Resources/Levels/hub.json) while the other 15 join one by one; then the race map is loaded.
         // Not on rematch / later rounds / BotSim / ?elimtest; ?nolobby=1 skips it.
         bool gather = round <= 1 && !_rematch && !BotSim.Active && !CaptureMode.ElimTest
-                      && !(Application.absoluteURL ?? "").Contains("nolobby=1");
+                      && !(Application.absoluteURL ?? "").Contains("nolobby=1") && !FinalTest;
+        if (FinalTest && round <= 1)
+        {   // review aid ?finaltest=1: straight into the 4-player survival final (human + 3 bots)
+            players.RemoveAll(p => p == null);
+            players.Sort((a, b) => b.isHuman.CompareTo(a.isHuman));
+            for (int i = players.Count - 1; i >= 4; i--) { players[i].gameObject.SetActive(false); players.RemoveAt(i); }
+            round = 2;
+        }
         _rematch = false;
         if (gather) EnterHub();   // built behind the loading screen
         yield return new WaitForSecondsRealtime(1.3f);
@@ -302,6 +309,12 @@ public class RaceManager : MonoBehaviour
             }
             return;
         }
+        if (SurvivalOn && racing)
+        {
+            foreach (var p in players)
+                if (p != null && !p.isHuman && p.isActiveAndEnabled && p.TryGetComponent<Rigidbody2D>(out var srb)) SurvivalBot(p, srb);
+            return;
+        }
         if (!PreStart) return;
         // frozen until GO: no sliding, no shove carried over, no hitch (gravity still settles them on the floor)
         foreach (var p in players)
@@ -388,9 +401,20 @@ public class RaceManager : MonoBehaviour
     {
         PreStart = true;
         SpectateHud.End();
+        players.RemoveAll(p => p == null);
+        // E3: the final of 4 is a survival match in the hand-made crater arena (Resources/Levels/final_arena.json)
+        if (IsFinal && !_arenaOn && !BotSim.Active)
+        {
+            UIManager.Instance?.ShowLoading();
+            yield return null;
+            EnterArena();
+            yield return new WaitForSecondsRealtime(0.6f);
+            UIManager.Instance?.HideLoading();
+        }
         UIManager.Instance?.SetRaceChips(true);
         bool ruR = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-        UIManager.Instance?.ShowRoundText(round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
+        UIManager.Instance?.ShowRoundText(SurvivalOn ? (ruR ? "Финал · выживание" : "Final · survival")
+            : round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
             : (LocalizationManager.Instance?.Get("hud.round") ?? "Round ") + round);
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
@@ -403,7 +427,7 @@ public class RaceManager : MonoBehaviour
         CoinHud.ResetRace();
 
         // Build the bots' route map during the countdown, a few ms per frame (no freeze on phones).
-        var anyBot = FindAnyObjectByType<AIPlayer>();
+        var anyBot = SurvivalOn ? null : FindAnyObjectByType<AIPlayer>();
         if (anyBot != null)
         {
             var brb = anyBot.GetComponent<Rigidbody2D>();
@@ -478,6 +502,16 @@ public class RaceManager : MonoBehaviour
         _best.Clear(); _firstFinishCut = false;
         finished.Clear(); FinishFeed.Clear(); if (round <= 1) RacerBody.Bonks = RacerBody.Bonked = 0;
         foreach (var p in players) p.OnRaceStart();
+        if (SurvivalOn)
+        {
+            timer = SURVIVAL_TIME;
+            _survOut.Clear(); _sb.Clear(); _survHumanOut = false;
+            foreach (var p in players) if (p != null && p.TryGetComponent<AIPlayer>(out var ai)) ai.canMove = false;   // driven by SurvivalBot
+            bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+            UIManager.Instance?.ShowMessage(ru ? "ЛАВА ПОДНИМАЕТСЯ!\nПОСЛЕДНИЙ ВЫЖИВШИЙ ПОБЕЖДАЕТ" : "THE LAVA IS RISING!\nLAST ONE STANDING WINS", new Color(1f, 0.55f, 0.25f), true);
+            if (PodiumTest) StartCoroutine(PodiumTestRoutine());
+            Debug.Log($"[Survival] start, {players.Count} in the arena");
+        }
         if (!IsFinal && (Application.absoluteURL ?? "").Contains("finishtest=1")) StartCoroutine(FinishTest());
     }
 
@@ -512,6 +546,12 @@ public class RaceManager : MonoBehaviour
 
         timer -= Time.deltaTime;
         UIManager.Instance?.UpdateTimer(timer);
+        if (SurvivalOn)
+        {
+            UIManager.Instance?.UpdatePlayerCount(players.Count);
+            if (timer <= 0) SurvivalTimeout();
+            return;
+        }
 
         // Position tracker
         RacePlayer human = players.Find(p => p.isHuman);
@@ -615,6 +655,7 @@ public class RaceManager : MonoBehaviour
             string win = players.Count == 1 && players[0] != null ? PlayerNameTag.NameOf(players[0].transform) : "";
             SpectateHud.End(true);
             yield return new WaitForSeconds(1.5f);
+            yield return StartCoroutine(PodiumHud.Run(ranking));   // E2
             UIManager.Instance?.ShowEndScreen(_outTitle, _outSub + (win.Length > 0 ? (ruW ? $"\nПобедитель: {win}" : $"\nWinner: {win}") : ""),
                                              new Color(0.96f, 0.92f, 0.79f));
             yield break;
@@ -623,22 +664,7 @@ public class RaceManager : MonoBehaviour
         {
             bool playerWon = !humanOut && players.Count == 1 && players[0].isHuman;
             int  place     = playerWon ? 1 : Mathf.Max(2, ranking.FindIndex(p => p.isHuman) + 1);
-            GameStats.OnGameOver(playerWon, CharacterRunner.PlayerChoice);
-            GameStats.OnPlace(place);
-            var  loc       = LocalizationManager.Instance;
-            bool ru        = loc != null && loc.Current == LocalizationManager.Lang.Russian;
-            string title   = playerWon ? (loc?.Get("msg.youwin")   ?? "YOU WIN!")
-                                       : (ru ? "ВЫБЫЛ" : "ELIMINATED");
-            string sub     = playerWon ? (loc?.Get("msg.wintext")  ?? "You beat everyone!")
-                                       : (ru ? $"Раунд {round}  ·  место #{place}  ·  попробуй ещё!"
-                                             : $"Round {round}  ·  place #{place}  ·  try again!");
-            if (RacerBody.Bonks + RacerBody.Bonked > 0) sub += ru ? $"\nТолчки: {RacerBody.Bonks} · тебя толкнули: {RacerBody.Bonked}" : $"\nBONKS {RacerBody.Bonks} · BONKED {RacerBody.Bonked}";
-            if (LevelSession.LevelToPlay == null && !BotSim.Active)
-            {
-                string reward = CoinHud.Grant(place, playerWon ? round : round - 1, playerWon);
-                if (reward.Length > 0) sub += "\n" + reward;
-            }
-            Color  col     = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
+            MatchResult(playerWon, place, out string title, out string sub, out Color col);
 
             yield return new WaitForSeconds(humanOut ? 2.6f : 1.5f);   // A5: let the player watch their own ghost float off
             // D2: out but the match goes on → «ТЫ ВЫБЫЛ!» + watch the others (< name >) + big ДОМОЙ; bots race the remaining rounds
@@ -650,6 +676,7 @@ public class RaceManager : MonoBehaviour
                 SpectateHud.BeginOut(hOut, sub);
                 if (SpectateHud.Out) goto NextRound;
             }
+            if (players.Count <= 1 && !BotSim.Active) yield return StartCoroutine(PodiumHud.Run(ranking));   // E2: match over → podium
             UIManager.Instance?.ShowEndScreen(title, sub, col);
             yield break;
         }
@@ -672,6 +699,230 @@ public class RaceManager : MonoBehaviour
         players.RemoveAll(p => p == null);
 
         StartCoroutine(Countdown());
+    }
+
+    /// Title / subtitle / colour of the final result card + stats and coin reward (shared by races and the survival final).
+    void MatchResult(bool playerWon, int place, out string title, out string sub, out Color col)
+    {
+        GameStats.OnGameOver(playerWon, CharacterRunner.PlayerChoice);
+        GameStats.OnPlace(place);
+        var  loc = LocalizationManager.Instance;
+        bool ru  = loc != null && loc.Current == LocalizationManager.Lang.Russian;
+        title = playerWon ? (loc?.Get("msg.youwin") ?? "YOU WIN!") : (ru ? "ВЫБЫЛ" : "ELIMINATED");
+        sub   = playerWon ? (loc?.Get("msg.wintext") ?? "You beat everyone!")
+                          : (SurvivalOn ? (ru ? $"Финал  ·  место #{place}  ·  попробуй ещё!" : $"Final  ·  place #{place}  ·  try again!")
+                                        : (ru ? $"Раунд {round}  ·  место #{place}  ·  попробуй ещё!" : $"Round {round}  ·  place #{place}  ·  try again!"));
+        if (RacerBody.Bonks + RacerBody.Bonked > 0) sub += ru ? $"\nТолчки: {RacerBody.Bonks} · тебя толкнули: {RacerBody.Bonked}" : $"\nBONKS {RacerBody.Bonks} · BONKED {RacerBody.Bonked}";
+        if (LevelSession.LevelToPlay == null && !BotSim.Active)
+        {
+            string reward = CoinHud.Grant(place, playerWon ? round : round - 1, playerWon);
+            if (reward.Length > 0) sub += "\n" + reward;
+        }
+        col = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
+    }
+
+    // ── E3: survival final ───────────────────────────────────────────────────
+    /// True while the 4-player final runs in the survival arena: deaths knock racers out, last one standing wins.
+    public static bool SurvivalOn;
+    const float SURVIVAL_TIME = 75f;
+    static bool FinalTest => (Application.absoluteURL ?? "").Contains("finaltest=1");
+    static bool PodiumTest => (Application.absoluteURL ?? "").Contains("podiumtest=1");
+    static LevelData _arenaLevel;
+    LevelData _arenaRaceMap;
+    bool _arenaOn, _survHumanOut, _survEnding;
+    readonly List<RacePlayer> _survOut = new List<RacePlayer>();
+    readonly Dictionary<RacePlayer, Vector4> _sb = new Dictionary<RacePlayer, Vector4>();   // target index, retarget at, jump ready at, skill
+    readonly List<BoxCollider2D> _arenaSolids = new List<BoxCollider2D>();
+
+    static LevelData ArenaLevel()
+    {
+        if (_arenaLevel != null) return _arenaLevel;
+        var ta = Resources.Load<TextAsset>("Levels/final_arena");
+        if (ta == null) { Debug.LogWarning("[Survival] Levels/final_arena missing"); return null; }
+        _arenaLevel = JsonUtility.FromJson<LevelData>(ta.text);
+        return _arenaLevel;
+    }
+
+    void EnterArena()
+    {
+        var lvl = ArenaLevel(); if (lvl == null) return;
+        _arenaRaceMap = CustomMapRace.Current;
+        CustomMapRace.Apply(lvl);
+        NavGraph.Current = null;
+        _arenaOn = true; SurvivalOn = true; _survEnding = false;
+        RisingHazard.SurvivalLevel = -999f;
+        // four start spots spread over the crater floor (clear of the corner pads and the centre spikes)
+        float[] xs = { 10.5f, 19.5f, 6.0f, 24.0f };
+        int k = 0;
+        players.Sort((a, b) => b.isHuman.CompareTo(a.isHuman));
+        foreach (var p in players) if (p != null) p.SetSpawn(new Vector3(xs[k++ % xs.Length], 1.0f, 0f));
+        _arenaSolids.Clear();
+        var root = GameObject.Find("CustomTrack");
+        if (root != null)
+            foreach (var bc in root.GetComponentsInChildren<BoxCollider2D>(true))
+                if (!bc.isTrigger && (bc.name == "Ground" || bc.name == "Platform" || bc.name == "MovingH" || bc.name == "Crumble")) _arenaSolids.Add(bc);
+        Debug.Log($"[Survival] arena in, {players.Count} racers, {_arenaSolids.Count} solids, race map={(_arenaRaceMap != null ? _arenaRaceMap.name : "classic")}");
+    }
+
+    void LeaveArena()
+    {
+        if (!_arenaOn) return;
+        _arenaOn = false; SurvivalOn = false;
+        CustomMapRace.Apply(_arenaRaceMap);
+        _arenaRaceMap = null;
+        _sb.Clear(); _arenaSolids.Clear();
+        Debug.Log("[Survival] arena out");
+    }
+
+    /// Called by RacePlayer.Respawn (and the lava): in the survival final a death = out. False = normal respawn.
+    public bool SurvivalKill(RacePlayer p)
+    {
+        if (!SurvivalOn || p == null) return false;
+        if (!racing) return PreStart ? false : true;   // after the end nobody respawns into the arena
+        if (!players.Contains(p)) return true;
+        players.Remove(p); _survOut.Add(p);
+        if (p.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = Vector2.zero;
+        p.Eliminate();
+        bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+        Debug.Log($"[Survival] out {p.name}, {players.Count} left");
+        if (!p.isHuman && players.Count > 1)
+            UIManager.Instance?.ShowMessage((ru ? $"{PlayerNameTag.NameOf(p.transform)} выбыл!  Осталось {players.Count}" : $"{PlayerNameTag.NameOf(p.transform)} is out!  {players.Count} left"), new Color(1f, 0.6f, 0.4f), false);
+        UIManager.Instance?.UpdatePlayerCount(players.Count);
+        if (players.Count <= 1) StartCoroutine(SurvivalEnd());
+        else if (p.isHuman) StartCoroutine(SurvivalHumanOut(p));
+        return true;
+    }
+
+    IEnumerator SurvivalHumanOut(RacePlayer h)
+    {
+        _survHumanOut = true;
+        int place = players.Count + 1;
+        MatchResult(false, place, out _outTitle, out _outSub, out _);
+        yield return new WaitForSeconds(2.2f);
+        if (!racing || _survEnding || BotSim.Active) yield break;
+        UIManager.Instance?.HideMessage();
+        SpectateHud.BeginOut(h, _outSub);
+    }
+
+    void SurvivalTimeout()
+    {
+        if (!racing || _survEnding) return;
+        // time's up: the highest racer wins, the others go out lowest first
+        var alive = new List<RacePlayer>(players);
+        alive.Sort((a, b) => a.transform.position.y.CompareTo(b.transform.position.y));
+        for (int i = 0; i < alive.Count - 1; i++) { players.Remove(alive[i]); _survOut.Add(alive[i]); }
+        StartCoroutine(SurvivalEnd());
+    }
+
+    IEnumerator SurvivalEnd()
+    {
+        if (_survEnding) yield break;
+        _survEnding = true;
+        racing = false;
+        UIManager.Instance?.SetRaceChips(false);
+        var ranking = new List<RacePlayer>();
+        if (players.Count > 0 && players[0] != null) ranking.Add(players[0]);
+        for (int i = _survOut.Count - 1; i >= 0; i--) if (_survOut[i] != null && !ranking.Contains(_survOut[i])) ranking.Add(_survOut[i]);
+        var winner = ranking.Count > 0 ? ranking[0] : null;
+        if (winner != null)
+        {
+            if (winner.TryGetComponent<PlayerController>(out var wpc)) wpc.canControl = false;
+            if (winner.TryGetComponent<Rigidbody2D>(out var wrb)) wrb.linearVelocity = new Vector2(0f, wrb.linearVelocity.y);
+            if (winner.TryGetComponent<RacerBody>(out var wb)) { wb.IntentVx = 0f; wb.ExtVx = 0f; }
+        }
+        Debug.Log($"[Survival] winner {(winner != null ? winner.name : "-")}");
+        bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+        string win = winner != null ? (winner.isHuman ? (ru ? "ТЫ" : "YOU") : PlayerNameTag.NameOf(winner.transform)) : "";
+        string title, sub; Color col;
+        if (_survHumanOut || winner == null || !winner.isHuman)
+        {
+            if (!_survHumanOut) MatchResult(false, Mathf.Max(2, ranking.FindIndex(p => p.isHuman) + 1), out _outTitle, out _outSub, out _);
+            title = _outTitle; sub = _outSub + (win.Length > 0 ? (ru ? $"\nПобедитель: {win}" : $"\nWinner: {win}") : "");
+            col = new Color(0.96f, 0.92f, 0.79f);
+        }
+        else MatchResult(true, 1, out title, out sub, out col);
+        UIManager.Instance?.HideMessage();
+        yield return new WaitForSeconds(1.6f);
+        SpectateHud.End(true);
+        if (!BotSim.Active) yield return StartCoroutine(PodiumHud.Run(ranking));   // E2
+        UIManager.Instance?.ShowEndScreen(title, sub, col);
+    }
+
+    /// ?podiumtest=1 (with finaltest): the bots drop out one by one → the human wins → podium.
+    IEnumerator PodiumTestRoutine()
+    {
+        yield return new WaitForSeconds(2.5f);
+        while (racing && players.Count > 1)
+        {
+            var b = players.Find(q => q != null && !q.isHuman);
+            if (b == null) break;
+            SurvivalKill(b);
+            yield return new WaitForSeconds(0.8f);
+        }
+    }
+
+    /// Survival bots: climb away from the lava from tier to tier (jump from beside a ledge, never from under it).
+    void SurvivalBot(RacePlayer p, Rigidbody2D rb)
+    {
+        float now = Time.time;
+        var col = p.GetComponent<Collider2D>();
+        Vector2 feet = col != null ? new Vector2(col.bounds.center.x, col.bounds.min.y) : rb.position;
+        float lava = RisingHazard.SurvivalLevel;
+        float g = Mathf.Abs(Physics2D.gravity.y) * Mathf.Max(0.1f, rb.gravityScale);
+        bool grounded = Mathf.Abs(rb.linearVelocity.y) < 0.05f;
+        if (!_sb.TryGetValue(p, out var s)) s = new Vector4(-1, 0, 0, Random.Range(0.55f, 1f));
+        int ti = (int)s.x;
+        BoxCollider2D tgt = ti >= 0 && ti < _arenaSolids.Count ? _arenaSolids[ti] : null;
+        bool danger = lava > feet.y - 2.6f;
+        bool bad = tgt == null || !tgt.enabled || !tgt.gameObject.activeInHierarchy || tgt.bounds.max.y < lava + 0.8f;
+        bool reached = tgt != null && Mathf.Abs(feet.y - tgt.bounds.max.y) < 0.3f && feet.x > tgt.bounds.min.x && feet.x < tgt.bounds.max.x;
+        if (bad || now > s.y || (danger && reached && grounded))
+        {   // new target: a ledge above the lava that we can reach (≤ ~3.6 up), higher when the lava is close
+            int best = -1; float bestScore = float.MinValue;
+            for (int i = 0; i < _arenaSolids.Count; i++)
+            {
+                var c = _arenaSolids[i]; if (c == null || !c.enabled || !c.gameObject.activeInHierarchy) continue;
+                float top = c.bounds.max.y;
+                if (top < lava + 1.0f || top > feet.y + 3.6f) continue;
+                float cx = Mathf.Clamp(feet.x, c.bounds.min.x, c.bounds.max.x);
+                float score = (top - feet.y) * (danger ? 2.2f : 0.35f) - Mathf.Abs(cx - feet.x) * 0.18f + Random.Range(0f, 2.4f) * s.w
+                              + (c.name == "Crumble" ? -0.6f : 0f);
+                if (score > bestScore) { bestScore = score; best = i; }
+            }
+            if (best >= 0) { ti = best; tgt = _arenaSolids[best]; }
+            s.x = ti; s.y = now + Random.Range(1.2f, 3.2f) * (tgt != null && tgt.name == "Crumble" ? 0.5f : 1f);
+        }
+        float vx = 0f, vy = rb.linearVelocity.y, spd = 5.2f;
+        if (tgt != null)
+        {
+            var b = tgt.bounds;
+            float top = b.max.y;
+            float spot = Mathf.Clamp(Mathf.Lerp(b.min.x, b.max.x, 0.5f + 0.3f * Mathf.Sin(now * 0.7f + s.w * 9f)), b.min.x + 0.6f, b.max.x - 0.6f);
+            if (top > feet.y + 0.5f)
+            {   // higher: go beside the ledge, jump, steer onto it once above it
+                bool under = feet.x > b.min.x - 0.35f && feet.x < b.max.x + 0.35f;
+                float edgeL = b.min.x - 0.9f, edgeR = b.max.x + 0.9f;
+                bool leftOk = edgeL > 0.7f, rightOk = edgeR < 29.3f;
+                float ex = (!rightOk || (leftOk && Mathf.Abs(feet.x - edgeL) < Mathf.Abs(feet.x - edgeR))) ? edgeL : edgeR;
+                if (grounded)
+                {
+                    if (under || Mathf.Abs(feet.x - ex) > 1.4f) vx = Mathf.Sign(ex - feet.x) * spd;
+                    else if (now > s.z)
+                    {
+                        float h = Mathf.Min(top - feet.y + 1.0f, 4.4f);
+                        if (s.w < 0.7f && Random.value < 0.12f) h *= 0.8f;   // weaker bots sometimes come up short
+                        vy = Mathf.Sqrt(2f * g * h);
+                        s.z = now + 0.45f;
+                        vx = Mathf.Sign(spot - feet.x) * spd;
+                    }
+                }
+                else vx = feet.y > top + 0.1f ? Mathf.Sign(spot - feet.x) * spd : (under ? Mathf.Sign(ex - feet.x) * spd : Mathf.Sign(spot - feet.x) * spd * 0.35f);
+            }
+            else vx = Mathf.Abs(spot - feet.x) < 0.25f ? 0f : Mathf.Sign(spot - feet.x) * (danger ? spd : spd * 0.7f);
+        }
+        rb.linearVelocity = new Vector2(vx, vy);
+        if (p.TryGetComponent<RacerBody>(out var body)) { body.ExtVx = 0f; body.IntentVx = vx; }
+        _sb[p] = s;
     }
 
     // ── Play Again ───────────────────────────────────────────────────────────
@@ -715,6 +966,8 @@ public class RaceManager : MonoBehaviour
         PreStart = false;
         if (Gathering) EndGathering();
         if (_hubOn) LeaveHub();   // quit / restart mid-hub: race map + theme back
+        if (_arenaOn) LeaveArena();   // E3: survival arena → race map back
+        PodiumHud.Close();
         UIManager.Instance?.HideLoading();
         SpectateHud.End();
         if (CameraFollow.Instance != null) CameraFollow.Instance.enabled = true;   // a flyover cut short by the menu

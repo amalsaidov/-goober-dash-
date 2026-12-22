@@ -98,6 +98,7 @@ public class CrumblePlatform : MonoBehaviour
     {
         if (_down)
         {
+            if (RaceManager.SurvivalOn) return;   // E3 final: broken tiers stay gone
             _t += Time.deltaTime;
             if (_t >= downTime)
             {
@@ -771,6 +772,8 @@ public class GhostRun : MonoBehaviour
 public class RisingHazard : MonoBehaviour
 {
     public Rect area; public float speed = 1.8f; public bool lava = true;
+    /// E3: current lava height in the survival final (bots read it to climb away).
+    public static float SurvivalLevel = -999f;
     float _level; bool _rising, _draining; RacePlayer _hp; Transform _body, _surf; SpriteRenderer _bsr, _ssr, _glow;
     static Sprite _px;
 
@@ -793,8 +796,39 @@ public class RisingHazard : MonoBehaviour
         return go.transform;
     }
 
+    float _survT;
     void Update()
     {
+        // E3 survival final: the lava rises for EVERYONE from GO (+3 s grace), speeding up, and knocks out whoever it touches
+        if (RaceManager.SurvivalOn)
+        {
+            var srm = RaceManager.Instance;
+            if (srm != null && srm.IsRacing)
+            {
+                if (_survT == 0f) _level = area.yMin - 0.4f;   // starts just under the floor
+                _survT += Time.deltaTime;
+                if (_survT > 5f) _level = Mathf.Min(area.yMax, _level + speed * (1f + (_survT - 5f) / 35f) * Time.deltaTime);
+                SurvivalLevel = _level;
+                var alive = srm.GetActivePlayers();
+                var hit = new List<(RacePlayer r, float y)>();
+                int n = 0;
+                for (int i = 0; i < alive.Count; i++)
+                {
+                    var r = alive[i]; if (r == null || !r.isActiveAndEnabled) continue;
+                    n++;
+                    var c = r.GetComponent<Collider2D>();
+                    float fy = c != null ? c.bounds.min.y : r.transform.position.y - 0.5f;
+                    if (fy < _level - 0.25f) hit.Add((r, fy + Random.Range(0f, 0.01f)));
+                }
+                hit.Sort((a, b) => a.y.CompareTo(b.y));                 // lowest goes first
+                if (hit.Count > 0 && hit.Count >= n) hit.RemoveAt(hit.Count - 1);   // everyone at once → the highest is the last one standing
+                foreach (var h in hit) if (srm.SurvivalKill(h.r)) CameraFollow.Instance?.Shake(0.15f, 0.15f);
+            }
+            else if (srm != null && _survT > 0f) { }   // round over: keep the lava where it ended (podium is shown over it)
+            else { _survT = 0f; _level = area.yMin - 2f; SurvivalLevel = _level; }
+            Apply();
+            return;
+        }
         if (_hp == null) return;
         var rm = RaceManager.Instance; bool racing = rm == null || rm.IsRacing;
         Vector2 feet = _hp.transform.TransformPoint(new Vector3(0, -0.5f, 0));

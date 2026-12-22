@@ -215,6 +215,13 @@ public class CharacterRunner : MonoBehaviour
     [System.NonSerialized] public bool Ghost;
     public SpriteRenderer BodyRenderer => _sr;
     public string SetName => SETS[Mathf.Abs(setIndex) % SETS.Length];
+    /// E2 podium: this racer's (skinned) victory / idle pose, or the first run frame.
+    public Sprite PodiumSprite(bool win)
+    {
+        if (_poses.TryGetValue(win ? "victory" : "idle", out var sp) && sp != null) return sp;
+        if (_poses.TryGetValue("idle", out sp) && sp != null) return sp;
+        return _frames != null && _frames.Length > 0 ? _frames[0] : null;
+    }
     /// Ghosts freeze in the upright idle pose (a frozen leaning run frame put the halo on the face — review 6).
     public void GhostPose()
     {

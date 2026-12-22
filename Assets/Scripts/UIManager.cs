@@ -354,7 +354,9 @@ public class UIManager : MonoBehaviour
         var t = QualChip(); if (t == null) return;
         _qDone = done; _qKeep = keep; _qFinal = final;
         var L = LocalizationManager.Instance;
-        string s = final ? (L != null ? L.Get("hud.final.rule") : "FINAL \u00b7 first wins")
+        bool ruQ = L != null && L.Current == LocalizationManager.Lang.Russian;
+        string s = final && RaceManager.SurvivalOn ? (ruQ ? "ФИНАЛ \u00b7 выживает последний" : "FINAL \u00b7 last one standing")
+                 : final ? (L != null ? L.Get("hud.final.rule") : "FINAL \u00b7 first wins")
                          : string.Format(L != null ? L.Get("hud.qualified.fmt") : "{0} / {1} QUALIFIED", Mathf.Min(done, keep), keep);
         bool full = !final && done >= keep;
         t.color = full ? new Color(0.45f, 0.95f, 0.5f) : final ? new Color(1f, 0.85f, 0.25f) : new Color(0.96f, 0.92f, 0.79f);
