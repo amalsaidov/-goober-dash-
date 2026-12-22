@@ -47,7 +47,15 @@ public class CameraFollow : MonoBehaviour
         }
     }
 
-    public static float WorldMinX = 0f, WorldMaxX = 0f;   // set by RuntimeLevelBuilder for the current map
+    public static float WorldMinX = 0f, WorldMaxX = 0f;
+    Vector3 _base; bool _hasBase;
+    /// Cut straight to the target (respawn / round start) instead of whip-panning across the map.
+    public void Snap()
+    {
+        if (target == null) return;
+        var d = target.position + offset; _camY = _camTargetY = d.y; _camYVel = 0f; _vel = Vector3.zero; _look = 0f;
+        _base = new Vector3(d.x, d.y, d.z); _hasBase = true; transform.position = _base;
+    }   // set by RuntimeLevelBuilder for the current map
     Vector3 _vel; float _look; float _camY = float.MinValue, _camTargetY, _camYVel;
     float _smoothSpeed;
     PlayerController _pc;
@@ -89,7 +97,8 @@ public class CameraFollow : MonoBehaviour
             desired.x += _look;
         }
         // x follows with a spring; y is already eased above (smoothing it twice made landings lurch)
-        var p = transform.position;
+        // follow from the un-shaken base: adding shake to transform.position fed it back into SmoothDamp → the view drifted
+        var p = _hasBase ? _base : transform.position;
         p.x = Mathf.SmoothDamp(p.x, desired.x, ref _vel.x, 0.12f, Mathf.Infinity, Time.deltaTime);
         p.y = desired.y; p.z = desired.z;
         // 2026-12-22: never show the void past the map's left/right ends (at the start 40% of the screen was empty
@@ -100,13 +109,15 @@ public class CameraFollow : MonoBehaviour
             float lo = WorldMinX + half - 0.5f, hi = WorldMaxX - half + 0.5f;
             p.x = lo <= hi ? Mathf.Clamp(p.x, lo, hi) : (WorldMinX + WorldMaxX) * 0.5f;
         }
+        _base = p; _hasBase = true;
         transform.position = p;
 
-        // Shake
-        if (shakeIntensity > 0.01f)
+        // Shake: an offset on top of the base (decays in real time, frozen while paused)
+        if (shakeIntensity > 0.01f && Time.timeScale > 0f)
         {
-            transform.position += (Vector3)Random.insideUnitCircle * shakeIntensity;
-            shakeIntensity = Mathf.Lerp(shakeIntensity, 0, shakeDecay * Time.deltaTime);
+            float t = Time.unscaledTime * 38f;
+            transform.position += new Vector3(Mathf.PerlinNoise(t, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f, 0f) * (2f * shakeIntensity);
+            shakeIntensity = Mathf.Lerp(shakeIntensity, 0, shakeDecay * Time.unscaledDeltaTime);
         }
 
         // Dynamic zoom — zoom out when moving fast

@@ -189,6 +189,8 @@ public class RaceManager : MonoBehaviour
         {
             int pos = 1;
             float hp = Progress(human);
+            if (human.hasFinished) pos = finished.IndexOf(human) + 1;   // finished → your real finishing place
+            else
             foreach (var p in players)
                 if (!p.isHuman && !p.hasFinished && Progress(p) > hp) pos++;
                 else if (!p.isHuman && p.hasFinished && !human.hasFinished) pos++;
@@ -200,7 +202,8 @@ public class RaceManager : MonoBehaviour
 
     public void PlayerFinished(RacePlayer player)
     {
-        if (!racing) return;
+        if (!racing || player == null || player.hasFinished) return;
+        player.hasFinished = true;
         finished.Add(player); Debug.Log($"[Finish] {player.name} t={Time.time - _raceStart:F1}");
 
         if (player.isHuman) Sfx.Play("finish");
@@ -288,9 +291,9 @@ public class RaceManager : MonoBehaviour
         yield return new WaitForSeconds(2f);
         UIManager.Instance?.HideMessage();
 
-        players.Clear();
-        foreach (var p in FindObjectsByType<RacePlayer>(FindObjectsSortMode.None))
-            players.Add(p);
+        // keep the survivors list as ranked above: rebuilding it with FindObjectsByType raced against the eliminated
+        // racers' 2 s fade-out → eliminated bots could come back for the next round with a wrong player count
+        players.RemoveAll(p => p == null);
 
         StartCoroutine(Countdown());
     }

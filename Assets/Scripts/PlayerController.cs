@@ -355,8 +355,16 @@ public class PlayerController : MonoBehaviour
 
     void Respawn()
     {
+        // one respawn path: the race's own (checkpoint, sfx, hurt pose, shove/boost cleared); own spawn only outside a race
+        if (TryGetComponent<RacePlayer>(out var rp)) { rp.Respawn(); return; }
         Teleport(spawnPoint);
-        rb.linearVelocity  = Vector2.zero; _slideVx = 0f; _iceAir = false;
+        ResetMotion();
+    }
+    /// Everything that must not survive a respawn: ice slide, pending jump-cut, pad/orb boosts.
+    public void ResetMotion()
+    {
+        rb.linearVelocity = Vector2.zero; _slideVx = 0f; _iceAir = false; _cutPending = false;
+        padBonus = 0f; orbBonus = 0f; isBoosted = false;
     }
 
     void OnDrawGizmosSelected()

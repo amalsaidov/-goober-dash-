@@ -110,6 +110,7 @@ public class RacePlayer : MonoBehaviour
     void ClearMotion()
     {
         if (TryGetComponent<RacerBody>(out var body)) { body.ExtVx = 0f; body.IntentVx = 0f; }
+        if (TryGetComponent<PlayerController>(out var pc)) pc.ResetMotion();   // ice slide / boosts carried through respawns
     }
 
     public void ResetForRound()
@@ -142,5 +143,7 @@ public class RacePlayer : MonoBehaviour
         var body = GetComponent<Rigidbody2D>();
         if (body != null) { body.position = p; body.linearVelocity = Vector2.zero; }
         transform.position = p;
+        var cf = CameraFollow.Instance;
+        if (isHuman && cf != null && cf.target == transform) cf.Snap();   // clean cut, no whip-pan back across the map
     }
 }
