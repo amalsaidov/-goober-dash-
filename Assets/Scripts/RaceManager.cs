@@ -345,8 +345,8 @@ public class RaceManager : MonoBehaviour
         {
             if (p == null || !p.isActiveAndEnabled) continue;
             if (_gateRun)
-            {   // M7 start zone: the human runs free, bots jog off the deck into the pen and line up behind the gate
-                if (!p.isHuman && p.TryGetComponent<Rigidbody2D>(out var grb)) GateRun(p, grb);
+            {   // M7 start zone: the human runs free, bots line up behind the gate; M15b: everyone floats down from the air
+                if (p.TryGetComponent<Rigidbody2D>(out var grb)) { if (!p.isHuman) GateRun(p, grb); DropFloat(p, grb); }
                 continue;
             }
             if (p.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y));
@@ -384,12 +384,62 @@ public class RaceManager : MonoBehaviour
             float edge = side > 0 ? g.MaxX : g.MinX;
             q.Sort((a, b) => Mathf.Abs(a.transform.position.x - gxc).CompareTo(Mathf.Abs(b.transform.position.x - gxc)));
             for (int i = 0; i < q.Count; i++)
-                _gateGo[q[i]] = new Vector2(edge + side * (0.55f + 0.34f * i + Random.Range(0f, 0.08f)), Random.Range(5.4f, 7.2f));
+            {
+                float px = edge + side * (0.55f + 0.34f * i + Random.Range(0f, 0.08f));
+                _gateGo[q[i]] = new Vector2(px, Random.Range(5.4f, 7.2f));
+                DropIn(q[i], px, g.FloorY, Random.Range(5.5f, 9.5f));   // M15b: appear in the air above the pen
+            }
         }
         var h = players.Find(p => p != null && p.isHuman && p.isActiveAndEnabled);
-        if (h != null && h.TryGetComponent<PlayerController>(out var pc)) pc.canControl = true;
+        if (h != null)
+        {   // M15b: the human drops in too (front of the pen at the gate nearest to where they stood) and plays at once
+            StartGate hg = gates[0]; float hd = float.MaxValue;
+            foreach (var g in gates) { float d = Mathf.Abs(g.transform.position.x - h.transform.position.x); if (d < hd) { hd = d; hg = g; } }
+            float hgc = hg.MinX * 0.5f + hg.MaxX * 0.5f; int hs = deckX >= hgc ? 1 : -1;
+            DropIn(h, (hs > 0 ? hg.MaxX : hg.MinX) + hs * 1.6f, hg.FloorY, 8f);
+            if (h.TryGetComponent<PlayerController>(out var pc)) { pc.ResetMotion(); pc.canControl = true; }
+        }
+        // M15b bug (Kris 05:04 "at the doors I can't move"): the pen packed with bots (velocity pinned every step) walled
+        // the human in. Until GO the human passes through bots; collisions come back on GO (SetPenPassThrough(false)).
+        SetPenPassThrough(true);
         _gateRun = true;
-        Debug.Log($"[StartZone] {gates.Count} gate(s): {bots.Count} bots jog into the pens (deck x={deckX:F1}), human free");
+        Debug.Log($"[StartZone] {gates.Count} gate(s): {bots.Count} bots + human drop into the pens (deck x={deckX:F1}), human free");
+    }
+
+    // ── M15b: drop-in from the air ──
+    const float DROP_VY = -3.6f;   // slow float down (≈2 s from 8 u: lands during 3-2-1)
+    readonly Dictionary<RacePlayer, float> _dropping = new Dictionary<RacePlayer, float>();
+
+    void DropIn(RacePlayer p, float x, float floorY, float h)
+    {
+        if (p == null || !p.TryGetComponent<Rigidbody2D>(out var rb)) return;
+        // never spawn inside a roof: cap the height under the first ceiling above the pen floor
+        int gm = LayerMask.GetMask("Ground");
+        var hit = Physics2D.Raycast(new Vector2(x, floorY + 0.4f), Vector2.up, h + 2f, gm);
+        if (hit.collider != null) h = Mathf.Max(1.2f, hit.distance + 0.4f - 1.6f);
+        var pos = new Vector2(x, floorY + h);
+        rb.position = pos; p.transform.position = new Vector3(pos.x, pos.y, p.transform.position.z);
+        rb.linearVelocity = new Vector2(0f, DROP_VY);
+        if (p.TryGetComponent<RacerBody>(out var b)) { b.ExtVx = 0f; b.IntentVx = 0f; }
+        if (p.TryGetComponent<PlayerController>(out var pc)) pc.UpdateSpawnPoint(new Vector2(x, floorY + 1.2f));
+        _dropping[p] = Time.time;
+    }
+
+    /// Slow descent until the racer touches down (after that: normal gravity / free play in the pen).
+    void DropFloat(RacePlayer p, Rigidbody2D rb)
+    {
+        if (!_dropping.TryGetValue(p, out var t0)) return;
+        float vy = rb.linearVelocity.y;
+        if (Time.time - t0 > 0.25f && vy > -0.3f) { _dropping.Remove(p); return; }   // landed (or jumped)
+        if (vy < DROP_VY) rb.linearVelocity = new Vector2(rb.linearVelocity.x, DROP_VY);
+    }
+
+    static void SetPenPassThrough(bool on)
+    {
+        int pl = LayerMask.NameToLayer("Player"); if (pl < 0) return;
+        if (!on && GhostFly.PhysHost != null) return;   // a ghost keeps its own pass-through
+        bool solo = (Application.absoluteURL ?? "").Contains("solo=1");
+        Physics2D.IgnoreLayerCollision(pl, RacerBody.BotLayer, on || solo);
     }
 
     void GateRun(RacePlayer p, Rigidbody2D rb)
@@ -547,7 +597,7 @@ public class RaceManager : MonoBehaviour
             yield return new WaitForSeconds(1f);
         }
         UIManager.Instance?.ShowCountdown("GO!"); Sfx.Play("go");
-        PreStart = false; _gateRun = false;
+        PreStart = false; if (_gateRun) SetPenPassThrough(false); _gateRun = false; _dropping.Clear();
         StartRace();                                   // move on GO, not 0.6 s after it
         yield return new WaitForSeconds(0.6f);
         UIManager.Instance?.HideCountdown();
@@ -1307,7 +1357,7 @@ public class RaceManager : MonoBehaviour
         racing = false;
         FinishFeed.Clear();
         StopAllCoroutines();
-        PreStart = false; _gateRun = false;
+        PreStart = false; if (_gateRun) SetPenPassThrough(false); _gateRun = false; _dropping.Clear();
         if (Gathering) EndGathering();
         if (_hubOn) LeaveHub();   // quit / restart mid-hub: race map + theme back
         if (_arenaOn) LeaveArena();   // E3: survival arena → race map back

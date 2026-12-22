@@ -116,11 +116,9 @@ public class PlayerController : MonoBehaviour
         // two charges: a second tap during the slide chains into a new ramp from the current speed (longer slide)
         if (dashPressed && _charges >= 1f && (!isDashing || _dashElapsed >= DASH_CHAIN_MIN))
             StartDash();
-        bool dashHeld = (keyboard != null && keyboard.leftShiftKey.isPressed) || TouchInput.dashHeld;
-        if (!dashHeld) _dashHeldSinceStart = false;
-        // A6c: still holding the dash button a moment into the slide → convert into ONE big dash (uses the second charge)
-        if (isDashing && !_bigDash && _dashHeldSinceStart && _dashElapsed >= _holdT && _charges >= 1f)
-            StartBigDash();
+        // M15a (Kris 05:04): HOLD no longer converts into a big dash — holding = one normal dash; only a second TAP
+        // gives the second dash (chained above). StartBigDash() kept but unused.
+        _dashHeldSinceStart = false;
 
         // review-2: ground/landing/coyote update BEFORE the dash block — while dashing it used to return first, so a
         // landing mid-dash kept the air state (jumpsRemaining 0) and the jump pressed then was eaten.
