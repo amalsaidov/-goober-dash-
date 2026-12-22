@@ -73,7 +73,8 @@ public class CharacterRunner : MonoBehaviour
     RacePlayer       _race;
     Vector3          _baseScale;
     int              _face = 1;
-    float            _cycleK = 1f;   // run frames / 4
+    float            _cycleK = 1f;   // anim-rate multiplier for the run frames
+    bool             _smoothCycle;   // painted 16-24 frame cycle (vs old 4-frame pixel art)
 
     // transient poses
     bool    _wasGrounded = true;
@@ -122,18 +123,23 @@ public class CharacterRunner : MonoBehaviour
             if (_skin == Skins.Selected) _skin = _skin % (Skins.NAMES.Length - 1) + 1;
         }
         _style = STYLES[Mathf.Abs(setIndex) % STYLES.Length];
+        _landSeqT = -1f;   // a landing started on the previous hero must not index this hero's (maybe empty) sequence
         var list = new List<Sprite>();
         float ppu = 0f;
         // 2026-12-22: smooth hand-cleaned run cycles (<set>_run_00..NN, 16-24 frames) replace the 4-frame run when present
         var names = new List<string>();
         for (int i = 0; i < 40; i++) { string n = set + "_run_" + i.ToString("00"); if (Resources.Load<Texture2D>("Characters/" + n) == null) break; names.Add(n); }
         if (names.Count < 8) { names.Clear(); for (int i = 0; i < 4; i++) names.Add(set + "_" + i); }
-        _cycleK = names.Count / 4f;
+        _smoothCycle = names.Count >= 8;
+        // old art: 4 frames = 2 steps. Painted cycles: Ren's 24 frames hold 3 steps, Hana's 18 hold 2 → normalise to steps,
+        // then 0.82 for a calmer stride (Kris: legs "much too fast") → Ren ≈4.5 steps/s, Hana ≈4.1
+        if (_smoothCycle) { int steps = set == "hoodie" ? 3 : 2; _cycleK = names.Count / 4f * (2f / steps) * 0.82f; }
+        else _cycleK = names.Count / 4f;
         foreach (var name in names)
         {
             var tex = Skins.Load(name, _skin);
             if (tex == null) continue;
-            tex.filterMode = _cycleK > 1f ? FilterMode.Bilinear : FilterMode.Point;   // painted cycle frames: smooth; old 4-frame pixel art: crisp
+            tex.filterMode = _smoothCycle ? FilterMode.Bilinear : FilterMode.Point;   // painted cycle frames: smooth; old 4-frame pixel art: crisp
             ppu = tex.height / worldHeight;
             list.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                                    new Vector2(0.5f, 0f), ppu));
@@ -259,7 +265,7 @@ public class CharacterRunner : MonoBehaviour
             }
         }
         // short absorb on hard landings only, ~0.2 s, cut short as soon as the hero runs off (no "jolt")
-        else if (_landSeqT >= 0f && grounded && now - _landSeqT < LAND_DUR && !(Mathf.Abs(v.x) > 0.3f && now - _landSeqT > LAND_DUR * 0.5f))
+        else if (_landSeqT >= 0f && _landSeq.Length > 0 && grounded && now - _landSeqT < LAND_DUR && !(Mathf.Abs(v.x) > 0.3f && now - _landSeqT > LAND_DUR * 0.5f))
             pick = _landSeq[Mathf.Min(_landSeq.Length - 1, (int)((now - _landSeqT) / LAND_DUR * _landSeq.Length))];
         // (no 0.12 s "land" pose: the sprite swap on every landing read as a jolt)
         else if (Mathf.Abs(v.x) <= 0.3f && grounded)   pick = Pose("idle");
@@ -301,7 +307,7 @@ public class CharacterRunner : MonoBehaviour
         if (_running)
         {
             // review: an 11-13 Hz bob read as shaking/falling → one bob per stride, half the lean
-            if (_cycleK <= 1f)   // the smooth cycles already carry their own bob + lean
+            if (!_smoothCycle)   // the smooth cycles already carry their own bob + lean
             {
                 y += Mathf.Abs(Mathf.Sin(_anim * Mathf.PI * 0.5f)) * _style.bob;
                 rot = -_style.lean * 0.5f * _face;
