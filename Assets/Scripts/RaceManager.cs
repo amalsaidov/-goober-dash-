@@ -13,7 +13,7 @@ public class RaceManager : MonoBehaviour
     public float roundDuration    = 60f;
     public int   eliminatePerRound = 2;   // E1: unused now — rounds halve the field instead (kept for old settings/prefs)
 
-    /// E1 (Kris 14:32): each round half the field qualifies — 16→8, 8→4 — and the final of 4 is won by the first finisher.
+    /// E1 (Kris 14:32) / M4 (Match 2.0): each round half the field qualifies — 32→16, 16→8, 8→4 — then the final of 4.
     public static int QualifyCount(int n) => n > 4 ? n / 2 : 1;
     bool IsFinal => round > 1 && players.Count <= 4;
     int ToKeep(int n) => CaptureMode.ElimTest ? Mathf.Max(1, Mathf.Min(QualifyCount(n), n - 3)) : QualifyCount(n);
@@ -124,7 +124,7 @@ public class RaceManager : MonoBehaviour
         {   // review aid ?r2test=1: straight into round 2 on the vertical map (human + 7 bots)
             players.RemoveAll(p => p == null);
             players.Sort((a, b) => b.isHuman.CompareTo(a.isHuman));
-            for (int i = players.Count - 1; i >= 8; i--) { players[i].gameObject.SetActive(false); players.RemoveAt(i); }
+            for (int i = players.Count - 1; i >= 16; i--) { players[i].gameObject.SetActive(false); players.RemoveAt(i); }
             round = 2;
         }
         if (FinalTest && round <= 1)
@@ -426,12 +426,21 @@ public class RaceManager : MonoBehaviour
         PreStart = true;
         SpectateHud.End();
         players.RemoveAll(p => p == null);
-        // F2: round 2 (8 → 4) races the hand-made vertical map (Resources/Levels/round2_tower.json)
+        // F2/M4: round 2 (16 → 8) races the hand-made vertical map (Resources/Levels/round2_tower.json)
         if (round == 2 && !IsFinal && !_r2On && !_arenaOn && !BotSim.Active && LevelSession.LevelToPlay == null)
         {
             UIManager.Instance?.ShowLoading();
             yield return null;
             EnterRound2();
+            yield return new WaitForSecondsRealtime(0.6f);
+            UIManager.Instance?.HideLoading();
+        }
+        // M4: round 3 (8 → 4) leaves the tower (until M6 rotation gives it its own map)
+        if (round >= 3 && _r2On && !IsFinal)
+        {
+            UIManager.Instance?.ShowLoading();
+            yield return null;
+            LeaveRound2();
             yield return new WaitForSecondsRealtime(0.6f);
             UIManager.Instance?.HideLoading();
         }

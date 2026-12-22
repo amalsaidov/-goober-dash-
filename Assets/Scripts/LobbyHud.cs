@@ -68,7 +68,7 @@ public class LobbyHud : MonoBehaviour
     static string ModeTitle()
     {
         int n = FindObjectsByType<RacePlayer>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
-        if (n < 2) n = 16;
+        if (n < 2) n = 32;
         var fmt = LocalizationManager.Instance?.Get("lobby.mode.fmt") ?? LocalizationManager.Default("lobby.mode.fmt");
         return string.Format(fmt, n);
     }

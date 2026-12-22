@@ -528,8 +528,8 @@ public class SceneSetup : Editor
     static void SpawnPlayers()
     {
         _charIdx = 0;
-        // E1 (Kris 14:32): a match is 16 racers — the player + 15 bots (all 5 heroes appear ~3x each via _charIdx)
-        const int BOTS = 15;
+        // M4 (Kris 00:49, Match 2.0): a match is 32 racers — the player + 31 bots (32 → 16 → 8 → 4 → 1)
+        const int BOTS = 31;
         var cols = new Color[BOTS];
         for (int i = 0; i < BOTS; i++) cols[i] = Color.HSVToRGB((i * 0.618034f) % 1f, 0.75f, 0.95f);
 
@@ -537,7 +537,7 @@ public class SceneSetup : Editor
 
         for (int i = 0; i < BOTS; i++)
         {
-            var bot = MakeChar("Bot_"+(i+1), new Vector3(-14f+i*0.65f,-1.5f,0), cols[i], false);
+            var bot = MakeChar("Bot_"+(i+1), new Vector3(-14f+i*0.4f,-1.5f,0), cols[i], false);
 
             // Floating name tag (top-level, follows bot in world space)
             // Name = "NTag_" + bot.name so runtime Start() can resolve by convention
