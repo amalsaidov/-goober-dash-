@@ -22,6 +22,7 @@ public class NavGraph
     public readonly List<Surface> surfaces = new List<Surface>();
     public float finishX, finishY0, finishY1;
     public static NavGraph Current;
+    public static bool Trace;   // detailed LastWhy strings (BotSim / debugging only: they were thousands of GC strings per build)
 
     // physics model (matches AIPlayer)
     public float runSpeed = 7f, jumpV = 14f, airJumpV = 14f * 0.88f, gravity = 9.81f * 3.6f, halfH = 0.69f, halfW = 0.44f;
@@ -64,15 +65,19 @@ public class NavGraph
     }
 
     /// Spread the work over frames (~6 ms each) so phones never freeze — run it during the countdown.
+    static object _builtFor; static float _builtRun, _builtGrav;
     public static System.Collections.IEnumerator BuildAsync(float runSpeed, float gravity)
     {
+        // rounds 2-4 / Play Again on the same map: the static geometry is identical → reuse the graph (no countdown hitch)
+        object key = CustomMapRace.Current != null ? (object)RuntimeLevelBuilder.BuildId : null;   // a re-applied map = new colliders → rebuild
+        if (key != null && Current != null && !Building && Equals(key, _builtFor) && runSpeed == _builtRun && gravity == _builtGrav) yield break;
         Building = true; Current = null;
         var g = new NavGraph { runSpeed = runSpeed, gravity = gravity };
         var sw = new System.Diagnostics.Stopwatch(); sw.Start();
         var it = g.DoBuild(sw);
         int frames = 0; float t0 = Time.realtimeSinceStartup;
         while (it.MoveNext()) { frames++; yield return null; sw.Restart(); }
-        Current = g; Building = false;
+        Current = g; Building = false; _builtFor = key; _builtRun = runSpeed; _builtGrav = gravity;
         Debug.Log($"[NavGraph] built over {frames} frames in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms");
     }
 
@@ -287,9 +292,9 @@ public class NavGraph
             // the source/target colliders are only ignored while the body is at/above their top —
             // a thick rock block must not be fallen THROUGH (hand-made cave maps)
             float feet = y - halfH;
-            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.95f), feet > a.y - 1.2f ? a.col : null, feet > b.y - 1.2f ? b.col : null)) { LastWhy = $"solid@({x:F1},{y - halfH:F1})"; return false; }
-            if ((prev.y - halfH) < b.y - 0.15f && (y - halfH) < b.y - 0.15f && b.col != null && b.col.bounds.Intersects(new Bounds(new Vector3(x, y, b.col.bounds.center.z), new Vector3(halfW * 1.8f, halfH * 1.85f, 10f)))) { LastWhy = $"under-b@({x:F1},{y - halfH:F1})"; return false; }
-            if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.9f))) { LastWhy = $"kill@({x:F1},{y - halfH:F1})"; return false; }
+            if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.95f), feet > a.y - 1.2f ? a.col : null, feet > b.y - 1.2f ? b.col : null)) { LastWhy = Trace ? $"solid@({x:F1},{y - halfH:F1})" : "solid"; return false; }
+            if ((prev.y - halfH) < b.y - 0.15f && (y - halfH) < b.y - 0.15f && b.col != null && b.col.bounds.Intersects(new Bounds(new Vector3(x, y, b.col.bounds.center.z), new Vector3(halfW * 1.8f, halfH * 1.85f, 10f)))) { LastWhy = Trace ? $"under-b@({x:F1},{y - halfH:F1})" : "under-b"; return false; }
+            if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.9f))) { LastWhy = Trace ? $"kill@({x:F1},{y - halfH:F1})" : "kill"; return false; }
             if (vy <= 0f && y - halfH <= b.y + 0.05f && prev.y - halfH >= b.y - 0.05f)
             {
                 if (x >= b.x0 - 0.1f && x <= b.x1 + 0.1f)

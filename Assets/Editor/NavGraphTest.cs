@@ -37,7 +37,7 @@ public static class NavGraphTest
                 var lv = MapGen.Generate(m.name, m.seed + k, m.d, m.plan, m.theme);
                 RuntimeLevelBuilder.Build(lv, true, "CustomTrack");
                 Physics2D.SyncTransforms();
-                var g = NavGraph.Build(7f, 9.81f * 3.6f);
+                NavGraph.Trace = true; var g = NavGraph.Build(7f, 9.81f * 3.6f);
                 var st = g.SurfaceAt(new Vector2(lv.startX, -2.5f));
                 bool ok = st != null && st.cost < float.MaxValue;
                 if (!ok && k < 11) continue;

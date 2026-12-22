@@ -207,10 +207,12 @@ public static class RuntimeLevelBuilder
     /// editor so you can place/select blocks without them launching the camera
     /// or respawning anything.
     /// </param>
+    public static int BuildId;   // bumps on every playable build (NavGraph cache key)
     public static GameObject Build(LevelData level, bool interactive = true, string rootName = "RuntimeLevel")
     {
         var root = new GameObject(rootName);
         if (level == null) return root;
+        if (interactive) BuildId++;
 
         // night-town + petals only when playing, and only if the scene doesn't already have them
         // (the main race scene does — adding a second set doubled the petals)

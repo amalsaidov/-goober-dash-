@@ -23,7 +23,14 @@ public class PauseManager : MonoBehaviour
         var kb = UnityEngine.InputSystem.Keyboard.current;
         if (kb != null && kb.escapeKey.wasPressedThisFrame)
             TogglePause();
+        // phone turned to portrait mid-race (the page shows "rotate" over the game) → pause, don't keep racing blind
+        if (!IsPaused && Application.isMobilePlatform && Screen.height > Screen.width && Racing) Pause();
     }
+
+    bool Racing => RaceManager.Instance != null && RaceManager.Instance.IsRacing;
+    // tab hidden / app switched / notification centre → pause instead of letting bots run on (no auto-resume)
+    void OnApplicationFocus(bool f) { if (!f && !IsPaused && Racing) Pause(); }
+    void OnApplicationPause(bool p) { if (p && !IsPaused && Racing) Pause(); }
 
     /// <summary>Called by the ⏸ touch button and by keyboard ESC.</summary>
     public void TogglePause()

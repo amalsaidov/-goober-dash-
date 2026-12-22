@@ -44,8 +44,19 @@ public class Sfx : MonoBehaviour
         _ui = gameObject.AddComponent<AudioSource>(); _ui.playOnAwake = false;
         _music = gameObject.AddComponent<AudioSource>(); _music.playOnAwake = false; _music.loop = true; _music.volume = MusicBase * Levels[MusicLevel];
         _music.clip = Resources.Load<AudioClip>("Audio/music");
+        // audit 2026-12-22: the scene had NO AudioListener → browsers/Unity may drop sound entirely
+        if (FindAnyObjectByType<AudioListener>() == null) gameObject.AddComponent<AudioListener>();
+        // preload every effect now (first jump / countdown beep used to load on demand → late or silent)
+        foreach (var c in Resources.LoadAll<AudioClip>("Audio"))
+        {
+            if (c == null || c == _music.clip) continue;
+            _clips[c.name] = c; if (c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
+        }
         ApplyMusic();
     }
+    // app switched / phone locked: silence; on return the next tap re-unlocks audio (iOS suspends the AudioContext)
+    void OnApplicationFocus(bool f) { AudioListener.pause = !f; if (f) _unlocked = false; }
+    void OnApplicationPause(bool p) { AudioListener.pause = p; if (!p) _unlocked = false; }
 
     void ApplyMusic()
     {
