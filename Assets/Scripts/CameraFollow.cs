@@ -81,19 +81,22 @@ public class CameraFollow : MonoBehaviour
         bool grounded = _pc != null ? _pc.IsGrounded : (targetRb != null && Mathf.Abs(targetRb.linearVelocity.y) < 0.05f);
         if (_camY == float.MinValue) { _camY = _camTargetY = desired.y; }
         if (grounded) _camTargetY = desired.y;
-        else if (desired.y > _camTargetY + 2.2f) _camTargetY = desired.y - 2.2f;
+        else if (desired.y > _camTargetY + 3.6f) _camTargetY = desired.y - 3.6f;   // plain jumps don't move the view
         else if (desired.y < _camTargetY - 1.4f) _camTargetY = desired.y + 1.4f;
         // falling fast → lead the view downward a bit (you see where you land)
-        if (!grounded && targetRb != null && targetRb.linearVelocity.y < -10f) _camTargetY = Mathf.Min(_camTargetY, desired.y - 1.5f);
+        float lead = 0f;
+        if (!grounded && targetRb != null && targetRb.linearVelocity.y < -6f) lead = Mathf.Min(5f, -targetRb.linearVelocity.y * 0.22f);
+        if (lead > 0f) _camTargetY = Mathf.Min(_camTargetY, desired.y - lead);   // long drops: see where you land
         _camY = Mathf.SmoothDamp(_camY, _camTargetY, ref _camYVel, 0.28f, Mathf.Infinity, Time.deltaTime);
         // leash: the runner never leaves the frame on long drops/launches (review: lost on drops > ~10 u)
-        _camY = Mathf.Clamp(_camY, desired.y - 3f, desired.y + 3.5f);
+        _camY = Mathf.Clamp(_camY, desired.y - 3f - lead, desired.y + 3.6f);
         desired.y = _camY;
         // Look a little ahead in the run direction, and follow with a critically-damped spring
         // (frame-rate independent, no stepping) instead of Lerp(…, k*dt).
         if (targetRb != null)
         {   // gentle look-ahead that eases in (direction flips don't yank the view)
-            _look = Mathf.MoveTowards(_look, Mathf.Clamp(targetRb.linearVelocity.x * 0.50f, -5f, 5f), 5f * Time.deltaTime);   // net ~1.5 u ahead after the follow lag
+            float want = (_pc != null && _pc.IsWallSliding) ? 0f : Mathf.Clamp(targetRb.linearVelocity.x * 0.50f, -5f, 5f);   // no left-right sway in chimneys
+            _look = Mathf.MoveTowards(_look, want, 5f * Time.deltaTime);   // net ~1.5 u ahead after the follow lag
             desired.x += _look;
         }
         // x follows with a spring; y is already eased above (smoothing it twice made landings lurch)

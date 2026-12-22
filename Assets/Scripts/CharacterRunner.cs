@@ -193,7 +193,7 @@ public class CharacterRunner : MonoBehaviour
 
         // ── facing ───────────────────────────────────────────────────────
         if (wall && _pc != null && _pc.WallDir != 0) _face = -_pc.WallDir;   // back to the wall
-        else if (Mathf.Abs(v.x) > 0.1f) _face = v.x >= 0 ? 1 : -1;
+        else if (now >= _hurtT && Mathf.Abs(v.x) > (_pc != null ? 0.1f : 1f)) _face = v.x >= 0 ? 1 : -1;   // bots: a small shove doesn't spin them; nobody turns while hurt
 
         // ── pick a sprite ────────────────────────────────────────────────
         Sprite pick = null;

@@ -98,8 +98,11 @@ public class PlayerController : MonoBehaviour
         if (isDashing)
         {
             dashTimer -= Time.deltaTime;
-            if (dashTimer <= 0) isDashing = false;
-            return;
+            // audit 2026-12-22: a jump pressed during the dash was swallowed (one-frame input + early return).
+            // Now jump cancels the dash and fires this very frame (handled by the jump code below).
+            bool jp = (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) || TouchInput.jumpDown;
+            if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) isDashing = false;
+            else { if (dashTimer <= 0) isDashing = false; return; }
         }
 
         // ── Move ─────────────────────────────────────────────────────────────
