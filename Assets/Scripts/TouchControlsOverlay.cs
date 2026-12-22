@@ -145,14 +145,55 @@ public class TouchControlsOverlay : MonoBehaviour
             if (_hpc == null) return;
         }
         float r = _hpc.DashReady01;
+        DashPips(d, _hpc.DashCharges);
         // dim the icon while cooling down; pop when ready again
         for (int i = 0; i < d.childCount; i++)
         {
+            if (d.GetChild(i).name.StartsWith("Pip")) continue;
             var g = d.GetChild(i).GetComponent<Graphic>(); if (g == null) continue;
             var c = g.color; c.a = r >= 1f ? 1f : 0.3f + 0.4f * r; g.color = c;
         }
         if (_lastReady < 1f && r >= 1f) StartCoroutine(PopDash(d));
         _lastReady = r;
+    }
+    // dash v3: two charge pips above the dash icon (full = bright pink, refilling = radial fill)
+    Image[] _pipFill; static Sprite _dot;
+    void DashPips(RectTransform d, float charges)
+    {
+        if (_pipFill == null || _pipFill[0] == null)
+        {
+            if (_dot == null)
+            {
+                const int N = 48; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false); tex.wrapMode = TextureWrapMode.Clamp;
+                for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+                {
+                    float dd = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(N / 2f, N / 2f));
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(N / 2f - 1f - dd)));
+                }
+                tex.Apply(); _dot = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(.5f, .5f), 100f);
+            }
+            _pipFill = new Image[2];
+            for (int i = 0; i < 2; i++)
+            {
+                var bg = new GameObject("PipBg" + i, typeof(RectTransform), typeof(Image));
+                var brt = (RectTransform)bg.transform; brt.SetParent(d, false);
+                brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 1f); brt.sizeDelta = new Vector2(26, 26);
+                brt.anchoredPosition = new Vector2(i == 0 ? -17f : 17f, 6f);
+                var bi = bg.GetComponent<Image>(); bi.sprite = _dot; bi.color = new Color(0.12f, 0.06f, 0.12f, 0.75f); bi.raycastTarget = false;
+                var fg = new GameObject("PipFill" + i, typeof(RectTransform), typeof(Image));
+                var frt = (RectTransform)fg.transform; frt.SetParent(brt, false);
+                frt.anchorMin = frt.anchorMax = new Vector2(0.5f, 0.5f); frt.sizeDelta = new Vector2(19, 19); frt.anchoredPosition = Vector2.zero;
+                var fi = fg.GetComponent<Image>(); fi.sprite = _dot; fi.raycastTarget = false;
+                fi.type = Image.Type.Filled; fi.fillMethod = Image.FillMethod.Radial360; fi.fillOrigin = (int)Image.Origin360.Top; fi.fillClockwise = true;
+                _pipFill[i] = fi; bg.name = "PipBg" + i;
+            }
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            float f = Mathf.Clamp01(charges - i);
+            _pipFill[i].fillAmount = f;
+            _pipFill[i].color = f >= 1f ? new Color(1f, 0.55f, 0.78f, 1f) : new Color(1f, 1f, 1f, 0.55f);
+        }
     }
     System.Collections.IEnumerator PopDash(RectTransform d)
     {
