@@ -139,12 +139,20 @@ public static class RuntimeLevelBuilder
     }
 
     /// Zone rock texture (Textures/stone_<family>.png), null = plain stone + tint.
+    static string _defaultTex;   // zoneless maps (hub / tower / arena): one floor family from the level theme
     static string StoneTex(BlockData b)
     {
-        if (_zones == null) return null;
+        if (_zones == null || _zones.Count == 0) return _defaultTex;
         var z = ZoneDressing.ZoneAt(_zones, b.x, b.y);
         if (z != null)
             {
+                switch (z.theme)   // F3 zone floor art (gpt-image tiles, Textures/floor_*)
+                {
+                    case "town": case "sakura": return "floor_town";
+                    case "bamboo": case "grotto": return "floor_forest";
+                    case "shrine": return "floor_shrine";
+                    case "cave": case "cellar": return "floor_cave";
+                }
                 switch (ZoneDressing.Family(z.theme))
                 {
                     case "ice": return "stone_ice";
@@ -220,6 +228,7 @@ public static class RuntimeLevelBuilder
         if (interactive && Object.FindAnyObjectByType<CameraBackdrop>() == null) AddAmbience(root.transform);
 
         _zones = level.zones;
+        _defaultTex = level.theme == "oni" ? "floor_cave" : level.theme == "dawn" ? "floor_shrine" : "floor_town";
         _blocks = level.blocks;
         if (interactive) { CurrentZones = level.zones; CurrentDecor = level.decor; }
         float minX = float.MaxValue, maxX = float.MinValue;
@@ -231,7 +240,7 @@ public static class RuntimeLevelBuilder
         }
         if (interactive && maxX > minX) { CameraFollow.WorldMinX = minX; CameraFollow.WorldMaxX = maxX; }
         if (interactive) ZoneDressing.Dress(root.transform, level);
-        _zones = null;
+        _zones = null; _defaultTex = null;
 
         return root;
     }
@@ -273,7 +282,7 @@ public static class RuntimeLevelBuilder
                 break;
             case BlockType.Wall:
                 go = Solid(parent, b, Col(b, C_WALL), true);
-                if (interactive) TexOverlay(parent, b, false, TEX_STONE);
+                if (interactive) { var wt = StoneTex(b); TexOverlay(parent, b, false, wt != null ? Color.white : TEX_STONE, wt); }
                 break;
             case BlockType.Kill:
                 // Invisible hazard in play; faint red in the editor so it is visible.
