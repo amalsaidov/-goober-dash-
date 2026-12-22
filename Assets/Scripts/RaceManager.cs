@@ -114,22 +114,79 @@ public class RaceManager : MonoBehaviour
     {
         UIManager.Instance?.HideDifficultyPanel();
         UIManager.Instance?.ShowLoading();
-        yield return new WaitForSecondsRealtime(1.3f);
-        UIManager.Instance?.HideLoading();
-        UIManager.Instance?.ShowHUD();
-        // B4 (Kris): round 1 of a fresh match opens in a waiting room — run around the start floor while the
-        // other 15 join one by one. Not on rematch / later rounds / BotSim / ?elimtest; ?nolobby=1 skips it.
+        // B4 (Kris 17:33 «лобби не на старте, ОТДЕЛЬНО»): round 1 of a fresh match opens in the separate parkour hub
+        // (Resources/Levels/hub.json) while the other 15 join one by one; then the race map is loaded.
+        // Not on rematch / later rounds / BotSim / ?elimtest; ?nolobby=1 skips it.
         bool gather = round <= 1 && !_rematch && !BotSim.Active && !CaptureMode.ElimTest
                       && !(Application.absoluteURL ?? "").Contains("nolobby=1");
         _rematch = false;
+        if (gather) EnterHub();   // built behind the loading screen
+        yield return new WaitForSecondsRealtime(1.3f);
+        UIManager.Instance?.HideLoading();
+        UIManager.Instance?.ShowHUD();
         if (gather) yield return StartCoroutine(GatherRoutine());
         yield return StartCoroutine(Countdown());
     }
 
-    /// True while racers gather in the pre-race lobby (the human runs free, bots stand where they joined).
+    /// True while racers gather in the pre-race lobby (the human runs free, bots wander the hub).
     public static bool Gathering;
+    /// True while the parkour hub level is the loaded map (B4).
+    public static bool InHub;
+    LevelData _hubRaceMap;     // race map chosen before the hub (null = classic track)
+    bool _hubOn;
+    static LevelData _hubLevel;
+    static bool HubTest => (Application.absoluteURL ?? "").Contains("hubtest=1");
+    readonly Dictionary<RacePlayer, Vector4> _wander = new Dictionary<RacePlayer, Vector4>();   // x target, retarget at, jump at, speed
+    readonly List<Vector3> _secretPos = new List<Vector3>();
+
+    static LevelData HubLevel()
+    {
+        if (_hubLevel != null) return _hubLevel;
+        var ta = Resources.Load<TextAsset>("Levels/hub");
+        if (ta == null) { Debug.LogWarning("[Hub] Levels/hub missing"); return null; }
+        _hubLevel = JsonUtility.FromJson<LevelData>(ta.text);
+        _hubLevel.startX = 26f; _hubLevel.startY = 0.5f;   // plaza (hub.json has no start: the schematic's spawn dots)
+        return _hubLevel;
+    }
+
+    void EnterHub()
+    {
+        var hub = HubLevel(); if (hub == null) return;
+        _hubRaceMap = CustomMapRace.Current;
+        CustomMapRace.Apply(hub);
+        _hubOn = true; InHub = true;
+        _wander.Clear();
+        // spread the racers over the plaza (bots pop in at their own spot, the human in the middle)
+        players.RemoveAll(p => p == null);
+        foreach (var p in players)
+        {
+            float x = p.isHuman ? 26f : Random.Range(11f, 38f);
+            if (!p.isHuman && x > 18.8f && x < 23.2f) x += 4.6f;   // not on the trampoline
+            p.SetSpawn(new Vector3(x, 1.0f, 0f));
+        }
+        // B5: the hub's three coins are secrets (+coins once a day each, «КРАСАВЧИК!»)
+        _secretPos.Clear();
+        var root = GameObject.Find("CustomTrack");
+        if (root != null)
+        {
+            var coins = new List<SakuraCoin>(root.GetComponentsInChildren<SakuraCoin>(true));
+            coins.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            for (int i = 0; i < coins.Count; i++) { coins[i].MakeSecret("hub" + i); _secretPos.Add(coins[i].transform.position); }
+        }
+        Debug.Log($"[Hub] enter, race map={(_hubRaceMap != null ? _hubRaceMap.name : "classic")}, secrets={_secretPos.Count}");
+    }
+
+    void LeaveHub()
+    {
+        if (!_hubOn) return;
+        _hubOn = false; InHub = false;
+        CustomMapRace.Apply(_hubRaceMap);   // null = classic track + classic spawns
+        _wander.Clear();
+        Debug.Log($"[Hub] exit -> {(_hubRaceMap != null ? _hubRaceMap.name : "classic")}");
+        _hubRaceMap = null;
+    }
     bool _rematch;
-    float _gMinX, _gMaxX;
+    float _gMinX, _gMaxX, _gatherT0;
 
     IEnumerator GatherRoutine()
     {
@@ -141,8 +198,9 @@ public class RaceManager : MonoBehaviour
         int total = players.Count;
         var human = players.Find(p => p.isHuman);
         var bots  = players.FindAll(p => !p.isHuman);
+        _gatherT0 = Time.time;
 
-        // the human may roam the start floor only: span of the start spots + a little margin
+        // (no hub level available) the human may roam the start floor only: span of the start spots + a little margin
         _gMinX = float.MaxValue; _gMaxX = float.MinValue;
         foreach (var p in players) { float x = p.SpawnPoint.x; _gMinX = Mathf.Min(_gMinX, x); _gMaxX = Mathf.Max(_gMaxX, x); }
         float pad = CustomMapRace.Current != null ? 0.3f : 0.8f;
@@ -181,6 +239,12 @@ public class RaceManager : MonoBehaviour
         }
         Debug.Log($"[Lobby] full {n}/{total}");
         yield return new WaitForSeconds(0.6f);
+        // the hub is a place to play, not only a queue: stay ~12 s in total (?hubtest=1: ~60 s for reviews)
+        if (_hubOn)
+        {
+            float stay = HubTest ? 60f : 12f;
+            while (Time.time - _gatherT0 < stay) yield return null;
+        }
         for (int i = 3; i >= 1; i--)
         {
             ui?.ShowCountdown(string.Format(L != null ? L.Get("lobby.startin.fmt") : "STARTING IN {0}", i));
@@ -188,6 +252,14 @@ public class RaceManager : MonoBehaviour
             yield return new WaitForSeconds(1f);
         }
         EndGathering();
+        if (_hubOn)
+        {   // hub → race map behind a short loading screen
+            UIManager.Instance?.ShowLoading();
+            yield return null;
+            LeaveHub();
+            yield return new WaitForSecondsRealtime(0.5f);
+            UIManager.Instance?.HideLoading();
+        }
     }
 
     void EndGathering()
@@ -211,7 +283,8 @@ public class RaceManager : MonoBehaviour
             {
                 if (p == null || !p.isActiveAndEnabled || !p.TryGetComponent<Rigidbody2D>(out var rb)) continue;
                 if (p.isHuman)
-                {   // free run, but only on the start floor
+                {   // free run (in the hub its own walls hold you; on the start floor: clamp)
+                    if (_hubOn) continue;
                     float x = rb.position.x;
                     if (x < _gMinX || x > _gMaxX)
                     {
@@ -220,6 +293,7 @@ public class RaceManager : MonoBehaviour
                         if (p.TryGetComponent<RacerBody>(out var hb)) hb.ExtVx = 0f;
                     }
                 }
+                else if (_hubOn) Wander(p, rb);
                 else
                 {   // joined bots stand idle where they appeared
                     rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y));
@@ -236,6 +310,30 @@ public class RaceManager : MonoBehaviour
             if (p.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y));
             if (p.TryGetComponent<RacerBody>(out var b)) { b.ExtVx = 0f; b.IntentVx = 0f; }
         }
+    }
+
+    /// Hub bots: stroll to a random spot on the plaza, pause, hop now and then (no NavGraph needed).
+    void Wander(RacePlayer p, Rigidbody2D rb)
+    {
+        float now = Time.time;
+        if (!_wander.TryGetValue(p, out var w)) w = new Vector4(Random.Range(2f, 38f), now + Random.Range(0.5f, 2f), now + Random.Range(0.8f, 3f), Random.Range(3.2f, 5.2f));
+        float dx = w.x - rb.position.x;
+        if (now > w.y || Mathf.Abs(dx) < 0.3f)
+        {   // new goal; sometimes just stand for a moment
+            w.x = Random.value < 0.25f ? rb.position.x : Random.Range(2f, 38f);
+            w.y = now + Random.Range(1.5f, 4.5f);
+            dx = w.x - rb.position.x;
+        }
+        float vx = Mathf.Abs(dx) < 0.3f ? 0f : Mathf.Sign(dx) * w.w;
+        float vy = rb.linearVelocity.y;
+        if (now > w.z && Mathf.Abs(vy) < 0.05f)
+        {
+            vy = p.TryGetComponent<AIPlayer>(out var ai) ? ai.jumpForce * Random.Range(0.8f, 1.05f) : 13f;
+            w.z = now + Random.Range(1.2f, 4f);
+        }
+        rb.linearVelocity = new Vector2(vx, vy);
+        if (p.TryGetComponent<RacerBody>(out var b)) { b.ExtVx = 0f; b.IntentVx = vx; }
+        _wander[p] = w;
     }
 
     static bool SkipPressed()
@@ -398,6 +496,17 @@ public class RaceManager : MonoBehaviour
 
     void Update()
     {
+        // ?hubtest=1 review aid: keys 1/2/3 drop the human next to secret 1/2/3
+        if (_hubOn && HubTest && Keyboard.current != null)
+            for (int i = 0; i < _secretPos.Count && i < 3; i++)
+                if (Keyboard.current[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame)
+                {
+                    var h = players.Find(q => q != null && q.isHuman);
+                    if (h == null || !h.TryGetComponent<Rigidbody2D>(out var hrb)) break;
+                    Vector2 at = (Vector2)_secretPos[i] + new Vector2(-0.9f, 0.2f);
+                    hrb.position = at; hrb.linearVelocity = Vector2.zero; h.transform.position = at;
+                    Debug.Log($"[Hub] hubtest teleport -> secret {i + 1}");
+                }
         if (!racing) return;
 
         timer -= Time.deltaTime;
@@ -578,6 +687,8 @@ public class RaceManager : MonoBehaviour
         StopAllCoroutines();
         PreStart = false;
         if (Gathering) EndGathering();
+        if (_hubOn) LeaveHub();   // quit / restart mid-hub: race map + theme back
+        UIManager.Instance?.HideLoading();
         SpectateHud.End();
         if (CameraFollow.Instance != null) CameraFollow.Instance.enabled = true;   // a flyover cut short by the menu
         players.Clear();

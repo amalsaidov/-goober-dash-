@@ -168,7 +168,7 @@ public class SakuraCoin : MonoBehaviour
     {
         foreach (var c in _all)
         {
-            if (c == null) continue;
+            if (c == null || c._secret != null) continue;   // hub secrets keep their once-a-day state
             c._taken = c._gone = false;
             if (c.TryGetComponent<SpriteRenderer>(out var sr)) sr.enabled = true;
             if (c.TryGetComponent<Collider2D>(out var col)) col.enabled = true;
@@ -188,7 +188,7 @@ public class SakuraCoin : MonoBehaviour
         }
         transform.position = _home + Vector3.up * Mathf.Sin(Time.time * 3f + _ph) * 0.12f;
         float sx = Mathf.Abs(Mathf.Cos(Time.time * 2.2f + _ph));     // coin "spin"
-        transform.localScale = new Vector3(0.4f + 0.6f * sx, 1f, 1f) * 0.9f;
+        transform.localScale = new Vector3(0.4f + 0.6f * sx, 1f, 1f) * (_secret != null ? 1.3f : 0.9f);
     }
     void OnTriggerEnter2D(Collider2D other)
     {
@@ -197,7 +197,33 @@ public class SakuraCoin : MonoBehaviour
         if (pc == null || !pc.isActiveAndEnabled) return;   // bots carry a disabled PlayerController
         _taken = true;
         var c = GetComponent<Collider2D>(); if (c) c.enabled = false;
+        if (_secret != null)
+        {   // B5: hub secret — big reward once per day per spot
+            PlayerPrefs.SetString("HUBSECRET_" + _secret, Today); PlayerPrefs.Save();
+            CoinHud.Add(SECRET_COINS); CoinHud.Flush();
+            Sfx.Play("coin", 1f, 0f, 0f);
+            HubHud.ShowSecret(SECRET_COINS);
+            Debug.Log($"[Hub] secret {_secret} +{SECRET_COINS} coins (total {CoinHud.Coins})");
+            return;
+        }
         CoinHud.Add(1); Sfx.Play("coin", 0.7f, 0.02f, 0.02f);
+    }
+
+    // ── B5 hub secrets ─────────────────────────────────────────────────────
+    public const int SECRET_COINS = 25;
+    string _secret;
+    static string Today => System.DateTime.Now.ToString("yyyy-MM-dd");
+    public static bool SecretTakenToday(string id) => PlayerPrefs.GetString("HUBSECRET_" + id, "") == Today;
+    /// Turns this coin into a once-a-day hub secret; already found today → a faint ghost you can't pick up.
+    public void MakeSecret(string id)
+    {
+        _secret = id;
+        transform.localScale = Vector3.one * 1.3f;
+        if (!SecretTakenToday(id)) return;
+        _taken = false;
+        if (TryGetComponent<Collider2D>(out var col)) col.enabled = false;
+        if (TryGetComponent<SpriteRenderer>(out var sr)) sr.color = new Color(1f, 1f, 1f, 0.28f);
+        Debug.Log($"[Hub] secret {id} already found today (ghost)");
     }
 
     static Sprite _spr;

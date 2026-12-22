@@ -166,6 +166,8 @@ public class LocalizationManager : MonoBehaviour
         { "lobby.hud",           new[] { "Lobby",               "Лобби" }},
         { "lobby.wait",          new[] { "WAITING FOR PLAYERS…", "ЖДЁМ ИГРОКОВ…" }},
         { "spectate.qualified",  new[] { "YOU QUALIFIED!",      "ТЫ ПРОШЁЛ!" }},
+        { "hub.secret",          new[] { "AWESOME!",            "КРАСАВЧИК!" }},
+        { "hub.secret.sub.fmt",  new[] { "SECRET FOUND  +{0} COINS", "СЕКРЕТ НАЙДЕН  +{0} МОНЕТ" }},
         { "spectate.watching.fmt", new[] { "WATCHING {0}",      "СМОТРИМ: {0}" }},
         { "spectate.hint",       new[] { "<  >   switch racer", "<  >   другой игрок" }},
         { "hud.qualified.fmt",   new[] { "{0} / {1} QUALIFIED", "ПРОШЛИ {0} из {1}" }},

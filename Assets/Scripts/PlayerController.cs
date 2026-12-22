@@ -110,9 +110,12 @@ public class PlayerController : MonoBehaviour
             // audit 2026-12-22: a jump pressed during the dash was swallowed (one-frame input + early return).
             // A6: jump during the dash = SUPER JUMP (once per dash); without a combo left it cancels into a plain jump.
             bool jp = (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) || TouchInput.jumpDown;
-            if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
+            // review-11 nit 1: dash into a wall in the air + jump = WALL KICK (not a super jump pushed into the wall):
+            // end the dash and fall through to the normal wall-kick path below.
+            if (jp && !isGrounded && TouchingWall()) { EndDash(); _dashEndTimer = 0f; }
+            else if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
             if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) isDashing = false;
-            else { if (dashTimer <= 0) EndDash(); return; }
+            else if (isDashing) { if (dashTimer <= 0) EndDash(); return; }
         }
 
         // ── Move ─────────────────────────────────────────────────────────────
@@ -204,6 +207,7 @@ public class PlayerController : MonoBehaviour
             jumpBufferTimer    = 0f;
             isWallSliding      = false;
             StartCoroutine(WallJumpFlash()); Sfx.Play("jump", 0.45f);
+            if (_dashLog) Debug.Log($"[DashLog] WALLKICK at x={rb.position.x:F2} vx={_kickVx:F1} wall={(wd > 0 ? "right" : "left")}");
         }
         // ── A6 super jump just after a dash ended (≤ 0.12 s) ─────────────────
         else if (jumpPressed && _dashEndTimer > 0f && !_comboUsed && jumpsRemaining > 0)
@@ -311,6 +315,15 @@ public class PlayerController : MonoBehaviour
         float vx      = Mathf.Clamp(rb.linearVelocity.x, -MAX_H_SPEED, MAX_H_SPEED);
         float vyClamped = Mathf.Clamp(rb.linearVelocity.y, MAX_FALL, MAX_RISE);
         rb.linearVelocity = new Vector2(vx, vyClamped);
+    }
+
+    /// Same two-ray side check as the wall detection below (used inside the dash, which returns before it).
+    bool TouchingWall()
+    {
+        const float hw = 0.42f, cd = 0.18f;
+        Vector2 top = (Vector2)transform.position + Vector2.up * 0.25f, bot = (Vector2)transform.position - Vector2.up * 0.25f;
+        return Physics2D.Raycast(top + Vector2.right * hw, Vector2.right, cd, groundLayer) || Physics2D.Raycast(bot + Vector2.right * hw, Vector2.right, cd, groundLayer)
+            || Physics2D.Raycast(top - Vector2.right * hw, Vector2.left, cd, groundLayer) || Physics2D.Raycast(bot - Vector2.right * hw, Vector2.left, cd, groundLayer);
     }
 
     void EndDash()

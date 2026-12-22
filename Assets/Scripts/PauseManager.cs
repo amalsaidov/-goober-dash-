@@ -37,7 +37,7 @@ public class PauseManager : MonoBehaviour
     {
         if (IsPaused)
             Resume();
-        else if (RaceManager.Instance != null && RaceManager.Instance.IsRacing)
+        else if (RaceManager.Instance != null && (RaceManager.Instance.IsRacing || RaceManager.Gathering))   // B4: the hub can be left too
             Pause();
     }
 
