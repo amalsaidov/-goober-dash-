@@ -345,9 +345,14 @@ public class UIManager : MonoBehaviour
         return _qualText;
     }
     /// done finishers of keep places; final = last round (first one over the line wins).
+    int _qDone, _qKeep = -1; bool _qFinal;
+    void OnEnable()  { LocalizationManager.OnLanguageChanged += RefreshQualified; }
+    void OnDisable() { LocalizationManager.OnLanguageChanged -= RefreshQualified; }
+    void RefreshQualified() { if (_qKeep >= 0) { _qualLast = null; ShowQualified(_qDone, _qKeep, _qFinal); } }   // review-8 nit 2
     public void ShowQualified(int done, int keep, bool final)
     {
         var t = QualChip(); if (t == null) return;
+        _qDone = done; _qKeep = keep; _qFinal = final;
         var L = LocalizationManager.Instance;
         string s = final ? (L != null ? L.Get("hud.final.rule") : "FINAL \u00b7 first wins")
                          : string.Format(L != null ? L.Get("hud.qualified.fmt") : "{0} / {1} QUALIFIED", Mathf.Min(done, keep), keep);

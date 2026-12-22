@@ -289,6 +289,8 @@ public class RaceManager : MonoBehaviour
     IEnumerator Countdown()
     {
         PreStart = true;
+        SpectateHud.End();
+        UIManager.Instance?.SetRaceChips(true);
         bool ruR = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         UIManager.Instance?.ShowRoundText(round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
             : (LocalizationManager.Instance?.Get("hud.round") ?? "Round ") + round);
@@ -348,6 +350,14 @@ public class RaceManager : MonoBehaviour
         if (r < b) { b = r; _best[p] = b; }
         return b == float.MaxValue ? float.MinValue : -b;
     }
+    /// D1 spectate: bots still running this round, leader first.
+    public List<RacePlayer> SpectateCandidates()
+    {
+        var c = new List<RacePlayer>();
+        foreach (var p in players) if (p != null && p.isActiveAndEnabled && !p.isHuman && !p.hasFinished) c.Add(p);
+        c.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
+        return c;
+    }
     float RoundTime()
     {
         float t = roundDuration;
@@ -369,6 +379,21 @@ public class RaceManager : MonoBehaviour
         _best.Clear(); _firstFinishCut = false;
         finished.Clear(); if (round <= 1) RacerBody.Bonks = RacerBody.Bonked = 0;
         foreach (var p in players) p.OnRaceStart();
+        if (!IsFinal && (Application.absoluteURL ?? "").Contains("finishtest=1")) StartCoroutine(FinishTest());
+    }
+
+    /// Review aid ?finishtest=1: 3 s after GO the human is dropped onto the finish line (tests D1 spectating).
+    IEnumerator FinishTest()
+    {
+        yield return new WaitForSeconds(3f);
+        var h = players.Find(p => p != null && p.isHuman);
+        var fin = FindAnyObjectByType<FinishLine>();
+        if (!racing || h == null || fin == null || h.hasFinished) yield break;
+        var fc = fin.GetComponent<Collider2D>();
+        Vector2 at = fc != null ? new Vector2(fc.bounds.center.x, fc.bounds.min.y + 0.8f) : (Vector2)fin.transform.position;
+        if (h.TryGetComponent<Rigidbody2D>(out var rb)) { rb.position = at; rb.linearVelocity = Vector2.zero; }
+        h.transform.position = at;
+        Debug.Log($"[FinishTest] human -> finish x={at.x:F1}");
     }
 
     void Update()
@@ -423,12 +448,25 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.ShowQualified(finished.Count, toAdvance, IsFinal);
         if (finished.Count >= toAdvance)
             StartCoroutine(EndRound());
+        else if (player.isHuman && !IsFinal && !BotSim.Active)
+            StartCoroutine(SpectateSoon(player));
+    }
+
+    /// D1: after the finish toast, watch the racers still running ("YOU QUALIFIED!" + < name >).
+    IEnumerator SpectateSoon(RacePlayer human)
+    {
+        yield return new WaitForSeconds(1.2f);
+        if (!racing || human == null || !human.hasFinished || SpectateCandidates().Count == 0) yield break;
+        SpectateHud.Begin(human);
     }
 
     IEnumerator EndRound()
     {
         if (!racing) yield break;
         racing = false;
+        SpectateHud.End();
+        // review-8 nit 1: the round is over → no stale "13th / 16" / "0 / 8 QUALIFIED" through the ghost phase + banner
+        UIManager.Instance?.SetRaceChips(false);
 
         yield return new WaitForSeconds(1f);
 
@@ -540,6 +578,7 @@ public class RaceManager : MonoBehaviour
         StopAllCoroutines();
         PreStart = false;
         if (Gathering) EndGathering();
+        SpectateHud.End();
         if (CameraFollow.Instance != null) CameraFollow.Instance.enabled = true;   // a flyover cut short by the menu
         players.Clear();
         finished.Clear();

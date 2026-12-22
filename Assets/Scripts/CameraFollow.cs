@@ -49,6 +49,13 @@ public class CameraFollow : MonoBehaviour
 
     public static float WorldMinX = 0f, WorldMaxX = 0f;
     Vector3 _base; bool _hasBase;
+    /// D1 spectate: switch who the camera follows (the cached body/controller belong to the old target) and cut to it.
+    public void SetTarget(Transform t)
+    {
+        if (t == null) return;
+        target = t; targetRb = t.GetComponent<Rigidbody2D>(); _pc = null; _smoothSpeed = 0f;
+        Snap();
+    }
     /// Cut straight to the target (respawn / round start) instead of whip-panning across the map.
     public void Snap()
     {

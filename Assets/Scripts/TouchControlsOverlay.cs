@@ -50,6 +50,14 @@ public class TouchControlsOverlay : MonoBehaviour
         if (t != null) t.gameObject.SetActive(v);
     }
 
+    /// D1 spectating: hide the move/jump/dash buttons but keep the pause button.
+    public void SetMoveButtonsVisible(bool v)
+    {
+        if (!v) ResetState();
+        foreach (var k in new[] { "Left", "Right", "Jump", "Dash" })
+            if (_btns.TryGetValue(k, out var rt) && rt != null) rt.gameObject.SetActive(v);
+    }
+
     /// Make sure an overlay exists (scenes other than SampleScene, e.g. the map editor).
     public static TouchControlsOverlay Ensure()
     {
