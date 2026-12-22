@@ -217,6 +217,14 @@ public class AIPlayer : MonoBehaviour
                     if (SawBlade.Danger(mid, 2.0f, 0.7f) || SawBlade.Danger(new Vector2(e.landX, e.to.y + 0.6f), 1.6f, 0.9f))
                     { _navDir = 0; return; }
                 }
+                // M12: windmill arms sweeping through the jump path → wait for the gap
+                if (!jumpQueued && Windmill.All.Count > 0 && !Windmill.Inside(feet + Vector2.up * 0.7f))
+                {
+                    float topY = Mathf.Max(e.from.y, e.to.y);
+                    var mid = new Vector2((feet.x + e.landX) * 0.5f, topY + 1.2f);
+                    if (Windmill.Danger(mid, 1.1f, 0.45f) || Windmill.Danger(new Vector2(feet.x + e.dir * 0.8f, feet.y + 0.9f), 0.9f, 0.3f))
+                    { _navDir = 0; return; }
+                }
                 if (!jumpQueued && jumpCooldown <= 0f)
                 {
                     bool botch = mistakeChance > 0f && Random.value < mistakeChance * 0.5f;
@@ -228,6 +236,9 @@ public class AIPlayer : MonoBehaviour
                 }
                 _navDir = e.dir;
             }
+            // M12: don't run into a windmill arm that's about to sweep the path ahead
+            if (!jumpQueued && _navDir != 0 && Windmill.All.Count > 0 && !Windmill.Inside(feet + Vector2.up * 0.7f) && Windmill.Danger(new Vector2(feet.x + _navDir * 1.0f, feet.y + 0.7f), 0.8f, 0.3f))
+            { _navDir = 0; return; }
             if (!jumpQueued) { MaybeDash(e); MaybeJostle(e); }
         }
         else

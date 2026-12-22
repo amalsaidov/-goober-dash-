@@ -623,6 +623,22 @@ public class RaceManager : MonoBehaviour
             Debug.Log($"[Survival] start, {players.Count} in the arena");
         }
         if (!IsFinal && (Application.absoluteURL ?? "").Contains("finishtest=1")) StartCoroutine(FinishTest());
+        if (round <= 1 && (Application.absoluteURL ?? "").Contains("warp=")) StartCoroutine(WarpTest());
+    }
+
+    /// Review aid ?warp=X,Y: 2 s after GO the human is dropped at world X,Y (look at a map section / contraption).
+    IEnumerator WarpTest()
+    {
+        yield return new WaitForSeconds(2f);
+        var url = Application.absoluteURL ?? ""; int i = url.IndexOf("warp=") + 5, j = url.IndexOf('&', i);
+        var parts = (j < 0 ? url.Substring(i) : url.Substring(i, j - i)).Split(',');
+        if (parts.Length < 2 || !float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
+            || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y)) yield break;
+        var h = players.Find(p => p != null && p.isHuman);
+        if (h == null) yield break;
+        if (h.TryGetComponent<Rigidbody2D>(out var rb)) { rb.position = new Vector2(x, y); rb.linearVelocity = Vector2.zero; }
+        h.transform.position = new Vector3(x, y, 0f);
+        Debug.Log($"[WarpTest] human -> {x:F1},{y:F1}");
     }
 
     /// Review aid ?finishtest=1: 3 s after GO the human is dropped onto the finish line (tests D1 spectating).

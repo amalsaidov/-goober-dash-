@@ -29,7 +29,10 @@ public enum BlockType
     Shield = 16,      // power-up orb: absorbs one spike/saw hit
     Boost = 17,       // power-up orb: 2.5 s of extra run speed
     Flood = 18,       // rising water/lava over the block area (speed = rise u/s; distance >= 1: lava, else water)
-    Gate = 19         // M7 start-zone gate: holds the pen during GET READY 3-2-1, lifts on GO (StartGate)
+    Gate = 19,        // M7 start-zone gate: holds the pen during GET READY 3-2-1, lifts on GO (StartGate)
+    Barrier = 20,     // M10 boom on the floor (block = boom: x0..x1 at floor y0); snaps up every `distance` s, flings riders toward the free end (speed < 0: pivot on the right)
+    Seesaw = 21,      // M11 tilting plank on a fulcrum (block = plank); a hard landing on one end catapults the other end
+    Windmill = 22     // M12 turning arms (centre = hub, w = diameter, h = arm thickness, speed = rad/s (+ CCW), distance = arm count 2..4)
 }
 
 /// <summary>

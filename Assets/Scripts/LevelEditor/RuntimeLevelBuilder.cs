@@ -396,6 +396,37 @@ public static class RuntimeLevelBuilder
                 if (interactive) go.AddComponent<StartGate>();
                 break;
             }
+            case BlockType.Barrier:
+            {
+                go = new GameObject("Barrier"); go.transform.SetParent(parent, false);
+                int bd = b.speed < 0f ? -1 : 1;
+                float floorY = b.y - b.h / 2f;
+                if (interactive)
+                {
+                    var bb = go.AddComponent<BarrierBoom>();
+                    bb.length = b.w; bb.dir = bd; bb.period = b.distance >= 1.2f ? b.distance : 2.6f; bb.phase = Mathf.Abs(b.x * 0.37f) % bb.period;
+                    bb.Init(new Vector2(bd > 0 ? b.x - b.w / 2f : b.x + b.w / 2f, floorY + 0.15f), floorY);
+                }
+                else { go.transform.position = b.Pos; var bsr = go.AddComponent<SpriteRenderer>(); bsr.sprite = White; bsr.color = new Color(0.9f, 0.3f, 0.3f, 0.5f); go.transform.localScale = new Vector3(b.w, 0.3f, 1f); }
+                break;
+            }
+            case BlockType.Seesaw:
+                go = Solid(parent, b, Color.white, true);
+                Seesaw.Dress(go);
+                if (interactive) go.AddComponent<Seesaw>();
+                break;
+            case BlockType.Windmill:
+            {
+                go = new GameObject("Windmill"); go.transform.SetParent(parent, false);
+                go.transform.position = b.Pos;
+                var wm = go.AddComponent<Windmill>();
+                wm.radius = b.w / 2f; wm.thick = Mathf.Clamp(b.h, 0.3f, 0.8f);
+                wm.omega = Mathf.Abs(b.speed) > 0.2f ? b.speed : 2f;
+                wm.arms = b.distance >= 2f && b.distance <= 4.5f ? Mathf.RoundToInt(b.distance) : 2;
+                wm.Init();
+                if (!interactive) wm.enabled = false;
+                break;
+            }
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -589,6 +620,9 @@ public static class RuntimeLevelBuilder
             case BlockType.Boost:    return new Vector2(1f, 1f);
             case BlockType.Flood:    return new Vector2(8f, 20f);
             case BlockType.Gate:     return new Vector2(0.7f, 3.8f);
+            case BlockType.Barrier:  return new Vector2(4.5f, 0.4f);
+            case BlockType.Seesaw:   return new Vector2(5f, 0.35f);
+            case BlockType.Windmill: return new Vector2(5.2f, 0.45f);
         }
         return new Vector2(2f, 1f);
     }

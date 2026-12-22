@@ -124,6 +124,7 @@ public class RacePlayer : MonoBehaviour
     {
         // E3 survival final: any death (lava, saw, spikes, falling out) knocks you out instead of respawning
         if (RaceManager.Instance != null && RaceManager.Instance.SurvivalKill(this)) return;
+        if (isHuman) Debug.Log($"[Respawn] human died at ({transform.position.x:F1},{transform.position.y:F1})");
         if (BotSim.Active) Debug.Log($"[Fall] {name} died at ({transform.position.x:F1},{transform.position.y:F1}) t={Time.time:F1} -> {(_hasCheckpoint ? _checkpoint : spawnPoint)}");
         lastRespawnTime = Time.time;
         if (isHuman) Sfx.Play("death");

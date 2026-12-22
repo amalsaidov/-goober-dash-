@@ -19,6 +19,7 @@ public class RacerBody : MonoBehaviour
     /// race stats for the results screen: the human's dash hits given / taken
     public static int Bonks, Bonked;
     public bool IsHuman => _human;
+    public Rigidbody2D Rb => _rb != null ? _rb : (_rb = GetComponent<Rigidbody2D>());
     public bool Dashing => (_pc != null && _pc.isActiveAndEnabled && _pc.IsDashing) || (_ai != null && _ai.isActiveAndEnabled && _ai.IsDashing);
     public float BonkedAt = -9f;   // when I was last bonked (bots: revenge window)
     void OnEnable() { All.Add(this); }
