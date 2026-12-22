@@ -32,7 +32,7 @@ public class PlayerController : MonoBehaviour
     const float COMBO_WINDOW = 0.12f, SUPER_VY_MIN = 1.12f, SUPER_VY_MAX = 1.42f, SUPER_TAU = 0.22f, CARRY_MAX_T = 1.2f;
     float _carryTau = SUPER_TAU;
     const float HANG_VY = 3.2f, HANG_G = 0.3f, HANG_T = 0.22f, HANG_T_HELD = 0.38f;
-    bool _comboUsed, _superAir, _jumpHeldNow, _hangStarted; float _dashEndTimer, _dashDir = 1f, _superT, _superVx, _hangT;
+    bool _comboUsed, _superAir, _jumpHeldNow, _hangStarted; float _dashEndTimer, _dashDir = 1f, _facing = 1f, _superT, _superVx, _hangT;
     public bool IsSuperJumping => _superAir;
     static bool _dashLog;
     /// 1 = at least one charge ready (HUD dimming)
@@ -140,16 +140,13 @@ public class PlayerController : MonoBehaviour
         }
 
         // ── Move ─────────────────────────────────────────────────────────────
-        moveInput = 0f;
-        if ((keyboard != null && (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed))
-            || TouchInput.moveLeft)  moveInput = -1f;
-        if ((keyboard != null && (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed))
-            || TouchInput.moveRight) moveInput =  1f;
+        moveInput = ReadMoveX();
 
         // Lock horizontal control briefly after wall jump (so the player launches away)
         wallJumpLockTimer -= Time.deltaTime;
         if (wallJumpLockTimer > 0) moveInput = 0f;
 
+        if (moveInput != 0f) _facing = moveInput;
         if (moveInput > 0) sr.flipX = false;
         else if (moveInput < 0) sr.flipX = true;
 
@@ -434,10 +431,31 @@ public class PlayerController : MonoBehaviour
         Sfx.PlayPitched("dash", 1.15f, 1.3f, 0f, 0.03f);
     }
 
+    /// Raw horizontal input right now (keyboard or touch), -1/0/+1.
+    float ReadMoveX()
+    {
+        var kb = Keyboard.current; float m = 0f;
+        if ((kb != null && (kb.aKey.isPressed || kb.leftArrowKey.isPressed)) || TouchInput.moveLeft)  m = -1f;
+        if ((kb != null && (kb.dKey.isPressed || kb.rightArrowKey.isPressed)) || TouchInput.moveRight) m =  1f;
+        return m;
+    }
+
+    /// P7: the dash fired opposite to the movement (dash is polled before the move input / facing update, and the
+    /// facing could be stale after spawn/round start). Direction = live input, else current motion, else facing.
+    float DashDirNow()
+    {
+        float m = wallJumpLockTimer > 0 ? 0f : ReadMoveX();
+        float vx = rb.linearVelocity.x;
+        float dir = m != 0f ? m : Mathf.Abs(vx) > 0.5f ? Mathf.Sign(vx) : _facing;
+        _facing = dir; sr.flipX = dir < 0f;
+        if (_dashLog) Debug.Log($"[DashLog] dir={dir:+0;-0} input={m:+0;-0;0} vx={vx:F1}");
+        return dir;
+    }
+
     void StartDash()
     {
         bool chain = isDashing;
-        float dir = sr.flipX ? -1f : 1f;
+        float dir = DashDirNow();
         // ramp from the speed we already have in the dash direction (a chained second dash keeps the slide going)
         _dashV0 = Mathf.Max(0f, rb.linearVelocity.x * dir);
         if (!chain) { _dashX0 = rb.position.x; _dashT0 = Time.time; }
@@ -524,6 +542,7 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocity = Vector2.zero; _slideVx = 0f; _iceAir = false; _cutPending = false;
         isDashing = false; _bigDash = false; _superT = 0f; _superAir = false; _dashEndTimer = 0f; _hangT = 0f; _charges = DASH_CHARGES;
         padBonus = 0f; orbBonus = 0f; isBoosted = false;
+        _facing = 1f; _dashDir = 1f; _superVx = 0f; moveInput = 0f; if (sr != null) sr.flipX = false;   // P7: spawn faces the course
     }
 
     void OnDrawGizmosSelected()
