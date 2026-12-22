@@ -84,6 +84,7 @@ public class PlayerController : MonoBehaviour
     void Update()
     {
         if (!canControl) return;
+        if (PauseManager.Instance != null && PauseManager.Instance.IsPaused) return;   // no input while paused
 
         var keyboard = Keyboard.current; // null on iPad — touch fills in below
 

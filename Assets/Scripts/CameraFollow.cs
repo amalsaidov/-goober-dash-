@@ -47,6 +47,7 @@ public class CameraFollow : MonoBehaviour
         }
     }
 
+    public static float WorldMinX = 0f, WorldMaxX = 0f;   // set by RuntimeLevelBuilder for the current map
     Vector3 _vel; float _look; float _camY = float.MinValue, _camTargetY, _camYVel;
     float _smoothSpeed;
     PlayerController _pc;
@@ -91,6 +92,14 @@ public class CameraFollow : MonoBehaviour
         var p = transform.position;
         p.x = Mathf.SmoothDamp(p.x, desired.x, ref _vel.x, 0.12f, Mathf.Infinity, Time.deltaTime);
         p.y = desired.y; p.z = desired.z;
+        // 2026-12-22: never show the void past the map's left/right ends (at the start 40% of the screen was empty
+        // backdrop beyond the first wall)
+        if (cam != null && WorldMaxX > WorldMinX)
+        {
+            float half = cam.orthographicSize * cam.aspect;
+            float lo = WorldMinX + half - 0.5f, hi = WorldMaxX - half + 0.5f;
+            p.x = lo <= hi ? Mathf.Clamp(p.x, lo, hi) : (WorldMinX + WorldMaxX) * 0.5f;
+        }
         transform.position = p;
 
         // Shake

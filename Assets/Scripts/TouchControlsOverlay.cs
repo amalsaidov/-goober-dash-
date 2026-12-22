@@ -62,11 +62,73 @@ public class TouchControlsOverlay : MonoBehaviour
     public void SetVisible(bool v)
     {
         if (_editing) { _wasVisible = v; return; }
+        if (!v) ResetState();   // never carry a held button into the menu / next countdown
         if (_controls != null) _controls.SetActive(v);
     }
 
+    /// Release everything (hidden, paused, app switched, notification centre pulled down …).
+    public void ResetState()
+    {
+        _moveLeft = _moveRight = _jumpHeld = _prevJumpHeld = false;
+        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = false;
+        TouchInput.moveLeft = TouchInput.moveRight = TouchInput.jumpHeld = TouchInput.jumpDown = TouchInput.jumpUp = TouchInput.dashDown = false;
+        foreach (var kv in _btns) { var img = kv.Value != null ? kv.Value.GetComponent<Image>() : null; if (img != null) Press(kv.Value, img, false); }
+        _shown.Clear();
+    }
+    void OnDisable() { ResetState(); }
+    void OnApplicationFocus(bool f) { if (!f) ResetState(); }
+    void OnApplicationPause(bool p) { if (p) ResetState(); }
+
+    // ── Touch polling (audit 2026-12-22) ───────────────────────────────────
+    // Buttons used EventTrigger enter/exit: a thumb rolling from ◀ to ▶ stopped the hero, a thumb drifting off the
+    // button released it, and presses arrived a frame late. Now every frame the state is rebuilt from the touches
+    // that are down: ◀/▶ are ONE zone split at their midpoint, every button has a forgiving padded hit area.
+    static bool TouchPoll => UnityEngine.InputSystem.Touchscreen.current != null;
+    readonly HashSet<string> _shown = new HashSet<string>();
+    static bool Hit(RectTransform rt, Vector2 p, float pad, out float cx)
+    {
+        cx = 0f; if (rt == null || !rt.gameObject.activeInHierarchy) return false;
+        var c = new Vector3[4]; rt.GetWorldCorners(c);   // overlay canvas → screen pixels
+        float k = rt.lossyScale.x; pad *= k; cx = (c[0].x + c[2].x) * 0.5f;
+        return p.x >= c[0].x - pad && p.x <= c[2].x + pad && p.y >= c[0].y - pad && p.y <= c[2].y + pad;
+    }
+    void PollTouches()
+    {
+        var ts = UnityEngine.InputSystem.Touchscreen.current;
+        if (ts == null || _controls == null || !_controls.activeInHierarchy || _editing) return;
+        if (PauseManager.Instance != null && PauseManager.Instance.IsPaused) { if (_moveLeft || _moveRight || _jumpHeld) ResetState(); return; }
+        _btns.TryGetValue("Left", out var L); _btns.TryGetValue("Right", out var R);
+        _btns.TryGetValue("Jump", out var J); _btns.TryGetValue("Dash", out var D);
+        bool l = false, r = false, j = false;
+        foreach (var t in ts.touches)
+        {
+            if (!t.press.isPressed) continue;
+            Vector2 p = t.position.ReadValue();
+            bool down = t.press.wasPressedThisFrame;
+            bool inL = Hit(L, p, 40f, out float lx), inR = Hit(R, p, 40f, out float rx);
+            if (inL || inR)
+            {
+                float mid = (lx + rx) * 0.5f, band = 8f * (L != null ? L.lossyScale.x : 1f);
+                if (p.x < mid - band) l = true; else if (p.x > mid + band) r = true;
+            }
+            if (Hit(J, p, 30f, out _)) { j = true; if (down) _jumpDownBuf = true; }
+            else if (down && Hit(D, p, 30f, out _)) _dashDownBuf = true;
+        }
+        _moveLeft = l; _moveRight = r; _jumpHeld = j;
+        Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j);
+    }
+    void Visual(string key, RectTransform rt, bool down)
+    {
+        if (rt == null || _shown.Contains(key) == down) return;
+        if (down) _shown.Add(key); else _shown.Remove(key);
+        var img = rt.GetComponent<Image>(); if (img != null) Press(rt, img, down);
+    }
+
+    static bool Polled(RectTransform rt) => rt != null && (rt.name.EndsWith("Left") || rt.name.EndsWith("Right") || rt.name.EndsWith("Jump"));
+
     void Update()
     {
+        PollTouches();
         // Detect jump-release transition for short-hop support
         if (_prevJumpHeld && !_jumpHeld)
             _jumpUpBuf = true;
@@ -119,8 +181,8 @@ public class TouchControlsOverlay : MonoBehaviour
             size: new Vector2(140, 140),
             pos: new Vector2(105, 100),
             bg: new Color(1f, 1f, 1f, 0.20f),
-            onDown: () => _moveLeft = true,
-            onUp:   () => _moveLeft = false);
+            onDown: () => { if (!TouchPoll) _moveLeft = true; },
+            onUp:   () => { if (!TouchPoll) _moveLeft = false; });
 
         // ── Right ─────────────────────────────────────────────────────────
         MakeBtn(parentT, "UI/ic_right", "Right",
@@ -128,8 +190,8 @@ public class TouchControlsOverlay : MonoBehaviour
             size: new Vector2(140, 140),
             pos: new Vector2(265, 100),
             bg: new Color(1f, 1f, 1f, 0.20f),
-            onDown: () => _moveRight = true,
-            onUp:   () => _moveRight = false);
+            onDown: () => { if (!TouchPoll) _moveRight = true; },
+            onUp:   () => { if (!TouchPoll) _moveRight = false; });
 
         // ── Jump ──────────────────────────────────────────────────────────
         MakeBtn(parentT, "UI/ic_jump", "Jump",
@@ -137,8 +199,8 @@ public class TouchControlsOverlay : MonoBehaviour
             size: new Vector2(165, 165),
             pos: new Vector2(-115, 115),
             bg: new Color(0.25f, 0.75f, 1f, 0.25f),
-            onDown: () => { _jumpHeld = true;  _jumpDownBuf = true; },
-            onUp:   () =>   _jumpHeld = false);
+            onDown: () => { if (TouchPoll) return; _jumpHeld = true;  _jumpDownBuf = true; },
+            onUp:   () => { if (!TouchPoll) _jumpHeld = false; });
 
         // ── Dash ──────────────────────────────────────────────────────────
         MakeBtn(parentT, "UI/ic_dash", "Dash",
@@ -146,7 +208,7 @@ public class TouchControlsOverlay : MonoBehaviour
             size: new Vector2(125, 125),
             pos: new Vector2(-290, 90),
             bg: new Color(1f, 0.85f, 0.15f, 0.22f),
-            onDown: () => _dashDownBuf = true,
+            onDown: () => { if (!TouchPoll) _dashDownBuf = true; },
             onUp:   () => { });
 
         // ── Pause / Menu  (top-right, always visible) ─────────────────────
@@ -191,16 +253,16 @@ public class TouchControlsOverlay : MonoBehaviour
         var trigger = go.AddComponent<EventTrigger>();
 
         var downE = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-        downE.callback.AddListener(_ => { if (_editing) { Select(rt); return; } onDown(); Press(rt, img, true); });
+        downE.callback.AddListener(_ => { if (_editing) { Select(rt); return; } onDown(); if (!(TouchPoll && Polled(rt))) Press(rt, img, true); });
         trigger.triggers.Add(downE);
 
         var upE = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
-        upE.callback.AddListener(_ => { if (_editing) { SaveLayout(); return; } onUp(); Press(rt, img, false); });
+        upE.callback.AddListener(_ => { if (_editing) { SaveLayout(); return; } onUp(); if (!(TouchPoll && Polled(rt))) Press(rt, img, false); });
         trigger.triggers.Add(upE);
 
         // Safety: finger slides off button → treat as release
         var exitE = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-        exitE.callback.AddListener(_ => { if (_editing) return; onUp(); Press(rt, img, false); });
+        exitE.callback.AddListener(_ => { if (_editing) return; onUp(); if (!(TouchPoll && Polled(rt))) Press(rt, img, false); });
         trigger.triggers.Add(exitE);
 
         // Layout editing: drag the button around

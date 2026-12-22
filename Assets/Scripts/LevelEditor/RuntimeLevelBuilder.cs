@@ -219,8 +219,14 @@ public static class RuntimeLevelBuilder
         _zones = level.zones;
         _blocks = level.blocks;
         if (interactive) CurrentZones = level.zones;
+        float minX = float.MaxValue, maxX = float.MinValue;
         foreach (var b in level.blocks)
+        {
             BuildBlock(root.transform, b, interactive);
+            if (b.Type == BlockType.Ground || b.Type == BlockType.Platform)   // visible solids only (kill/trigger strips extend past the art)
+            { minX = Mathf.Min(minX, b.x - b.w * 0.5f); maxX = Mathf.Max(maxX, b.x + b.w * 0.5f); }
+        }
+        if (interactive && maxX > minX) { CameraFollow.WorldMinX = minX; CameraFollow.WorldMaxX = maxX; }
         if (interactive) ZoneDressing.Dress(root.transform, level);
         _zones = null;
 
