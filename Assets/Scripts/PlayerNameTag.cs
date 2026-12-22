@@ -21,7 +21,7 @@ public class PlayerNameTag : MonoBehaviour
 
     void Awake()
     {
-        _tm = GetComponent<TextMesh>();
+        _tm = GetComponent<TextMesh>(); _mr = GetComponent<MeshRenderer>();
         // Game font + smaller, crisp tag with a dark drop-shadow copy (readable over any background)
         var font = Resources.Load<Font>("Fonts/RussoOne");
         if (_tm != null)
@@ -70,6 +70,14 @@ public class PlayerNameTag : MonoBehaviour
     void LateUpdate()
     {
         if (_target == null) return;
+        // E1: an eliminated racer is disabled after its ghost fades — its tag used to hang in the sky for the next rounds
+        bool alive = _target.gameObject.activeInHierarchy;
+        if (_mr != null && _mr.enabled != alive)
+        {
+            _mr.enabled = alive;
+            if (_shadow != null) _shadow.GetComponent<MeshRenderer>().enabled = alive;
+        }
+        if (!alive) return;
         // Sit ABOVE the head (old tags were under the feet, hidden in the platform)
         if (_targetR == null || !_targetR.enabled || !_targetR.gameObject.activeInHierarchy)
             foreach (var r in _target.GetComponentsInChildren<SpriteRenderer>())
@@ -77,7 +85,7 @@ public class PlayerNameTag : MonoBehaviour
         float top = _targetR != null ? _targetR.bounds.max.y : _target.position.y + 1f;
         if (_layoutFrame != Time.frameCount) Layout();
         if (_ghost == null) _target.TryGetComponent(out _ghost);
-        if (_ghost != null && _ghost.Active) top += 0.42f;   // A5: clear the petal halo
+        if (_ghost != null && _ghost.Active) top = Mathf.Max(top, _ghost.HaloTop - 0.2f);   // A5/E1: clear the petal halo
         transform.position = new Vector3(_target.position.x, top + 0.32f + _row * 0.42f, -0.1f);
         if (_tm != null && string.IsNullOrEmpty(_tm.text) && _target.name == "Player")
         { _tm.text = "YOU"; _tm.color = new Color(1f, 0.45f, 0.70f); }
@@ -88,17 +96,18 @@ public class PlayerNameTag : MonoBehaviour
     // not used by a close tag already placed: a start line 0.85 u apart alternates low/high (both readable),
     // a real pile fans upward as before.
     static int _layoutFrame = -1;
-    int _row;
+    int _row; float _halfW = 0.5f; MeshRenderer _mr;
     static readonly System.Collections.Generic.List<PlayerNameTag> _sorted = new System.Collections.Generic.List<PlayerNameTag>();
     static void Layout()
     {
         _layoutFrame = Time.frameCount;
         _sorted.Clear();
-        foreach (var o in _all) if (o != null && o._target != null) _sorted.Add(o);
+        foreach (var o in _all) if (o != null && o._target != null && o._target.gameObject.activeInHierarchy) _sorted.Add(o);
         _sorted.Sort((a, b) => { int c = a._target.position.x.CompareTo(b._target.position.x); return c != 0 ? c : a.GetInstanceID().CompareTo(b.GetInstanceID()); });
         for (int i = 0; i < _sorted.Count; i++)
         {
             var me = _sorted[i]; Vector3 p = me._target.position;
+            me._halfW = me._mr != null && me._tm != null && me._tm.text.Length > 0 ? me._mr.bounds.extents.x : 0.5f;
             int row = 0;
             for (bool clash = true; clash && row < 8; )
             {
@@ -106,8 +115,9 @@ public class PlayerNameTag : MonoBehaviour
                 for (int j = i - 1; j >= 0; j--)
                 {
                     var o = _sorted[j]; Vector3 d = o._target.position - p;
-                    if (-d.x >= 1.45f) break;   // sorted by x: everything further left is out of reach
-                    if (Mathf.Abs(d.y) < 0.9f && o._row == row) { clash = true; row++; break; }
+                    if (-d.x >= 3f) break;   // sorted by x: everything further left is out of reach
+                    // E1: 16 racers 0.5 u apart — clash by the real text widths (+ a small gap), not a fixed 1.45 u
+                    if (-d.x < me._halfW + o._halfW + 0.12f && Mathf.Abs(d.y) < 0.9f && o._row == row) { clash = true; row++; break; }
                 }
             }
             me._row = row;

@@ -262,6 +262,9 @@ public class UIManager : MonoBehaviour
     public void ShowEndScreen(string title, string sub, Color color)
     {
         HideHUD();   // touch buttons + race chips used to draw over the results card
+        // the 3 s "YOU'RE OUT!" banner used to overlap the results subtitle
+        if (_msgCo != null) { StopCoroutine(_msgCo); _msgCo = null; }
+        _msgLockUntil = 0f; HideMessage();
         if (endTitleText) { endTitleText.text = title; endTitleText.color = color; }
         if (endSubText)   endSubText.text = sub;
         if (MenuAnimator.Instance) MenuAnimator.Instance.PanelIn(endPanel);

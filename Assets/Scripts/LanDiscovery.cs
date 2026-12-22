@@ -39,7 +39,7 @@ public class LanDiscovery : MonoBehaviour
     bool  _broadcasting;
     float _broadcastTimer;
     int   _broadcastPlayers    = 1;
-    int   _broadcastMaxPlayers = 8;
+    int   _broadcastMaxPlayers = 16;
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -80,7 +80,7 @@ public class LanDiscovery : MonoBehaviour
     // ── Public API ────────────────────────────────────────────────────────────
 
     /// <summary>Start broadcasting host presence (call from NetworkLobbyManager.Host).</summary>
-    public void StartBroadcast(int playerCount, int maxPlayers = 8)
+    public void StartBroadcast(int playerCount, int maxPlayers = 16)
     {
         _broadcastPlayers    = playerCount;
         _broadcastMaxPlayers = maxPlayers;

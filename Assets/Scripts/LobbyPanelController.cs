@@ -134,7 +134,7 @@ public class LobbyPanelController : MonoBehaviour
 
         if (playerCountText)
             playerCountText.text = string.Format(
-                LocalizationManager.Instance?.Get("lobby.players.fmt") ?? "Players: {0} / 8",
+                LocalizationManager.Instance?.Get("lobby.players.fmt") ?? "Players: {0} / 16",
                 playerCount);
 
         if (botsStatusText)

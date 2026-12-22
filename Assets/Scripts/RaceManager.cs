@@ -11,7 +11,11 @@ public class RaceManager : MonoBehaviour
     public static RaceManager Instance;
 
     public float roundDuration    = 60f;
-    public int   eliminatePerRound = 2;
+    public int   eliminatePerRound = 2;   // E1: unused now — rounds halve the field instead (kept for old settings/prefs)
+
+    /// E1 (Kris 14:32): each round half the field qualifies — 16→8, 8→4 — and the final of 4 is won by the first finisher.
+    public static int QualifyCount(int n) => n > 4 ? n / 2 : 1;
+    int ToKeep(int n) => CaptureMode.ElimTest ? Mathf.Max(1, Mathf.Min(QualifyCount(n), n - 3)) : QualifyCount(n);
 
     private List<RacePlayer> players  = new List<RacePlayer>();
     private List<RacePlayer> finished = new List<RacePlayer>();
@@ -181,8 +185,9 @@ public class RaceManager : MonoBehaviour
     IEnumerator Countdown()
     {
         PreStart = true;
-        UIManager.Instance?.ShowRoundText(
-            (LocalizationManager.Instance?.Get("hud.round") ?? "Round ") + round);
+        bool ruR = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+        UIManager.Instance?.ShowRoundText(round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
+            : (LocalizationManager.Instance?.Get("hud.round") ?? "Round ") + round);
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
         foreach (var p in players) p.ResetForRound();
@@ -272,7 +277,7 @@ public class RaceManager : MonoBehaviour
             foreach (var p in players)
                 if (!p.isHuman && !p.hasFinished && Progress(p) > hp) pos++;
                 else if (!p.isHuman && p.hasFinished && !human.hasFinished) pos++;
-            UIManager.Instance?.UpdatePosition(pos, players.Count, Mathf.Max(1, players.Count - eliminatePerRound));
+            UIManager.Instance?.UpdatePosition(pos, players.Count, ToKeep(players.Count));
         }
 
         if (timer <= 0) StartCoroutine(EndRound());
@@ -293,7 +298,7 @@ public class RaceManager : MonoBehaviour
                     finished.Count),
                 Color.yellow, true);
 
-        int toAdvance = Mathf.Max(1, players.Count - eliminatePerRound);
+        int toAdvance = ToKeep(players.Count);
         // first finisher → the rest have at most 25 s (no more waiting minutes for a stuck bot)
         if (!_firstFinishCut && !BotSim.Active)
         {
@@ -322,7 +327,8 @@ public class RaceManager : MonoBehaviour
         runners.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
         ranking.AddRange(runners);
 
-        int toKeep = Mathf.Max(1, players.Count - (CaptureMode.ElimTest ? Mathf.Max(3, eliminatePerRound) : eliminatePerRound));
+        int toKeep = ToKeep(players.Count);
+        Debug.Log($"[Round] {round}: {players.Count} raced, {Mathf.Min(toKeep, players.Count)} qualify");
         List<RacePlayer> didntFinish = new List<RacePlayer>();
         for (int i = toKeep; i < ranking.Count; i++) didntFinish.Add(ranking[i]);
 
@@ -366,6 +372,13 @@ public class RaceManager : MonoBehaviour
 
         // ── Next round ───────────────────────────────────────────────────────
         round++;
+        {
+            bool ru2 = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+            int n = players.Count;
+            string q = ru2 ? $"{n} ПРОШЛИ ДАЛЬШЕ!" : $"{n} QUALIFIED!";
+            if (n <= 4) q += ru2 ? "\nФИНАЛ!" : "\nFINAL!";
+            UIManager.Instance?.ShowMessage(q, new Color(1f, 0.84f, 0.30f), true);
+        }
         yield return new WaitForSeconds(2f);
         UIManager.Instance?.HideMessage();
 

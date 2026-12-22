@@ -15,12 +15,21 @@ public class GhostFx : MonoBehaviour
     CharacterRunner _cr; SpriteRenderer _sr; Rigidbody2D _rb;
     Collider2D[] _cols; bool[] _colOn; bool _simulated = true;
     Color _srColor = Color.white, _from;
-    Vector3 _base; float _t0, _top; bool _on;
+    Vector3 _base; float _t0; bool _on;
+    Vector3 _headLocal; bool _hasHead;   // head-top point in the body sprite's local space (follows tilt + facing)
+
+    // head column of each hero's idle sprite (fraction of the sprite width, measured from the PNGs; the
+    // idle frames are cropped tight, so the sprite's top edge is the top of the hair)
+    static readonly System.Collections.Generic.Dictionary<string, float> HEAD_X = new System.Collections.Generic.Dictionary<string, float>
+    { { "hoodie", 0.50f }, { "flowers", 0.44f }, { "mechanic", 0.54f }, { "athlete", 0.49f }, { "courier", 0.57f } };
+    const float PETAL_SIZE = 0.16f;
 
     SpriteRenderer _aura;   // soft pale copy behind the body so the ghost reads on busy backdrops
     Transform _halo; SpriteRenderer[] _ring; Transform[] _loose; Vector2[] _looseV; float[] _looseT;
 
     public bool Active => _on;
+    /// world y just above the petal ring (name tags sit over it)
+    public float HaloTop => _halo != null ? _halo.position.y + 0.18f : transform.position.y + 1.5f;
 
     public void Begin()
     {
@@ -32,18 +41,26 @@ public class GhostFx : MonoBehaviour
         if (_sr == null) return;
 
         _on = true; _t0 = Time.time; _base = transform.position;
-        if (_cr != null) _cr.Ghost = true;
+        if (_cr != null) { _cr.Ghost = true; _cr.GhostPose(); }
         _srColor = _sr.color; _from = _sr.color;
 
         // nobody bonks / lands on a ghost, gravity no longer pulls it
         _rb = GetComponent<Rigidbody2D>();
         if (_rb != null) { _rb.linearVelocity = Vector2.zero; _simulated = _rb.simulated; _rb.simulated = false; }
         _cols = GetComponents<Collider2D>(); _colOn = new bool[_cols.Length];
-        // halo just above the hair: the painted frames have lots of empty canvas above the head, so the sprite bounds
-        // sit far too high — the body collider top matches the head (same line the name tag uses)
-        float headTop = _sr.bounds.max.y;
-        foreach (var col in _cols) if (col.enabled && !col.isTrigger) { headTop = col.bounds.max.y; break; }
-        _top = headTop - transform.position.y + 0.45f;   // collider ends at the shoulders; hair is ~0.3 u higher
+        // halo anchored to the frozen sprite's head: top edge of the (upright idle) sprite + 0.12 u, x on the head
+        // column — so it sits above the hair for every hero and follows the facing (TransformPoint includes the flip)
+        _sr.transform.localRotation = Quaternion.identity;
+        var spr = _sr.sprite;
+        if (spr != null)
+        {
+            float hx = 0.5f;
+            if (_cr != null && HEAD_X.TryGetValue(_cr.SetName, out var v)) hx = v;
+            var b = spr.bounds;
+            _headLocal = new Vector3(b.min.x + b.size.x * hx, b.max.y, 0f);
+            _hasHead = true;
+        }
+        else _hasHead = false;
         for (int i = 0; i < _cols.Length; i++) { _colOn[i] = _cols[i].enabled; _cols[i].enabled = false; }
 
         BuildHalo();
@@ -88,7 +105,7 @@ public class GhostFx : MonoBehaviour
     {
         var go = new GameObject(n);
         go.transform.SetParent(parent, false);
-        go.transform.localScale = Vector3.one * 0.22f;
+        go.transform.localScale = Vector3.one * PETAL_SIZE;
         var r = go.AddComponent<SpriteRenderer>();
         r.sprite = _petal; r.color = PETAL;
         r.sortingLayerID = _sr.sortingLayerID; r.sortingOrder = _sr.sortingOrder + 1;
@@ -119,7 +136,8 @@ public class GhostFx : MonoBehaviour
         _sr.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 2.6f + 0.6f) * 4f);
 
         // halo: petals on a flat ellipse above the head, orbiting ~90°/s; the near half draws over the head
-        Vector3 hc = transform.position + new Vector3(0f, _top, 0f);
+        Vector3 hc = _hasHead ? _sr.transform.TransformPoint(_headLocal) + new Vector3(0f, 0.18f, 0f)
+                              : transform.position + new Vector3(0f, 1.3f, 0f);
         _halo.position = hc;
         float spin = t * 90f * Mathf.Deg2Rad;
         for (int i = 0; i < HALO; i++)
@@ -128,9 +146,9 @@ public class GhostFx : MonoBehaviour
             float s = Mathf.Sin(ang);
             bool front = s < 0f;   // lower half of the ellipse = nearer to the viewer
             var pt = _ring[i].transform;
-            pt.localPosition = new Vector3(Mathf.Cos(ang) * 0.38f, s * 0.11f, 0f);
+            pt.localPosition = new Vector3(Mathf.Cos(ang) * 0.30f, s * 0.09f, 0f);
             pt.localRotation = Quaternion.Euler(0f, 0f, ang * Mathf.Rad2Deg + 90f);
-            pt.localScale = Vector3.one * (0.22f * (front ? 1.05f : 0.85f));
+            pt.localScale = Vector3.one * (PETAL_SIZE * (front ? 1.05f : 0.85f));
             _ring[i].sortingOrder = _sr.sortingOrder + (front ? 1 : -1);
             var pc = PETAL; pc.a *= k * (front ? 1f : 0.8f); _ring[i].color = pc;
         }

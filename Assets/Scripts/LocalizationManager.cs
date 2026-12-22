@@ -154,8 +154,8 @@ public class LocalizationManager : MonoBehaviour
                                           "\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u043e \u043a \u0445\u043e\u0441\u0442\u0443" }},
         { "lobby.bots.on",       new[] { "Bots: ON",       "\u0411\u043e\u0442\u044b: \u0412\u041a\u041b" }},
         { "lobby.bots.off",      new[] { "Bots: OFF",      "\u0411\u043e\u0442\u044b: \u0412\u042b\u041a\u041b" }},
-        { "lobby.players.fmt",   new[] { "Players: {0} / 8",
-                                          "\u0418\u0433\u0440\u043e\u043a\u0438: {0} / 8" }},
+        { "lobby.players.fmt",   new[] { "Players: {0} / 16",
+                                          "\u0418\u0433\u0440\u043e\u043a\u0438: {0} / 16" }},
 
         // ── HUD ───────────────────────────────────────────────────────────
         { "hud.getready",        new[] { "GET READY!",     "ПРИГОТОВЬСЯ!" }},

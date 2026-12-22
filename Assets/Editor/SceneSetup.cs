@@ -528,18 +528,16 @@ public class SceneSetup : Editor
     static void SpawnPlayers()
     {
         _charIdx = 0;
-        Color[] cols = {
-            new Color(.95f,.22f,.22f), new Color(.22f,.85f,.22f),
-            new Color(1.0f,.60f,.10f), new Color(.72f,.18f,.88f),
-            new Color(.15f,.85f,.85f), new Color(1.0f,.35f,.70f),
-            new Color(1.0f,.90f,.18f)
-        };
+        // E1 (Kris 14:32): a match is 16 racers — the player + 15 bots (all 5 heroes appear ~3x each via _charIdx)
+        const int BOTS = 15;
+        var cols = new Color[BOTS];
+        for (int i = 0; i < BOTS; i++) cols[i] = Color.HSVToRGB((i * 0.618034f) % 1f, 0.75f, 0.95f);
 
         var botSlots = new List<GameObject>();
 
-        for (int i = 0; i < 7; i++)
+        for (int i = 0; i < BOTS; i++)
         {
-            var bot = MakeChar("Bot_"+(i+1), new Vector3(-14f+i*1.3f,-1.5f,0), cols[i], false);
+            var bot = MakeChar("Bot_"+(i+1), new Vector3(-14f+i*0.65f,-1.5f,0), cols[i], false);
 
             // Floating name tag (top-level, follows bot in world space)
             // Name = "NTag_" + bot.name so runtime Start() can resolve by convention
@@ -1660,7 +1658,7 @@ public class SceneSetup : Editor
         var pg = tabs.pages[0].transform; y = 0;
         KitSection(pg, "RACE", ref y);
         KitRow(pg, "Round Time",       new[]{"45 s","60 s","75 s"}, SettingButton.SettingId.RoundTime,    ref y);
-        KitRow(pg, "Bots Out / Round", new[]{"1","2","3"},          SettingButton.SettingId.ElimPerRound, ref y);
+        // E1: rounds now halve the field (16→8→4→1), so the old "Bots Out / Round" row is gone
         KitSection(pg, "FEEL", ref y);
         KitRow(pg, "Camera Shake",     new[]{"ON","OFF"},           SettingButton.SettingId.CameraShake,  ref y);
         KitRow(pg, "Player Trails",    new[]{"ON","OFF"},           SettingButton.SettingId.PlayerTrails, ref y);

@@ -214,6 +214,17 @@ public class CharacterRunner : MonoBehaviour
     /// A5: eliminated racers float off as a ghost — GhostFx owns the art then (pose frozen, no body language).
     [System.NonSerialized] public bool Ghost;
     public SpriteRenderer BodyRenderer => _sr;
+    public string SetName => SETS[Mathf.Abs(setIndex) % SETS.Length];
+    /// Ghosts freeze in the upright idle pose (a frozen leaning run frame put the halo on the face — review 6).
+    public void GhostPose()
+    {
+        if (_sr == null || _t == null) return;
+        var s = Pose("idle");
+        if (s != null) _sr.sprite = s;
+        _t.localPosition = new Vector3(0f, -0.5f, 0f);
+        _t.localRotation = Quaternion.identity;
+        ApplyScale();
+    }
 
     void Update()
     {
