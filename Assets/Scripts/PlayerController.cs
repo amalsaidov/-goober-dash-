@@ -19,6 +19,10 @@ public class PlayerController : MonoBehaviour
     public float dashCooldown = 1.3f;    // seconds to refill ONE of the two charges
     const float DASH_RAMP = 0.06f; const int DASH_CHARGES = 2; const float DASH_CHAIN_MIN = 0.08f;
     float _charges = DASH_CHARGES, _dashElapsed, _dashV0, _curDashV;
+    // A6c (Kris 19:28): HOLD dash = one BIG accelerated slide that spends both charges; jumping out of it = higher, farther arc
+    const float HOLD_T = 0.14f, BIG_PEAK = 28f, BIG_ACC = 0.2f, BIG_CRUISE = 0.08f, BIG_EASE = 0.3f, BIG_VY_MAX = 1.6f, BIG_CARRY = 0.75f;
+    bool _bigDash, _dashHeldSinceStart; float _bigT, _bigV0;
+    public bool IsBigDash => isDashing && _bigDash;
     /// 0..2 charges (HUD pips on the dash button)
     public float DashCharges => _charges;
     // Dash + jump = rounded diagonal arc: launch height scales with the CURRENT slide speed (full speed ≈ 2.2× a normal jump)
@@ -108,6 +112,11 @@ public class PlayerController : MonoBehaviour
         // two charges: a second tap during the slide chains into a new ramp from the current speed (longer slide)
         if (dashPressed && _charges >= 1f && (!isDashing || _dashElapsed >= DASH_CHAIN_MIN))
             StartDash();
+        bool dashHeld = (keyboard != null && keyboard.leftShiftKey.isPressed) || TouchInput.dashHeld;
+        if (!dashHeld) _dashHeldSinceStart = false;
+        // A6c: still holding the dash button a moment into the slide → convert into ONE big dash (uses the second charge)
+        if (isDashing && !_bigDash && _dashHeldSinceStart && _dashElapsed >= HOLD_T && _charges >= 1f)
+            StartBigDash();
 
         _dashEndTimer -= Time.deltaTime;
         if (isDashing)
@@ -123,7 +132,7 @@ public class PlayerController : MonoBehaviour
             else if (jp && isGrounded && TouchingWall(_dashDir)) { EndDash(); _dashEndTimer = 0f; _comboUsed = true; }
             else if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
             if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) isDashing = false;
-            else if (isDashing) { if (_dashElapsed >= dashDuration) EndDash(); return; }
+            else if (isDashing) { if (_bigDash ? _bigT >= BIG_ACC + BIG_CRUISE + BIG_EASE : _dashElapsed >= dashDuration) EndDash(); return; }
         }
 
         // ── Move ─────────────────────────────────────────────────────────────
@@ -292,7 +301,15 @@ public class PlayerController : MonoBehaviour
             _dashElapsed += Time.fixedDeltaTime;
             float run = Mathf.Max(CurrentSpeed, 0f);
             float v;
-            if (_dashElapsed < DASH_RAMP) { float k = _dashElapsed / DASH_RAMP; v = Mathf.Lerp(_dashV0, dashForce, k * k * (3f - 2f * k)); }
+            if (_bigDash)
+            {
+                // big dash: keep accelerating to a higher peak, cruise, then the same zero-slope ease-out to run speed
+                _bigT += Time.fixedDeltaTime;
+                if (_bigT < BIG_ACC) { float k = _bigT / BIG_ACC; v = Mathf.Lerp(_bigV0, BIG_PEAK, k * k * (3f - 2f * k)); }
+                else if (_bigT < BIG_ACC + BIG_CRUISE) v = BIG_PEAK;
+                else { float u = Mathf.Clamp01((_bigT - BIG_ACC - BIG_CRUISE) / BIG_EASE); v = run + (BIG_PEAK - run) * (1f - u) * (1f - u); }
+            }
+            else if (_dashElapsed < DASH_RAMP) { float k = _dashElapsed / DASH_RAMP; v = Mathf.Lerp(_dashV0, dashForce, k * k * (3f - 2f * k)); }
             else { float u = Mathf.Clamp01((_dashElapsed - DASH_RAMP) / Mathf.Max(0.05f, dashDuration - DASH_RAMP)); v = run + (dashForce - run) * (1f - u) * (1f - u); }
             _curDashV = v;
             if (_body != null) _body.IntentVx = _dashDir * v;
@@ -381,9 +398,9 @@ public class PlayerController : MonoBehaviour
         // slide speed → height: s = 0 at run speed (end of the slide / combo window) … 1 at the peak of the slide
         float run = Mathf.Max(CurrentSpeed, 0.1f);
         float spd = wasDash ? Mathf.Max(_curDashV, Mathf.Abs(rb.linearVelocity.x)) : run;
-        float s = Mathf.Clamp01((spd - run) / Mathf.Max(0.1f, dashForce - run));
-        _superVx = _dashDir * Mathf.Max(run * AIR_CARRY, spd * SUPER_VX_MUL); _superT = SUPER_CARRY;
-        rb.linearVelocity = new Vector2(_superVx, Mathf.Min(jumpForce * Mathf.Lerp(SUPER_VY_MIN, SUPER_VY_MAX, s), MAX_RISE));
+        float s = Mathf.Clamp01((spd - run) / Mathf.Max(0.1f, (_bigDash ? BIG_PEAK : dashForce) - run));
+        _superVx = _dashDir * Mathf.Max(run * AIR_CARRY, spd * SUPER_VX_MUL); _superT = _bigDash ? BIG_CARRY : SUPER_CARRY;
+        rb.linearVelocity = new Vector2(_superVx, Mathf.Min(jumpForce * Mathf.Lerp(SUPER_VY_MIN, _bigDash ? BIG_VY_MAX : SUPER_VY_MAX, s), MAX_RISE));
         _hangT = HANG_T; _hangStarted = false;
         jumpsRemaining--; jumpBufferTimer = 0f; coyoteTimer = 0f;
         _walkedOff = false; _jumpT = Time.time; _cutPending = false; _superAir = true;
@@ -391,6 +408,16 @@ public class PlayerController : MonoBehaviour
         var feet = groundCheck != null ? groundCheck.position : transform.position;
         JoinPuff.Burst(feet, sr.sortingOrder + 1, -_dashDir);
         Sfx.PlayPitched("dash", 0.85f, 1.45f, 0f, 0.03f);
+    }
+
+    void StartBigDash()
+    {
+        _bigDash = true; _bigT = 0f; _bigV0 = _curDashV;
+        _charges = Mathf.Max(0f, _charges - 1f);
+        if (_dashLog) Debug.Log($"[DashLog] BIG dash at x={rb.position.x:F2} v0={_bigV0:F1} charges={_charges:F2}");
+        var feet = groundCheck != null ? groundCheck.position : transform.position;
+        JoinPuff.Burst(feet, sr.sortingOrder + 1, -_dashDir);
+        Sfx.PlayPitched("dash", 1.15f, 1.3f, 0f, 0.03f);
     }
 
     void StartDash()
@@ -401,6 +428,7 @@ public class PlayerController : MonoBehaviour
         _dashV0 = Mathf.Max(0f, rb.linearVelocity.x * dir);
         if (!chain) { _dashX0 = rb.position.x; _dashT0 = Time.time; }
         isDashing = true; _comboUsed = false; _dashElapsed = 0f; _dashDir = dir; _curDashV = _dashV0;
+        _bigDash = false; _bigT = 0f; _dashHeldSinceStart = true;
         _charges = Mathf.Max(0f, _charges - 1f);
         if (_dashLog) Debug.Log($"[DashLog] dash start x={rb.position.x:F2} y={rb.position.y:F2} grounded={isGrounded} chain={chain} charges={_charges:F2}");
         if (!chain) rb.linearVelocity = new Vector2(dir * _dashV0, rb.linearVelocity.y * 0.5f);
@@ -480,7 +508,7 @@ public class PlayerController : MonoBehaviour
     public void ResetMotion()
     {
         rb.linearVelocity = Vector2.zero; _slideVx = 0f; _iceAir = false; _cutPending = false;
-        isDashing = false; _superT = 0f; _superAir = false; _dashEndTimer = 0f; _hangT = 0f; _charges = DASH_CHARGES;
+        isDashing = false; _bigDash = false; _superT = 0f; _superAir = false; _dashEndTimer = 0f; _hangT = 0f; _charges = DASH_CHARGES;
         padBonus = 0f; orbBonus = 0f; isBoosted = false;
     }
 

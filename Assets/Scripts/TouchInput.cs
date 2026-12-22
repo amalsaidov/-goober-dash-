@@ -14,4 +14,5 @@ public static class TouchInput
     public static bool jumpUp;     // true for one frame when Jump is released
 
     public static bool dashDown;   // true for one frame when Dash is pressed
+    public static bool dashHeld;   // true while Dash is held (A6c big dash)
 }

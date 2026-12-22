@@ -228,8 +228,13 @@ public class LobbyHud : MonoBehaviour
             var btn = slot.GetComponent<Button>(); btn.onClick.RemoveAllListeners();
             var rt = slot; var basePos = slot.anchoredPosition;
             btn.onClick.AddListener(() => { Sfx.Play("click"); _shakeRt = rt; _shakeBase = basePos; _shake = 0.4f; });
-            var img = slot.GetComponent<Image>(); if (img) img.color = new Color(0.06f, 0.03f, 0.12f, 0.45f);
-            var ol = slot.GetComponent<Outline>(); if (ol) ol.effectColor = new Color(1f, 0.82f, 0.25f, 0.55f);
+            // sweep: Outline draws offset COPIES of the fill → a see-through fill looked like a flat yellow box; near-opaque
+            // dark card + thin gold edge reads as a locked slot (project is in LINEAR colour space: low-alpha tints blend much brighter)
+            var img = slot.GetComponent<Image>(); if (img) img.color = new Color(1f, 0.78f, 0.25f, 0.85f);   // gold rim (the inset child is the dark fill)
+            var ol = slot.GetComponent<Outline>(); if (ol) DestroyImmediate(ol);
+            var edge = new GameObject("SoonEdge", typeof(RectTransform), typeof(Image)); edge.transform.SetParent(slot, false); edge.transform.SetAsFirstSibling();
+            var ert = (RectTransform)edge.transform; ert.anchorMin = Vector2.zero; ert.anchorMax = Vector2.one; ert.offsetMin = new Vector2(3, 3); ert.offsetMax = new Vector2(-3, -3);
+            var eimg = edge.GetComponent<Image>(); eimg.sprite = img ? img.sprite : null; eimg.type = Image.Type.Sliced; eimg.color = new Color(0.08f, 0.05f, 0.15f, 1f); eimg.raycastTarget = false;
             var plus = slot.Find("MM_PartyPlus" + i)?.GetComponent<Text>();
             if (plus) { plus.text = "?"; plus.fontSize = 96; plus.color = new Color(1f, 0.82f, 0.25f, 0.55f); }
             var lbl = slot.Find("MM_PartyTag" + i + "/MM_PartyTagLbl" + i)?.GetComponent<Text>();

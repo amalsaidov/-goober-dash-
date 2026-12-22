@@ -19,7 +19,7 @@ public class TouchControlsOverlay : MonoBehaviour
     // ── Raw button state (set by EventTrigger callbacks) ──────────────────
     bool _moveLeft, _moveRight;
     bool _jumpHeld;
-    bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf;
+    bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf, _dashHeld, _dashHeldPtr;
     bool _prevJumpHeld;
 
     GameObject _controls;   // the on-screen buttons — shown only during gameplay
@@ -79,7 +79,7 @@ public class TouchControlsOverlay : MonoBehaviour
     {
         _moveLeft = _moveRight = _jumpHeld = _prevJumpHeld = false;
         _jumpDownBuf = _jumpUpBuf = _dashDownBuf = false;
-        TouchInput.moveLeft = TouchInput.moveRight = TouchInput.jumpHeld = TouchInput.jumpDown = TouchInput.jumpUp = TouchInput.dashDown = false;
+        TouchInput.moveLeft = TouchInput.moveRight = TouchInput.jumpHeld = TouchInput.jumpDown = TouchInput.jumpUp = TouchInput.dashDown = TouchInput.dashHeld = false; _dashHeld = _dashHeldPtr = false;
         foreach (var kv in _btns) { var img = kv.Value != null ? kv.Value.GetComponent<Image>() : null; if (img != null) Press(kv.Value, img, false); }
         _shown.Clear();
     }
@@ -107,7 +107,7 @@ public class TouchControlsOverlay : MonoBehaviour
         if (PauseManager.Instance != null && PauseManager.Instance.IsPaused) { if (_moveLeft || _moveRight || _jumpHeld) ResetState(); return; }
         _btns.TryGetValue("Left", out var L); _btns.TryGetValue("Right", out var R);
         _btns.TryGetValue("Jump", out var J); _btns.TryGetValue("Dash", out var D);
-        bool l = false, r = false, j = false;
+        bool l = false, r = false, j = false, d = false;
         foreach (var t in ts.touches)
         {
             if (!t.press.isPressed) continue;
@@ -120,9 +120,9 @@ public class TouchControlsOverlay : MonoBehaviour
                 if (p.x < mid - band) l = true; else if (p.x > mid + band) r = true;
             }
             if (Hit(J, p, 30f, out _)) { j = true; if (down) _jumpDownBuf = true; }
-            else if (down && Hit(D, p, 30f, out _)) _dashDownBuf = true;
+            else if (Hit(D, p, 30f, out _)) { d = true; if (down) _dashDownBuf = true; }
         }
-        _moveLeft = l; _moveRight = r; _jumpHeld = j;
+        _moveLeft = l; _moveRight = r; _jumpHeld = j; _dashHeld = d;
         Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j);
     }
     void Visual(string key, RectTransform rt, bool down)
@@ -218,6 +218,7 @@ public class TouchControlsOverlay : MonoBehaviour
         TouchInput.jumpDown  = _jumpDownBuf;
         TouchInput.jumpUp    = _jumpUpBuf;
         TouchInput.dashDown  = _dashDownBuf;
+        TouchInput.dashHeld  = TouchPoll ? _dashHeld : _dashHeldPtr;
 
         // Clear one-frame signals (PlayerController already read them above)
         _jumpDownBuf = false;
@@ -285,8 +286,8 @@ public class TouchControlsOverlay : MonoBehaviour
             size: new Vector2(125, 125),
             pos: new Vector2(-290, 90),
             bg: new Color(1f, 0.85f, 0.15f, 0.22f),
-            onDown: () => { if (!TouchPoll) _dashDownBuf = true; },
-            onUp:   () => { });
+            onDown: () => { if (!TouchPoll) { _dashDownBuf = true; _dashHeldPtr = true; } },
+            onUp:   () => { _dashHeldPtr = false; });
 
         // ── Pause / Menu  (top-right, always visible) ─────────────────────
         MakeBtn(parentT, "UI/ic_pause", "Pause",
