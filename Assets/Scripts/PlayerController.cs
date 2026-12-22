@@ -122,34 +122,8 @@ public class PlayerController : MonoBehaviour
         if (isDashing && !_bigDash && _dashHeldSinceStart && _dashElapsed >= _holdT && _charges >= 1f)
             StartBigDash();
 
-        _dashEndTimer -= Time.deltaTime;
-        if (isDashing)
-        {
-
-            // audit 2026-12-22: a jump pressed during the dash was swallowed (one-frame input + early return).
-            // A6: jump during the dash = SUPER JUMP (once per dash); without a combo left it cancels into a plain jump.
-            bool jp = (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) || TouchInput.jumpDown;
-            // review-11 nit 1: dash into a wall in the air + jump = WALL KICK (not a super jump pushed into the wall):
-            // end the dash and fall through to the normal wall-kick path below.
-            if (jp && !isGrounded && TouchingWall()) { EndDash(); _dashEndTimer = 0f; }
-            // dashed into a wall on the ground: plain jump up the wall (then kick off it), no super launch into the wall
-            else if (jp && isGrounded && TouchingWall(_dashDir)) { EndDash(); _dashEndTimer = 0f; _comboUsed = true; }
-            else if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
-            if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) { isDashing = false; _superVx = rb.linearVelocity.x; _superT = CARRY_MAX_T; _carryTau = SUPER_TAU; }
-            else if (isDashing) { if (_bigDash ? _bigT >= BIG_ACC + BIG_CRUISE + BIG_EASE : _dashElapsed >= dashDuration) EndDash(); return; }
-        }
-
-        // ── Move ─────────────────────────────────────────────────────────────
-        moveInput = ReadMoveX();
-
-        // Lock horizontal control briefly after wall jump (so the player launches away)
-        wallJumpLockTimer -= Time.deltaTime;
-        if (wallJumpLockTimer > 0) moveInput = 0f;
-
-        if (moveInput != 0f) _facing = moveInput;
-        if (moveInput > 0) sr.flipX = false;
-        else if (moveInput < 0) sr.flipX = true;
-
+        // review-2: ground/landing/coyote update BEFORE the dash block — while dashing it used to return first, so a
+        // landing mid-dash kept the air state (jumpsRemaining 0) and the jump pressed then was eaten.
         // ── Ground ───────────────────────────────────────────────────────────
         wasGrounded = isGrounded;
         // feet box as wide as the body — standing on a ledge corner still counts as grounded
@@ -171,6 +145,35 @@ public class PlayerController : MonoBehaviour
         if (!wasGrounded && isGrounded)
         { jumpsRemaining = 2; _superAir = false; _hangT = 0f; _walkedOff = false; if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
         if (!isGrounded) _lastAirVy = rb.linearVelocity.y;
+
+        _dashEndTimer -= Time.deltaTime;
+        if (isDashing)
+        {
+
+            // audit 2026-12-22: a jump pressed during the dash was swallowed (one-frame input + early return).
+            // A6: jump during the dash = SUPER JUMP (once per dash); without a combo left it cancels into a plain jump.
+            bool jp = (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) || TouchInput.jumpDown;
+            // review-11 nit 1: dash into a wall in the air + jump = WALL KICK (not a super jump pushed into the wall):
+            // end the dash and fall through to the normal wall-kick path below.
+            if (jp && !isGrounded && TouchingWall()) { EndDash(); _dashEndTimer = 0f; }
+            // dashed into a wall on the ground: plain jump up the wall (then kick off it), no super launch into the wall
+            else if (jp && isGrounded && TouchingWall(_dashDir)) { EndDash(); _dashEndTimer = 0f; _comboUsed = true; }
+            else if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
+            if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) { isDashing = false; _superVx = rb.linearVelocity.x; _superT = CARRY_MAX_T; _carryTau = SUPER_TAU; }
+            else if (isDashing) { if (jp) jumpBufferTimer = jumpBufferTime;   // can't fire now → runs on the first frame after the dash
+                                  if (_bigDash ? _bigT >= BIG_ACC + BIG_CRUISE + BIG_EASE : _dashElapsed >= dashDuration) EndDash(); return; }
+        }
+
+        // ── Move ─────────────────────────────────────────────────────────────
+        moveInput = ReadMoveX();
+
+        // Lock horizontal control briefly after wall jump (so the player launches away)
+        wallJumpLockTimer -= Time.deltaTime;
+        if (wallJumpLockTimer > 0) moveInput = 0f;
+
+        if (moveInput != 0f) _facing = moveInput;
+        if (moveInput > 0) sr.flipX = false;
+        else if (moveInput < 0) sr.flipX = true;
 
         // ── Wall detection ───────────────────────────────────────────────────
         // Cast from the SIDE EDGES of the player (not center) so the ray never

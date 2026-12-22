@@ -57,6 +57,14 @@ public class RacePlayer : MonoBehaviour
         StartCoroutine(FadeAndDisable());
     }
 
+    /// Kris 00:25: an eliminated human who picks ПРИЗРАК comes back (inactive after the fade) as a free-flying ghost.
+    public void ReviveAsGhostHost(bool moveTo, Vector3 at)
+    {
+        StopAllCoroutines();
+        if (!gameObject.activeSelf) gameObject.SetActive(true);
+        if (moveTo) Teleport(at);
+    }
+
     IEnumerator FadeAndDisable()
     {
         yield return new WaitForSeconds(GhostFx.DURATION);
@@ -70,7 +78,7 @@ public class RacePlayer : MonoBehaviour
         gameObject.SetActive(true);
         if (TryGetComponent<GhostFx>(out var ghost)) ghost.End();   // opaque again, collider/physics back, halo gone
         hasFinished = false;
-        _hasCheckpoint = false;
+        _hasCheckpoint = false; _cpRem = float.MaxValue;
         Teleport(spawnPoint);
         if (TryGetComponent<CharacterRunner>(out var cr)) cr.ResetPose();
 
@@ -93,11 +101,23 @@ public class RacePlayer : MonoBehaviour
     // Last checkpoint reached this round (falls respawn here, not at the start line).
     Vector3 _checkpoint; bool _hasCheckpoint;
 
-    public void SetCheckpoint(Vector3 p)
+    float _cpRem = float.MaxValue;
+    /// review-2: route order — a checkpoint further from the finish than the current one (falling back through an earlier
+    /// column on a switchback map) is ignored. Distance = bot route graph seconds-to-finish; no graph → latest wins.
+    public bool SetCheckpoint(Vector3 p)
     {
-        // courses now turn back and climb, so "forward" isn't +x: the latest checkpoint touched wins
-        if (_hasCheckpoint && (p - _checkpoint).sqrMagnitude < 0.01f) return;
-        _checkpoint = p; _hasCheckpoint = true;
+        if (_hasCheckpoint && (p - _checkpoint).sqrMagnitude < 0.01f) return true;
+        float r = float.MaxValue;
+        var g = NavGraph.Current;
+        if (g != null) r = g.Remaining((Vector2)p + Vector2.down * 0.5f);
+        if (_hasCheckpoint && r < float.MaxValue && _cpRem < float.MaxValue && r > _cpRem + 0.5f)
+        {
+            if (isHuman) Debug.Log($"[Checkpoint] ignored older {p.x:F1},{p.y:F1} rem={r:F1} > {_cpRem:F1}");
+            return false;
+        }
+        _checkpoint = p; _hasCheckpoint = true; _cpRem = r;
+        if (isHuman) Debug.Log($"[Checkpoint] set {p.x:F1},{p.y:F1} rem={(r < float.MaxValue ? r.ToString("F1") : "-")}");
+        return true;
     }
 
     public void Respawn()
@@ -125,7 +145,7 @@ public class RacePlayer : MonoBehaviour
         if (TryGetComponent<GhostFx>(out var ghost)) ghost.End();   // nobody starts a round translucent
         ClearMotion();
         if (TryGetComponent<PlayerController>(out var rpc)) { rpc.padBonus = 0f; rpc.orbBonus = 0f; rpc.isBoosted = false; }
-        _hasCheckpoint = false;
+        _hasCheckpoint = false; _cpRem = float.MaxValue;
         Teleport(spawnPoint);
         if (TryGetComponent<CharacterRunner>(out var cr)) cr.ResetPose();   // face right, idle — not whatever the last round left
         hasFinished = false;

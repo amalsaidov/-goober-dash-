@@ -57,7 +57,25 @@ public class SpectateHud : MonoBehaviour
         s.Layout();
         s.Refresh();
         if (!s.WatchIndex(0)) { End(true); return; }
-        Debug.Log("[Spectate] begin, watching " + PlayerNameTag.NameOf(s._watch.transform));
+        Debug.Log("[Spectate] begin, watching " + PlayerNameTag.NameOf(s._watch.transform) + (outMode ? " (out)" : ""));
+        // Kris 00:25: remember the last choice (watch vs ghost)
+        if (PlayerPrefs.GetInt(PREF_GHOST, 0) == 1) s.SetGhost(true, false);
+    }
+
+    const string PREF_GHOST = "spec_ghost";
+
+    /// a new round was set up (maybe on a new map): an eliminated ghost moves to the start of it, re-reading floor/ceiling
+    public static void OnRoundReset(Vector3 start)
+    {
+        var s = _inst;
+        if (!Active || !Out || !Ghosting || s == null || s._human == null) return;
+        GhostFly.Stop(s._human.gameObject);
+        s._human.ReviveAsGhostHost(true, start + new Vector3(0f, 1.5f, 0f));
+        Physics2D.SyncTransforms();
+        GhostFly.Begin(s._human.gameObject);
+        CameraFollow.Instance?.SetTarget(s._human.transform);
+        CameraFollow.Instance?.Snap();
+        Debug.Log($"[Spectate] out-ghost moved to round start {start.x:F1},{start.y:F1}");
     }
 
     /// Round changes call End() — an eliminated spectator (Out) keeps watching; force=true for menu / rematch / match over.
@@ -65,10 +83,16 @@ public class SpectateHud : MonoBehaviour
     {
         if (!Active) return;
         if (Out && !force) return;
+        var s = _inst; if (s != null) s._wasOut = Out;
         Active = false; Out = false; Compact = false;
-        var s = _inst; if (s == null) return;
-        if (Ghosting && s._human != null) GhostFly.Stop(s._human.gameObject);
-        Ghosting = false;
+        if (s == null) return;
+        bool wasOut = Out || s._wasOut;
+        if (Ghosting && s._human != null)
+        {
+            GhostFly.Stop(s._human.gameObject);
+            if (wasOut) s._human.gameObject.SetActive(false);   // an eliminated ghost doesn't stay in the world as a body
+        }
+        Ghosting = false; s._wasOut = false;
         if (s._root != null) s._root.SetActive(false);
         var cf = CameraFollow.Instance;
         if (cf != null && s._human != null) { cf.enabled = true; cf.SetTarget(s._human.transform); }
@@ -78,14 +102,27 @@ public class SpectateHud : MonoBehaviour
     }
 
     string _subText = "";
+    bool _wasOut;
 
     /// D4 tabs: СМОТРЕТЬ ↔ ПРИЗРАК
-    void SetGhost(bool on)
+    void SetGhost(bool on) => SetGhost(on, true);
+
+    void SetGhost(bool on, bool save)
     {
-        if (!Active || Out || _human == null || on == Ghosting) return;
+        if (!Active || _human == null || on == Ghosting) return;
         Ghosting = on;
+        if (save) PlayerPrefs.SetInt(PREF_GHOST, on ? 1 : 0);
         if (on)
         {
+            // Kris 00:25: eliminated too — the faded-out hero comes back as a ghost next to the racer you were watching
+            if (Out)
+            {
+                bool gone = !_human.gameObject.activeSelf || (_human.TryGetComponent<GhostFx>(out var gfx) && gfx.Active && !gfx.Free);
+                Vector3 at = _watch != null ? _watch.transform.position + new Vector3(0f, 1.5f, 0f) : _human.transform.position;
+                _human.ReviveAsGhostHost(gone && _watch != null, at);
+                if (_human.TryGetComponent<GhostFx>(out var efx) && efx.Active && !efx.Free) efx.End();   // colliders back → GhostFly reads the body size
+                Physics2D.SyncTransforms();
+            }
             GhostFly.Begin(_human.gameObject);
             CameraFollow.Instance?.SetTarget(_human.transform);
             TouchControlsOverlay.Instance?.SetMoveButtonsVisible(true);
@@ -93,6 +130,7 @@ public class SpectateHud : MonoBehaviour
         else
         {
             GhostFly.Stop(_human.gameObject);
+            if (Out) _human.gameObject.SetActive(false);
             TouchControlsOverlay.Instance?.SetMoveButtonsVisible(false);
             WatchIndex(0);
         }
@@ -114,8 +152,14 @@ public class SpectateHud : MonoBehaviour
         bool bar = !Ghosting;
         if (_barL) _barL.SetActive(bar); if (_barR) _barR.SetActive(bar); if (_barN) _barN.SetActive(bar);
         if (_hint) _hint.gameObject.SetActive(true);
-        if (_tabs) _tabs.SetActive(!Out);
-        if (_homeGo) _homeGo.SetActive(Out);
+        // Kris 00:25: СМОТРЕТЬ / ПРИЗРАК also when out — shown once the result shrank into the top strip
+        if (_tabs) _tabs.SetActive(!Out || Compact);
+        if (_homeGo)
+        {
+            _homeGo.SetActive(Out);
+            // ghost mode shows the move buttons bottom-left → ДОМОЙ sits above them
+            ((RectTransform)_homeGo.transform).anchoredPosition = new Vector2(40f, Out && Ghosting ? 330f : 150f);
+        }
         if (_sub) _sub.gameObject.SetActive(Out && _subText.Length > 0);
         if (_banner) _banner.color = Out ? new Color(1f, 0.42f, 0.52f) : new Color(1f, 0.84f, 0.30f);
     }
@@ -158,7 +202,7 @@ public class SpectateHud : MonoBehaviour
             _outT += Time.unscaledDeltaTime;
             if (_outT >= COMPACT_AT)
             {
-                if (!Compact) { Compact = true; if (_sub) _sub.text = CompactSub(_subText); }
+                if (!Compact) { Compact = true; if (_sub) _sub.text = CompactSub(_subText); Layout(); }
                 ApplyCompact(Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_outT - COMPACT_AT) / COMPACT_DUR)));
             }
         }

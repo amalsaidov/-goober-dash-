@@ -436,6 +436,7 @@ public class RaceManager : MonoBehaviour
 
         FinishFeed.Clear();
         foreach (var p in players) p.ResetForRound();
+        if (players.Count > 0 && players[0] != null) SpectateHud.OnRoundReset(players[0].transform.position);
         UIManager.Instance?.ResetPosition(players.Count);
         UIManager.Instance?.ShowQualified(0, ToKeep(players.Count), IsFinal);
         UIManager.Instance?.UpdateTimer(RoundTime());   // GET READY shows this round's real time (was last round's 1:15 / 0:00)

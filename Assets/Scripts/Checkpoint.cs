@@ -9,6 +9,24 @@ public class Checkpoint : MonoBehaviour
 
     void Awake() => sr = GetComponent<SpriteRenderer>();
 
+    /// review-2: thin 4.5-5 u columns could be cleared by a dash-jump (apex up to ~6.8 u) → the run kept an older respawn.
+    /// Stretch the trigger up to the next ceiling, at least MIN_H tall (map geometry and the spawn raycast untouched).
+    const float MIN_H = 10f;
+    void Start()
+    {
+        var bc = GetComponent<BoxCollider2D>(); if (bc == null) return;
+        Physics2D.SyncTransforms();
+        var b = bc.bounds; float bottom = b.min.y, top = b.max.y;
+        if (b.size.y >= MIN_H) return;
+        int mask = LayerMask.GetMask("Ground"); if (mask == 0) mask = ~0;
+        float newTop = bottom + MIN_H;
+        foreach (var h in Physics2D.RaycastAll(new Vector2(b.center.x, top), Vector2.up, newTop - top, mask))
+            if (h.collider != null && !h.collider.isTrigger && h.distance > 0.01f) { newTop = Mathf.Min(newTop, h.point.y); }
+        float sy = Mathf.Abs(transform.lossyScale.y); if (sy < 1e-4f) return;
+        bc.size = new Vector2(bc.size.x, (newTop - bottom) / sy);
+        bc.offset = new Vector2(bc.offset.x, ((newTop + bottom) * 0.5f - transform.position.y) / sy);
+    }
+
     Vector3 SpawnPos()
     {
         if (_hasSpawn) return _spawn;
@@ -40,7 +58,7 @@ public class Checkpoint : MonoBehaviour
         var rp = other.GetComponent<RacePlayer>() ?? other.GetComponentInParent<RacePlayer>();
         if (rp == null) return;
         if (rp.isHuman && !_heard) { _heard = true; Sfx.Play("checkpoint", 0.8f); }
-        rp.SetCheckpoint(SpawnPos());
+        if (!rp.SetCheckpoint(SpawnPos())) return;   // an older checkpoint (switchback) doesn't move the respawn back
         var pc = other.GetComponent<PlayerController>();
         if (pc != null)
         {
