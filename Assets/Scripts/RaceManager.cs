@@ -742,6 +742,7 @@ public class RaceManager : MonoBehaviour
     public static bool SurvivalOn;
     const float SURVIVAL_TIME = 75f;
     static bool FinalTest => (Application.absoluteURL ?? "").Contains("finaltest=1");
+    static bool BotLog => (Application.absoluteURL ?? "").Contains("botlog=1");
     static bool R2Test => (Application.absoluteURL ?? "").Contains("r2test=1");
     static LevelData _r2Level;
     LevelData _r2RaceMap;
@@ -780,6 +781,10 @@ public class RaceManager : MonoBehaviour
     readonly List<RacePlayer> _survOut = new List<RacePlayer>();
     readonly Dictionary<RacePlayer, Vector4> _sb = new Dictionary<RacePlayer, Vector4>();   // target index, retarget at, jump ready at, skill
     readonly List<BoxCollider2D> _arenaSolids = new List<BoxCollider2D>();
+    readonly List<Collider2D> _arenaHazards = new List<Collider2D>();
+    readonly Dictionary<RacePlayer, Vector2> _sbx = new Dictionary<RacePlayer, Vector2>();   // last x, since (blocked check)
+    readonly Dictionary<RacePlayer, Vector2> _hop = new Dictionary<RacePlayer, Vector2>();   // hazard hop: vx, min until
+    readonly Dictionary<RacePlayer, Vector3> _sbf = new Dictionary<RacePlayer, Vector3>();   // missed-jump memory
 
     static LevelData ArenaLevel()
     {
@@ -809,6 +814,10 @@ public class RaceManager : MonoBehaviour
         if (root != null)
             foreach (var bc in root.GetComponentsInChildren<BoxCollider2D>(true))
                 if (!bc.isTrigger && (bc.name == "Ground" || bc.name == "Platform" || bc.name == "MovingH" || bc.name == "Crumble")) _arenaSolids.Add(bc);
+        _arenaHazards.Clear();
+        if (root != null)
+            foreach (var kz in root.GetComponentsInChildren<KillZone>(true))
+                if (kz.TryGetComponent<Collider2D>(out var kc) && kc.bounds.size.x < 10f) _arenaHazards.Add(kc);
         Debug.Log($"[Survival] arena in, {players.Count} racers, {_arenaSolids.Count} solids, race map={(_arenaRaceMap != null ? _arenaRaceMap.name : "classic")}");
     }
 
@@ -818,7 +827,7 @@ public class RaceManager : MonoBehaviour
         _arenaOn = false; SurvivalOn = false;
         CustomMapRace.Apply(_arenaRaceMap);
         _arenaRaceMap = null;
-        _sb.Clear(); _arenaSolids.Clear();
+        _sb.Clear(); _sbx.Clear(); _hop.Clear(); _sbf.Clear(); _arenaSolids.Clear(); _arenaHazards.Clear();
         Debug.Log("[Survival] arena out");
     }
 
@@ -832,7 +841,7 @@ public class RaceManager : MonoBehaviour
         if (p.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = Vector2.zero;
         p.Eliminate();
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-        Debug.Log($"[Survival] out {p.name}, {players.Count} left");
+        Debug.Log($"[Survival] out {p.name} at y={p.transform.position.y:F1} lava={RisingHazard.SurvivalLevel:F1} t={Time.timeSinceLevelLoad:F1}, {players.Count} left");
         if (!p.isHuman && players.Count > 1)
             UIManager.Instance?.ShowMessage((ru ? $"{PlayerNameTag.NameOf(p.transform)} выбыл!  Осталось {players.Count}" : $"{PlayerNameTag.NameOf(p.transform)} is out!  {players.Count} left"), new Color(1f, 0.6f, 0.4f), false);
         UIManager.Instance?.UpdatePlayerCount(players.Count);
@@ -909,7 +918,32 @@ public class RaceManager : MonoBehaviour
         }
     }
 
-    /// Survival bots: climb away from the lava from tier to tier (jump from beside a ledge, never from under it).
+    bool Guarded(BoxCollider2D c)
+    {
+        var cb = c.bounds;
+        foreach (var hz in _arenaHazards)
+        {
+            if (hz == null || !hz.enabled) continue;
+            var hb = hz.bounds;
+            if (hb.min.y < cb.max.y + 2f && hb.max.y > cb.max.y - 0.2f && hb.max.x > cb.min.x - 2.7f && hb.min.x < cb.max.x + 2.7f) return true;
+        }
+        return false;
+    }
+
+    bool HazardNear(float x, float y)
+    {
+        foreach (var hz in _arenaHazards)
+        {
+            if (hz == null || !hz.enabled) continue;
+            var hb = hz.bounds;
+            if (x > hb.min.x - 0.7f && x < hb.max.x + 0.7f && hb.max.y > y - 0.5f && hb.min.y < y + 2.5f) return true;
+        }
+        return false;
+    }
+
+    /// Survival bots (P1): climb away from the lava tier to tier. Jump from beside a ledge (never from under it),
+    /// hop straight off crumbling tiers before they drop, take a dash-jump (≈6 u) when the tier between is gone,
+    /// climb ahead of the lava instead of waiting for it, and hop over spikes / dodge the saw.
     void SurvivalBot(RacePlayer p, Rigidbody2D rb)
     {
         float now = Time.time;
@@ -917,60 +951,151 @@ public class RaceManager : MonoBehaviour
         Vector2 feet = col != null ? new Vector2(col.bounds.center.x, col.bounds.min.y) : rb.position;
         float lava = RisingHazard.SurvivalLevel;
         float g = Mathf.Abs(Physics2D.gravity.y) * Mathf.Max(0.1f, rb.gravityScale);
-        bool grounded = Mathf.Abs(rb.linearVelocity.y) < 0.05f;
-        if (!_sb.TryGetValue(p, out var s)) s = new Vector4(-1, 0, 0, Random.Range(0.55f, 1f));
+        if (!_sb.TryGetValue(p, out var s)) s = new Vector4(-1, 0, 0, Random.Range(0.6f, 1f));
+        // what are we standing on?
+        BoxCollider2D sup = null;
+        if (Mathf.Abs(rb.linearVelocity.y) < 0.6f)
+            foreach (var c in _arenaSolids)
+            {
+                if (c == null || !c.enabled || !c.gameObject.activeInHierarchy) continue;
+                var cb = c.bounds;
+                if (Mathf.Abs(feet.y - cb.max.y) < 0.2f && feet.x > cb.min.x - 0.25f && feet.x < cb.max.x + 0.25f) { sup = c; break; }
+            }
+        bool grounded = (sup != null && Mathf.Abs(rb.linearVelocity.y) < 0.3f) || Mathf.Abs(rb.linearVelocity.y) < 0.05f;
+        bool onCrumble = grounded && sup != null && sup.name == "Crumble";
+        float maxUp = Mathf.Lerp(5.0f, 6.2f, s.w);   // dash-jump reach (a human gets ≈6-6.8 u)
+        _sbf.TryGetValue(p, out var fail);              // x = target index of the last missed jump, y = penalty until, z = jump time
+        if (fail.z > 0f && grounded && now > fail.z + 0.5f)
+        {   // landed after a jump: missed the ledge we aimed at → avoid it for a while
+            var jt = (int)fail.x >= 0 && (int)fail.x < _arenaSolids.Count ? _arenaSolids[(int)fail.x] : null;
+            fail.z = 0f;
+            if (jt != null && sup != jt) { fail.y = now + 4f; s.y = now; }
+            _sbf[p] = fail;
+        }
         int ti = (int)s.x;
         BoxCollider2D tgt = ti >= 0 && ti < _arenaSolids.Count ? _arenaSolids[ti] : null;
-        bool danger = lava > feet.y - 2.6f;
-        bool bad = tgt == null || !tgt.enabled || !tgt.gameObject.activeInHierarchy || tgt.bounds.max.y < lava + 0.8f;
-        bool reached = tgt != null && Mathf.Abs(feet.y - tgt.bounds.max.y) < 0.3f && feet.x > tgt.bounds.min.x && feet.x < tgt.bounds.max.x;
-        if (bad || now > s.y || (danger && reached && grounded))
-        {   // new target: a ledge above the lava that we can reach (≤ ~3.6 up), higher when the lava is close
+        bool danger = lava > feet.y - 3.4f;   // the lava is about one tier below → move up
+        bool bad = tgt == null || !tgt.enabled || !tgt.gameObject.activeInHierarchy || tgt.bounds.max.y < lava + 0.8f
+                   || (grounded && tgt.bounds.max.y - feet.y > maxUp + 0.2f);   // fell below it: out of reach now
+        bool reached = tgt != null && grounded && sup == tgt;
+        if (bad || now > s.y || (reached && (danger || onCrumble || now > s.y - 0.6f)))
+        {   // new target: a ledge above the lava we can reach; climb ahead of the lava, never step down unless forced
             int best = -1; float bestScore = float.MinValue;
-            for (int i = 0; i < _arenaSolids.Count; i++)
-            {
-                var c = _arenaSolids[i]; if (c == null || !c.enabled || !c.gameObject.activeInHierarchy) continue;
-                float top = c.bounds.max.y;
-                if (top < lava + 1.0f || top > feet.y + 3.6f) continue;
-                float cx = Mathf.Clamp(feet.x, c.bounds.min.x, c.bounds.max.x);
-                float score = (top - feet.y) * (danger ? 2.2f : 0.35f) - Mathf.Abs(cx - feet.x) * 0.18f + Random.Range(0f, 2.4f) * s.w
-                              + (c.name == "Crumble" ? -0.6f : 0f);
-                if (score > bestScore) { bestScore = score; best = i; }
-            }
+            for (int pass = 0; pass < 2 && best < 0; pass++)
+                for (int i = 0; i < _arenaSolids.Count; i++)
+                {
+                    var c = _arenaSolids[i]; if (c == null || !c.enabled || !c.gameObject.activeInHierarchy || c == sup) continue;
+                    float top = c.bounds.max.y, dy = top - feet.y;
+                    if (top < lava + 1.0f || dy > maxUp) continue;
+                    if (c.name != "Ground" && Guarded(c)) continue;   // the saw sweeps over that tier
+                    if (pass == 0 && (dy < 0.5f || c.name == "MovingH")) continue;   // first try: only up, no moving plank over the spikes
+                    // calm: wait on solid ground — crumbling tiers are only stepping stones when the lava comes
+                    if (!danger && !onCrumble && (c.name == "Crumble" || c.name == "MovingH" || dy > 4.4f || dy < 0.5f)) continue;
+                    if (c.name == "MovingH" && !(danger && pass == 1)) continue;   // moving plank: last resort only
+                    float cx = Mathf.Clamp(feet.x, c.bounds.min.x, c.bounds.max.x);
+                    float score = Mathf.Min(dy, 3.5f) * (danger ? 2.4f : 1.1f) - Mathf.Max(0f, dy - 4.2f) * 1.4f   // dash-jumps only when needed
+                                  - Mathf.Abs(cx - feet.x) * 0.22f + Random.Range(0f, 1.6f) * s.w
+                                  + (c.name == "Crumble" ? -0.8f : 0f) + (c.name == "MovingH" ? -0.4f : 0f)
+                                  + ((int)fail.x == i && now < fail.y ? -6f : 0f);
+                    if (score > bestScore) { bestScore = score; best = i; }
+                }
+            if (best < 0 && !danger && sup != null && !onCrumble) best = _arenaSolids.IndexOf(sup);   // stay here
             if (best >= 0) { ti = best; tgt = _arenaSolids[best]; }
-            s.x = ti; s.y = now + Random.Range(1.2f, 3.2f) * (tgt != null && tgt.name == "Crumble" ? 0.5f : 1f);
+            s.x = ti; s.y = now + Random.Range(1.6f, 3.0f);
+            if (onCrumble) s.z = Mathf.Min(s.z, now);   // the tier is about to drop: go now
         }
-        float vx = 0f, vy = rb.linearVelocity.y, spd = 5.2f;
+        float vx = 0f, vy = rb.linearVelocity.y, spd = (danger || onCrumble) ? 6.6f : 5.4f;
         if (tgt != null)
         {
             var b = tgt.bounds;
             float top = b.max.y;
-            float spot = Mathf.Clamp(Mathf.Lerp(b.min.x, b.max.x, 0.5f + 0.3f * Mathf.Sin(now * 0.7f + s.w * 9f)), b.min.x + 0.6f, b.max.x - 0.6f);
+            float spot = Mathf.Clamp(Mathf.Lerp(b.min.x, b.max.x, 0.5f + 0.25f * Mathf.Sin(now * 0.7f + s.w * 9f)), b.min.x + 0.6f, b.max.x - 0.6f);
             if (top > feet.y + 0.5f)
             {   // higher: go beside the ledge, jump, steer onto it once above it
-                bool under = feet.x > b.min.x - 0.35f && feet.x < b.max.x + 0.35f;
-                float edgeL = b.min.x - 0.9f, edgeR = b.max.x + 0.9f;
-                bool leftOk = edgeL > 0.7f, rightOk = edgeR < 29.3f;
-                float ex = (!rightOk || (leftOk && Mathf.Abs(feet.x - edgeL) < Mathf.Abs(feet.x - edgeR))) ? edgeL : edgeR;
+                float hw = col != null ? col.bounds.extents.x : 0.4f;   // our half width: the head must clear the ledge's corner
+                bool under = feet.x > b.min.x - hw - 0.12f && feet.x < b.max.x + hw + 0.12f;
+                float edgeL = b.min.x - hw - 0.4f, edgeR = b.max.x + hw + 0.4f;
+                // the take-off point must be on our own tier (or the floor) — otherwise jump from our tier's nearest end
+                bool leftOk = edgeL > 0.7f && !HazardNear(edgeL, feet.y), rightOk = edgeR < 29.3f && !HazardNear(edgeR, feet.y);
+                if (sup != null && sup.name != "Ground")
+                {
+                    var sb = sup.bounds;
+                    leftOk &= edgeL > sb.min.x - 0.2f && edgeL < sb.max.x + 0.2f;
+                    rightOk &= edgeR > sb.min.x - 0.2f && edgeR < sb.max.x + 0.2f;
+                }
+                float ex;
+                if (leftOk || rightOk) ex = (!rightOk || (leftOk && Mathf.Abs(feet.x - edgeL) < Mathf.Abs(feet.x - edgeR))) ? edgeL : edgeR;
+                else ex = sup != null ? Mathf.Clamp(spot < sup.bounds.center.x ? sup.bounds.min.x + 0.3f : sup.bounds.max.x - 0.3f, sup.bounds.min.x + 0.3f, sup.bounds.max.x - 0.3f)
+                                      : (Mathf.Abs(feet.x - edgeL) < Mathf.Abs(feet.x - edgeR) ? edgeL : edgeR);
+                bool offSide = !under;
                 if (grounded)
                 {
-                    if (under || Mathf.Abs(feet.x - ex) > 1.4f) vx = Mathf.Sign(ex - feet.x) * spd;
+                    // blocked (a bounce pad's side, a wall, another racer) → jump from where we are
+                    if (!_sbx.TryGetValue(p, out var bx) || Mathf.Abs(feet.x - bx.x) > 0.04f) { bx = new Vector2(feet.x, now); _sbx[p] = bx; }
+                    bool blocked = now - bx.y > 0.3f;
+                    bool atSpot = (Mathf.Abs(feet.x - ex) < (onCrumble ? 1.6f : 0.3f) && offSide) || blocked || (onCrumble && offSide)
+                                  || (!(leftOk || rightOk) && Mathf.Abs(feet.x - ex) < 0.6f);
+                    if (!atSpot) vx = Mathf.Sign(ex - feet.x) * spd;
                     else if (now > s.z)
                     {
-                        float h = Mathf.Min(top - feet.y + 1.0f, 4.4f);
-                        if (s.w < 0.7f && Random.value < 0.12f) h *= 0.8f;   // weaker bots sometimes come up short
+                        float dyj = top - feet.y;
+                        float h = Mathf.Min(dyj + (dyj > 4.5f ? 0.8f : 1.2f), maxUp + 0.8f);
+                        if (s.w < 0.7f && Random.value < 0.08f) h *= 0.85f;   // weaker bots sometimes come up short
                         vy = Mathf.Sqrt(2f * g * h);
-                        s.z = now + 0.45f;
-                        vx = Mathf.Sign(spot - feet.x) * spd;
+                        s.z = now + 0.35f;
+                        vx = under ? Mathf.Sign(ex - feet.x) * spd : 0f;   // straight up beside the ledge (no corner clip)
+                        _sbx[p] = new Vector2(feet.x, now + 0.5f);
+                        _sbf[p] = new Vector3(ti, (int)fail.x == ti ? fail.y : 0f, now);
                     }
                 }
-                else vx = feet.y > top + 0.1f ? Mathf.Sign(spot - feet.x) * spd : (under ? Mathf.Sign(ex - feet.x) * spd : Mathf.Sign(spot - feet.x) * spd * 0.35f);
+                else if (feet.y > top - 0.05f) vx = Mathf.Sign(spot - feet.x) * spd;     // above the ledge: steer onto it
+                else vx = under ? Mathf.Sign(ex - feet.x) * spd : 0f;                    // rising: get out from under, else straight up
             }
-            else vx = Mathf.Abs(spot - feet.x) < 0.25f ? 0f : Mathf.Sign(spot - feet.x) * (danger ? spd : spd * 0.7f);
+            else
+            {
+                vx = Mathf.Abs(spot - feet.x) < 0.25f ? 0f : Mathf.Sign(spot - feet.x) * spd * (danger ? 1f : 0.7f);
+                // same level (or lower) across a gap: run-up and leap from our tier's end instead of walking off it
+                if (grounded && sup != null && sup != tgt && sup.name != "Ground" && Mathf.Abs(vx) > 0.1f && !_hop.ContainsKey(p))
+                {
+                    var sb2 = sup.bounds;
+                    float edge = vx > 0f ? sb2.max.x - feet.x : feet.x - sb2.min.x;
+                    bool tgtAhead = vx > 0f ? b.min.x > sb2.max.x - 0.1f : b.max.x < sb2.min.x + 0.1f;
+                    if (tgtAhead && edge < 0.55f)
+                    {
+                        vy = Mathf.Sqrt(2f * g * Mathf.Max(1.8f, top - feet.y + 1.2f));
+                        vx = Mathf.Sign(vx) * 6.6f; _hop[p] = new Vector2(vx, now + 0.15f); s.z = now + 0.3f;
+                    }
+                    else if (tgtAhead) vx = Mathf.Sign(vx) * 6.6f;
+                }
+            }
         }
+        // hazards (centre spikes, saw): hop over at full speed (kept until we land) / back off
+        if (_hop.TryGetValue(p, out var hop))
+        {
+            if (now < hop.y || !grounded) vx = hop.x;
+            if (grounded && now > hop.y) _hop.Remove(p);
+        }
+        else if (Mathf.Abs(vx) > 0.1f)
+            foreach (var hz in _arenaHazards)
+            {
+                if (hz == null || !hz.enabled) continue;
+                var hb = hz.bounds;
+                float ahead = vx > 0f ? hb.min.x - feet.x : feet.x - hb.max.x;
+                bool level = hb.max.y > feet.y - 0.2f && hb.min.y < feet.y + 1.6f;
+                if (!level || ahead < -0.1f || ahead > 1.5f) continue;
+                if (grounded && hb.max.y < feet.y + 1.2f && hb.size.x < 4f)
+                {
+                    vy = Mathf.Max(vy, Mathf.Sqrt(2f * g * 2.4f)); s.z = now + 0.3f;
+                    vx = Mathf.Sign(vx) * 6.6f; _hop[p] = new Vector2(vx, now + 0.15f);
+                    break;
+                }
+                else if (hz.name == "Saw") vx = -vx * 0.5f;
+            }
         rb.linearVelocity = new Vector2(vx, vy);
         if (p.TryGetComponent<RacerBody>(out var body)) { body.ExtVx = 0f; body.IntentVx = vx; }
         _sb[p] = s;
+        if (BotLog && Mathf.FloorToInt(now * 2f) != Mathf.FloorToInt((now - Time.deltaTime) * 2f))
+            Debug.Log($"[SurvBot] {p.name} feet={feet.x:F1},{feet.y:F1} sup={(sup != null ? sup.name + "@" + sup.bounds.max.y.ToString("F1") : "-")} gr={grounded} tgt={(tgt != null ? tgt.name + "@" + tgt.bounds.center.x.ToString("F1") + "," + tgt.bounds.max.y.ToString("F1") : "-")} v={vx:F1},{vy:F1} lava={lava:F1}");
     }
 
     // ── Play Again ───────────────────────────────────────────────────────────

@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 public class GhostFly : MonoBehaviour
 {
     const float SPEED_X = 8f, SPEED_UP = 6.5f, SPEED_DOWN = 6f, SINK = 0.9f, ACCEL = 10f;
-    float _r = 0.4f; Vector2 _off; Vector2 _v; float _floorY = -999f;
+    float _r = 0.4f; Vector2 _off; Vector2 _v; float _floorY = -999f, _ceilY = 999f;
     ContactFilter2D _filter;
     readonly RaycastHit2D[] _hits = new RaycastHit2D[8];
     GhostFx _fx;
@@ -37,12 +37,22 @@ public class GhostFly : MonoBehaviour
             var kc = kz.GetComponent<Collider2D>();
             if (kc != null && kc.bounds.size.x > 20f) gf._floorY = Mathf.Max(gf._floorY, kc.bounds.max.y + 0.6f);
         }
+        // P2: ceiling a few units above the top of the level (no flying off into the sky)
+        float top = -999f;
+        foreach (var c in FindObjectsByType<Collider2D>(FindObjectsSortMode.None))
+        {
+            if (c == null || c.isTrigger || !c.enabled || c.transform.IsChildOf(hero.transform)) continue;
+            if ((mask & (1 << c.gameObject.layer)) == 0) continue;
+            if (c.bounds.size.y > 80f) continue;   // ignore odd giant bounds
+            top = Mathf.Max(top, c.bounds.max.y);
+        }
+        gf._ceilY = top > -900f ? Mathf.Max(top + 4f, hero.transform.position.y + 2f) : 999f;
         if (hero.TryGetComponent<PlayerController>(out var pc)) pc.canControl = false;
         if (!hero.TryGetComponent<GhostFx>(out gf._fx)) gf._fx = hero.AddComponent<GhostFx>();
         gf._fx.BeginFree();
         gf._v = Vector2.zero;
         gf.enabled = true;
-        Debug.Log($"[Ghost] free fly on at {hero.transform.position.x:F1},{hero.transform.position.y:F1} r={gf._r:F2}");
+        Debug.Log($"[Ghost] free fly on at {hero.transform.position.x:F1},{hero.transform.position.y:F1} r={gf._r:F2} ceil={gf._ceilY:F1}");
         return gf;
     }
 
@@ -82,6 +92,7 @@ public class GhostFly : MonoBehaviour
         pos = Step(pos, new Vector2(_v.x * dt, 0f), true);
         pos = Step(pos, new Vector2(0f, _v.y * dt), false);
         if (pos.y < _floorY) { pos.y = _floorY; if (_v.y < 0f) _v.y = 0f; }
+        if (pos.y > _ceilY) { pos.y = _ceilY; if (_v.y > 0f) _v.y = 0f; }
         transform.position = new Vector3(pos.x, pos.y, transform.position.z);
     }
 

@@ -98,16 +98,17 @@ public class CrumblePlatform : MonoBehaviour
     {
         if (_down)
         {
-            if (RaceManager.SurvivalOn) return;   // E3 final: broken tiers stay gone
+            // E3 final: broken tiers come back only after a long while (P1: never-coming-back tiers cut every path up)
+            if (RaceManager.SurvivalOn && _home.y < RisingHazard.SurvivalLevel + 0.5f) return;   // drowned: stays gone
             _t += Time.deltaTime;
-            if (_t >= downTime)
+            if (_t >= (RaceManager.SurvivalOn ? 6.5f : downTime))
             {
                 _down = false; _t = -1f; _col.enabled = true; transform.position = _home;
                 for (int i = 0; i < _srs.Length; i++) _srs[i].color = _base[i];
             }
-            else if (_t > downTime - 0.4f)
+            else if (_t > (RaceManager.SurvivalOn ? 6.5f : downTime) - 0.4f)
             {
-                float a = (_t - (downTime - 0.4f)) / 0.4f;
+                float a = (_t - ((RaceManager.SurvivalOn ? 6.5f : downTime) - 0.4f)) / 0.4f;
                 for (int i = 0; i < _srs.Length; i++) { var c = _base[i]; c.a *= a * 0.6f; _srs[i].color = c; }
             }
             return;
@@ -807,7 +808,7 @@ public class RisingHazard : MonoBehaviour
             {
                 if (_survT == 0f) _level = area.yMin - 0.4f;   // starts just under the floor
                 _survT += Time.deltaTime;
-                if (_survT > 5f) _level = Mathf.Min(area.yMax, _level + speed * (1f + (_survT - 5f) / 35f) * Time.deltaTime);
+                if (_survT > 6f) _level = Mathf.Min(area.yMax, _level + speed * (1f + (_survT - 6f) / 45f) * Time.deltaTime);   // P1: 6 s grace, gentler ramp
                 SurvivalLevel = _level;
                 var alive = srm.GetActivePlayers();
                 var hit = new List<(RacePlayer r, float y)>();

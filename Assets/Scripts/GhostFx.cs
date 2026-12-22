@@ -9,6 +9,7 @@ public class GhostFx : MonoBehaviour
     const float RISE = 1.6f, RISE_T = 2.5f, TINT_T = 0.3f;
     const int   HALO = 7, LOOSE = 4;
     static readonly Color GHOST = new Color(0.85f, 0.92f, 1f, 0.55f);
+    static readonly Color GHOST_FREE = new Color(0.9f, 0.96f, 1f, 0.8f);
     static readonly Color PETAL = new Color(1f, 0.62f, 0.78f, 1f);
     static Sprite _petal;
 
@@ -122,14 +123,19 @@ public class GhostFx : MonoBehaviour
         float t = Time.time - _t0;
 
         // pale blue-white over 0.3 s, then hold at 45 %, fade to 0 over the last 0.3 s
-        float a = GHOST.a;
+        // P2: the free-flying ghost is stronger (more opaque + a wider pulsing glow) so it reads on busy backdrops
+        Color G = Free ? GHOST_FREE : GHOST;
+        float a = G.a;
         if (t > RISE_T && !Free) a *= Mathf.Clamp01(1f - (t - RISE_T) / (DURATION - RISE_T));
-        Color c = t < TINT_T ? Color.Lerp(_from, GHOST, t / TINT_T) : GHOST;
+        Color c = t < TINT_T ? Color.Lerp(_from, G, t / TINT_T) : G;
         if (t >= TINT_T) c.a = a;
         _sr.color = c;
         _aura.sprite = _sr.sprite;   // frozen pose, but keep in step
-        _aura.color = new Color(0.8f, 0.92f, 1f, 0.28f * Mathf.Clamp01(t / TINT_T) * (c.a / GHOST.a));
-        float k = c.a / GHOST.a;   // 0..~2 (starts opaque) → petals follow the ghost
+        float auraA = Free ? 0.46f + 0.12f * Mathf.Sin(t * 3.1f) : 0.28f;
+        _aura.transform.localScale = Vector3.one * (Free ? 1.13f + 0.02f * Mathf.Sin(t * 3.1f) : 1.07f);
+        _aura.color = Free ? new Color(0.62f, 0.9f, 1f, auraA * Mathf.Clamp01(t / TINT_T))
+                           : new Color(0.8f, 0.92f, 1f, auraA * Mathf.Clamp01(t / TINT_T) * (c.a / G.a));
+        float k = c.a / G.a;   // 0..~2 (starts opaque) → petals follow the ghost
         k = Mathf.Clamp01(k);
 
         // float up with an ease-out, gentle sine sway and a slight tilt

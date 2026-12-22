@@ -174,6 +174,8 @@ public class UIManager : MonoBehaviour
         {
             messagePanel.SetActive(true);
             messagePanel.transform.SetAsLastSibling();   // draw on top of menu panels
+            // P3: while the eliminated human spectates, the centre is the big ДОМОЙ button → show toasts below it
+            if (messagePanel.transform is RectTransform mrt) mrt.anchoredPosition = new Vector2(0f, SpectateHud.Out ? -185f : 0f);
         }
         if (messageText)
         {
