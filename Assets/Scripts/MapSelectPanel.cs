@@ -94,7 +94,7 @@ public class MapSelectPanel : MonoBehaviour
         var green = new Color(0.30f, 0.85f, 0.45f); var blue = new Color(0.45f, 0.75f, 1f); var orange = new Color(1f, 0.6f, 0.2f); var red = new Color(1f, 0.35f, 0.35f); var pink = new Color(1f, 0.45f, 0.7f);
 
         var purple = new Color(0.75f, 0.4f, 1f);
-        foreach (var m in DefaultLevels.Parkour())
+        foreach (var m in DefaultLevels.Visible())
         {
             var col = m.diff == MapGen.Diff.Easy ? green : m.diff == MapGen.Diff.Normal ? blue : m.diff == MapGen.Diff.Hard ? red : purple;
             Card(m.level.name, CardTag(m), col, m.level, null);

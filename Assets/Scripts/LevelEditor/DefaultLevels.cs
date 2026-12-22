@@ -250,6 +250,16 @@ public static class DefaultLevels
     }
 
     public struct ParkourMap { public LevelData level; public MapGen.Diff diff; }
+    /// M16b (Kris 05:15): for now ONE map — every round runs on the round-1 map and the menus list only it.
+    /// The other hand maps stay in Parkour() (files kept; review aids ?map=… / ?allmaps=1 still reach them).
+    public static bool OneMap => !(Application.absoluteURL ?? "").Contains("allmaps=1");
+    public static List<ParkourMap> Visible()
+    {
+        var all = Parkour();
+        if (!OneMap) return all;
+        var one = all.FindAll(m => m.level != null && m.level.name == RaceManager.R1MapName);
+        return one.Count > 0 ? one : all;
+    }
     static List<ParkourMap> _parkour;
     /// Long built-in parkour courses (2–4 min), one ladder of difficulty.
     public static List<ParkourMap> Parkour()

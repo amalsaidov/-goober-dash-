@@ -94,7 +94,7 @@ public class NavGraph
 
         foreach (var kz in Object.FindObjectsByType<KillZone>(FindObjectsSortMode.None))
         {
-            if (kz.GetComponent<SawBlade>() != null) continue;   // moving: a timing hazard, not a wall in the graph
+            if (kz.GetComponent<SawBlade>() != null || kz.GetComponentInParent<MovingHazard>() != null) continue;   // moving: a timing hazard, not a wall in the graph
             var kc = kz.GetComponent<Collider2D>();
             if (kc != null && kz.gameObject.activeInHierarchy) _kills.Add(kc.bounds);
         }

@@ -533,7 +533,7 @@ public class RaceManager : MonoBehaviour
         players.RemoveAll(p => p == null);
         // M6: every round of a match has its own map (R1 = the player's pick, R2 = vertical pool, R3 = a race map not yet
         // raced in this match, final = arena). MatchMap() picks once per round from the pool, no repeats within a match.
-        if (round >= 2 && !IsFinal && !_arenaOn && !BotSim.Active && LevelSession.LevelToPlay == null)
+        if (round >= 2 && !IsFinal && !_arenaOn && !BotSim.Active && LevelSession.LevelToPlay == null && !(DefaultLevels.OneMap && !R2Test))
         {
             var want = MatchMap(round);
             if (want != null && !ReferenceEquals(want, CustomMapRace.Current))

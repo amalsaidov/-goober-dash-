@@ -146,7 +146,7 @@ public class CustomMapRace : MonoBehaviour
         {
             if (c == null) continue;
             if (!c.isTrigger && ((1 << c.gameObject.layer) & _groundMask) != 0) return false;   // wall / block
-            if (c.GetComponentInParent<KillZone>() || c.GetComponentInParent<SawBlade>() || c.GetComponentInParent<Enemy>()
+            if (c.GetComponentInParent<KillZone>() || c.GetComponentInParent<SawBlade>() || c.GetComponentInParent<MovingHazard>() || c.GetComponentInParent<Enemy>()
                 || c.GetComponentInParent<CrumblePlatform>() || c.GetComponentInParent<RisingHazard>()) return false;
         }
         if (Physics2D.OverlapBox(new Vector2(x, groundY - 0.3f), new Vector2(0.7f, 0.4f), 0f) is Collider2D d

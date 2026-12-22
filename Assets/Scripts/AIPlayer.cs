@@ -3,6 +3,16 @@ using UnityEngine;
 
 public class AIPlayer : MonoBehaviour
 {
+    // M15c hazard waits: never stand still for more than 3 s in a row (a sweep pattern the check can't find a gap in)
+    float _hzWaitSince = -1f, _hzIgnoreUntil = -1f, _hzLast = -9f;
+    bool HazardWaitOk(float now) => now >= _hzIgnoreUntil;
+    void HazardWait(float now)
+    {
+        if (now - _hzLast > 0.3f) _hzWaitSince = now;
+        _hzLast = now;
+        if (now - _hzWaitSince > 4.5f) { _hzIgnoreUntil = now + 1.2f; _hzWaitSince = now; }
+    }
+
     public float jumpForce = 14f;
     public LayerMask groundLayer;
     [HideInInspector] public bool  canMove  = false;
@@ -242,6 +252,14 @@ public class AIPlayer : MonoBehaviour
                     if (Pusher.Danger(mid, 0.8f, 0.45f) || Pusher.Danger(new Vector2(e.landX, e.to.y + 0.7f), 0.7f, 0.6f))
                     { _navDir = 0; return; }
                 }
+                // M15c: a crusher / saw arm / saw rail about to sweep the jump path or the landing → wait for the gap
+                if (!jumpQueued && MovingHazard.All.Count > 0 && !MovingHazard.AnyInside(feet + Vector2.up * 0.7f) && HazardWaitOk(now))
+                {
+                    float topY = Mathf.Max(e.from.y, e.to.y);
+                    var mid = new Vector2((feet.x + e.landX) * 0.5f, topY + 1.0f);
+                    if (MovingHazard.AnyDanger(mid, 0.9f, 0.55f) || MovingHazard.AnyDanger(new Vector2(e.landX, e.to.y + 0.7f), 0.8f, 0.75f))
+                    { HazardWait(now); _navDir = 0; return; }
+                }
                 if (!jumpQueued && jumpCooldown <= 0f)
                 {
                     bool botch = mistakeChance > 0f && Random.value < mistakeChance * 0.5f;
@@ -260,6 +278,10 @@ public class AIPlayer : MonoBehaviour
             if (!jumpQueued && _navDir != 0 && Pusher.All.Count > 0 && !Pusher.Inside(feet + Vector2.up * 0.7f)
                 && Pusher.Danger(new Vector2(feet.x + _navDir * 1.1f, feet.y + 0.7f), 0.6f, 0.5f))
             { _navDir = 0; return; }
+            // M15c: don't walk under a crusher / into a saw that's about to come through
+            if (!jumpQueued && _navDir != 0 && MovingHazard.All.Count > 0 && !MovingHazard.AnyInside(feet + Vector2.up * 0.7f) && HazardWaitOk(now)
+                && MovingHazard.AnyDanger(new Vector2(feet.x + _navDir * 1.2f, feet.y + 0.7f), 0.7f, 0.6f))
+            { HazardWait(now); _navDir = 0; return; }
             if (!jumpQueued) { MaybeDash(e); MaybeJostle(e); }
         }
         else

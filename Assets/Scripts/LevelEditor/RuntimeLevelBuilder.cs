@@ -442,6 +442,48 @@ public static class RuntimeLevelBuilder
                 if (!interactive) pu.enabled = false;
                 break;
             }
+            case BlockType.Crusher:
+            {
+                go = new GameObject("Crusher"); go.transform.SetParent(parent, false);
+                bool horiz = b.w > b.h; float sg = b.speed < 0f ? -1f : 1f;
+                var cr = go.AddComponent<Crusher>();
+                cr.dir = horiz ? new Vector2(sg, 0f) : new Vector2(0f, sg);
+                float len = horiz ? b.w : b.h;
+                cr.thick = Mathf.Clamp(horiz ? b.h : b.w, 0.8f, 4f);
+                cr.stroke = Mathf.Max(0.6f, len - Crusher.HOUSING - Crusher.DEPTH);
+                cr.period = Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f;
+                cr.phase = b.distance >= 0f && b.distance < 30f ? b.distance : 0f;
+                cr.Init(b.Pos - (Vector3)(cr.dir * (len * 0.5f - Crusher.HOUSING * 0.5f)));
+                if (!interactive) cr.enabled = false;
+                break;
+            }
+            case BlockType.SawArm:
+            {
+                go = new GameObject("SawArm"); go.transform.SetParent(parent, false);
+                go.transform.position = b.Pos;
+                var sa = go.AddComponent<SawArm>();
+                sa.radius = Mathf.Max(0.8f, b.w / 2f);
+                sa.omega = Mathf.Abs(b.speed) > 0.2f ? b.speed : 1.6f;
+                sa.blades = b.distance >= 1f && b.distance <= 3.5f ? Mathf.RoundToInt(b.distance) : 2;
+                sa.Init();
+                if (!interactive) { sa.enabled = false; foreach (var k in go.GetComponentsInChildren<KillZone>()) k.enabled = false; }
+                break;
+            }
+            case BlockType.SawRail:
+            {
+                go = new GameObject("SawRail"); go.transform.SetParent(parent, false);
+                bool horiz = b.w >= b.h;
+                var sr2 = go.AddComponent<SawRail>();
+                Vector2 c0 = b.Pos; float half = (horiz ? b.w : b.h) * 0.5f;
+                sr2.a = horiz ? c0 + Vector2.left * half : c0 + Vector2.down * half;
+                sr2.b = horiz ? c0 + Vector2.right * half : c0 + Vector2.up * half;
+                if (b.speed < 0f) { var t = sr2.a; sr2.a = sr2.b; sr2.b = t; }
+                sr2.period = Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f;
+                sr2.phase = b.distance >= 0f && b.distance < 30f ? b.distance : 0f;
+                sr2.Init();
+                if (!interactive) { sr2.enabled = false; foreach (var k in go.GetComponentsInChildren<KillZone>()) k.enabled = false; }
+                break;
+            }
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -482,7 +524,7 @@ public static class RuntimeLevelBuilder
 
     static Sprite _saw;
     /// Procedural pixel saw blade: red disc with 12 teeth and a dark hub. 1 unit across at scale 1.
-    static Sprite SawSprite
+    public static Sprite SawSprite
     {
         get
         {
@@ -639,6 +681,9 @@ public static class RuntimeLevelBuilder
             case BlockType.Seesaw:   return new Vector2(5f, 0.35f);
             case BlockType.Windmill: return new Vector2(5.2f, 0.45f);
             case BlockType.Pusher:   return new Vector2(4f, 1f);
+            case BlockType.Crusher:  return new Vector2(1.6f, 4.5f);
+            case BlockType.SawArm:   return new Vector2(4.8f, 1f);
+            case BlockType.SawRail:  return new Vector2(6f, 0.3f);
         }
         return new Vector2(2f, 1f);
     }

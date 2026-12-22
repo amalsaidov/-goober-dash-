@@ -181,7 +181,7 @@ public class CommunityMapsController : MonoBehaviour
         // built-in map(s)
         AddSectionHeader("FEATURED");
         var BLUE2 = new Color(0.45f, 0.75f, 1f); var PINK2 = new Color(1f, 0.45f, 0.7f); var RED2 = new Color(1f, 0.35f, 0.35f);
-        foreach (var pm in DefaultLevels.Parkour())
+        foreach (var pm in DefaultLevels.Visible())
         {
             var lv = pm.level; var col = pm.diff == MapGen.Diff.Easy ? GREEN : pm.diff == MapGen.Diff.Normal ? BLUE2 : pm.diff == MapGen.Diff.Hard ? RED2 : PINK2;
             AddRow(lv.name, "Built-in  ·  " + pm.diff, col, col, true, () => lv);
