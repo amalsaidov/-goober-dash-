@@ -103,6 +103,8 @@ public class MainMenuManager : MonoBehaviour
     public static void QuickRace()
     {
         var ui = UIManager.Instance; if (ui == null) return;
+        // M16: once, point PLAY at the new wide round-1 map (it heads the built-in list)
+        if (PlayerPrefs.GetInt("m16_r1map", 0) == 0) { PlayerPrefs.SetInt("m16_r1map", 1); PlayerPrefs.SetString("last_map", RaceManager.R1MapName); }
         LevelData pick = null; string last = PlayerPrefs.GetString("last_map", "");
         foreach (var m in DefaultLevels.Parkour()) { if (pick == null) pick = m.level; if (m.level.name == last) { pick = m.level; break; } }
         if (CustomMapRace.Current != null) pick = CustomMapRace.Current;   // a map picked on the map screen wins

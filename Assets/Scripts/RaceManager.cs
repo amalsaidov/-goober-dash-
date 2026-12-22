@@ -876,9 +876,14 @@ public class RaceManager : MonoBehaviour
     {
         var pool = new List<LevelData>();
         if (r == 2) { var t = Round2Level(); if (t != null) pool.Add(t); }
-        foreach (var m in DefaultLevels.Parkour()) if (m.level != null) pool.Add(m.level);   // R2 falls back to these too
+        foreach (var m in DefaultLevels.Parkour())
+            if (m.level != null && !(r >= 2 && m.level.name == R1MapName)) pool.Add(m.level);   // R2 falls back to these too; the wide R1 map stays in round 1
+        if (pool.Count == 0) foreach (var m in DefaultLevels.Parkour()) if (m.level != null) pool.Add(m.level);
         return pool;
     }
+
+    /// M16: the wide round-1 map (32 → 16), built for the full pack — not reused for the smaller rounds.
+    public const string R1MapName = "Hanami Festival";
 
     static string MapKey(LevelData l) => l == null ? "classic" : l.name;
 

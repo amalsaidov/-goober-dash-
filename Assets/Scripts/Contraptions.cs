@@ -439,6 +439,7 @@ public class Pusher : MonoBehaviour
             {
                 float e = w.Ext(Time.time + t);
                 if (w.Telling(Time.time + t)) e = Mathf.Max(e, 0.15f);
+                if (e < 0.05f) continue;   // M16: a resting head hurts nobody (a floor piston's head sits right in the walking lane)
                 w.Rect(e, out lo, out hi);
                 if (!(p.x + rad < lo.x || p.x - rad > hi.x || p.y + rad < lo.y || p.y - rad > hi.y)) return true;
             }

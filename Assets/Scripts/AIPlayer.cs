@@ -168,9 +168,11 @@ public class AIPlayer : MonoBehaviour
                 _navDir = near != null ? (feet.x < near.x0 ? 1 : feet.x > near.x1 ? -1
                                           : (g.finishX >= feet.x ? 1 : -1)) : (g.finishX >= feet.x ? 1 : -1);
                 // M8: still on the lip just past the edge of a planned drop (box collider holds it, SurfaceAt doesn't) → keep going off
-                if (near != null && near.best != null && near.best.kind == 0
-                    && ((near.best.dir < 0 && feet.x < near.x0 && feet.x > near.x0 - 1.3f) || (near.best.dir > 0 && feet.x > near.x1 && feet.x < near.x1 + 1.3f)))
-                    _navDir = near.best.dir;
+                //      (M16: the edge this bot is actually on — its fork alt — or it flip-flops on the lip of a floating platform)
+                var ne = near != null ? (_altOn == near.id && near.alt != null ? near.alt : near.best) : null;
+                if (ne != null && ne.kind == 0
+                    && ((ne.dir < 0 && feet.x < near.x0 && feet.x > near.x0 - 1.3f) || (ne.dir > 0 && feet.x > near.x1 && feet.x < near.x1 + 1.3f)))
+                    _navDir = ne.dir;
                 if (BotSim.Active && now > _climbDbg) { _climbDbg = now + 2f; Debug.Log($"[OffGraph] {name} feet=({feet.x:F2},{feet.y:F2}) near={(near != null ? $"{near.x0:F1}..{near.x1:F1}@{near.y:F2}" : "-")}"); }
                 return;
             }
