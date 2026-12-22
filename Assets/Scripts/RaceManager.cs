@@ -516,7 +516,7 @@ public class RaceManager : MonoBehaviour
         racing = true; _raceStart = Time.time;
         timer  = RoundTime();
         _best.Clear(); _firstFinishCut = false;
-        finished.Clear(); FinishFeed.Clear(); if (round <= 1) RacerBody.Bonks = RacerBody.Bonked = 0;
+        finished.Clear(); FinishFeed.Clear(); if (round <= 1) { RacerBody.Bonks = RacerBody.Bonked = 0; _resultGranted = false; _outTitle = _outSub = ""; }
         foreach (var p in players) p.OnRaceStart();
         if (SurvivalOn)
         {
@@ -719,10 +719,11 @@ public class RaceManager : MonoBehaviour
     }
 
     /// Title / subtitle / colour of the final result card + stats and coin reward (shared by races and the survival final).
+    bool _resultGranted;   // review-2 R7: one result (stats + coins) per match, even if the out human reaches the final's end
     void MatchResult(bool playerWon, int place, out string title, out string sub, out Color col)
     {
-        GameStats.OnGameOver(playerWon, CharacterRunner.PlayerChoice);
-        GameStats.OnPlace(place);
+        bool first = !_resultGranted; _resultGranted = true;
+        if (first) { GameStats.OnGameOver(playerWon, CharacterRunner.PlayerChoice); GameStats.OnPlace(place); }
         var  loc = LocalizationManager.Instance;
         bool ru  = loc != null && loc.Current == LocalizationManager.Lang.Russian;
         title = playerWon ? (loc?.Get("msg.youwin") ?? "YOU WIN!") : (ru ? "ВЫБЫЛ" : "ELIMINATED");
@@ -730,7 +731,7 @@ public class RaceManager : MonoBehaviour
                           : (SurvivalOn ? (ru ? $"Финал  ·  место #{place}  ·  попробуй ещё!" : $"Final  ·  place #{place}  ·  try again!")
                                         : (ru ? $"Раунд {round}  ·  место #{place}  ·  попробуй ещё!" : $"Round {round}  ·  place #{place}  ·  try again!"));
         if (RacerBody.Bonks + RacerBody.Bonked > 0) sub += ru ? $"\nТолчки: {RacerBody.Bonks} · тебя толкнули: {RacerBody.Bonked}" : $"\nBONKS {RacerBody.Bonks} · BONKED {RacerBody.Bonked}";
-        if (LevelSession.LevelToPlay == null && !BotSim.Active)
+        if (first && LevelSession.LevelToPlay == null && !BotSim.Active)
         {
             string reward = CoinHud.Grant(place, playerWon ? round : round - 1, playerWon);
             if (reward.Length > 0) sub += "\n" + reward;
@@ -911,9 +912,10 @@ public class RaceManager : MonoBehaviour
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         string win = winner != null ? (winner.isHuman ? (ru ? "ТЫ" : "YOU") : PlayerNameTag.NameOf(winner.transform)) : "";
         string title, sub; Color col;
-        if (_survHumanOut || winner == null || !winner.isHuman)
+        bool outEarlier = _survHumanOut || (_resultGranted && _outTitle.Length > 0);   // R7: out in round 1/2 → keep that result
+        if (outEarlier || winner == null || !winner.isHuman)
         {
-            if (!_survHumanOut) MatchResult(false, Mathf.Max(2, ranking.FindIndex(p => p.isHuman) + 1), out _outTitle, out _outSub, out _);
+            if (!outEarlier) MatchResult(false, Mathf.Max(2, ranking.FindIndex(p => p.isHuman) + 1), out _outTitle, out _outSub, out _);
             title = _outTitle; sub = _outSub + (win.Length > 0 ? (ru ? $"\nПобедитель: {win}" : $"\nWinner: {win}") : "");
             col = new Color(0.96f, 0.92f, 0.79f);
         }

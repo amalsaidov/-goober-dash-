@@ -13,13 +13,18 @@ public class SpectateHud : MonoBehaviour
     public static bool Out { get; private set; }
     /// D4: the finished human chose ПРИЗРАК (free-flying ghost) instead of watching.
     public static bool Ghosting { get; private set; }
+    /// review-2 R2: the out banner has shrunk into the compact top strip (after 2.5 s)
+    public static bool Compact { get; private set; }
     static SpectateHud _inst;
 
     RacePlayer _human, _watch;
     GameObject _root;
     Text _banner, _name, _hint, _sub, _tabWatch, _tabGhost, _home;
     GameObject _barL, _barR, _barN, _tabs, _homeGo;
-    float _bannerT;
+    float _bannerT, _outT;
+    static readonly Vector2 BANNER_FULL = new Vector2(0f, -190f), BANNER_SMALL = new Vector2(0f, -165f);
+    static readonly Vector2 SUB_FULL = new Vector2(0f, -300f), SUB_SMALL = new Vector2(0f, -228f);
+    const float COMPACT_AT = 2.5f, COMPACT_DUR = 0.4f, BANNER_SMALL_SCALE = 0.55f;
 
     static SpectateHud Inst()
     {
@@ -47,7 +52,8 @@ public class SpectateHud : MonoBehaviour
         TouchControlsOverlay.Instance?.SetMoveButtonsVisible(false);   // pause stays
         Active = true;
         s._root.SetActive(true);
-        s._bannerT = 0f;
+        s._bannerT = 0f; s._outT = 0f; Compact = false;
+        s.ApplyCompact(0f);
         s.Layout();
         s.Refresh();
         if (!s.WatchIndex(0)) { End(true); return; }
@@ -59,7 +65,7 @@ public class SpectateHud : MonoBehaviour
     {
         if (!Active) return;
         if (Out && !force) return;
-        Active = false; Out = false;
+        Active = false; Out = false; Compact = false;
         var s = _inst; if (s == null) return;
         if (Ghosting && s._human != null) GhostFly.Stop(s._human.gameObject);
         Ghosting = false;
@@ -146,6 +152,16 @@ public class SpectateHud : MonoBehaviour
         }
         // watched racer crossed the line / was removed → jump to the leader still running (camera stays if nobody is)
         if (!Ghosting && (_watch == null || !_watch.gameObject.activeInHierarchy || _watch.hasFinished)) WatchIndex(0);
+        // review-2 R2: out → full result for 2.5 s, then it shrinks into a top strip so the race you watch stays clear
+        if (Out && _outT < COMPACT_AT + COMPACT_DUR)
+        {
+            _outT += Time.unscaledDeltaTime;
+            if (_outT >= COMPACT_AT)
+            {
+                if (!Compact) { Compact = true; if (_sub) _sub.text = CompactSub(_subText); }
+                ApplyCompact(Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_outT - COMPACT_AT) / COMPACT_DUR)));
+            }
+        }
         // banner pops in (overshoot) during its first 0.35 s
         if (_banner != null && _bannerT < 0.35f)
         {
@@ -167,11 +183,35 @@ public class SpectateHud : MonoBehaviour
         _banner.text = Out ? (ru ? "ТЫ ВЫБЫЛ!" : "YOU'RE OUT!") : (L != null ? L.Get("spectate.qualified") : "YOU QUALIFIED!");
         _hint.text = Ghosting ? (ru ? "ты призрак: летай где хочешь, никому не мешаешь" : "you're a ghost: fly anywhere, you can't touch anyone")
                               : (L != null ? L.Get("spectate.hint") : "<  >   switch racer");
-        if (_sub) _sub.text = _subText;
+        if (_sub) _sub.text = Compact ? CompactSub(_subText) : _subText;
         if (_tabWatch) { _tabWatch.text = ru ? "СМОТРЕТЬ" : "WATCH"; _tabWatch.color = Ghosting ? new Color(0.96f, 0.92f, 0.79f, 0.55f) : new Color(1f, 0.84f, 0.30f); }
         if (_tabGhost) { _tabGhost.text = ru ? "ПРИЗРАК" : "GHOST"; _tabGhost.color = Ghosting ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f, 0.55f); }
         if (_home) _home.text = ru ? "ДОМОЙ" : "HOME";
         SetName();
+    }
+
+    void ApplyCompact(float k)
+    {
+        if (_banner != null)
+        {
+            ((RectTransform)_banner.transform).anchoredPosition = Vector2.Lerp(BANNER_FULL, BANNER_SMALL, k);
+            if (_bannerT >= 0.35f || k > 0f) { float sc = Mathf.Lerp(1f, BANNER_SMALL_SCALE, k); _banner.transform.localScale = new Vector3(sc, sc, 1f); }
+        }
+        if (_sub != null)
+        {
+            ((RectTransform)_sub.transform).anchoredPosition = Vector2.Lerp(SUB_FULL, SUB_SMALL, k);
+            _sub.fontSize = Mathf.RoundToInt(Mathf.Lerp(30f, 26f, k));
+        }
+    }
+
+    /// one line for the strip: "Round 1 · place #16 · +10 coins · +20 XP" (drops "try again!" and the bonk stats)
+    static string CompactSub(string full)
+    {
+        if (string.IsNullOrEmpty(full)) return "";
+        var lines = full.Split('\n');
+        string first = lines[0].Replace("  ·  попробуй ещё!", "").Replace("  ·  try again!", "");
+        string last = lines.Length > 1 ? lines[lines.Length - 1] : "";
+        return last.StartsWith("+") ? first + "  ·  " + last : first;
     }
 
     void SetName()
@@ -237,8 +277,10 @@ public class SpectateHud : MonoBehaviour
         MakeButton(_tabWatch.transform.parent.gameObject, () => SetGhost(false));
         MakeButton(_tabGhost.transform.parent.gameObject, () => SetGhost(true));
 
-        // D2 big ДОМОЙ button
-        _home = ChipClone(chip, "SpecHome", new Vector2(0f, -430f), new Vector2(440, 110), 56, _root.transform, 1f);
+        // D2 ДОМОЙ button — review-2 R2: bottom-left corner on the WATCHING bar's row (was centre screen: hid the racer you
+        // watch and the round countdown digit drew over it)
+        _home = ChipClone(chip, "SpecHome", Vector2.zero, new Vector2(300, 88), 44, _root.transform, 0f);
+        { var hrt0 = (RectTransform)_home.transform.parent; hrt0.anchorMin = hrt0.anchorMax = hrt0.pivot = Vector2.zero; hrt0.anchoredPosition = new Vector2(40f, 150f); }
         _home.color = new Color(1f, 0.84f, 0.30f);
         _homeGo = _home.transform.parent.gameObject;
         var himg = _homeGo.GetComponent<Image>(); if (himg != null) himg.color = new Color(0.91f, 0.12f, 0.39f, 1f);

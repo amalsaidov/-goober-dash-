@@ -346,7 +346,9 @@ public static class CoinHud
         bool up = false;
         while (_profile.xp >= XpToNext(_profile.level)) { _profile.xp -= XpToNext(_profile.level); _profile.level++; up = true; }
         Repos.Profile.Save(_profile, _ => { }); RefreshMenu();
-        return $"+{coins} coins  ·  +{xpGain} XP" + (up ? $"  ·  LEVEL {_profile.level}!" : "");
+        bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+        return ru ? $"+{coins} монет  ·  +{xpGain} XP" + (up ? $"  ·  УРОВЕНЬ {_profile.level}!" : "")
+                  : $"+{coins} coins  ·  +{xpGain} XP" + (up ? $"  ·  LEVEL {_profile.level}!" : "");
     }
 
     static void Ensure()

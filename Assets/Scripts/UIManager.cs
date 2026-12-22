@@ -175,7 +175,8 @@ public class UIManager : MonoBehaviour
             messagePanel.SetActive(true);
             messagePanel.transform.SetAsLastSibling();   // draw on top of menu panels
             // P3: while the eliminated human spectates, the centre is the big ДОМОЙ button → show toasts below it
-            if (messagePanel.transform is RectTransform mrt) mrt.anchoredPosition = new Vector2(0f, SpectateHud.Out ? -185f : 0f);
+            // review-2 R2: ДОМОЙ now sits bottom-left and the result shrinks into a top strip → toasts go right under that strip
+            if (messagePanel.transform is RectTransform mrt) mrt.anchoredPosition = new Vector2(0f, SpectateHud.Out ? (SpectateHud.Compact ? 200f : -185f) : 0f);
         }
         if (messageText)
         {
@@ -269,8 +270,28 @@ public class UIManager : MonoBehaviour
         _msgLockUntil = 0f; HideMessage();
         if (endTitleText) { endTitleText.text = title; endTitleText.color = color; }
         if (endSubText)   endSubText.text = sub;
+        LayoutEndCard(sub);
         if (MenuAnimator.Instance) MenuAnimator.Instance.PanelIn(endPanel);
         else endPanel?.SetActive(true);
+    }
+
+    // review-2 R7: 3-4 result lines overflowed the 60 px sub box both ways and covered the title → top-anchored sub under
+    // the divider, title nudged up, font shrinks to fit the space above the buttons
+    Vector2 _endTitlePos = new Vector2(float.NaN, 0f);
+    void LayoutEndCard(string sub)
+    {
+        if (!endSubText || !endTitleText) return;
+        var trt = endTitleText.rectTransform; var srt = endSubText.rectTransform;
+        if (float.IsNaN(_endTitlePos.x)) _endTitlePos = trt.anchoredPosition;
+        int lines = string.IsNullOrEmpty(sub) ? 1 : sub.Split('\n').Length;
+        trt.anchoredPosition = _endTitlePos + new Vector2(0f, lines > 2 ? 30f : 0f);
+        float top = lines > 2 ? 70f : 50f, bottom = -88f;
+        srt.pivot = new Vector2(0.5f, 1f);
+        srt.anchoredPosition = new Vector2(srt.anchoredPosition.x, top);
+        srt.sizeDelta = new Vector2(Mathf.Max(srt.sizeDelta.x, 1000f), top - bottom);
+        endSubText.alignment = TextAnchor.UpperCenter;
+        endSubText.verticalOverflow = VerticalWrapMode.Overflow;
+        endSubText.fontSize = Mathf.Clamp(Mathf.FloorToInt((top - bottom) / (lines * 1.18f)), 24, 38);
     }
 
     public void HideEndScreen()
@@ -325,9 +346,20 @@ public class UIManager : MonoBehaviour
     {
         ResetPosition();
         if (!positionText) return;
-        positionText.text = "\u2013 / " + total;
-        positionText.color = new Color(0.96f, 0.92f, 0.79f);
         positionText.transform.localScale = Vector3.one;
+        if (SpectateHud.Out) { ShowOutChip(); return; }
+        // review-2 R2: no "– / 16" before GO — the chip stays hidden (scale 0; clones of it reset their own scale) until the first place
+        positionText.text = "";
+        positionText.transform.parent.localScale = Vector3.zero;
+    }
+    /// review-2 R2: the eliminated spectator sees a grey OUT / ВЫБЫЛ chip instead of "– / 8"
+    void ShowOutChip()
+    {
+        bool ru = LocalizationManager.Instance?.Current == LocalizationManager.Lang.Russian;
+        positionText.transform.parent.localScale = Vector3.one;
+        positionText.supportRichText = true;
+        positionText.text = ru ? "ВЫБЫЛ" : "OUT";
+        positionText.color = new Color(0.62f, 0.60f, 0.66f);
     }
 
     // ── Qualified chip (Kris C2: "N из M прошли") — under the place chip, same slanted plate ──────────
@@ -464,6 +496,9 @@ public class UIManager : MonoBehaviour
     public void UpdatePosition(int pos, int total, int keep)
     {
         if (!positionText) return;
+        if (SpectateHud.Out) { if (_lastPos != -2) { _lastPos = -2; ShowOutChip(); } return; }
+        positionText.transform.parent.localScale = Vector3.one;
+        if (_lastPos == -2) _lastPos = -1;
         // debounce: two racers side by side made the number flicker every frame
         if (pos != _lastPos && _lastPos > 0)
         {
