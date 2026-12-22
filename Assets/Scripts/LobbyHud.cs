@@ -8,7 +8,7 @@ using UnityEngine.UI;
 /// Built at runtime onto the existing MainMenuPanel so SceneSetup's layout stays the single source of the base menu.
 public class LobbyHud : MonoBehaviour
 {
-    Text _friendsBadge, _modeMap; GameObject _badgeGo;
+    Text _friendsBadge, _modeMap, _modeTitle; GameObject _badgeGo;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -45,7 +45,7 @@ public class LobbyHud : MonoBehaviour
         var crt = RT(card); crt.anchorMin = crt.anchorMax = new Vector2(1, 0); crt.pivot = new Vector2(1, 0); crt.anchoredPosition = new Vector2(-40, 138); crt.sizeDelta = new Vector2(360, 86);
         card.GetComponent<Image>().color = new Color(1, 1, 1, 0);
         Skin(card.transform, "hud_card", new Vector2(420, 92));
-        var m1 = Label(card.transform, "RACE  ·  8 PLAYERS", 20, new Color(1f, 0.82f, 0.25f), TextAnchor.MiddleLeft);
+        var m1 = _modeTitle = Label(card.transform, ModeTitle(), 20, new Color(1f, 0.82f, 0.25f), TextAnchor.MiddleLeft);
         var m1r = RT(m1.gameObject); m1r.anchorMin = m1r.anchorMax = new Vector2(0, 0.5f); m1r.pivot = new Vector2(0, 0.5f); m1r.anchoredPosition = new Vector2(44, 18); m1r.sizeDelta = new Vector2(320, 28);
         _modeMap = Label(card.transform, "", 26, UIKit.Cream, TextAnchor.MiddleLeft);
         var m2r = RT(_modeMap.gameObject); m2r.anchorMin = m2r.anchorMax = new Vector2(0, 0.5f); m2r.pivot = new Vector2(0, 0.5f); m2r.anchoredPosition = new Vector2(40, -16); m2r.sizeDelta = new Vector2(320, 34);
@@ -59,7 +59,18 @@ public class LobbyHud : MonoBehaviour
         Refresh();
     }
 
-    void OnEnable() { if (_modeMap != null) Refresh(); }
+    void OnEnable() { if (_modeMap != null) Refresh(); LocalizationManager.OnLanguageChanged += OnLang; }
+    void OnDisable() { LocalizationManager.OnLanguageChanged -= OnLang; }
+    void OnLang() { if (_modeMap != null) Refresh(); }
+
+    /// "RACE · 16 PLAYERS" from the racers that actually exist in the scene (eliminated ones are only disabled).
+    static string ModeTitle()
+    {
+        int n = FindObjectsByType<RacePlayer>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+        if (n < 2) n = 16;
+        var fmt = LocalizationManager.Instance?.Get("lobby.mode.fmt") ?? LocalizationManager.Default("lobby.mode.fmt");
+        return string.Format(fmt, n);
+    }
 
     /// ?screen=settings|heroes|friends|maps|records|multi opens that screen on load (UI review screenshots).
     static System.Collections.IEnumerator RaceLink(UIManager ui)
@@ -221,6 +232,7 @@ public class LobbyHud : MonoBehaviour
     void Refresh()
     {
         try { CoinHud.RefreshMenu(); } catch { }
+        if (_modeTitle != null) _modeTitle.text = ModeTitle();
         var cur = CustomMapRace.Current;
         _modeMap.text = (cur != null ? cur.name : "Choose a map").ToUpperInvariant();
         int n = FriendsPanel.Friends().Count;

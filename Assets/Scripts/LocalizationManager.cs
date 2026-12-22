@@ -157,7 +157,11 @@ public class LocalizationManager : MonoBehaviour
         { "lobby.players.fmt",   new[] { "Players: {0} / 16",
                                           "\u0418\u0433\u0440\u043e\u043a\u0438: {0} / 16" }},
 
+        { "lobby.mode.fmt",      new[] { "RACE  \u00b7  {0} PLAYERS", "ГОНКА  \u00b7  {0} ИГРОКОВ" }},
+
         // ── HUD ───────────────────────────────────────────────────────────
+        { "hud.qualified.fmt",   new[] { "{0} / {1} QUALIFIED", "ПРОШЛИ {0} из {1}" }},
+        { "hud.final.rule",      new[] { "FINAL \u00b7 first wins", "ФИНАЛ \u00b7 кто первый" }},
         { "hud.getready",        new[] { "GET READY!",     "ПРИГОТОВЬСЯ!" }},
         { "hud.round",           new[] { "Round ",         "Раунд " }},
         { "hud.players.fmt",     new[] { "Players: {0}",   "\u0418\u0433\u0440\u043e\u043a\u0438: {0}" }},

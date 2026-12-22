@@ -15,6 +15,7 @@ public class RaceManager : MonoBehaviour
 
     /// E1 (Kris 14:32): each round half the field qualifies — 16→8, 8→4 — and the final of 4 is won by the first finisher.
     public static int QualifyCount(int n) => n > 4 ? n / 2 : 1;
+    bool IsFinal => round > 1 && players.Count <= 4;
     int ToKeep(int n) => CaptureMode.ElimTest ? Mathf.Max(1, Mathf.Min(QualifyCount(n), n - 3)) : QualifyCount(n);
 
     private List<RacePlayer> players  = new List<RacePlayer>();
@@ -191,7 +192,8 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
         foreach (var p in players) p.ResetForRound();
-        UIManager.Instance?.ResetPosition();
+        UIManager.Instance?.ResetPosition(players.Count);
+        UIManager.Instance?.ShowQualified(0, ToKeep(players.Count), IsFinal);
         SakuraCoin.ResetAll();
         CoinHud.ResetRace();
 
@@ -308,6 +310,7 @@ public class RaceManager : MonoBehaviour
             if (hum != null && !hum.hasFinished)
                 UIManager.Instance?.ShowMessage((LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? "ОСТАЛОСЬ 25 СЕК!" : "25 SECONDS LEFT!", new Color(1f, 0.35f, 0.35f), true);
         }
+        UIManager.Instance?.ShowQualified(finished.Count, toAdvance, IsFinal);
         if (finished.Count >= toAdvance)
             StartCoroutine(EndRound());
     }

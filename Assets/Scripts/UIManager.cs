@@ -309,9 +309,61 @@ public class UIManager : MonoBehaviour
 
     // ── Position ───────────────────────────────────────────────────────────
 
-    static readonly string[] suffixes = { "", "st", "nd", "rd", "th", "th", "th", "th", "th" };
+    /// English ordinal suffix for any n: 1st 2nd 3rd 4th … 11th 12th 13th … 21st 22nd …
+    public static string Ordinal(int n)
+    {
+        int h = n % 100;
+        if (h >= 11 && h <= 13) return "th";
+        switch (n % 10) { case 1: return "st"; case 2: return "nd"; case 3: return "rd"; default: return "th"; }
+    }
     int _pendPos = -1; float _pendT;
     public void ResetPosition() { _lastPos = -1; _lastPosTotal = -1; _lastKeep = -1; _pendPos = -1; }
+    /// Before GO: no place yet → "– / N" in cream (was: last round's "1st" / "4th/16" stayed up through the countdown).
+    public void ResetPosition(int total)
+    {
+        ResetPosition();
+        if (!positionText) return;
+        positionText.text = "\u2013 / " + total;
+        positionText.color = new Color(0.96f, 0.92f, 0.79f);
+        positionText.transform.localScale = Vector3.one;
+    }
+
+    // ── Qualified chip (Kris C2: "N из M прошли") — under the place chip, same slanted plate ──────────
+    Text _qualText; string _qualLast; Coroutine _qualPulse;
+    Text QualChip()
+    {
+        if (_qualText != null) return _qualText;
+        if (!positionText) return null;
+        var src = positionText.transform.parent;               // Pos_HBg (already skinned by PanelSkin)
+        var go = Instantiate(src.gameObject, src.parent, false); go.name = "Qual_HBg";
+        var rt = (RectTransform)go.transform; var srt = (RectTransform)src;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1);
+        rt.anchoredPosition = new Vector2(srt.anchoredPosition.x, srt.anchoredPosition.y - srt.sizeDelta.y - 6f);
+        rt.sizeDelta = new Vector2(330, 58);
+        _qualText = go.GetComponentInChildren<Text>(true); _qualText.gameObject.name = "Qual";
+        _qualText.fontSize = 26; _qualText.text = ""; go.transform.localScale = Vector3.one;
+        return _qualText;
+    }
+    /// done finishers of keep places; final = last round (first one over the line wins).
+    public void ShowQualified(int done, int keep, bool final)
+    {
+        var t = QualChip(); if (t == null) return;
+        var L = LocalizationManager.Instance;
+        string s = final ? (L != null ? L.Get("hud.final.rule") : "FINAL \u00b7 first wins")
+                         : string.Format(L != null ? L.Get("hud.qualified.fmt") : "{0} / {1} QUALIFIED", Mathf.Min(done, keep), keep);
+        bool full = !final && done >= keep;
+        t.color = full ? new Color(0.45f, 0.95f, 0.5f) : final ? new Color(1f, 0.85f, 0.25f) : new Color(0.96f, 0.92f, 0.79f);
+        if (s == _qualLast) return;
+        bool pulse = _qualLast != null && done > 0;
+        _qualLast = s; t.text = s;
+        if (pulse && isActiveAndEnabled) { if (_qualPulse != null) StopCoroutine(_qualPulse); _qualPulse = StartCoroutine(PulseQual(t.transform.parent)); }
+    }
+    IEnumerator PulseQual(Transform t)
+    {
+        float d = 0f;
+        while (d < 0.2f) { d += Time.unscaledDeltaTime; float k = Mathf.Lerp(1.15f, 1f, d / 0.2f); t.localScale = new Vector3(k, k, 1f); yield return null; }
+        t.localScale = Vector3.one; _qualPulse = null;
+    }
     public void UpdatePosition(int pos, int total) => UpdatePosition(pos, total, total);
     /// keep = how many advance this round: outside the cut the chip is red, inside green-ish/gold.
     public void UpdatePosition(int pos, int total, int keep)
@@ -327,7 +379,9 @@ public class UIManager : MonoBehaviour
         bool up = _lastPos > 0 && pos < _lastPos;
         _lastPos = pos; _lastPosTotal = total; _lastKeep = keep; _pendPos = -1;
         bool isRussian = LocalizationManager.Instance?.Current == LocalizationManager.Lang.Russian;
-        string suf = (!isRussian && pos < suffixes.Length) ? suffixes[pos] : "";
+        // suffix a size smaller so "16th / 16" still fits the place chip
+        string suf = isRussian ? "" : "<size=" + Mathf.RoundToInt(positionText.fontSize * 0.62f) + ">" + Ordinal(pos) + "</size>";
+        positionText.supportRichText = true;
         positionText.text = pos + suf + " / " + total;
         bool outOfCut = keep < total && pos > keep;
         positionText.color = outOfCut ? new Color(1f, 0.32f, 0.32f) :
