@@ -344,9 +344,48 @@ public class RaceManager : MonoBehaviour
         foreach (var p in players)
         {
             if (p == null || !p.isActiveAndEnabled) continue;
+            if (_gateRun)
+            {   // M7 start zone: the human runs free, bots jog off the deck into the pen and line up behind the gate
+                if (!p.isHuman && p.TryGetComponent<Rigidbody2D>(out var grb)) GateRun(p, grb);
+                continue;
+            }
             if (p.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y));
             if (p.TryGetComponent<RacerBody>(out var b)) { b.ExtVx = 0f; b.IntentVx = 0f; }
         }
+    }
+
+    // ── M7 start zone: deck → pen → gate ─────────────────────────────
+    bool _gateRun;
+    readonly Dictionary<RacePlayer, Vector2> _gateGo = new Dictionary<RacePlayer, Vector2>();   // x target in the pen, jog speed
+
+    /// After the flyover on a map with a StartGate: the human gets control, every bot gets a spot in the pen
+    /// (front bots nearest the gate), so the whole pack gathers during GET READY 3-2-1 and bursts out on GO.
+    void BeginGateRun()
+    {
+        _gateRun = false; _gateGo.Clear();
+        if (SurvivalOn || BotSim.Active || !StartGate.Any) return;
+        float gx = float.MaxValue;
+        foreach (var g in StartGate.All) if (g != null) gx = Mathf.Min(gx, g.MinX);
+        var bots = players.FindAll(p => p != null && p.isActiveAndEnabled && !p.isHuman);
+        bots.Sort((a, b) => b.transform.position.x.CompareTo(a.transform.position.x));
+        for (int i = 0; i < bots.Count; i++)
+            _gateGo[bots[i]] = new Vector2(gx - 0.55f - 0.34f * i - Random.Range(0f, 0.08f), Random.Range(5.4f, 7.2f));
+        var h = players.Find(p => p != null && p.isHuman && p.isActiveAndEnabled);
+        if (h != null && h.TryGetComponent<PlayerController>(out var pc)) pc.canControl = true;
+        _gateRun = true;
+        Debug.Log($"[StartZone] gate x={gx:F1}: {bots.Count} bots jog into the pen, human free");
+    }
+
+    void GateRun(RacePlayer p, Rigidbody2D rb)
+    {
+        float vx = 0f;
+        if (_gateGo.TryGetValue(p, out var g))
+        {
+            float dx = g.x - rb.position.x;
+            if (Mathf.Abs(dx) > 0.12f) vx = Mathf.Sign(dx) * Mathf.Min(g.y, Mathf.Abs(dx) * 6f + 0.5f);
+        }
+        rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
+        if (p.TryGetComponent<RacerBody>(out var b)) { b.ExtVx = 0f; b.IntentVx = vx; }
     }
 
     /// Hub bots: stroll to a random spot on the plaza, pause, hop now and then (no NavGraph needed).
@@ -423,7 +462,7 @@ public class RaceManager : MonoBehaviour
 
     IEnumerator Countdown()
     {
-        PreStart = true;
+        PreStart = true; _gateRun = false;
         SpectateHud.End();
         players.RemoveAll(p => p == null);
         // M6: every round of a match has its own map (R1 = the player's pick, R2 = vertical pool, R3 = a race map not yet
@@ -482,8 +521,9 @@ public class RaceManager : MonoBehaviour
         }
         else yield return new WaitForSeconds(0.5f);
 
+        BeginGateRun();   // M7: gather in the pen while GET READY 3-2-1 runs (a bit longer GET READY so the back of the pack arrives)
         UIManager.Instance?.ShowCountdown(LocalizationManager.Instance?.Get("hud.getready") ?? "GET READY!");
-        yield return new WaitForSeconds(0.8f);
+        yield return new WaitForSeconds(_gateRun ? 1.5f : 0.8f);
 
         for (int i = 3; i >= 1; i--)
         {
@@ -491,7 +531,7 @@ public class RaceManager : MonoBehaviour
             yield return new WaitForSeconds(1f);
         }
         UIManager.Instance?.ShowCountdown("GO!"); Sfx.Play("go");
-        PreStart = false;
+        PreStart = false; _gateRun = false;
         StartRace();                                   // move on GO, not 0.6 s after it
         yield return new WaitForSeconds(0.6f);
         UIManager.Instance?.HideCountdown();
@@ -1230,7 +1270,7 @@ public class RaceManager : MonoBehaviour
         racing = false;
         FinishFeed.Clear();
         StopAllCoroutines();
-        PreStart = false;
+        PreStart = false; _gateRun = false;
         if (Gathering) EndGathering();
         if (_hubOn) LeaveHub();   // quit / restart mid-hub: race map + theme back
         if (_arenaOn) LeaveArena();   // E3: survival arena → race map back

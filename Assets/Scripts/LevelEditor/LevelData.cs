@@ -28,7 +28,8 @@ public enum BlockType
     Zipline = 15,     // cable over the block's diagonal: high end top-left → low end bottom-right (speed < 0: mirrored)
     Shield = 16,      // power-up orb: absorbs one spike/saw hit
     Boost = 17,       // power-up orb: 2.5 s of extra run speed
-    Flood = 18        // rising water/lava over the block area (speed = rise u/s; distance >= 1: lava, else water)
+    Flood = 18,       // rising water/lava over the block area (speed = rise u/s; distance >= 1: lava, else water)
+    Gate = 19         // M7 start-zone gate: holds the pen during GET READY 3-2-1, lifts on GO (StartGate)
 }
 
 /// <summary>

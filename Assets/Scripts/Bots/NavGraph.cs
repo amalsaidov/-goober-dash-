@@ -41,6 +41,7 @@ public class NavGraph
             var h = _buf[i];
             if (h == null || h == ignoreA || h == ignoreB || h.isTrigger) continue;
             if (h.GetComponentInParent<RacePlayer>() != null) continue;
+            if (h.GetComponent<StartGate>() != null) continue;   // M7: closed during the build, open at GO
             return true;
         }
         return false;
@@ -103,6 +104,7 @@ public class NavGraph
             if (c.isTrigger || !c.enabled || !c.gameObject.activeInHierarchy) continue;
             if (((1 << c.gameObject.layer) & _groundMask) == 0) continue;
             if (c.GetComponentInParent<RacePlayer>() != null) continue;
+            if (c.GetComponent<StartGate>() != null) continue;
             var bb = c.bounds;
             if (bb.size.x < 0.6f) continue;                         // too thin to stand on
             var s = new Surface { id = surfaces.Count, x0 = bb.min.x + halfW * 0.6f, x1 = bb.max.x - halfW * 0.6f, y = bb.max.y, col = c };

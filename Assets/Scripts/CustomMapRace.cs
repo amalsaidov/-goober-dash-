@@ -58,6 +58,8 @@ public class CustomMapRace : MonoBehaviour
         RuntimeLevelBuilder.Build(level, true, "CustomTrack");
         System.Array.Sort(racers, (a, b) => a.isHuman.CompareTo(b.isHuman));
         Vector3 s = level.StartPos;
+        // M7: a map with a start-zone gate spawns everybody across its wide deck (32 racers need ~26 u)
+        _scan = level.blocks.Exists(b => b.Type == BlockType.Gate) ? 32f : SCAN;
         if (!LineUp(racers, s))
         {   // no usable floor found around the start: old pack layout
             int bi = 0;
@@ -75,6 +77,7 @@ public class CustomMapRace : MonoBehaviour
     // if it's short, the line slides forward and then tightens, so nobody starts over a gap.
     const float SPOT_GAP = 0.85f, SPOT_MIN_GAP = 0.4f, SCAN = 8f;
     static int _groundMask;
+    static float _scan = SCAN;
     static float _halfH = 0.7f;
 
     static bool LineUp(RacePlayer[] racers, Vector3 s)
@@ -92,8 +95,8 @@ public class CustomMapRace : MonoBehaviour
         }
         if (!Spot(s.x, s.y, out float y0)) return false;
         float L = s.x, R = s.x;
-        for (float x = s.x - 0.1f; x >= s.x - SCAN; x -= 0.1f) { if (!Spot(x, s.y, out _)) break; L = x; }
-        for (float x = s.x + 0.1f; x <= s.x + SCAN; x += 0.1f) { if (!Spot(x, s.y, out _)) break; R = x; }
+        for (float x = s.x - 0.1f; x >= s.x - _scan; x -= 0.1f) { if (!Spot(x, s.y, out _)) break; L = x; }
+        for (float x = s.x + 0.1f; x <= s.x + _scan; x += 0.1f) { if (!Spot(x, s.y, out _)) break; R = x; }
         int n = racers.Length;
         float gap = SPOT_GAP;
         if (n > 1 && (R - L) < gap * (n - 1)) gap = Mathf.Max(SPOT_MIN_GAP, (R - L) / (n - 1));

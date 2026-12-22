@@ -386,6 +386,16 @@ public static class RuntimeLevelBuilder
                 }
                 break;
             }
+            case BlockType.Gate:
+            {
+                go = Make(parent, b, Color.white, -2);   // behind the gatehouse stone: it lifts up into it on GO
+                go.GetComponent<SpriteRenderer>().sprite = StartGate.GateSprite;
+                go.transform.localScale = new Vector3(b.w, b.h / 4f, 1f);   // gate sprite is 1 x 4 u
+                go.layer = GroundLayer;
+                go.AddComponent<BoxCollider2D>();
+                if (interactive) go.AddComponent<StartGate>();
+                break;
+            }
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -578,6 +588,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Shield:
             case BlockType.Boost:    return new Vector2(1f, 1f);
             case BlockType.Flood:    return new Vector2(8f, 20f);
+            case BlockType.Gate:     return new Vector2(0.7f, 3.8f);
         }
         return new Vector2(2f, 1f);
     }
