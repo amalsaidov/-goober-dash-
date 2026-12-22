@@ -118,7 +118,14 @@ public class RaceManager : MonoBehaviour
         // (Resources/Levels/hub.json) while the other 15 join one by one; then the race map is loaded.
         // Not on rematch / later rounds / BotSim / ?elimtest; ?nolobby=1 skips it.
         bool gather = round <= 1 && !_rematch && !BotSim.Active && !CaptureMode.ElimTest
-                      && !(Application.absoluteURL ?? "").Contains("nolobby=1") && !FinalTest;
+                      && !(Application.absoluteURL ?? "").Contains("nolobby=1") && !FinalTest && !R2Test;
+        if (R2Test && round <= 1)
+        {   // review aid ?r2test=1: straight into round 2 on the vertical map (human + 7 bots)
+            players.RemoveAll(p => p == null);
+            players.Sort((a, b) => b.isHuman.CompareTo(a.isHuman));
+            for (int i = players.Count - 1; i >= 8; i--) { players[i].gameObject.SetActive(false); players.RemoveAt(i); }
+            round = 2;
+        }
         if (FinalTest && round <= 1)
         {   // review aid ?finaltest=1: straight into the 4-player survival final (human + 3 bots)
             players.RemoveAll(p => p == null);
@@ -402,6 +409,15 @@ public class RaceManager : MonoBehaviour
         PreStart = true;
         SpectateHud.End();
         players.RemoveAll(p => p == null);
+        // F2: round 2 (8 → 4) races the hand-made vertical map (Resources/Levels/round2_tower.json)
+        if (round == 2 && !IsFinal && !_r2On && !_arenaOn && !BotSim.Active && LevelSession.LevelToPlay == null)
+        {
+            UIManager.Instance?.ShowLoading();
+            yield return null;
+            EnterRound2();
+            yield return new WaitForSecondsRealtime(0.6f);
+            UIManager.Instance?.HideLoading();
+        }
         // E3: the final of 4 is a survival match in the hand-made crater arena (Resources/Levels/final_arena.json)
         if (IsFinal && !_arenaOn && !BotSim.Active)
         {
@@ -436,7 +452,7 @@ public class RaceManager : MonoBehaviour
 
         // flyover only on the first round of a new map (not every round / rematch); skippable
         object mapKey = (object)(CustomMapRace.Current ?? LevelSession.LevelToPlay) ?? "classic";
-        if (round <= 1 && !BotSim.Active && !ReferenceEquals(mapKey, _flownMap))
+        if ((round <= 1 || _r2On) && !BotSim.Active && !ReferenceEquals(mapKey, _flownMap))
         {
             _flownMap = mapKey;
             yield return StartCoroutine(Flyover());
@@ -726,6 +742,37 @@ public class RaceManager : MonoBehaviour
     public static bool SurvivalOn;
     const float SURVIVAL_TIME = 75f;
     static bool FinalTest => (Application.absoluteURL ?? "").Contains("finaltest=1");
+    static bool R2Test => (Application.absoluteURL ?? "").Contains("r2test=1");
+    static LevelData _r2Level;
+    LevelData _r2RaceMap;
+    bool _r2On;
+
+    static LevelData Round2Level()
+    {
+        if (_r2Level != null) return _r2Level;
+        var ta = Resources.Load<TextAsset>("Levels/round2_tower");
+        if (ta == null) { Debug.LogWarning("[Round2] Levels/round2_tower missing"); return null; }
+        _r2Level = JsonUtility.FromJson<LevelData>(ta.text);
+        return _r2Level;
+    }
+
+    void EnterRound2()
+    {
+        var lvl = Round2Level(); if (lvl == null) return;
+        _r2RaceMap = CustomMapRace.Current;
+        CustomMapRace.Apply(lvl);
+        _r2On = true;
+        Debug.Log($"[Round2] tower in, {players.Count} racers, race map={(_r2RaceMap != null ? _r2RaceMap.name : "classic")}");
+    }
+
+    void LeaveRound2()
+    {
+        if (!_r2On) return;
+        _r2On = false;
+        CustomMapRace.Apply(_r2RaceMap);
+        _r2RaceMap = null;
+        Debug.Log("[Round2] tower out");
+    }
     static bool PodiumTest => (Application.absoluteURL ?? "").Contains("podiumtest=1");
     static LevelData _arenaLevel;
     LevelData _arenaRaceMap;
@@ -746,7 +793,8 @@ public class RaceManager : MonoBehaviour
     void EnterArena()
     {
         var lvl = ArenaLevel(); if (lvl == null) return;
-        _arenaRaceMap = CustomMapRace.Current;
+        _arenaRaceMap = _r2On ? _r2RaceMap : CustomMapRace.Current;   // after the final: the player's own map, not round 2's
+        _r2On = false; _r2RaceMap = null;
         CustomMapRace.Apply(lvl);
         NavGraph.Current = null;
         _arenaOn = true; SurvivalOn = true; _survEnding = false;
@@ -967,6 +1015,7 @@ public class RaceManager : MonoBehaviour
         if (Gathering) EndGathering();
         if (_hubOn) LeaveHub();   // quit / restart mid-hub: race map + theme back
         if (_arenaOn) LeaveArena();   // E3: survival arena → race map back
+        if (_r2On) LeaveRound2();     // F2: round-2 tower → race map back
         PodiumHud.Close();
         UIManager.Instance?.HideLoading();
         SpectateHud.End();
