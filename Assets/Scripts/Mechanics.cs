@@ -316,6 +316,8 @@ public static class CoinHud
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f);
         rt.anchoredPosition = new Vector2(0, -96); rt.sizeDelta = new Vector2(170, 64);
         var bg = _chip.AddComponent<UnityEngine.UI.Image>(); bg.color = new Color(0.08f, 0.06f, 0.16f, 0.7f);
+        var chipTex = Resources.Load<Texture2D>("UI/hud_chip_sm");   // slanted lobby chip, like the round/timer pills
+        if (chipTex != null) { bg.sprite = Sprite.Create(chipTex, new Rect(0, 0, chipTex.width, chipTex.height), new Vector2(0.5f, 0.5f), 100f); bg.color = Color.white; }
         var ic = new GameObject("ic"); ic.transform.SetParent(_chip.transform, false);
         var irt = ic.AddComponent<RectTransform>(); irt.anchorMin = irt.anchorMax = new Vector2(0, 0.5f); irt.anchoredPosition = new Vector2(38, 0); irt.sizeDelta = new Vector2(48, 48);
         ic.AddComponent<UnityEngine.UI.Image>().sprite = SakuraCoin.CoinSprite;
@@ -323,7 +325,7 @@ public static class CoinHud
         var lrt = lt.AddComponent<RectTransform>(); lrt.anchorMin = new Vector2(0, 0); lrt.anchorMax = new Vector2(1, 1); lrt.offsetMin = new Vector2(70, 0); lrt.offsetMax = new Vector2(-10, 0);
         _label = lt.AddComponent<UnityEngine.UI.Text>();
         _label.font = Resources.Load<Font>("Fonts/RussoOne") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        _label.fontSize = 40; _label.alignment = TextAnchor.MiddleLeft; _label.color = new Color(1f, 0.92f, 0.6f);
+        _label.fontSize = 40; _label.fontStyle = FontStyle.Italic; _label.alignment = TextAnchor.MiddleLeft; _label.color = new Color(1f, 0.92f, 0.6f);
         Object.DontDestroyOnLoad(canvasGo);
     }
 
