@@ -62,6 +62,22 @@ public class LobbyHud : MonoBehaviour
     void OnEnable() { if (_modeMap != null) Refresh(); }
 
     /// ?screen=settings|heroes|friends|maps|records|multi opens that screen on load (UI review screenshots).
+    static System.Collections.IEnumerator RaceLink(UIManager ui)
+    {
+        MapSelectPanel.Show();                                   // same path as a player: pick a map card…
+        Button card = null;
+        for (int tries = 0; tries < 40 && card == null; tries++)
+        {
+            yield return new WaitForSeconds(0.25f);
+            foreach (var b in Resources.FindObjectsOfTypeAll<Button>())
+                if (b.name.StartsWith("Card_") && b.gameObject.activeInHierarchy) { card = b; break; }
+        }
+        card?.onClick.Invoke();
+        yield return new WaitForSeconds(0.5f);                   // …then Normal
+        var nb = ui.difficultyPanel != null ? ui.difficultyPanel.transform.Find("DiffBtn_NORMAL")?.GetComponent<Button>() : null;
+        nb?.onClick.Invoke();
+    }
+
     System.Collections.IEnumerator OpenScreenFromUrl()
     {
         var u = Application.absoluteURL ?? "";
@@ -78,6 +94,9 @@ public class LobbyHud : MonoBehaviour
             case "maps": MapSelectPanel.Show(); break;
             case "records": ui?.ShowRecords(); break;
             case "multi": ui?.HideMainMenu(); ui?.ShowLobbyPanel(); break;
+            case "race":   // straight into a Normal race on the first map (HUD review screenshots)
+                if (ui != null) ui.StartCoroutine(RaceLink(ui));   // ui stays active; this panel gets hidden
+                break;
         }
     }
 

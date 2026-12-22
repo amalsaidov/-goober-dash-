@@ -12,6 +12,22 @@ public static class PanelSkin
         var ui = UIManager.Instance; if (ui == null) return;
         foreach (var p in new[] { ui.settingsPanel, ui.recordsPanel, ui.difficultyPanel, ui.lobbyPanel, ui.endPanel, ui.pausePanel })
             Apply(p);
+        SkinHud(ui.hudRoot);
+    }
+
+    /// Race HUD chips (round / timer / players / place): rounded pills → the slanted lobby chip.
+    static void SkinHud(GameObject hud)
+    {
+        if (hud == null) return;
+        var sp = Chip(); if (sp == null) return;
+        foreach (var im in hud.GetComponentsInChildren<Image>(true))
+        {
+            var n = im.gameObject.name;
+            if (n.EndsWith("_HBg")) { im.sprite = sp; im.type = Image.Type.Simple; im.color = Color.white; }
+            else if (n.EndsWith("_HFill")) im.color = new Color(1, 1, 1, 0);
+        }
+        foreach (var tx in hud.GetComponentsInChildren<Text>(true))
+            tx.fontStyle = tx.fontStyle == FontStyle.Bold || tx.fontStyle == FontStyle.BoldAndItalic ? FontStyle.BoldAndItalic : FontStyle.Italic;
     }
 
     static Sprite _chip;
