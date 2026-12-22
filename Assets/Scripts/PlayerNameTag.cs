@@ -73,19 +73,41 @@ public class PlayerNameTag : MonoBehaviour
             foreach (var r in _target.GetComponentsInChildren<SpriteRenderer>())
                 if (r.enabled && r.sprite != null) { _targetR = r; break; }
         float top = _targetR != null ? _targetR.bounds.max.y : _target.position.y + 1f;
-        // count earlier tags whose owners stand close to ours (uses owner positions → stable, no jitter)
-        int stack = 0; int myId = GetInstanceID();
-        Vector3 me = _target.position;
-        foreach (var o in _all)
-        {
-            if (o == this || o._target == null || o.GetInstanceID() > myId) continue;
-            Vector3 d = o._target.position - me;
-            if (Mathf.Abs(d.x) < 1.3f && Mathf.Abs(d.y) < 0.9f) stack++;
-        }
-        transform.position = new Vector3(_target.position.x, top + 0.32f + stack * 0.42f, -0.1f);
+        if (_layoutFrame != Time.frameCount) Layout();
+        transform.position = new Vector3(_target.position.x, top + 0.32f + _row * 0.42f, -0.1f);
         if (_tm != null && string.IsNullOrEmpty(_tm.text) && _target.name == "Player")
         { _tm.text = "YOU"; _tm.color = new Color(1f, 0.45f, 0.70f); }
         if (_shadow != null && _shadow.text != _tm.text) _shadow.text = _tm.text;
+    }
+
+    // Rows for all tags at once (owner positions → stable, no jitter). Left to right, each tag takes the lowest row
+    // not used by a close tag already placed: a start line 0.85 u apart alternates low/high (both readable),
+    // a real pile fans upward as before.
+    static int _layoutFrame = -1;
+    int _row;
+    static readonly System.Collections.Generic.List<PlayerNameTag> _sorted = new System.Collections.Generic.List<PlayerNameTag>();
+    static void Layout()
+    {
+        _layoutFrame = Time.frameCount;
+        _sorted.Clear();
+        foreach (var o in _all) if (o != null && o._target != null) _sorted.Add(o);
+        _sorted.Sort((a, b) => { int c = a._target.position.x.CompareTo(b._target.position.x); return c != 0 ? c : a.GetInstanceID().CompareTo(b.GetInstanceID()); });
+        for (int i = 0; i < _sorted.Count; i++)
+        {
+            var me = _sorted[i]; Vector3 p = me._target.position;
+            int row = 0;
+            for (bool clash = true; clash && row < 8; )
+            {
+                clash = false;
+                for (int j = i - 1; j >= 0; j--)
+                {
+                    var o = _sorted[j]; Vector3 d = o._target.position - p;
+                    if (-d.x >= 1.45f) break;   // sorted by x: everything further left is out of reach
+                    if (Mathf.Abs(d.y) < 0.9f && o._row == row) { clash = true; row++; break; }
+                }
+            }
+            me._row = row;
+        }
     }
 
     public void SetTag(string nickname, Color col)

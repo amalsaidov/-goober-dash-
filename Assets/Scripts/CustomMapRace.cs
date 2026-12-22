@@ -57,12 +57,93 @@ public class CustomMapRace : MonoBehaviour
         RuntimeLevelBuilder.Build(level, true, "CustomTrack");
         System.Array.Sort(racers, (a, b) => a.isHuman.CompareTo(b.isHuman));
         Vector3 s = level.StartPos;
-        // the human stands a body-width behind the bot pack (they're solid to each other now)
-        int bi = 0;
-        for (int i = 0; i < racers.Length; i++)
-            racers[i].SetSpawn(racers[i].isHuman ? s + new Vector3(-1.2f, 0.4f, 0f) : s + new Vector3(0.3f * bi++, 0.4f, 0f));
+        if (!LineUp(racers, s))
+        {   // no usable floor found around the start: old pack layout
+            int bi = 0;
+            for (int i = 0; i < racers.Length; i++)
+                racers[i].SetSpawn(racers[i].isHuman ? s + new Vector3(-1.2f, 0.4f, 0f) : s + new Vector3(0.3f * bi++, 0.4f, 0f));
+        }
         var cam = Camera.main;
         if (cam != null) cam.transform.position = new Vector3(s.x, s.y + 2f, cam.transform.position.z);
+    }
+
+    // ── start line ───────────────────────────────────────────────────
+    // Kris 2026-12-22: all 8 racers spawned in one clump 0.3 u apart (names stacked, couldn't find yourself).
+    // Each racer gets its own spot on the start floor, ~0.85 u apart: the human in front, bots behind.
+    // The usable floor around the start is scanned (ground under the feet, no wall / hazard in the body box);
+    // if it's short, the line slides forward and then tightens, so nobody starts over a gap.
+    const float SPOT_GAP = 0.85f, SPOT_MIN_GAP = 0.4f, SCAN = 8f;
+    static int _groundMask;
+    static float _halfH = 0.7f;
+
+    static bool LineUp(RacePlayer[] racers, Vector3 s)
+    {
+        if (racers.Length == 0) return false;
+        _groundMask = LayerMask.GetMask("Ground");
+        if (_groundMask == 0) return false;
+        Physics2D.SyncTransforms();
+        // body half-height (root centre -> feet) from any active racer
+        _halfH = 0.7f;
+        foreach (var r in racers)
+        {
+            var c = r.GetComponent<Collider2D>();
+            if (c != null && c.enabled && r.gameObject.activeInHierarchy && c.bounds.extents.y > 0.1f) { _halfH = c.bounds.extents.y; break; }
+        }
+        if (!Spot(s.x, s.y, out float y0)) return false;
+        float L = s.x, R = s.x;
+        for (float x = s.x - 0.1f; x >= s.x - SCAN; x -= 0.1f) { if (!Spot(x, s.y, out _)) break; L = x; }
+        for (float x = s.x + 0.1f; x <= s.x + SCAN; x += 0.1f) { if (!Spot(x, s.y, out _)) break; R = x; }
+        int n = racers.Length;
+        float gap = SPOT_GAP;
+        if (n > 1 && (R - L) < gap * (n - 1)) gap = Mathf.Max(SPOT_MIN_GAP, (R - L) / (n - 1));
+        float len = gap * (n - 1);
+        float front = Mathf.Min(Mathf.Max(s.x, L + len), R);   // keep the start spot if the line fits behind it
+
+        // human first (front spot), bots behind in a stable order
+        var order = new List<RacePlayer>(racers);
+        order.Sort((a, b) => a.isHuman != b.isHuman ? (a.isHuman ? -1 : 1) : string.CompareOrdinal(a.name, b.name));
+        for (int i = 0; i < order.Count; i++)
+        {
+            float x = Mathf.Max(L, front - gap * i);
+            if (!Spot(x, s.y, out float gy)) gy = y0;
+            order[i].SetSpawn(new Vector3(x, gy + _halfH + 0.04f, 0f));
+        }
+        Debug.Log($"[StartLine] n={n} floor=[{L:F1},{R:F1}] gap={gap:F2} front={front:F1}");
+        return true;
+    }
+
+    /// Standing spot at x: solid floor within ~1.5 u of the start height, nothing solid or harmful in the body box.
+    static bool Spot(float x, float sy, out float groundY)
+    {
+        groundY = sy;
+        float top = sy + 1.2f;
+        RaycastHit2D hit = default; bool found = false;
+        foreach (var h in Physics2D.RaycastAll(new Vector2(x, top), Vector2.down, 4f, _groundMask))
+        {
+            if (h.collider == null || h.collider.isTrigger) continue;
+            if (h.distance < 0.01f) return false;          // ray starts inside a block (wall / low ceiling)
+            hit = h; found = true; break;
+        }
+        if (!found || Mathf.Abs(hit.point.y - sy) > 1.6f) return false;   // a gap or a different floor level
+        // both feet supported (no half-over-the-edge spots)
+        for (int k = -1; k <= 1; k += 2)
+        {
+            var e = Physics2D.Raycast(new Vector2(x + k * 0.3f, hit.point.y + 0.3f), Vector2.down, 0.6f, _groundMask);
+            if (e.collider == null || e.collider.isTrigger) return false;
+        }
+        groundY = hit.point.y;
+        var centre = new Vector2(x, groundY + _halfH + 0.06f);
+        var size = new Vector2(0.7f, _halfH * 2f - 0.1f);
+        foreach (var c in Physics2D.OverlapBoxAll(centre, size, 0f))
+        {
+            if (c == null) continue;
+            if (!c.isTrigger && ((1 << c.gameObject.layer) & _groundMask) != 0) return false;   // wall / block
+            if (c.GetComponentInParent<KillZone>() || c.GetComponentInParent<SawBlade>() || c.GetComponentInParent<Enemy>()
+                || c.GetComponentInParent<CrumblePlatform>() || c.GetComponentInParent<RisingHazard>()) return false;
+        }
+        if (Physics2D.OverlapBox(new Vector2(x, groundY - 0.3f), new Vector2(0.7f, 0.4f), 0f) is Collider2D d
+            && (d.GetComponentInParent<KillZone>() || d.GetComponentInParent<CrumblePlatform>())) return false;
+        return true;
     }
 
     // ── per-map mood: swap / tint the world backdrop ─────────────────────

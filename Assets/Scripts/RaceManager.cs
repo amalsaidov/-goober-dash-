@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -113,8 +114,73 @@ public class RaceManager : MonoBehaviour
         yield return StartCoroutine(Countdown());
     }
 
+    /// True from the round reset until GO: racers stand on their start spots, facing right, frozen.
+    public static bool PreStart;
+    object _flownMap;   // map the start flyover was last shown for (rematch / later rounds skip it)
+
+    void FixedUpdate()
+    {
+        if (!PreStart) return;
+        // frozen until GO: no sliding, no shove carried over, no hitch (gravity still settles them on the floor)
+        foreach (var p in players)
+        {
+            if (p == null || !p.isActiveAndEnabled) continue;
+            if (p.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y));
+            if (p.TryGetComponent<RacerBody>(out var b)) { b.ExtVx = 0f; b.IntentVx = 0f; }
+        }
+    }
+
+    static bool SkipPressed()
+    {
+        var kb = Keyboard.current; var ms = Mouse.current; var ts = Touchscreen.current;
+        return (kb != null && kb.anyKey.wasPressedThisFrame)
+            || (ms != null && ms.leftButton.wasPressedThisFrame)
+            || (ts != null && ts.primaryTouch.press.wasPressedThisFrame);
+    }
+
+    /// Kris #3: a short camera pass finish → start before the first countdown, so you see where you're going.
+    /// Any key / click / tap skips it.
+    IEnumerator Flyover()
+    {
+        var cf = CameraFollow.Instance; var cam = Camera.main;
+        var fin = FindAnyObjectByType<FinishLine>();
+        var human = players.Find(p => p != null && p.isHuman);
+        if (cf == null || cam == null || fin == null || human == null || cf.target == null) yield break;
+        UIManager.Instance?.HideCountdown();
+        cf.Snap();
+        Vector3 to = cam.transform.position;
+        // frame the finish like the follow camera frames a runner standing there (flag pivot / trigger centre sits high)
+        var fc = fin.GetComponent<Collider2D>();
+        float finFloor = fc != null ? fc.bounds.min.y : fin.transform.position.y - 1f;
+        Vector3 from = new Vector3(fin.transform.position.x, finFloor + 0.7f + cf.offset.y, to.z);
+        to.x = ClampCamX(cam, to.x); from.x = ClampCamX(cam, from.x);
+        if ((from - to).sqrMagnitude < 4f) yield break;   // finish already on screen
+        cf.enabled = false;
+        const float HOLD = 0.4f, PAN = 1.8f;
+        float t = 0f;
+        yield return null;                                 // the tap that started the race doesn't count
+        while (t < HOLD + PAN)
+        {
+            if (SkipPressed()) break;
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - HOLD) / PAN));
+            cam.transform.position = Vector3.Lerp(from, to, k);
+            t += Time.deltaTime;
+            yield return null;
+        }
+        cf.enabled = true; cf.Snap();
+    }
+
+    static float ClampCamX(Camera cam, float x)
+    {
+        if (CameraFollow.WorldMaxX <= CameraFollow.WorldMinX) return x;
+        float half = cam.orthographicSize * cam.aspect;
+        float lo = CameraFollow.WorldMinX + half - 0.5f, hi = CameraFollow.WorldMaxX - half + 0.5f;
+        return lo <= hi ? Mathf.Clamp(x, lo, hi) : (CameraFollow.WorldMinX + CameraFollow.WorldMaxX) * 0.5f;
+    }
+
     IEnumerator Countdown()
     {
+        PreStart = true;
         UIManager.Instance?.ShowRoundText(
             (LocalizationManager.Instance?.Get("hud.round") ?? "Round ") + round);
         UIManager.Instance?.UpdatePlayerCount(players.Count);
@@ -132,7 +198,17 @@ public class RaceManager : MonoBehaviour
             StartCoroutine(NavGraph.BuildAsync(Mathf.Min(anyBot.speed, 7f), Mathf.Abs(Physics2D.gravity.y) * (brb != null ? brb.gravityScale : 3.6f)));
         }
 
-        yield return new WaitForSeconds(0.5f);
+        // flyover only on the first round of a new map (not every round / rematch); skippable
+        object mapKey = (object)(CustomMapRace.Current ?? LevelSession.LevelToPlay) ?? "classic";
+        if (round <= 1 && !BotSim.Active && !ReferenceEquals(mapKey, _flownMap))
+        {
+            _flownMap = mapKey;
+            yield return StartCoroutine(Flyover());
+        }
+        else yield return new WaitForSeconds(0.5f);
+
+        UIManager.Instance?.ShowCountdown(LocalizationManager.Instance?.Get("hud.getready") ?? "GET READY!");
+        yield return new WaitForSeconds(0.8f);
 
         for (int i = 3; i >= 1; i--)
         {
@@ -140,10 +216,10 @@ public class RaceManager : MonoBehaviour
             yield return new WaitForSeconds(1f);
         }
         UIManager.Instance?.ShowCountdown("GO!"); Sfx.Play("go");
+        PreStart = false;
+        StartRace();                                   // move on GO, not 0.6 s after it
         yield return new WaitForSeconds(0.6f);
         UIManager.Instance?.HideCountdown();
-
-        StartRace();
     }
 
     float _raceStart;
@@ -326,12 +402,15 @@ public class RaceManager : MonoBehaviour
         round = 1;
         UIManager.Instance?.HideHUD();     // HUD belongs to the game, not the menu
         UIManager.Instance?.ShowMainMenu();
+        _flownMap = null;   // a race started from the menu again shows the course once more
     }
 
     void ReviveAllPlayers()
     {
         racing = false;
         StopAllCoroutines();
+        PreStart = false;
+        if (CameraFollow.Instance != null) CameraFollow.Instance.enabled = true;   // a flyover cut short by the menu
         players.Clear();
         finished.Clear();
 

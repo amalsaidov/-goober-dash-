@@ -158,6 +158,7 @@ public class LocalizationManager : MonoBehaviour
                                           "\u0418\u0433\u0440\u043e\u043a\u0438: {0} / 8" }},
 
         // ── HUD ───────────────────────────────────────────────────────────
+        { "hud.getready",        new[] { "GET READY!",     "ПРИГОТОВЬСЯ!" }},
         { "hud.round",           new[] { "Round ",         "Раунд " }},
         { "hud.players.fmt",     new[] { "Players: {0}",   "\u0418\u0433\u0440\u043e\u043a\u0438: {0}" }},
 

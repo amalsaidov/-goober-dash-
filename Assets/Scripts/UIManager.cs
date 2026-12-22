@@ -113,18 +113,51 @@ public class UIManager : MonoBehaviour
 
     // ── Countdown ──────────────────────────────────────────────────────────
 
+    // Kris #3: the digit was small and static. Bigger type + a punch-in on every step (1.6x → 1x, ease-out back).
+    Coroutine _cdPunch; int _cdBaseSize;
     public void ShowCountdown(string text)
     {
         if (countdownPanel) countdownPanel.SetActive(true);
         if (countdownText)
         {
-            countdownText.text  = text;
-            countdownText.color = text == "GO!" ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
+            if (_cdBaseSize == 0)
+            {
+                _cdBaseSize = Mathf.Max(countdownText.fontSize, 190);
+                var rt = countdownText.rectTransform; rt.sizeDelta = new Vector2(1600f, 420f);
+                countdownText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                countdownText.verticalOverflow   = VerticalWrapMode.Overflow;
+            }
+            bool go = text == "GO!";
+            bool word = !go && text.Length > 2;                  // GET READY / ПРИГОТОВЬСЯ
+            countdownText.text     = text;
+            countdownText.fontSize = go ? Mathf.RoundToInt(_cdBaseSize * 1.75f) : word ? Mathf.RoundToInt(_cdBaseSize * 0.62f) : Mathf.RoundToInt(_cdBaseSize * 1.4f);
+            countdownText.color    = go ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
+            if (_cdPunch != null) StopCoroutine(_cdPunch);
+            _cdPunch = StartCoroutine(Punch(countdownText.transform, word ? 1.25f : 1.6f, 0.25f));
         }
+    }
+
+    static IEnumerator Punch(Transform t, float from, float dur)
+    {
+        float s = 0f;
+        while (s < dur)
+        {
+            float k = s / dur;
+            // ease-out back: overshoots a little below 1x, settles at 1x
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            float e = 1f + c3 * Mathf.Pow(k - 1f, 3f) + c1 * Mathf.Pow(k - 1f, 2f);
+            float sc = Mathf.LerpUnclamped(from, 1f, e);
+            t.localScale = new Vector3(sc, sc, 1f);
+            s += Time.captureFramerate > 0 ? Time.deltaTime : Time.unscaledDeltaTime;   // real time; capture videos step with the game
+            yield return null;
+        }
+        t.localScale = Vector3.one;
     }
 
     public void HideCountdown()
     {
+        if (_cdPunch != null) { StopCoroutine(_cdPunch); _cdPunch = null; }
+        if (countdownText) countdownText.transform.localScale = Vector3.one;
         if (countdownPanel) countdownPanel.SetActive(false);
     }
 

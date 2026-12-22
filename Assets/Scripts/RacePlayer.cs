@@ -68,6 +68,7 @@ public class RacePlayer : MonoBehaviour
         hasFinished = false;
         _hasCheckpoint = false;
         Teleport(spawnPoint);
+        if (TryGetComponent<CharacterRunner>(out var cr)) cr.ResetPose();
 
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
@@ -119,6 +120,7 @@ public class RacePlayer : MonoBehaviour
         if (TryGetComponent<PlayerController>(out var rpc)) { rpc.padBonus = 0f; rpc.orbBonus = 0f; rpc.isBoosted = false; }
         _hasCheckpoint = false;
         Teleport(spawnPoint);
+        if (TryGetComponent<CharacterRunner>(out var cr)) cr.ResetPose();   // face right, idle — not whatever the last round left
         hasFinished = false;
         if (TryGetComponent<RacerBuffs>(out var buffs)) buffs.Clear();
 

@@ -179,6 +179,17 @@ public class CharacterRunner : MonoBehaviour
     /// show the hurt pose for a moment (dash hit)
     public void Hurt(float seconds) { _hurtT = Mathf.Max(_hurtT, Time.time + seconds); }
 
+    /// Round start / respawn on the start line: face the course (right), drop any half-played air/land/hurt
+    /// sequence so everyone lines up in the idle pose (Kris: racers faced left/right at random, odd poses).
+    public void ResetPose()
+    {
+        _face = 1;
+        _jumpIdx = _fallIdx = 0; _landSeqT = -1f;
+        _hurtT = _airJumpT = _landT = 0f; _airT = 0f;
+        _wasGrounded = true; _minAirVy = 0f; _prevVy = 0f; _anim = 0f;
+        if (_t != null) ApplyScale();
+    }
+
     public void SetCharacter(int idx)
     {
         setIndex = Mathf.Abs(idx) % SETS.Length;
@@ -206,6 +217,9 @@ public class CharacterRunner : MonoBehaviour
 
         Vector2 v = _rb != null ? _rb.linearVelocity : Vector2.zero;
         bool grounded  = Grounded();
+        bool preStart  = RaceManager.PreStart;
+        // before GO the bots' controllers are idle (their ground flag is stale) → standing still on the line = grounded
+        if (preStart && !grounded && Mathf.Abs(v.y) < 0.05f) grounded = true;
         bool dashing   = (_pc != null && _pc.IsDashing) || (_ai != null && _ai.IsDashing);
         bool wall      = _pc != null && _pc.IsWallSliding;
         bool finished  = _race != null && _race.hasFinished;
@@ -228,7 +242,8 @@ public class CharacterRunner : MonoBehaviour
         _wasGrounded = grounded; _prevVy = v.y;
 
         // ── facing ───────────────────────────────────────────────────────
-        if (wall && _pc != null && _pc.WallDir != 0) _face = -_pc.WallDir;   // back to the wall
+        if (preStart) _face = 1;                                              // lined up for the start: everyone faces the course
+        else if (wall && _pc != null && _pc.WallDir != 0) _face = -_pc.WallDir;   // back to the wall
         else if (now >= _hurtT && Mathf.Abs(v.x) > (_pc != null ? 0.1f : 1f)) _face = v.x >= 0 ? 1 : -1;   // bots: a small shove doesn't spin them; nobody turns while hurt
 
         // ── pick a sprite ────────────────────────────────────────────────
