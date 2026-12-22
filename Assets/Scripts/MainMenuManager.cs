@@ -108,6 +108,6 @@ public class MainMenuManager : MonoBehaviour
         if (CustomMapRace.Current != null) pick = CustomMapRace.Current;   // a map picked on the map screen wins
         if (pick != null) { CustomMapRace.Apply(pick); PlayerPrefs.SetString("last_map", pick.name); }
         ui.HideMainMenu();
-        DifficultyManager.Instance?.Select((DifficultyManager.Diff)PlayerPrefs.GetInt("last_diff", 1));
+        DifficultyManager.Instance?.Select((DifficultyManager.Diff)PlayerPrefs.GetInt("last_diff", 0));
     }
 }

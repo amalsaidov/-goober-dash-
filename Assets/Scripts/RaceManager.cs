@@ -305,7 +305,11 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.HideEndScreen();
         ReviveAllPlayers();
         round = 1;
-        UIManager.Instance?.ShowDifficultyPanel();
+        // one-tap rematch: same map, same difficulty (the extra difficulty screen was a dead step)
+        UIManager.Instance?.HideHUD();
+        if (DifficultyManager.Instance != null)
+            DifficultyManager.Instance.Select((DifficultyManager.Diff)PlayerPrefs.GetInt("last_diff", 0));
+        else UIManager.Instance?.ShowDifficultyPanel();
     }
 
     // ── Return to Main Menu ──────────────────────────────────────────────────
