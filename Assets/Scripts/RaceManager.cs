@@ -426,23 +426,19 @@ public class RaceManager : MonoBehaviour
         PreStart = true;
         SpectateHud.End();
         players.RemoveAll(p => p == null);
-        // F2/M4: round 2 (16 → 8) races the hand-made vertical map (Resources/Levels/round2_tower.json)
-        if (round == 2 && !IsFinal && !_r2On && !_arenaOn && !BotSim.Active && LevelSession.LevelToPlay == null)
+        // M6: every round of a match has its own map (R1 = the player's pick, R2 = vertical pool, R3 = a race map not yet
+        // raced in this match, final = arena). MatchMap() picks once per round from the pool, no repeats within a match.
+        if (round >= 2 && !IsFinal && !_arenaOn && !BotSim.Active && LevelSession.LevelToPlay == null)
         {
-            UIManager.Instance?.ShowLoading();
-            yield return null;
-            EnterRound2();
-            yield return new WaitForSecondsRealtime(0.6f);
-            UIManager.Instance?.HideLoading();
-        }
-        // M4: round 3 (8 → 4) leaves the tower (until M6 rotation gives it its own map)
-        if (round >= 3 && _r2On && !IsFinal)
-        {
-            UIManager.Instance?.ShowLoading();
-            yield return null;
-            LeaveRound2();
-            yield return new WaitForSecondsRealtime(0.6f);
-            UIManager.Instance?.HideLoading();
+            var want = MatchMap(round);
+            if (want != null && !ReferenceEquals(want, CustomMapRace.Current))
+            {
+                UIManager.Instance?.ShowLoading();
+                yield return null;
+                EnterRoundMap(want);
+                yield return new WaitForSecondsRealtime(0.6f);
+                UIManager.Instance?.HideLoading();
+            }
         }
         // E3: the final of 4 is a survival match in the hand-made crater arena (Resources/Levels/final_arena.json)
         if (IsFinal && !_arenaOn && !BotSim.Active)
@@ -557,7 +553,7 @@ public class RaceManager : MonoBehaviour
         racing = true; _raceStart = Time.time;
         timer  = RoundTime();
         _best.Clear(); _firstFinishCut = false;
-        finished.Clear(); FinishFeed.Clear(); if (round <= 1) { RacerBody.Bonks = RacerBody.Bonked = 0; _resultGranted = false; _outTitle = _outSub = ""; }
+        finished.Clear(); FinishFeed.Clear(); if (round <= 1) { RacerBody.Bonks = RacerBody.Bonked = 0; _resultGranted = false; ResetMatchMaps(); _outTitle = _outSub = ""; }
         foreach (var p in players) p.OnRaceStart();
         if (round <= 1 && (Application.absoluteURL ?? "").Contains("fintest=1")) StartCoroutine(FinTestWarp());
         if (SurvivalOn)
@@ -789,8 +785,10 @@ public class RaceManager : MonoBehaviour
     static bool BotLog => (Application.absoluteURL ?? "").Contains("botlog=1");
     static bool R2Test => (Application.absoluteURL ?? "").Contains("r2test=1");
     static LevelData _r2Level;
-    LevelData _r2RaceMap;
-    bool _r2On;
+    LevelData _r2RaceMap;      // the player's own (round-1) map while a rotated round map is in the scene
+    bool _r2On;                // a rotated round map (R2/R3) is in the scene
+    readonly Dictionary<int, LevelData> _matchMaps = new Dictionary<int, LevelData>();   // M6: round → map, this match
+    readonly List<LevelData> _matchUsed = new List<LevelData>();
 
     static LevelData Round2Level()
     {
@@ -801,13 +799,45 @@ public class RaceManager : MonoBehaviour
         return _r2Level;
     }
 
-    void EnterRound2()
+    /// M6 map pools by round size. R2 (16) = vertical maps, R3 (8) = race maps; new hand maps (M16–M18) join here.
+    static List<LevelData> RoundPool(int r)
     {
-        var lvl = Round2Level(); if (lvl == null) return;
-        _r2RaceMap = CustomMapRace.Current;
+        var pool = new List<LevelData>();
+        if (r == 2) { var t = Round2Level(); if (t != null) pool.Add(t); }
+        foreach (var m in DefaultLevels.Parkour()) if (m.level != null) pool.Add(m.level);   // R2 falls back to these too
+        return pool;
+    }
+
+    static string MapKey(LevelData l) => l == null ? "classic" : l.name;
+
+    /// M6: this match's map for round r (picked once, never a map already raced in this match).
+    LevelData MatchMap(int r)
+    {
+        if (_matchMaps.TryGetValue(r, out var have)) return have;
+        if (_matchUsed.Count == 0) _matchUsed.Add(_r2On ? _r2RaceMap : CustomMapRace.Current);   // round 1 = the player's map
+        var pool = RoundPool(r);
+        var fresh = pool.FindAll(l => !_matchUsed.Exists(u => MapKey(u) == MapKey(l)));
+        LevelData pick = null;
+        if (fresh.Count > 0)
+            pick = r == 2 && ReferenceEquals(fresh[0], Round2Level()) ? fresh[0]   // the vertical map heads the R2 pool
+                 : fresh[Random.Range(0, fresh.Count)];
+        else if (pool.Count > 0) pick = pool[Random.Range(0, pool.Count)];
+        _matchMaps[r] = pick; if (pick != null) _matchUsed.Add(pick);
+        Debug.Log($"[Rotation] round {r} -> {(pick != null ? pick.name : "none")} (pool {pool.Count}, fresh {fresh.Count}, used {_matchUsed.Count})");
+        return pick;
+    }
+
+    void ResetMatchMaps() { _matchMaps.Clear(); _matchUsed.Clear(); }
+
+    void EnterRoundMap(LevelData lvl)
+    {
+        if (lvl == null) return;
+        if (!_r2On) _r2RaceMap = CustomMapRace.Current;
         CustomMapRace.Apply(lvl);
         _r2On = true;
-        Debug.Log($"[Round2] tower in, {players.Count} racers, race map={(_r2RaceMap != null ? _r2RaceMap.name : "classic")}");
+        bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+        UIManager.Instance?.ShowMessage((ru ? $"Раунд {round} · карта «{lvl.name}»" : $"Round {round} · {lvl.name}"), new Color(1f, 0.86f, 0.45f), false);
+        Debug.Log($"[Round2] map in: {lvl.name}, round {round}, {players.Count} racers, home map={(_r2RaceMap != null ? _r2RaceMap.name : "classic")}");
     }
 
     void LeaveRound2()
@@ -816,7 +846,7 @@ public class RaceManager : MonoBehaviour
         _r2On = false;
         CustomMapRace.Apply(_r2RaceMap);
         _r2RaceMap = null;
-        Debug.Log("[Round2] tower out");
+        Debug.Log("[Round2] map out");
     }
     static bool PodiumTest => (Application.absoluteURL ?? "").Contains("podiumtest=1");
     static LevelData _arenaLevel;
