@@ -15,9 +15,14 @@ public class PlayerController : MonoBehaviour
 
     [Header("Dash")]
     public float dashForce = 22f;
-    public float dashDuration = 0.18f;
+    public float dashDuration = 0.29f;   // A6 (Kris 17:36): 22 u/s × 0.29 s ≈ 6.2-6.4 u in 0.02 s physics steps (was 0.18 s ≈ 4 u)
     public float dashCooldown = 1.5f;
     /// 0 = just used … 1 = ready (HUD dash button fill)
+    // A6 super-jump: jump during a dash (or ≤ COMBO_WINDOW after it) = launch up + forward, once per dash
+    const float COMBO_WINDOW = 0.12f, SUPER_VY_MUL = 1.13f, SUPER_VX_MUL = 0.6f, SUPER_CARRY = 0.4f;
+    bool _comboUsed, _superAir; float _dashEndTimer, _dashDir = 1f, _superT, _superVx;
+    public bool IsSuperJumping => _superAir;
+    static bool _dashLog;
     public float DashReady01 => dashCooldown <= 0f ? 1f : Mathf.Clamp01(1f - dashCooldownTimer / dashCooldown);
 
     [Header("Ground Check")]
@@ -73,6 +78,7 @@ public class PlayerController : MonoBehaviour
         originalScale = transform.localScale;
         spawnPoint = transform.position;
         _assignedColor = sr.color;
+        _dashLog = (Application.absoluteURL ?? "").Contains("dashlog=1");
     }
 
     // Returns the base color adjusted for the current world theme (B&W vs Standard)
@@ -97,14 +103,16 @@ public class PlayerController : MonoBehaviour
         if (dashPressed && dashCooldownTimer <= 0 && !isDashing)
             StartDash();
 
+        _dashEndTimer -= Time.deltaTime;
         if (isDashing)
         {
             dashTimer -= Time.deltaTime;
             // audit 2026-12-22: a jump pressed during the dash was swallowed (one-frame input + early return).
-            // Now jump cancels the dash and fires this very frame (handled by the jump code below).
+            // A6: jump during the dash = SUPER JUMP (once per dash); without a combo left it cancels into a plain jump.
             bool jp = (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) || TouchInput.jumpDown;
+            if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
             if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) isDashing = false;
-            else { if (dashTimer <= 0) isDashing = false; return; }
+            else { if (dashTimer <= 0) EndDash(); return; }
         }
 
         // ── Move ─────────────────────────────────────────────────────────────
@@ -140,7 +148,7 @@ public class PlayerController : MonoBehaviour
         if (wasGrounded && !isGrounded && rb.linearVelocity.y <= 0.5f) _walkedOff = true;
         if (_walkedOff && !isGrounded && coyoteTimer <= 0f) { if (jumpsRemaining > 1) jumpsRemaining = 1; _walkedOff = false; }
         if (!wasGrounded && isGrounded)
-        { jumpsRemaining = 2; _walkedOff = false; if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
+        { jumpsRemaining = 2; _superAir = false; _walkedOff = false; if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
         if (!isGrounded) _lastAirVy = rb.linearVelocity.y;
 
         // ── Wall detection ───────────────────────────────────────────────────
@@ -197,6 +205,11 @@ public class PlayerController : MonoBehaviour
             isWallSliding      = false;
             StartCoroutine(WallJumpFlash()); Sfx.Play("jump", 0.45f);
         }
+        // ── A6 super jump just after a dash ended (≤ 0.12 s) ─────────────────
+        else if (jumpPressed && _dashEndTimer > 0f && !_comboUsed && jumpsRemaining > 0)
+        {
+            SuperJump();
+        }
         // ── Normal / coyote jump ─────────────────────────────────────────────
         else if (jumpBufferTimer > 0 && coyoteTimer > 0 && jumpsRemaining > 0)
         {
@@ -212,13 +225,14 @@ public class PlayerController : MonoBehaviour
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.9f);
             jumpsRemaining--;
             StartCoroutine(DoubleJumpFlash()); Sfx.Play("djump", 0.5f);
-            _jumpT = Time.time; _cutPending = false;
+            _jumpT = Time.time; _cutPending = false; _superAir = false;
         }
 
         // Short hop on release (not right after a wall kick — the kick is a full jump)
         // Review: a phone tap is ~0.05 s → the old instant ×0.5 cut gave 57% of the jump. Now a release only
         // takes effect after 0.15 s of rise, and is softer (×0.65): taps still hop lower, holds go full height.
-        if (jumpReleased && rb.linearVelocity.y > 0 && !isWallSliding && wallJumpLockTimer <= 0f) _cutPending = true;
+        // (the super jump is a committed launch: no short-hop cut)
+        if (jumpReleased && rb.linearVelocity.y > 0 && !isWallSliding && wallJumpLockTimer <= 0f && !_superAir) _cutPending = true;
         if (_cutPending && Time.time - _jumpT >= 0.15f)
         {
             _cutPending = false;
@@ -228,8 +242,17 @@ public class PlayerController : MonoBehaviour
 
         UpdateVisuals();
 
+        // ?dashlog=1 review aid: jump apex above the floor it left from (logged on landing)
+        if (_dashLog)
+        {
+            if (!wasGrounded && isGrounded) Debug.Log($"[DashLog] land peak={_peakY - _takeoffY:F2} super={_lastWasSuper}");
+            if (isGrounded && Time.time - _jumpT > 0.12f) { _takeoffY = transform.position.y; _peakY = _takeoffY; }
+            else _peakY = Mathf.Max(_peakY, transform.position.y);
+            if (!isGrounded) _lastWasSuper = _superAir;
+        }
         if (transform.position.y < -12f) Respawn();
     }
+    float _peakY, _takeoffY; bool _lastWasSuper;
 
     float _lastAirVy;
     float _slideVx; bool _onIce, _iceAir; float _iceT;
@@ -251,6 +274,8 @@ public class PlayerController : MonoBehaviour
 
     void FixedUpdate()
     {
+        // A6: hold the dash speed for the whole dash (ground friction used to eat ~10 % of it)
+        if (isDashing && canControl) rb.linearVelocity = new Vector2(_dashDir * dashForce, rb.linearVelocity.y);
         if (!isDashing && canControl)
         {
             if (wallJumpLockTimer > 0f)
@@ -267,6 +292,8 @@ public class PlayerController : MonoBehaviour
                 if (isGrounded && OnIce()) { _slideVx = Mathf.MoveTowards(_slideVx, ivx, (Mathf.Abs(ivx) > 0.1f && Mathf.Sign(ivx) == Mathf.Sign(_slideVx) ? 26f : 12f) * Time.fixedDeltaTime); ivx = _slideVx; }
                 else if (!isGrounded && _iceAir) ivx = Mathf.Abs(ivx) > 0.1f ? Mathf.MoveTowards(_slideVx, ivx, 30f * Time.fixedDeltaTime) : _slideVx;   // keep the slide through a hop
                 _slideVx = ivx; _iceAir = !isGrounded ? _iceAir : _onIce;
+                // A6: the super jump keeps 60 % of the dash speed for a moment, easing back to normal air control
+                if (_superT > 0f) { ivx = Mathf.Lerp(ivx, _superVx, _superT / SUPER_CARRY); _superT -= Time.fixedDeltaTime; }
                 if (_body == null) _body = GetComponent<RacerBody>();
                 if (_body != null) _body.IntentVx = ivx;
                 rb.linearVelocity = new Vector2(ivx + (_body != null ? _body.ExtVx : 0f), rb.linearVelocity.y);
@@ -286,12 +313,35 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocity = new Vector2(vx, vyClamped);
     }
 
+    void EndDash()
+    {
+        isDashing = false; _dashEndTimer = COMBO_WINDOW;
+        if (_dashLog) Debug.Log($"[DashLog] dash end x={rb.position.x:F2} dist={Mathf.Abs(rb.position.x - _dashX0):F2} t={Time.time - _dashT0:F3} vx={rb.linearVelocity.x:F1} ext={(_body != null ? _body.ExtVx : 0f):F1}");
+    }
+    float _dashX0, _dashT0;
+
+    /// A6 DASH + JUMP: up and forward with 60 % of the dash speed, ~4 u apex (plain jump ≈ 3.2 u). One per dash,
+    /// spends a jump exactly like the plain jump would (never a free extra one).
+    void SuperJump()
+    {
+        isDashing = false; _comboUsed = true; _dashEndTimer = 0f;
+        _superVx = _dashDir * dashForce * SUPER_VX_MUL; _superT = SUPER_CARRY;
+        rb.linearVelocity = new Vector2(_superVx, Mathf.Min(jumpForce * SUPER_VY_MUL, MAX_RISE));
+        jumpsRemaining--; jumpBufferTimer = 0f; coyoteTimer = 0f;
+        _walkedOff = false; _jumpT = Time.time; _cutPending = false; _superAir = true;
+        if (_dashLog) { Debug.Log($"[DashLog] SUPER at x={rb.position.x:F2} t={Time.time - _dashT0:F3} vy={rb.linearVelocity.y:F1}"); }
+        var feet = groundCheck != null ? groundCheck.position : transform.position;
+        JoinPuff.Burst(feet, sr.sortingOrder + 1, -_dashDir);
+        Sfx.PlayPitched("dash", 0.85f, 1.45f, 0f, 0.03f);
+    }
+
     void StartDash()
     {
-        isDashing = true;
+        isDashing = true; _comboUsed = false; _dashX0 = rb.position.x; _dashT0 = Time.time;
+        if (_dashLog) Debug.Log($"[DashLog] dash start x={rb.position.x:F2} y={rb.position.y:F2} grounded={isGrounded}");
         dashTimer = dashDuration;
         dashCooldownTimer = dashCooldown;
-        float dir = sr.flipX ? -1f : 1f;
+        float dir = sr.flipX ? -1f : 1f; _dashDir = dir;
         rb.linearVelocity = new Vector2(dir * dashForce, rb.linearVelocity.y * 0.5f);
         if (_body == null) _body = GetComponent<RacerBody>();
         if (_body != null) _body.IntentVx = dir * dashForce;
@@ -369,6 +419,7 @@ public class PlayerController : MonoBehaviour
     public void ResetMotion()
     {
         rb.linearVelocity = Vector2.zero; _slideVx = 0f; _iceAir = false; _cutPending = false;
+        isDashing = false; _superT = 0f; _superAir = false; _dashEndTimer = 0f;
         padBonus = 0f; orbBonus = 0f; isBoosted = false;
     }
 

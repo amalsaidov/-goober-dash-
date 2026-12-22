@@ -74,6 +74,10 @@ public class Sfx : MonoBehaviour
 
     /// Play a one-shot. minGap stops machine-gun repeats of the same sound.
     public static void Play(string name, float vol = 1f, float minGap = 0.04f, float pitchJitter = 0.05f)
+        => PlayPitched(name, vol, 1f, minGap, pitchJitter);
+
+    /// Same as Play, with a base pitch (A6 super-jump whoosh = the dash clip played higher).
+    public static void PlayPitched(string name, float vol, float pitch, float minGap = 0.04f, float pitchJitter = 0.05f)
     {
         if (_i == null || !SfxOn) return;
         float now = Time.unscaledTime;
@@ -81,7 +85,7 @@ public class Sfx : MonoBehaviour
         _i._last[name] = now;
         var c = _i.Clip(name); if (c == null) return;
         if (UI.Contains(name)) { _i._ui.PlayOneShot(c, vol * 0.8f * SfxGain); return; }
-        _i._one.pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
+        _i._one.pitch = pitch + Random.Range(-pitchJitter, pitchJitter);
         _i._one.PlayOneShot(c, vol * 0.8f * SfxGain);
     }
 
