@@ -181,7 +181,6 @@ public class SceneSetup : Editor
         // Night-town pixel-art backdrop replaces the procedural blue sky/mountains/clouds
         // so gameplay matches the art direction. (Stars/moon live in the image.)
         BuildWorldBackdrop();
-        new GameObject("SakuraPetals").AddComponent<SakuraPetals>();  // ambient falling petals
         {
             // Group the built-in course under one "Track" root so a community map can replace it at runtime.
             var before = new System.Collections.Generic.HashSet<GameObject>(UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects());
@@ -223,6 +222,12 @@ public class SceneSetup : Editor
         // old course roots from previous Setup runs (otherwise empty duplicates pile up)
         foreach (var r in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
             if (r != null && (r.name == "ClassicTrack" || r.name == "CustomTrack")) DestroyImmediate(r);
+
+        // 2026-12-22 audit: these roots were never cleared → 232 WorldBackdrops (+petals/intro/debug/fade) piled up in
+        // the scene; each one a full-screen layer drawn every frame. Remove every copy, inactive ones included.
+        string[] dupNames = { "WorldBackdrop", "SakuraPetals", "GooberIntro", "DebugOverlay", "FloorFade" };
+        foreach (var r in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+            if (r != null && System.Array.IndexOf(dupNames, r.name) >= 0) DestroyImmediate(r);
 
         // Destroy ALL LanDiscovery instances — GameObject.Find only gets the first,
         // so repeated Setup runs accumulate duplicates without this fix.
@@ -556,7 +561,7 @@ public class SceneSetup : Editor
             var ai = bot.AddComponent<AIPlayer>();
             ai.groundLayer = LayerMask.GetMask("Ground");
             ai.canMove = false;
-            bot.AddComponent<PlayerTrail>();
+            // (audit 2026-12-22: PlayerTrail copied the invisible root box → 10 invisible quads per racer; removed)
 
             // Pre-add PlayerController (disabled) so a joining client can take over this slot
             var bpc = bot.AddComponent<PlayerController>();
@@ -599,7 +604,7 @@ public class SceneSetup : Editor
         pc.groundCheck = gc.transform;
         pc.groundLayer = LayerMask.GetMask("Ground");
         pc.canControl = false;
-        player.AddComponent<PlayerTrail>();
+        // (audit 2026-12-22: PlayerTrail removed — it only ever drew the invisible root box)
         player.AddComponent<NetworkObject>();
         var hostSync = player.AddComponent<NetworkSync>();
 

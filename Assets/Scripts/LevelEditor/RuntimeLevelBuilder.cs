@@ -195,9 +195,6 @@ public static class RuntimeLevelBuilder
             sr.sortingOrder = -50;
             bg.AddComponent<CameraBackdrop>();
         }
-        var petals = new GameObject("SakuraPetals");
-        petals.transform.SetParent(root, false);
-        petals.AddComponent<SakuraPetals>();
     }
 
     /// <summary>
@@ -217,7 +214,7 @@ public static class RuntimeLevelBuilder
 
         // night-town + petals only when playing, and only if the scene doesn't already have them
         // (the main race scene does — adding a second set doubled the petals)
-        if (interactive && Object.FindAnyObjectByType<SakuraPetals>() == null) AddAmbience(root.transform);
+        if (interactive && Object.FindAnyObjectByType<CameraBackdrop>() == null) AddAmbience(root.transform);
 
         _zones = level.zones;
         _blocks = level.blocks;

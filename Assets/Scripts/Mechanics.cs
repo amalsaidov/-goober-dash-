@@ -159,8 +159,9 @@ public class SakuraCoin : MonoBehaviour
     Vector3 _home; float _ph; bool _taken, _gone;
     static readonly List<SakuraCoin> _all = new List<SakuraCoin>();
     void Start() { _home = transform.position; _ph = _home.x * 0.7f; }
-    void OnEnable() { _all.Add(this); }
+    void OnEnable() { if (!_all.Contains(this)) _all.Add(this); }
     void OnDestroy() { _all.Remove(this); }
+    public static int Live => _all.Count;
     /// Review 2026-12-19: coins were destroyed for good — rounds 2-4 and Play Again had none. Now every round
     /// (RaceManager countdown) brings them all back.
     public static void ResetAll()
@@ -261,8 +262,10 @@ public static class CoinHud
         _race += n; _pop = 0.25f;
         Ensure(); if (_label) _label.text = _race.ToString();
         LoadProfile();
-        if (_profile != null) { _profile.coins += n; Repos.Profile.Save(_profile, _ => { }); RefreshMenu(); }
+        if (_profile != null) { _profile.coins += n; _dirty = true; }   // saved once at race end / pause / tab hide (PlayerPrefs.Save = IndexedDB write → hitch on iPhone)
     }
+    static bool _dirty;
+    public static void Flush() { if (_dirty && _profile != null) { _dirty = false; Repos.Profile.Save(_profile, _ => { }); RefreshMenu(); } }
 
     public static void RefreshMenu()
     {
@@ -342,20 +345,27 @@ public static class CoinHud
                 // visible only while the race HUD is up on a map that has coins
                 var hud = UIManager.Instance != null ? UIManager.Instance.hudRoot : null;
                 bool on = hud != null && hud.activeInHierarchy && (SakuraCoinCount() > 0 || _race > 0);
-                if (hud == null || !hud.activeInHierarchy) _race = 0;   // back in the menu → next race counts from 0
+                if (hud == null || !hud.activeInHierarchy) { _race = 0; Flush(); }   // back in the menu → save + next race counts from 0
                 if (_label && _race != _shownRace) { _shownRace = _race; _label.text = _race.ToString(); }
                 _chip.SetActive(on);
                 _pop = Mathf.Max(0, _pop - Time.unscaledDeltaTime);
                 _chip.transform.localScale = Vector3.one * (1f + _pop * 1.2f);
             }
             _menuT -= Time.unscaledDeltaTime;
-            if (_menuT <= 0) { _menuT = 1f; RefreshMenu(); }
+            if (_menuT <= 0)
+            {
+                _menuT = 1f;
+                var h = UIManager.Instance != null ? UIManager.Instance.hudRoot : null;
+                if (h == null || !h.activeInHierarchy) RefreshMenu();   // no menu work while racing
+            }
         }
+        void OnApplicationPause(bool p) { if (p) Flush(); }
+        void OnApplicationFocus(bool f) { if (!f) Flush(); }
         int _cnt; float _cntT;
         int SakuraCoinCount()
         {
             _cntT -= Time.unscaledDeltaTime;
-            if (_cntT <= 0) { _cntT = 0.5f; _cnt = FindObjectsByType<SakuraCoin>(FindObjectsSortMode.None).Length; }
+            if (_cntT <= 0) { _cntT = 0.5f; _cnt = SakuraCoin.Live; }
             return _cnt;
         }
     }

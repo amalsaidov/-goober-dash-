@@ -12,8 +12,11 @@ public class CameraBackdrop : MonoBehaviour
     Vector3 _origin; bool _hasOrigin;
     public float parallaxX = 0.03f, parallaxY = 0.10f;
 
+    static CameraBackdrop _inst;
     void Awake()
     {
+        if (_inst != null && _inst != this) { Destroy(gameObject); return; }   // exactly one full-screen backdrop
+        _inst = this;
         _cam = Camera.main;
         _sr = GetComponent<SpriteRenderer>();
         // Build the sprite at runtime from a power-of-two copy (2048x1024, mirrored padding) and
@@ -110,6 +113,11 @@ public class CameraBackdrop : MonoBehaviour
             _ov[i].color = c;
             _ov[i].enabled = c.a > 0.003f;   // perf: a transparent full-screen quad still costs fill-rate on phones
         }
+        // perf: an opaque zone panel hides everything beneath it — don't draw the town / lower panel under it
+        int topI = _ov[0].sortingOrder >= _ov[1].sortingOrder ? 0 : 1;
+        bool covered = _ov[topI].enabled && _ov[topI].color.a >= 0.995f;
+        if (_sr != null) _sr.enabled = !covered;
+        if (covered) _ov[1 - topI].enabled = false;
         UpdateFloorFade();
     }
 
@@ -131,24 +139,27 @@ public class CameraBackdrop : MonoBehaviour
     void SetSlotTargets(string a, float wa, string b, float wb)
     {
         _ovTarget[0] = _ovTarget[1] = 0f;
-        foreach (var (file, w) in new[] { (a, wa), (b, wb) })
+        Slot(a, wa, a, b); Slot(b, wb, a, b);   // no per-frame tuple array (GC on WebGL)
+        // the stronger panel draws on top
+        int top = _ovTarget[0] >= _ovTarget[1] ? 0 : 1;
+        int baseOrder = _sr != null ? _sr.sortingOrder : -50;
+        _ov[top].sortingOrder = baseOrder + 2; _ov[1 - top].sortingOrder = baseOrder + 1;
+    }
+    void Slot(string file, float w, string a, string b)
+    {
         {
-            if (file == null || w <= 0f) continue;
+            if (file == null || w <= 0f) return;
             int slot = _slotFile[0] == file ? 0 : _slotFile[1] == file ? 1 : -1;
             if (slot < 0)
             {
                 // reuse the fainter slot that isn't wanted this frame
                 int s0 = (_slotFile[0] == a || _slotFile[0] == b) ? 1 : (_slotFile[1] == a || _slotFile[1] == b) ? 0 : (_ov[0].color.a <= _ov[1].color.a ? 0 : 1);
-                var spr = ZoneSprite(file); if (spr == null) continue;
+                var spr = ZoneSprite(file); if (spr == null) return;
                 slot = s0; _slotFile[slot] = file; _ov[slot].sprite = spr;
                 float t = Tint(file); var c = _ov[slot].color; _ov[slot].color = new Color(t, t, t * 1.08f, c.a);
             }
             _ovTarget[slot] = Mathf.Clamp01(w);
         }
-        // the stronger panel draws on top
-        int top = _ovTarget[0] >= _ovTarget[1] ? 0 : 1;
-        int baseOrder = _sr != null ? _sr.sortingOrder : -50;
-        _ov[top].sortingOrder = baseOrder + 2; _ov[1 - top].sortingOrder = baseOrder + 1;
     }
 
     // The painted town has a walkway along its bottom: under a pit it read as solid floor. A dark gradient over the
