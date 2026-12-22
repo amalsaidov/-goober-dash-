@@ -22,9 +22,32 @@ public static class PanelSkin
         return _chip = t != null ? Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f) : null;
     }
 
+    static Sprite _card;
+    /// Chamfered card shape as a 9-slice, so the cut corners keep their size on any panel width.
+    static Sprite Card()
+    {
+        if (_card != null) return _card;
+        var t = Resources.Load<Texture2D>("UI/hud_herocard");
+        return _card = t != null ? Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(48, 48, 48, 48)) : null;
+    }
+
+    static void Chamfer(Image im)
+    {
+        var sp = Card(); if (im == null || sp == null) return;
+        im.sprite = sp; im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 1.4f;
+        var fill = im.transform.Find("Fill")?.GetComponent<Image>();
+        if (fill != null) { fill.sprite = sp; fill.type = Image.Type.Sliced; fill.pixelsPerUnitMultiplier = 1.4f; }
+    }
+
     public static void Apply(GameObject panel)
     {
         if (panel == null) return;
+        // cards → chamfered (records stats, end-screen card, settings content, friends cards)
+        foreach (var im in panel.GetComponentsInChildren<Image>(true))
+        {
+            var n = im.gameObject.name;
+            if (n.StartsWith("RS_Card") || n == "EP_Card" || n == "ST_Content" || n == "MyCard" || n == "ListCard") Chamfer(im);
+        }
         foreach (var tx in panel.GetComponentsInChildren<Text>(true))
             if (tx.text.Length > 1) tx.fontStyle = tx.fontStyle == FontStyle.Bold || tx.fontStyle == FontStyle.BoldAndItalic ? FontStyle.BoldAndItalic : FontStyle.Italic;
         foreach (var b in panel.GetComponentsInChildren<Button>(true))
