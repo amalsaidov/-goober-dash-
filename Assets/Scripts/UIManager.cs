@@ -130,8 +130,13 @@ public class UIManager : MonoBehaviour
 
     // ── Message ────────────────────────────────────────────────────────────
 
-    public void ShowMessage(string msg, Color color)
+    Coroutine _msgCo; float _msgLockUntil;
+    public void ShowMessage(string msg, Color color) => ShowMessage(msg, color, false);
+    /// important = finish / last-seconds / out: held 3 s and not overwritten by minor pops (BOOST, SHIELD …)
+    public void ShowMessage(string msg, Color color, bool important)
     {
+        if (!important && Time.unscaledTime < _msgLockUntil) return;
+        if (important) _msgLockUntil = Time.unscaledTime + 3f;
         if (messagePanel)
         {
             messagePanel.SetActive(true);
@@ -142,12 +147,14 @@ public class UIManager : MonoBehaviour
             messageText.text  = msg;
             messageText.color = color;
         }
-        StartCoroutine(AutoHideMessage(3f));
+        if (_msgCo != null) StopCoroutine(_msgCo);      // an older timer used to hide the NEW message early
+        _msgCo = StartCoroutine(AutoHideMessage(3f));
     }
 
     IEnumerator AutoHideMessage(float delay)
     {
         yield return new WaitForSeconds(delay);
+        _msgCo = null;
         HideMessage();
     }
 
@@ -221,6 +228,7 @@ public class UIManager : MonoBehaviour
 
     public void ShowEndScreen(string title, string sub, Color color)
     {
+        HideHUD();   // touch buttons + race chips used to draw over the results card
         if (endTitleText) { endTitleText.text = title; endTitleText.color = color; }
         if (endSubText)   endSubText.text = sub;
         if (MenuAnimator.Instance) MenuAnimator.Instance.PanelIn(endPanel);
@@ -237,12 +245,14 @@ public class UIManager : MonoBehaviour
 
     public void ShowPauseMenu()
     {
+        TouchControlsOverlay.Instance?.SetVisible(false);   // nothing over the PAUSED card (and no held buttons)
         if (MenuAnimator.Instance) MenuAnimator.Instance.PauseIn(pausePanel);
         else pausePanel?.SetActive(true);
     }
 
     public void HidePauseMenu(System.Action onDone = null)
     {
+        if (hudRoot != null && hudRoot.activeInHierarchy) TouchControlsOverlay.Instance?.SetVisible(true);
         if (MenuAnimator.Instance) MenuAnimator.Instance.PauseOut(pausePanel, onDone);
         else { pausePanel?.SetActive(false); onDone?.Invoke(); }
     }
@@ -264,16 +274,37 @@ public class UIManager : MonoBehaviour
     // ── Position ───────────────────────────────────────────────────────────
 
     static readonly string[] suffixes = { "", "st", "nd", "rd", "th", "th", "th", "th", "th" };
-    public void UpdatePosition(int pos, int total)
+    int _pendPos = -1; float _pendT;
+    public void ResetPosition() { _lastPos = -1; _lastPosTotal = -1; _lastKeep = -1; _pendPos = -1; }
+    public void UpdatePosition(int pos, int total) => UpdatePosition(pos, total, total);
+    /// keep = how many advance this round: outside the cut the chip is red, inside green-ish/gold.
+    public void UpdatePosition(int pos, int total, int keep)
     {
         if (!positionText) return;
-        if (pos == _lastPos && total == _lastPosTotal) return;
-        _lastPos = pos; _lastPosTotal = total;
+        // debounce: two racers side by side made the number flicker every frame
+        if (pos != _lastPos && _lastPos > 0)
+        {
+            if (pos != _pendPos) { _pendPos = pos; _pendT = Time.unscaledTime; return; }
+            if (Time.unscaledTime - _pendT < 0.25f) return;
+        }
+        if (pos == _lastPos && total == _lastPosTotal && keep == _lastKeep) return;
+        bool up = _lastPos > 0 && pos < _lastPos;
+        _lastPos = pos; _lastPosTotal = total; _lastKeep = keep; _pendPos = -1;
         bool isRussian = LocalizationManager.Instance?.Current == LocalizationManager.Lang.Russian;
         string suf = (!isRussian && pos < suffixes.Length) ? suffixes[pos] : "";
         positionText.text = pos + suf + " / " + total;
-        positionText.color = pos == 1 ? new Color(1f, 0.85f, 0.1f) :
+        bool outOfCut = keep < total && pos > keep;
+        positionText.color = outOfCut ? new Color(1f, 0.32f, 0.32f) :
+                             pos == 1 ? new Color(1f, 0.85f, 0.1f) :
                              pos == 2 ? new Color(0.8f, 0.8f, 0.8f) :
-                             pos == 3 ? new Color(0.95f, 0.6f, 0.3f) : new Color(0.96f, 0.92f, 0.79f);
+                             pos == 3 ? new Color(0.95f, 0.6f, 0.3f) : new Color(0.55f, 0.95f, 0.6f);
+        if (up) StartCoroutine(PunchPos());
+    }
+    int _lastKeep = -1;
+    IEnumerator PunchPos()
+    {
+        var t = positionText.transform; float d = 0f;
+        while (d < 0.25f) { d += Time.unscaledDeltaTime; float k = 1f + 0.25f * Mathf.Sin(d / 0.25f * Mathf.PI); t.localScale = new Vector3(k, k, 1f); yield return null; }
+        t.localScale = Vector3.one;
     }
 }

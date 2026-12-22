@@ -120,6 +120,7 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
         foreach (var p in players) p.ResetForRound();
+        UIManager.Instance?.ResetPosition();
         SakuraCoin.ResetAll();
         CoinHud.ResetRace();
 
@@ -194,7 +195,7 @@ public class RaceManager : MonoBehaviour
             foreach (var p in players)
                 if (!p.isHuman && !p.hasFinished && Progress(p) > hp) pos++;
                 else if (!p.isHuman && p.hasFinished && !human.hasFinished) pos++;
-            UIManager.Instance?.UpdatePosition(pos, players.Count);
+            UIManager.Instance?.UpdatePosition(pos, players.Count, Mathf.Max(1, players.Count - eliminatePerRound));
         }
 
         if (timer <= 0) StartCoroutine(EndRound());
@@ -213,7 +214,7 @@ public class RaceManager : MonoBehaviour
                 string.Format(
                     LocalizationManager.Instance?.Get("msg.finished.fmt") ?? "You finished #{0}!",
                     finished.Count),
-                Color.yellow);
+                Color.yellow, true);
 
         int toAdvance = Mathf.Max(1, players.Count - eliminatePerRound);
         // first finisher → the rest have at most 25 s (no more waiting minutes for a stuck bot)
@@ -223,7 +224,7 @@ public class RaceManager : MonoBehaviour
             if (timer > 25f) timer = 25f;
             var hum = players.Find(p => p.isHuman);
             if (hum != null && !hum.hasFinished)
-                UIManager.Instance?.ShowMessage((LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? "ОСТАЛОСЬ 25 СЕК!" : "25 SECONDS LEFT!", new Color(1f, 0.35f, 0.35f));
+                UIManager.Instance?.ShowMessage((LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? "ОСТАЛОСЬ 25 СЕК!" : "25 SECONDS LEFT!", new Color(1f, 0.35f, 0.35f), true);
         }
         if (finished.Count >= toAdvance)
             StartCoroutine(EndRound());

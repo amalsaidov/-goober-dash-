@@ -126,9 +126,37 @@ public class TouchControlsOverlay : MonoBehaviour
 
     static bool Polled(RectTransform rt) => rt != null && (rt.name.EndsWith("Left") || rt.name.EndsWith("Right") || rt.name.EndsWith("Jump"));
 
+    PlayerController _hpc; float _hpcT; float _lastReady = 1f;
+    void DashCooldownVisual()
+    {
+        if (_controls == null || !_controls.activeInHierarchy || !_btns.TryGetValue("Dash", out var d) || d == null) return;
+        if (_hpc == null || !_hpc.isActiveAndEnabled)
+        {
+            _hpcT -= Time.unscaledDeltaTime; if (_hpcT > 0f) return; _hpcT = 1f;
+            foreach (var pc in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) if (pc.isActiveAndEnabled) { _hpc = pc; break; }
+            if (_hpc == null) return;
+        }
+        float r = _hpc.DashReady01;
+        // dim the icon while cooling down; pop when ready again
+        for (int i = 0; i < d.childCount; i++)
+        {
+            var g = d.GetChild(i).GetComponent<Graphic>(); if (g == null) continue;
+            var c = g.color; c.a = r >= 1f ? 1f : 0.3f + 0.4f * r; g.color = c;
+        }
+        if (_lastReady < 1f && r >= 1f) StartCoroutine(PopDash(d));
+        _lastReady = r;
+    }
+    System.Collections.IEnumerator PopDash(RectTransform d)
+    {
+        float t = 0f;
+        while (t < 0.2f) { t += Time.unscaledDeltaTime; float k = 1f + 0.18f * Mathf.Sin(t / 0.2f * Mathf.PI); d.localScale = new Vector3(k, k, 1f); yield return null; }
+        d.localScale = Vector3.one;
+    }
+
     void Update()
     {
         PollTouches();
+        DashCooldownVisual();
         // Detect jump-release transition for short-hop support
         if (_prevJumpHeld && !_jumpHeld)
             _jumpUpBuf = true;

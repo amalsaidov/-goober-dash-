@@ -17,6 +17,8 @@ public class PlayerController : MonoBehaviour
     public float dashForce = 22f;
     public float dashDuration = 0.18f;
     public float dashCooldown = 1.5f;
+    /// 0 = just used … 1 = ready (HUD dash button fill)
+    public float DashReady01 => dashCooldown <= 0f ? 1f : Mathf.Clamp01(1f - dashCooldownTimer / dashCooldown);
 
     [Header("Ground Check")]
     public Transform groundCheck;

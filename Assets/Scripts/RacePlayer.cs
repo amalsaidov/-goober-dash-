@@ -49,7 +49,7 @@ public class RacePlayer : MonoBehaviour
 
         if (isHuman)
             UIManager.Instance?.ShowMessage(
-                LocalizationManager.Instance?.Get("msg.youreout") ?? "YOU'RE OUT!", Color.red);
+                LocalizationManager.Instance?.Get("msg.youreout") ?? "YOU'RE OUT!", Color.red, true);
 
         StartCoroutine(FadeAndDisable());
     }
