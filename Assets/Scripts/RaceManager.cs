@@ -571,6 +571,8 @@ public class RaceManager : MonoBehaviour
         SpectateHud.Begin(human);
     }
 
+    string _outTitle = "", _outSub = "";
+
     IEnumerator EndRound()
     {
         if (!racing) yield break;
@@ -606,6 +608,17 @@ public class RaceManager : MonoBehaviour
         // Ends as soon as the HUMAN is out too — before, an eliminated player had to sit and
         // watch the bots race every remaining round to the end.
         bool humanOut = didntFinish.Exists(p => p.isHuman);
+        // D2: the eliminated human watched the rest of the match → match over now: show their stored result + the winner
+        if (SpectateHud.Out && players.Count <= 1)
+        {
+            bool ruW = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+            string win = players.Count == 1 && players[0] != null ? PlayerNameTag.NameOf(players[0].transform) : "";
+            SpectateHud.End(true);
+            yield return new WaitForSeconds(1.5f);
+            UIManager.Instance?.ShowEndScreen(_outTitle, _outSub + (win.Length > 0 ? (ruW ? $"\nПобедитель: {win}" : $"\nWinner: {win}") : ""),
+                                             new Color(0.96f, 0.92f, 0.79f));
+            yield break;
+        }
         if (players.Count <= 1 || humanOut)
         {
             bool playerWon = !humanOut && players.Count == 1 && players[0].isHuman;
@@ -628,9 +641,19 @@ public class RaceManager : MonoBehaviour
             Color  col     = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
 
             yield return new WaitForSeconds(humanOut ? 2.6f : 1.5f);   // A5: let the player watch their own ghost float off
+            // D2: out but the match goes on → «ТЫ ВЫБЫЛ!» + watch the others (< name >) + big ДОМОЙ; bots race the remaining rounds
+            var hOut = didntFinish.Find(p => p.isHuman);
+            if (humanOut && players.Count > 1 && !BotSim.Active && hOut != null)
+            {
+                _outTitle = title; _outSub = sub;
+                UIManager.Instance?.HideMessage();
+                SpectateHud.BeginOut(hOut, sub);
+                if (SpectateHud.Out) goto NextRound;
+            }
             UIManager.Instance?.ShowEndScreen(title, sub, col);
             yield break;
         }
+        NextRound:
 
         // ── Next round ───────────────────────────────────────────────────────
         round++;
@@ -685,6 +708,7 @@ public class RaceManager : MonoBehaviour
 
     void ReviveAllPlayers()
     {
+        SpectateHud.End(true);
         racing = false;
         FinishFeed.Clear();
         StopAllCoroutines();

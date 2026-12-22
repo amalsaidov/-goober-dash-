@@ -28,6 +28,9 @@ public class GhostFx : MonoBehaviour
     Transform _halo; SpriteRenderer[] _ring; Transform[] _loose; Vector2[] _looseV; float[] _looseT;
 
     public bool Active => _on;
+    /// D4: free-flying ghost (the finished human chose ПРИЗРАК) — GhostFly moves the root; no rise, no fade-out.
+    public bool Free { get; private set; }
+    public void BeginFree() { if (_on) End(); Free = true; Begin(); }
     /// world y just above the petal ring (name tags sit over it)
     public float HaloTop => _halo != null ? _halo.position.y + 0.18f : transform.position.y + 1.5f;
 
@@ -78,6 +81,7 @@ public class GhostFx : MonoBehaviour
 
     public void End()
     {
+        Free = false;
         if (!_on) { if (_halo != null) _halo.gameObject.SetActive(false); return; }
         _on = false;
         if (_cr != null) _cr.Ghost = false;
@@ -119,7 +123,7 @@ public class GhostFx : MonoBehaviour
 
         // pale blue-white over 0.3 s, then hold at 45 %, fade to 0 over the last 0.3 s
         float a = GHOST.a;
-        if (t > RISE_T) a *= Mathf.Clamp01(1f - (t - RISE_T) / (DURATION - RISE_T));
+        if (t > RISE_T && !Free) a *= Mathf.Clamp01(1f - (t - RISE_T) / (DURATION - RISE_T));
         Color c = t < TINT_T ? Color.Lerp(_from, GHOST, t / TINT_T) : GHOST;
         if (t >= TINT_T) c.a = a;
         _sr.color = c;
@@ -131,8 +135,12 @@ public class GhostFx : MonoBehaviour
         // float up with an ease-out, gentle sine sway and a slight tilt
         float up = RISE * (1f - Mathf.Pow(1f - Mathf.Clamp01(t / RISE_T), 2f)) + Mathf.Max(0f, t - RISE_T) * 0.4f;
         float sway = Mathf.Sin(t * 2.6f) * 0.12f;
-        transform.position = _base + new Vector3(sway, up, 0f);
-        _sr.transform.localPosition = new Vector3(0f, -0.5f, 0f);
+        if (Free) _sr.transform.localPosition = new Vector3(sway * 0.5f, -0.5f + Mathf.Sin(t * 1.9f) * 0.08f, 0f);
+        else
+        {
+            transform.position = _base + new Vector3(sway, up, 0f);
+            _sr.transform.localPosition = new Vector3(0f, -0.5f, 0f);
+        }
         _sr.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 2.6f + 0.6f) * 4f);
 
         // halo: petals on a flat ellipse above the head, orbiting ~90°/s; the near half draws over the head
