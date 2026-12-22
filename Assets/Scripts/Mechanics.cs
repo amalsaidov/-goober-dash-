@@ -775,6 +775,8 @@ public class RisingHazard : MonoBehaviour
     public Rect area; public float speed = 1.8f; public bool lava = true;
     /// E3: current lava height in the survival final (bots read it to climb away).
     public static float SurvivalLevel = -999f;
+    /// review-2 #3: the lava stops below the highest solid so the final ends as a shove fight, not a same-frame wipe-out
+    public static float SurvivalCap = float.PositiveInfinity;
     float _level; bool _rising, _draining; RacePlayer _hp; Transform _body, _surf; SpriteRenderer _bsr, _ssr, _glow;
     static Sprite _px;
 
@@ -808,7 +810,7 @@ public class RisingHazard : MonoBehaviour
             {
                 if (_survT == 0f) _level = area.yMin - 0.4f;   // starts just under the floor
                 _survT += Time.deltaTime;
-                if (_survT > 6f) _level = Mathf.Min(area.yMax, _level + speed * (1f + (_survT - 6f) / 45f) * Time.deltaTime);   // P1: 6 s grace, gentler ramp
+                if (_survT > 6f) _level = Mathf.Min(Mathf.Min(area.yMax, SurvivalCap), _level + speed * (1f + (_survT - 6f) / 45f) * Time.deltaTime);   // P1: 6 s grace, gentler ramp
                 SurvivalLevel = _level;
                 var alive = srm.GetActivePlayers();
                 var hit = new List<(RacePlayer r, float y)>();
@@ -821,8 +823,9 @@ public class RisingHazard : MonoBehaviour
                     float fy = c != null ? c.bounds.min.y : r.transform.position.y - 0.5f;
                     if (fy < _level - 0.25f) hit.Add((r, fy + Random.Range(0f, 0.01f)));
                 }
-                hit.Sort((a, b) => a.y.CompareTo(b.y));                 // lowest goes first
-                if (hit.Count > 0 && hit.Count >= n) hit.RemoveAt(hit.Count - 1);   // everyone at once → the highest is the last one standing
+                // everyone at once → whoever stood longest on solid ground above the lava survives (never instantaneous y: jump-spam exploit)
+                hit.Sort((a, b) => srm.SurvivalStand(a.r).CompareTo(srm.SurvivalStand(b.r)));
+                if (hit.Count > 0 && hit.Count >= n) hit.RemoveAt(hit.Count - 1);
                 foreach (var h in hit) if (srm.SurvivalKill(h.r)) CameraFollow.Instance?.Shake(0.15f, 0.15f);
             }
             else if (srm != null && _survT > 0f) { }   // round over: keep the lava where it ended (podium is shown over it)

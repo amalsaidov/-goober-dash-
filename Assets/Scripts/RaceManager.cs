@@ -565,6 +565,7 @@ public class RaceManager : MonoBehaviour
         if (SurvivalOn)
         {
             UIManager.Instance?.UpdatePlayerCount(players.Count);
+            TickSurvivalStand();
             if (timer <= 0) SurvivalTimeout();
             return;
         }
@@ -803,7 +804,7 @@ public class RaceManager : MonoBehaviour
         CustomMapRace.Apply(lvl);
         NavGraph.Current = null;
         _arenaOn = true; SurvivalOn = true; _survEnding = false;
-        RisingHazard.SurvivalLevel = -999f;
+        RisingHazard.SurvivalLevel = -999f; _survStand.Clear();
         // four start spots spread over the crater floor (clear of the corner pads and the centre spikes)
         float[] xs = { 10.5f, 19.5f, 6.0f, 24.0f };
         int k = 0;
@@ -818,13 +819,17 @@ public class RaceManager : MonoBehaviour
         if (root != null)
             foreach (var kz in root.GetComponentsInChildren<KillZone>(true))
                 if (kz.TryGetComponent<Collider2D>(out var kc) && kc.bounds.size.x < 10f) _arenaHazards.Add(kc);
+        float topY = float.NegativeInfinity;
+        foreach (var bc in _arenaSolids) if (bc != null && (bc.name == "Ground" || bc.name == "Platform")) topY = Mathf.Max(topY, bc.bounds.max.y);
+        RisingHazard.SurvivalCap = float.IsInfinity(topY) ? float.PositiveInfinity : topY - 1.2f;
+        Debug.Log($"[Survival] lava cap={RisingHazard.SurvivalCap:F2} (top solid {topY:F2})");
         Debug.Log($"[Survival] arena in, {players.Count} racers, {_arenaSolids.Count} solids, race map={(_arenaRaceMap != null ? _arenaRaceMap.name : "classic")}");
     }
 
     void LeaveArena()
     {
         if (!_arenaOn) return;
-        _arenaOn = false; SurvivalOn = false;
+        _arenaOn = false; SurvivalOn = false; RisingHazard.SurvivalCap = float.PositiveInfinity; _survStand.Clear();
         CustomMapRace.Apply(_arenaRaceMap);
         _arenaRaceMap = null;
         _sb.Clear(); _sbx.Clear(); _hop.Clear(); _sbf.Clear(); _arenaSolids.Clear(); _arenaHazards.Clear();
@@ -861,12 +866,27 @@ public class RaceManager : MonoBehaviour
         SpectateHud.BeginOut(h, _outSub);
     }
 
+    // review-2 #3: per-racer seconds spent standing (vy≈0, on a solid) above the lava — the survival tie-break
+    readonly Dictionary<RacePlayer, float> _survStand = new Dictionary<RacePlayer, float>();
+    public float SurvivalStand(RacePlayer p) => p != null && _survStand.TryGetValue(p, out var t) ? t : 0f;
+    void TickSurvivalStand()
+    {
+        foreach (var p in players)
+        {
+            if (p == null || !p.TryGetComponent<Rigidbody2D>(out var rb) || !p.TryGetComponent<Collider2D>(out var c)) continue;
+            if (Mathf.Abs(rb.linearVelocity.y) > 0.15f || c.bounds.min.y < RisingHazard.SurvivalLevel) continue;
+            var hit = Physics2D.OverlapBox(new Vector2(c.bounds.center.x, c.bounds.min.y - 0.06f), new Vector2(c.bounds.size.x * 0.8f, 0.08f), 0f, LayerMask.GetMask("Ground"));
+            if (hit == null) continue;
+            _survStand[p] = SurvivalStand(p) + Time.deltaTime;
+        }
+    }
+
     void SurvivalTimeout()
     {
         if (!racing || _survEnding) return;
         // time's up: the highest racer wins, the others go out lowest first
         var alive = new List<RacePlayer>(players);
-        alive.Sort((a, b) => a.transform.position.y.CompareTo(b.transform.position.y));
+        alive.Sort((a, b) => SurvivalStand(a).CompareTo(SurvivalStand(b)));   // review-2 #3: rank by time stood above the lava, not mid-jump y
         for (int i = 0; i < alive.Count - 1; i++) { players.Remove(alive[i]); _survOut.Add(alive[i]); }
         StartCoroutine(SurvivalEnd());
     }

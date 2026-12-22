@@ -42,10 +42,13 @@ public class RacerBody : MonoBehaviour
         }
     }
 
+    bool _dashShove;
     void FixedUpdate()
     {
         _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
-        ExtVx = Mathf.MoveTowards(ExtVx, 0f, 14f * Time.fixedDeltaTime);   // slower decay = the shoved one keeps sliding (Kris: more push inertia)
+        // review-2 #5: a dash hit is a short sharp shove (capped 12, exp decay tau 0.18 s ≈ gone in 0.4 s), not 2 s of forced sliding
+        if (_dashShove) { ExtVx *= Mathf.Exp(-Time.fixedDeltaTime / 0.18f); if (Mathf.Abs(ExtVx) < 0.3f) { ExtVx = 0f; _dashShove = false; } }
+        else ExtVx = Mathf.MoveTowards(ExtVx, 0f, 14f * Time.fixedDeltaTime);   // slower decay = the shoved one keeps sliding (Kris: more push inertia)
         // Bots don't physically collide with each other, so they used to run as one blob and take off from the
         // same pixel → a pile of overlapping bodies in the air (Kris 2026-12-22 screenshot). While on the ground,
         // overlapping bots ease apart a little so they jump at different moments. Small + ground-only: routes stay valid.
@@ -87,8 +90,8 @@ public class RacerBody : MonoBehaviour
         // they press into me → I get shoved along (by inertia: a walk pushes, a dash throws)
         if (Mathf.Sign(other.IntentVx) == dir && Mathf.Abs(other.IntentVx) > 0.5f)
         {
-            float push = dash ? other.IntentVx * 1.6f : other.IntentVx * 0.95f;
-            if (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx)) ExtVx = push;
+            float push = dash ? Mathf.Clamp(other.IntentVx * 1.6f, -12f, 12f) : other.IntentVx * 0.95f;
+            if (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx)) { ExtVx = push; _dashShove = dash; }
             if (dash && _bonkCd <= 0f && TryShieldBounce(other)) return;
             if (dash) { _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, 6.5f)); Bonk(other); }  // knocked up and away
             else if (Mathf.Abs(_rb.linearVelocity.y) < 0.1f && Mathf.Abs(ExtVx) > 5f && _bumpCd <= 0f)

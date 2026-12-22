@@ -20,8 +20,8 @@ public class PlayerController : MonoBehaviour
     const float DASH_RAMP = 0.06f; const int DASH_CHARGES = 2; const float DASH_CHAIN_MIN = 0.08f;
     float _charges = DASH_CHARGES, _dashElapsed, _dashV0, _curDashV;
     // A6c (Kris 19:28): HOLD dash = one BIG accelerated slide that spends both charges; jumping out of it = higher, farther arc
-    const float HOLD_T = 0.14f, BIG_PEAK = 28f, BIG_ACC = 0.2f, BIG_CRUISE = 0.08f, BIG_EASE = 0.3f, BIG_VY_MAX = 1.46f, BIG_TAU = 0.26f;
-    bool _bigDash, _dashHeldSinceStart; float _bigT, _bigV0;
+    const float HOLD_T = 0.14f, HOLD_T_TOUCH = 0.24f, BIG_PEAK = 28f, BIG_ACC = 0.2f, BIG_CRUISE = 0.08f, BIG_EASE = 0.3f, BIG_VY_MAX = 1.46f, BIG_TAU = 0.26f;
+    bool _bigDash, _dashHeldSinceStart; float _bigT, _bigV0, _holdT = HOLD_T;
     public bool IsBigDash => isDashing && _bigDash;
     /// 0..2 charges (HUD pips on the dash button)
     public float DashCharges => _charges;
@@ -119,7 +119,7 @@ public class PlayerController : MonoBehaviour
         bool dashHeld = (keyboard != null && keyboard.leftShiftKey.isPressed) || TouchInput.dashHeld;
         if (!dashHeld) _dashHeldSinceStart = false;
         // A6c: still holding the dash button a moment into the slide → convert into ONE big dash (uses the second charge)
-        if (isDashing && !_bigDash && _dashHeldSinceStart && _dashElapsed >= HOLD_T && _charges >= 1f)
+        if (isDashing && !_bigDash && _dashHeldSinceStart && _dashElapsed >= _holdT && _charges >= 1f)
             StartBigDash();
 
         _dashEndTimer -= Time.deltaTime;
@@ -354,7 +354,9 @@ public class PlayerController : MonoBehaviour
                 }
                 if (_body == null) _body = GetComponent<RacerBody>();
                 if (_body != null) _body.IntentVx = ivx;
-                rb.linearVelocity = new Vector2(ivx + (_body != null ? _body.ExtVx : 0f), rb.linearVelocity.y);
+                float ext = _body != null ? _body.ExtVx : 0f;
+                if (Mathf.Abs(ivx) > 0.1f && ivx * ext < 0f) ext *= 0.4f;   // review-2 #5: holding against a shove fights it
+                rb.linearVelocity = new Vector2(ivx + ext, rb.linearVelocity.y);
             }
         }
 
@@ -461,6 +463,8 @@ public class PlayerController : MonoBehaviour
         if (!chain) { _dashX0 = rb.position.x; _dashT0 = Time.time; }
         _superT = 0f; isDashing = true; _comboUsed = false; _dashElapsed = 0f; _dashDir = dir; _curDashV = _dashV0;
         _bigDash = false; _bigT = 0f; _dashHeldSinceStart = true;
+        // review-2 #1: a normal 80-200 ms thumb tap must stay a TAP (one charge); touch needs a longer hold for the big dash
+        { var kb = Keyboard.current; _holdT = (kb != null && kb.leftShiftKey.isPressed) ? HOLD_T : HOLD_T_TOUCH; }
         _charges = Mathf.Max(0f, _charges - 1f);
         if (_dashLog) Debug.Log($"[DashLog] dash start x={rb.position.x:F2} y={rb.position.y:F2} grounded={isGrounded} chain={chain} charges={_charges:F2}");
         if (!chain) rb.linearVelocity = new Vector2(dir * _dashV0, rb.linearVelocity.y * 0.5f);

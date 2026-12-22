@@ -100,6 +100,19 @@ public class TouchControlsOverlay : MonoBehaviour
         float k = rt.lossyScale.x; pad *= k; cx = (c[0].x + c[2].x) * 0.5f;
         return p.x >= c[0].x - pad && p.x <= c[2].x + pad && p.y >= c[0].y - pad && p.y <= c[2].y + pad;
     }
+    // review-2 #4: padded Jump/Dash zones overlap — a touch inside both goes to the button whose EDGE is nearer (not Jump by order)
+    static float EdgeDist(RectTransform rt, Vector2 p)
+    {
+        var c = new Vector3[4]; rt.GetWorldCorners(c);
+        Vector2 ctr = (c[0] + c[2]) * 0.5f; float rad = (c[2].x - c[0].x) * 0.5f;
+        return Vector2.Distance(p, ctr) - rad;
+    }
+    static int Which(RectTransform J, RectTransform D, Vector2 p)
+    {
+        bool hj = Hit(J, p, 30f, out _), hd = Hit(D, p, 30f, out _);
+        if (hj && hd) return EdgeDist(J, p) <= EdgeDist(D, p) ? 1 : 2;
+        return hj ? 1 : hd ? 2 : 0;
+    }
     void PollTouches()
     {
         var ts = UnityEngine.InputSystem.Touchscreen.current;
@@ -116,7 +129,7 @@ public class TouchControlsOverlay : MonoBehaviour
             // P0 (Kris 21:51): a finger SLIDING onto Jump/Dash (held, not lifted) presses it, like a fresh tap
             int id = t.touchId.ReadValue(); _seen.Add(id);
             _touchOn.TryGetValue(id, out int was);
-            int now = Hit(J, p, 30f, out _) ? 1 : Hit(D, p, 30f, out _) ? 2 : 0;
+            int now = Which(J, D, p);
             _touchOn[id] = now;
             bool down = t.press.wasPressedThisFrame || (now != 0 && now != was);
             bool inL = Hit(L, p, 40f, out float lx), inR = Hit(R, p, 40f, out float rx);
@@ -125,8 +138,8 @@ public class TouchControlsOverlay : MonoBehaviour
                 float mid = (lx + rx) * 0.5f, band = 8f * (L != null ? L.lossyScale.x : 1f);
                 if (p.x < mid - band) l = true; else if (p.x > mid + band) r = true;
             }
-            if (Hit(J, p, 30f, out _)) { j = true; if (down) _jumpDownBuf = true; }
-            else if (Hit(D, p, 30f, out _)) { d = true; if (down) _dashDownBuf = true; }
+            if (now == 1) { j = true; if (down) _jumpDownBuf = true; }
+            else if (now == 2) { d = true; if (down) _dashDownBuf = true; }
         }
         if (_touchOn.Count > _seen.Count) { _gone.Clear(); foreach (var k in _touchOn.Keys) if (!_seen.Contains(k)) _gone.Add(k); foreach (var k in _gone) _touchOn.Remove(k); }
         _moveLeft = l; _moveRight = r; _jumpHeld = j; _dashHeld = d;
@@ -293,7 +306,7 @@ public class TouchControlsOverlay : MonoBehaviour
         MakeBtn(parentT, "UI/ic_dash", "Dash",
             anchorMin: new Vector2(1, 0), anchorMax: new Vector2(1, 0),
             size: new Vector2(125, 125),
-            pos: new Vector2(-290, 90),
+            pos: new Vector2(-320, 95),
             bg: new Color(1f, 0.85f, 0.15f, 0.22f),
             onDown: () => { if (!TouchPoll) { _dashDownBuf = true; _dashHeldPtr = true; } },
             onUp:   () => { _dashHeldPtr = false; });
