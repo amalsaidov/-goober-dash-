@@ -48,7 +48,7 @@ public class FriendsPanel : MonoBehaviour
         }
         _inst.Populate();
         PanelSkin.Apply(_inst.gameObject);
-        _inst._root.SetActive(true);
+        if (MenuAnimator.Instance != null) MenuAnimator.Instance.PanelIn(_inst._root); else _inst._root.SetActive(true);   // U62 same transition
         _inst.transform.SetAsLastSibling();
         UIManager.Instance?.HideMainMenu();
     }
@@ -86,7 +86,7 @@ public class FriendsPanel : MonoBehaviour
         var title = Label(transform, "FRIENDS", 72, UIKit.Cream, TextAnchor.MiddleCenter); UIKit.Title(title);
         var trt = RT(title.gameObject); trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 1f); trt.anchoredPosition = new Vector2(0, -95); trt.sizeDelta = new Vector2(1200, 100);
 
-        var back = Btn(transform, "BACK", false, new Vector2(200, 80), () => { _root.SetActive(false); UIManager.Instance?.ShowMainMenu(); });
+        var back = Btn(transform, "BACK", false, new Vector2(200, 80), () => { if (MenuAnimator.Instance != null) MenuAnimator.Instance.PanelOut(_root); else _root.SetActive(false); UIManager.Instance?.ShowMainMenu(); });
         var brt = RT(back); brt.anchorMin = brt.anchorMax = new Vector2(0, 1); brt.pivot = new Vector2(0, 1); brt.anchoredPosition = new Vector2(40, -40);
 
         // left card: my code + add friend

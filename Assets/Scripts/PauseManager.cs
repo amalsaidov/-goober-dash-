@@ -21,8 +21,8 @@ public class PauseManager : MonoBehaviour
     {
         // ESC on keyboard (null on iPad — mobile uses the ⏸ touch button)
         var kb = UnityEngine.InputSystem.Keyboard.current;
-        if (kb != null && kb.escapeKey.wasPressedThisFrame)
-            TogglePause();
+        if (kb != null && kb.escapeKey.wasPressedThisFrame && !(UIManager.Instance != null && UIManager.Instance.settingsPanel != null && UIManager.Instance.settingsPanel.activeInHierarchy))
+            TogglePause();   // U62: with Settings open over the pause card, Esc closes Settings (MenuBack)
         // phone turned to portrait mid-race (the page shows "rotate" over the game) → pause, don't keep racing blind
         if (!IsPaused && Application.isMobilePlatform && Screen.height > Screen.width && Racing) Pause();
         if (_armT > 0f && Time.unscaledTime - _armT > 3f) Disarm();

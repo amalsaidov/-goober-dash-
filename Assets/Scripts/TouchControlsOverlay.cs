@@ -40,6 +40,7 @@ public class TouchControlsOverlay : MonoBehaviour
     GameObject _editDim, _editBar;
     Canvas _canvas;
     public bool IsEditing => _editing;
+    public bool Busy => _editing || _trying;   // U62: layout editor / TRY IT own Esc
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
@@ -169,9 +170,76 @@ public class TouchControlsOverlay : MonoBehaviour
     /// Show/hide the on-screen control buttons (follows the HUD).
     public void SetVisible(bool v)
     {
+        _want = v;
         if (_editing || _trying) { _wasVisible = v; return; }
         if (!v) ResetState();   // never carry a held button into the menu / next countdown
-        if (_controls != null) _controls.SetActive(v);
+        bool show = v && TouchMode;   // U60: keyboard/mouse devices get key hints instead of on-screen buttons
+        if (_controls != null) _controls.SetActive(show);
+        KeyHints(v && !show);
+    }
+
+    // ── U60 desktop vs touch ───────────────────────────────────────────────
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern int SB_TouchPoints();
+#else
+    static int SB_TouchPoints() { return 0; }
+#endif
+    static int _touchKnown = -1;   // -1 unknown, 0 no touch seen yet, 1 touch device
+    bool _want;
+    public static bool TouchMode
+    {
+        get
+        {
+            if (_touchKnown < 0)
+            {
+                var u = Application.absoluteURL ?? "";
+                bool force = u.Contains("touch=1"), noTouch = u.Contains("touch=0");
+                _touchKnown = !noTouch && (force || Application.isMobilePlatform || SB_TouchPoints() > 0) ? 1 : 0;
+            }
+            return _touchKnown == 1;
+        }
+    }
+    /// first real touch on a "desktop" (touch laptop, iPad in desktop mode the UA missed) → buttons come back
+    void WatchFirstTouch()
+    {
+        if (_touchKnown == 1) return;
+        var ts = UnityEngine.InputSystem.Touchscreen.current;
+        if (ts == null || !ts.primaryTouch.press.wasPressedThisFrame) return;
+        _touchKnown = 1;
+        if (_want && !_editing && !_trying) { if (_controls != null) _controls.SetActive(true); KeyHints(false); }
+    }
+
+    GameObject _hints; CanvasGroup _hintsCg; float _hintsT;
+    void KeyHints(bool on)
+    {
+        if (!on) { if (_hints != null) _hints.SetActive(false); return; }
+        if (_controls == null) return;
+        if (_hints == null)
+        {
+            _hints = new GameObject("TC_KeyHints", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            _hints.transform.SetParent(_controls.transform.parent, false);
+            var r = _hints.GetComponent<RectTransform>();
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 0f); r.anchoredPosition = new Vector2(0, 26); r.sizeDelta = new Vector2(1040, 58);
+            var bg = _hints.GetComponent<Image>(); bg.color = new Color(0.08f, 0.05f, 0.12f, 0.62f); bg.raycastTarget = false;
+            _hintsCg = _hints.GetComponent<CanvasGroup>(); _hintsCg.blocksRaycasts = false; _hintsCg.interactable = false;
+            var t = new GameObject("T", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+            t.transform.SetParent(_hints.transform, false);
+            var tr = t.GetComponent<RectTransform>(); tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one; tr.offsetMin = tr.offsetMax = Vector2.zero;
+            t.font = UIKit.Font(); t.fontSize = 26; t.alignment = TextAnchor.MiddleCenter; t.color = new Color(0.96f, 0.92f, 0.82f, 0.95f);
+            t.raycastTarget = false; t.fontStyle = FontStyle.Italic; t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        }
+        _hints.GetComponentInChildren<Text>(true).text = OptsText.Ru
+            ? "A / D  бег      ПРОБЕЛ  прыжок      SHIFT  рывок      ESC  пауза"
+            : "A / D  run      SPACE  jump      SHIFT  dash      ESC  pause";
+        _hints.transform.SetAsLastSibling();
+        _hintsCg.alpha = 1f; _hintsT = 0f; _hints.SetActive(true);
+    }
+    void TickHints()
+    {
+        if (_hints == null || !_hints.activeSelf) return;
+        _hintsT += Time.unscaledDeltaTime;   // 7 s readable, then a 1 s fade
+        _hintsCg.alpha = Mathf.Clamp01(8f - _hintsT);
+        if (_hintsT > 8f) _hints.SetActive(false);
     }
 
     /// Release everything (hidden, paused, app switched, notification centre pulled down …).
@@ -333,6 +401,7 @@ public class TouchControlsOverlay : MonoBehaviour
 
     void Update()
     {
+        WatchFirstTouch(); TickHints();
         PollTouches();
         MouseStick();
         DashCooldownVisual();
@@ -641,7 +710,7 @@ public class TouchControlsOverlay : MonoBehaviour
         _trying = false;
         ResetState();
         if (_tryDim) _tryDim.SetActive(false);
-        if (_controls) _controls.SetActive(_wasVisible);
+        if (_controls) _controls.SetActive(_wasVisible && TouchMode);
     }
 
     void MouseStick()
@@ -728,7 +797,7 @@ public class TouchControlsOverlay : MonoBehaviour
         foreach (var b in _btns.Values) { var im = b.GetComponent<Image>(); if (im) im.color = new Color(1f, 1f, 1f, 0.82f); }
         if (_editDim) _editDim.SetActive(false);
         if (_editBar) _editBar.SetActive(false);
-        if (_controls) _controls.SetActive(_wasVisible);
+        if (_controls) _controls.SetActive(_wasVisible && TouchMode);
         SetOpacity(_opacity);
         ApplyMoveScheme();
     }

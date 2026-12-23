@@ -23,7 +23,7 @@ public class MapSelectPanel : MonoBehaviour
             _inst.Build();
         }
         _inst.Populate();
-        _inst._root.SetActive(true);
+        if (MenuAnimator.Instance != null) MenuAnimator.Instance.PanelIn(_inst._root); else _inst._root.SetActive(true);   // U62 same transition
         _inst.transform.SetAsLastSibling();
         UIManager.Instance?.HideMainMenu();
     }
@@ -63,7 +63,7 @@ public class MapSelectPanel : MonoBehaviour
         foreach (var o in back.GetComponents<Shadow>()) Destroy(o);
         var bimg = back.GetComponent<Image>(); var bsp = Spr("hud_chip"); if (bsp) { bimg.sprite = bsp; bimg.type = Image.Type.Simple; bimg.color = Color.white; }
         var bfill = back.transform.Find("Fill")?.GetComponent<Image>(); if (bfill) bfill.color = new Color(1, 1, 1, 0.001f);   // keep as tap target, invisible
-        back.GetComponent<Button>().onClick.AddListener(() => { _root.SetActive(false); UIManager.Instance?.ShowMainMenu(); });
+        back.GetComponent<Button>().onClick.AddListener(() => { if (MenuAnimator.Instance != null) MenuAnimator.Instance.PanelOut(_root); else _root.SetActive(false); UIManager.Instance?.ShowMainMenu(); });
 
         // horizontal scroller
         var view = UI("View", transform, typeof(Image), typeof(Mask), typeof(ScrollRect));

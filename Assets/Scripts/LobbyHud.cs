@@ -194,7 +194,10 @@ public class LobbyHud : MonoBehaviour
         int k = u.IndexOf("screen=");
         if (k < 0) yield break;
         var sc = u.Substring(k + 7).Split('&')[0];
-        yield return new WaitForSeconds(2.5f);   // after the splash
+        // U76: after the splash has really finished (a fixed 2.5 s lost the race on a loaded machine → the menu reveal hid the screen)
+        float t0 = Time.unscaledTime;
+        while (!SplashController.Done && Time.unscaledTime - t0 < 20f) yield return null;
+        yield return new WaitForSecondsRealtime(0.4f);
         var ui = UIManager.Instance;
         switch (sc)
         {
@@ -212,6 +215,7 @@ public class LobbyHud : MonoBehaviour
                 MainMenuManager.QuickRace();                       // exactly what the PLAY button does
                 break;
         }
+        Debug.Log("[UIShot] open " + sc);   // uishots.js waits for this line
     }
 
 

@@ -67,6 +67,7 @@ public class KeyBindButton : MonoBehaviour
     public string action = "jump";
     Text _lbl; bool _listen; float _t;
     static KeyBindButton _active;
+    public static bool Listening => _active != null;   // U62: Esc cancels the key capture, not the whole Settings panel
 
     void Awake()
     {

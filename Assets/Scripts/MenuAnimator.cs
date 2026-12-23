@@ -18,10 +18,11 @@ public class MenuAnimator : MonoBehaviour
     // ── Public API ────────────────────────────────────────────────────────
 
     /// Fade + spring scale in from 0.94
-    public void PanelIn(GameObject panel)  => InternalIn(panel, 0.94f, 6f);
+    /// U62: one system for every panel — 200 ms ease-out in, 120 ms out; instant with «Reduce motion».
+    public void PanelIn(GameObject panel)  => InternalIn(panel, 0.96f, 5f);
 
     /// Fade + spring scale in from 0.85 (tighter, faster — for pause modal)
-    public void PauseIn(GameObject panel)  => InternalIn(panel, 0.85f, 9f);
+    public void PauseIn(GameObject panel)  => InternalIn(panel, 0.92f, 5f);
 
     /// Fade + scale out, then invoke onDone
     public void PanelOut(GameObject panel, System.Action onDone = null)
@@ -29,6 +30,7 @@ public class MenuAnimator : MonoBehaviour
         if (panel == null || !panel.activeSelf) { onDone?.Invoke(); return; }
         var cg = GetOrAdd<CanvasGroup>(panel);
         cg.blocksRaycasts = false;
+        if (Opts.ReduceMotion) { panel.SetActive(false); cg.alpha = 1f; onDone?.Invoke(); return; }
         StartCoroutine(CoOut(panel, cg, onDone));
     }
 
@@ -51,6 +53,7 @@ public class MenuAnimator : MonoBehaviour
         var rt = panel.GetComponent<RectTransform>();
         rt.localScale = new Vector3(startScale, startScale, 1f);
         panel.SetActive(true);
+        if (Opts.ReduceMotion) { cg.alpha = 1f; rt.localScale = Vector3.one; cg.blocksRaycasts = true; return; }
         StartCoroutine(CoIn(cg, rt, startScale, speed));
     }
 
@@ -61,8 +64,9 @@ public class MenuAnimator : MonoBehaviour
         while (t < 1f)
         {
             t = Mathf.Min(t + Time.unscaledDeltaTime * speed, 1f);
-            cg.alpha       = Mathf.Clamp01(t * 3f);
-            rt.localScale  = Vector3.LerpUnclamped(from, Vector3.one, EaseOutBack(t));
+            float e = 1f - (1f - t) * (1f - t) * (1f - t);   // ease-out cubic
+            cg.alpha       = e;
+            rt.localScale  = Vector3.LerpUnclamped(from, Vector3.one, e);
             yield return null;
         }
         cg.alpha      = 1f;
@@ -76,7 +80,7 @@ public class MenuAnimator : MonoBehaviour
         float t = 0f;
         while (t < 1f)
         {
-            t = Mathf.Min(t + Time.unscaledDeltaTime * 8f, 1f);
+            t = Mathf.Min(t + Time.unscaledDeltaTime / 0.12f, 1f);
             cg.alpha      = 1f - t;
             rt.localScale = Vector3.Lerp(Vector3.one, new Vector3(0.96f, 0.96f, 1f), t * t);
             yield return null;

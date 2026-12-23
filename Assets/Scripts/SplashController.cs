@@ -56,6 +56,8 @@ public class SplashController : MonoBehaviour
     // Session guard: the intro plays only ONCE per app/play session, so it does
     // not replay every time the game scene reloads (e.g. returning from editor).
     static bool _shown;
+    /// U76: true once the intro is gone and the menu is revealed (deep links open screens only after this)
+    public static bool Done { get; private set; }
 
     void Start()
     {
@@ -67,6 +69,7 @@ public class SplashController : MonoBehaviour
             UIManager.Instance?.ShowMainMenu();
             var ob = GameObject.Find("OnboardingPanel");
             if (ob != null) ob.SetActive(false);
+            Done = true;
             Destroy(this);
             return;
         }
@@ -259,6 +262,7 @@ public class SplashController : MonoBehaviour
         UIManager.Instance?.ShowMainMenu();
         var ob = GameObject.Find("OnboardingPanel");
         if (ob != null) ob.SetActive(false);
+        Done = true;
 
         Destroy(this);
     }
