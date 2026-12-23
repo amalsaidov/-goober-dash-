@@ -230,6 +230,22 @@ public class Crusher : MovingHazard
         return false;
     }
 
+    /// U72: exact — is the slab (anywhere below its housing, telegraph shake included) over p at time t?
+    public override bool ExactHit => true;
+    public override bool HitAt(Vector2 p, float rad, float t)
+    {
+        Column(out var lo, out var hi);
+        if (p.x + rad < lo.x || p.x - rad > hi.x || p.y + rad < lo.y || p.y - rad > hi.y) return false;
+        float tt = Beat.Ahead(t), e = Ext(tt);
+        if (Deadly(tt)) e = Mathf.Max(e, 0.6f);         // slamming / holding: the whole lower column counts
+        if (e < 0.08f) return false;
+        // the column from the housing down to the slab's face
+        Vector2 a = _base, b = _base + dir * (stroke * e + DEPTH);
+        Vector2 side = new Vector2(Mathf.Abs(dir.y), Mathf.Abs(dir.x)) * (thick * 0.5f);
+        lo = Vector2.Min(a, b) - side; hi = Vector2.Max(a, b) + side;
+        return !(p.x + rad < lo.x || p.x - rad > hi.x || p.y + rad < lo.y || p.y - rad > hi.y);
+    }
+
     public override bool Inside(Vector2 p)
     {
         Column(out var lo, out var hi);
@@ -313,6 +329,7 @@ public class SawArm : MovingHazard
     public override bool HitAt(Vector2 p, float rad, float t)
     {
         float reach = blade * 0.5f + rad;
+        if ((p - _c).sqrMagnitude > (radius + reach) * (radius + reach)) return false;   // outside the whole sweep (cheap reject)
         for (int i = 0; i < blades; i++) if ((BladeAt(i, Beat.Ahead(t)) - p).sqrMagnitude < reach * reach) return true;
         return false;
     }

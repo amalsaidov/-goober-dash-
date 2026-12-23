@@ -128,7 +128,11 @@ public class RacePlayer : MonoBehaviour
     public void Respawn()
     {
         string why = string.IsNullOrEmpty(Why) ? "?" : Why; Why = null;
-        if (isHuman || _botDeathLog) Debug.Log($"[Death] {name} cause={why} at ({transform.position.x:F1},{transform.position.y:F1})");
+        if (isHuman || _botDeathLog)
+        {
+            var aiAct = isHuman ? null : GetComponent<AIPlayer>();
+            Debug.Log($"[Death] {name} cause={why} at ({transform.position.x:F1},{transform.position.y:F1})" + (aiAct != null ? $" act={aiAct.Act} {Time.time - aiAct.ActAt:F1}s" : ""));
+        }
         if (isHuman && _deathLog) UIManager.Instance?.ShowMessage("DEATH: " + why, new Color(1f, 0.5f, 0.4f), true);
         // E3 survival final: any death (lava, saw, spikes, falling out) knocks you out instead of respawning
         if (RaceManager.Instance != null && RaceManager.Instance.SurvivalKill(this)) return;

@@ -54,6 +54,37 @@ public class NavGraph
         return false;
     }
 
+    /// U72: any static kill zone (spikes) within `range` of x?
+    public bool KillsNear(float x, float range)
+    {
+        foreach (var k in _kills) if (k.max.x > x - range && k.min.x < x + range) return true;
+        return false;
+    }
+    static readonly List<Surface> _landBuf = new List<Surface>();
+    /// U72: free-flight landing test for a body whose feet are at `feet` with velocity (vx, vy), steering held constant:
+    /// 1 = lands on a surface, -1 = touches spikes first, 0 = unknown (falls past everything nearby).
+    public int Landing(Vector2 feet, float vx, float vy, float ext = 0f, float ceilY = 999f)
+    {
+        _landBuf.Clear();
+        foreach (var s in surfaces)
+            if (s.y < feet.y + 3.5f && s.y > feet.y - 26f && s.x1 > feet.x - 14f && s.x0 < feet.x + 14f) _landBuf.Add(s);
+        const float dt = 1f / 30f;
+        float x = feet.x, y = feet.y;
+        for (int i = 0; i < 75; i++)
+        {
+            float py = y;
+            ext = Mathf.MoveTowards(ext, 0f, 14f * dt);   // RacerBody's shove decay
+            vy = Mathf.Max(vy - gravity * dt, -24f); x += (vx + ext) * dt; y += vy * dt;
+            if (y + halfH * 2f > ceilY && vy > 0f) { y = ceilY - halfH * 2f; vy = 0f; }   // head bump
+            if (_kills.Count > 0 && HitsKill(new Vector2(x, y + halfH), new Vector2(halfW * 2.2f, halfH * 1.8f))) return -1;
+            if (vy <= 0f)
+                foreach (var s in _landBuf)
+                    if (py >= s.y - 0.05f && y <= s.y + 0.05f && x >= s.x0 - 0.45f && x <= s.x1 + 0.45f) return 1;
+            if (y < feet.y - 26f) return 0;
+        }
+        return 0;
+    }
+
     /// True while a graph is being built in the background (bots wait instead of running blind).
     public static bool Building;
 
