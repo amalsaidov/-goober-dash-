@@ -62,6 +62,7 @@ public static class Achievements
     {
         if (!_mem.TryGetValue(c, out var v)) v = PlayerPrefs.GetInt(K(c), 0);
         _mem[c] = v + n; _dirty = true;
+        if (n == 1) HubTutorial.On(c);   // U55 hub tutorial ticks
     }
     static int Count(string c) => _mem.TryGetValue(c, out var v) ? v : PlayerPrefs.GetInt(K(c), 0);
     public static void Save()

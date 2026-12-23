@@ -12,13 +12,19 @@ public class HubHud : MonoBehaviour
 
     public static void ShowSecret(int coins)
     {
+        var L = LocalizationManager.Instance;
+        ShowBanner(L != null ? L.Get("hub.secret") : "AWESOME!",
+                   string.Format(L != null ? L.Get("hub.secret.sub.fmt") : "SECRET FOUND  +{0} COINS", coins));
+    }
+
+    /// same gold banner with any text (U55 tutorial reward)
+    public static void ShowBanner(string big, string sub)
+    {
         var ui = UIManager.Instance; if (ui == null) return;
         if (_inst == null) _inst = ui.gameObject.AddComponent<HubHud>();
         if (!_inst.Build()) return;
-        var L = LocalizationManager.Instance;
-        _inst._banner.text = L != null ? L.Get("hub.secret") : "AWESOME!";
-        _inst._sub.text = string.Format(L != null ? L.Get("hub.secret.sub.fmt") : "SECRET FOUND  +{0} COINS", coins);
-        _inst._root.SetActive(true);
+        _inst._banner.text = big; _inst._sub.text = sub;
+        _inst._root.SetActive(true); _inst._root.transform.SetAsLastSibling();
         _inst._t = 0f;
     }
 

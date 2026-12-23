@@ -194,6 +194,7 @@ public class RaceManager : MonoBehaviour
         _hubRaceMap = CustomMapRace.Current;
         CustomMapRace.Apply(hub);
         _hubOn = true; InHub = true;
+        HubTutorial.Ensure();   // U55
         _wander.Clear();
         // spread the racers over the plaza (bots pop in at their own spot, the human in the middle)
         players.RemoveAll(p => p == null);
