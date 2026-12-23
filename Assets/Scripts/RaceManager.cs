@@ -30,7 +30,7 @@ public class RaceManager : MonoBehaviour
 
     void Awake()
     {
-        Gathering = false; PreStart = false; SurvivalOn = false;
+        Gathering = false; PreStart = false; SurvivalOn = false; ClimbFinal = false;
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
     }
@@ -547,17 +547,20 @@ public class RaceManager : MonoBehaviour
             }
         }
         // E3: the final of 4 is a survival match in the hand-made crater arena (Resources/Levels/final_arena.json)
-        if (IsFinal && !_arenaOn && !BotSim.Active)
+        if (IsFinal && !_arenaOn && !ClimbFinal && !BotSim.Active)
         {
             UIManager.Instance?.ShowLoading();
             yield return null;
-            EnterArena();
+            int mode = PickFinalMode();
+            if (mode == 2 && ClimbLevel() != null) EnterClimb();   // M20: first to the top = a vertical race, first finisher wins
+            else EnterArena(mode == 1);
             yield return new WaitForSecondsRealtime(0.6f);
             UIManager.Instance?.HideLoading();
         }
         UIManager.Instance?.SetRaceChips(true);
         bool ruR = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         UIManager.Instance?.ShowRoundText(SurvivalOn ? (SawFinal ? (ruR ? "Финал · пилорама" : "Final · saw dodge") : (ruR ? "Финал · выживание" : "Final · survival"))
+            : ClimbFinal ? (ruR ? "Финал · кто первый наверх" : "Final · first to the top")
             : round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
             : (LocalizationManager.Instance?.Get("hud.round") ?? "Round ") + round);
         UIManager.Instance?.UpdatePlayerCount(players.Count);
@@ -675,6 +678,13 @@ public class RaceManager : MonoBehaviour
             UIManager.Instance?.ShowMessage(ru ? "ЛАВА ПОДНИМАЕТСЯ!\nПОСЛЕДНИЙ ВЫЖИВШИЙ ПОБЕЖДАЕТ" : "THE LAVA IS RISING!\nLAST ONE STANDING WINS", new Color(1f, 0.55f, 0.25f), true);
             if (PodiumTest) StartCoroutine(PodiumTestRoutine());
             Debug.Log($"[Survival] start, {players.Count} in the arena");
+        }
+        if (ClimbFinal)
+        {
+            bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+            UIManager.Instance?.ShowMessage(ru ? "ВВЕРХ!\nПЕРВЫЙ НА ВЕРШИНЕ ПОБЕЖДАЕТ" : "CLIMB!\nFIRST TO THE TOP WINS", new Color(1f, 0.78f, 0.35f), true);
+            Debug.Log($"[Climb] start, {players.Count} racers");
+            if ((Application.absoluteURL ?? "").Contains("finishtest=1")) StartCoroutine(FinishTest());
         }
         if (!IsFinal && (Application.absoluteURL ?? "").Contains("finishtest=1")) StartCoroutine(FinishTest());
         if (round <= 1 && (Application.absoluteURL ?? "").Contains("warp=")) StartCoroutine(WarpTest());
@@ -892,7 +902,7 @@ public class RaceManager : MonoBehaviour
         bool ru  = loc != null && loc.Current == LocalizationManager.Lang.Russian;
         title = playerWon ? (loc?.Get("msg.youwin") ?? "YOU WIN!") : (ru ? "ВЫБЫЛ" : "ELIMINATED");
         sub   = playerWon ? (loc?.Get("msg.wintext") ?? "You beat everyone!")
-                          : (SurvivalOn ? (ru ? $"Финал  ·  место #{place}  ·  попробуй ещё!" : $"Final  ·  place #{place}  ·  try again!")
+                          : (SurvivalOn || ClimbFinal ? (ru ? $"Финал  ·  место #{place}  ·  попробуй ещё!" : $"Final  ·  place #{place}  ·  try again!")
                                         : (ru ? $"Раунд {round}  ·  место #{place}  ·  попробуй ещё!" : $"Round {round}  ·  place #{place}  ·  try again!"));
         if (RacerBody.Bonks + RacerBody.Bonked > 0) sub += ru ? $"\nТолчки: {RacerBody.Bonks} · тебя толкнули: {RacerBody.Bonked}" : $"\nBONKS {RacerBody.Bonks} · BONKED {RacerBody.Bonked}";
         if (first && LevelSession.LevelToPlay == null && !BotSim.Active)
@@ -967,7 +977,8 @@ public class RaceManager : MonoBehaviour
         CustomMapRace.Apply(lvl);
         _r2On = true;
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-        UIManager.Instance?.ShowMessage((ru ? $"Раунд {round} · карта «{lvl.name}»" : $"Round {round} · {lvl.name}"), new Color(1f, 0.86f, 0.45f), false);
+        UIManager.Instance?.ShowMessage(ClimbFinal ? (ru ? "Финал · «Сакура-шпиль»" : "Final · Sakura Spire")
+            : (ru ? $"Раунд {round} · карта «{lvl.name}»" : $"Round {round} · {lvl.name}"), new Color(1f, 0.86f, 0.45f), false);
         Debug.Log($"[Round2] map in: {lvl.name}, round {round}, {players.Count} racers, home map={(_r2RaceMap != null ? _r2RaceMap.name : "classic")}");
     }
 
@@ -1009,18 +1020,37 @@ public class RaceManager : MonoBehaviour
         _arenaLevel = JsonUtility.FromJson<LevelData>(ta.text);
         return _arenaLevel;
     }
-    /// M19 super-mode pick: ?final=saw|lava review aid, else 50/50 (M21 adds the title splash).
-    static bool PickSawFinal()
+    /// Super-mode pick: 0 lava crater, 1 saw dodge (M19), 2 first to the top (M20). ?final=lava|saw|climb review aid,
+    /// else one of the three at random (M21 adds the title splash).
+    static int PickFinalMode()
     {
         var url = Application.absoluteURL ?? "";
-        if (url.Contains("final=saw")) return true;
-        if (url.Contains("final=lava")) return false;
-        return Random.value < 0.5f;
+        if (url.Contains("final=saw")) return 1;
+        if (url.Contains("final=lava")) return 0;
+        if (url.Contains("final=climb")) return 2;
+        return Random.Range(0, 3);
     }
 
-    void EnterArena()
+    // ── M20: «Кто первый наверх» — the final of 4 as a vertical race on Levels/final_climb («Сакура-шпиль»):
+    // a normal race (NavGraph bots, checkpoints, start gates); ToKeep(4) = 1 → the first one on the summit ends it.
+    public static bool ClimbFinal;
+    static LevelData _climbLevel;
+    static LevelData ClimbLevel()
     {
-        bool saw = PickSawFinal();
+        if (_climbLevel != null) return _climbLevel;
+        var ta = Resources.Load<TextAsset>("Levels/final_climb");
+        if (ta == null) { Debug.LogWarning("[Climb] Levels/final_climb missing"); return null; }
+        return _climbLevel = JsonUtility.FromJson<LevelData>(ta.text);
+    }
+    void EnterClimb()
+    {
+        ClimbFinal = true;
+        EnterRoundMap(ClimbLevel());
+        Debug.Log($"[Climb] final in: {players.Count} racers");
+    }
+
+    void EnterArena(bool saw)
+    {
         var lvl = ArenaLevel(saw); if (lvl == null) return;
         SawFinal = saw && ReferenceEquals(lvl, _sawLevel);
         _arenaRaceMap = _r2On ? _r2RaceMap : CustomMapRace.Current;   // after the final: the player's own map, not round 2's
@@ -1387,6 +1417,7 @@ public class RaceManager : MonoBehaviour
         if (_hubOn) LeaveHub();   // quit / restart mid-hub: race map + theme back
         if (_arenaOn) LeaveArena();   // E3: survival arena → race map back
         if (_r2On) LeaveRound2();     // F2: round-2 tower → race map back
+        ClimbFinal = false;
         PodiumHud.Close();
         UIManager.Instance?.HideLoading();
         SpectateHud.End();
