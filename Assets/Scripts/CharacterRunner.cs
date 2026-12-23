@@ -70,7 +70,10 @@ public class CharacterRunner : MonoBehaviour
     const float    DASH_WIND = 0.06f, DASH_EXIT = 0.13f, DASH_FPS = 15f;
     bool           _wasDashing, _dashGround, _exitGround;
     float          _dashT0 = -9f, _dashEndT = -9f, _streakT;
-    float          _dsx = 1f, _dsy = 1f, _drot = 0f;   // dash squash/stretch + lean applied in ApplyStyle
+    // DASH1 (Kris 24.12 04:09 picked variant 1 «Snap Lean»): 8 baked frames 480x300 (feet pivot 300/8), played by
+    // their own timings from dash start; the last 2 are the exit (in place of the brake). No runtime squash/lean.
+    bool           _dashBaked;
+    static readonly float[] DASH_MS = { 40, 40, 90, 90, 70, 60, 70, 70 };
     readonly Dictionary<string, Sprite> _poses = new Dictionary<string, Sprite>();
     float          _anim;
 
@@ -176,13 +179,18 @@ public class CharacterRunner : MonoBehaviour
         _landSeq = LoadSeq(set + "_land_", ppu);
         // dash flutter frames are baked with a 4 px pad round the pose -> keep the feet where the plain pose had them
         var ds = new List<Sprite>();
+        _dashBaked = false;
         for (int i = 0; i < 8; i++)
         {
             var tex = Skins.Load(set + "_dash_" + i.ToString("00"), _skin);
             if (tex == null) break;
             tex.filterMode = FilterMode.Point;
-            ds.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 4f / tex.height), ppu));
+            bool baked = tex.width == 480 && tex.height == 300;   // DASH1 canvas: feet pivot at (300, 8 from bottom)
+            if (i == 0) _dashBaked = baked;
+            var piv = baked ? new Vector2(300f / 480f, 8f / 300f) : new Vector2(0.5f, 4f / tex.height);
+            ds.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), piv, ppu));
         }
+        if (_dashBaked && ds.Count != DASH_MS.Length) _dashBaked = false;
         _dashSeq = ds.Count >= 2 ? ds.ToArray() : new Sprite[0];
     }
 
@@ -211,7 +219,7 @@ public class CharacterRunner : MonoBehaviour
         _face = 1;
         _jumpIdx = _fallIdx = 0; _landSeqT = -1f;
         _hurtT = _airJumpT = _landT = 0f; _airT = 0f;
-        _wasDashing = false; _dashT0 = _dashEndT = -9f; _dsx = _dsy = 1f; _drot = 0f;
+        _wasDashing = false; _dashT0 = _dashEndT = -9f;
         _wasGrounded = true; _minAirVy = 0f; _prevVy = 0f; _anim = 0f;
         if (_t != null) ApplyScale();
     }
@@ -305,29 +313,15 @@ public class CharacterRunner : MonoBehaviour
             if (grounded) DashFx.Brake((Vector2)transform.position + Vector2.down * 0.5f, _face, _sr.sortingOrder);
         }
         _wasDashing = dashing;
-        if (dashing && Mathf.Abs(v.x) > 11f && now >= _streakT)
+        if (dashing && !_dashBaked && Mathf.Abs(v.x) > 11f && now >= _streakT)   // baked frames carry their own smear
         {
             _streakT = now + 0.05f;
             DashFx.Streak((Vector2)transform.position, v.x > 0 ? 1 : -1, _sr.sortingOrder);
         }
         float dT = now - _dashT0, eT = now - _dashEndT;
-        bool windup = dashing && dT < DASH_WIND && _dashGround;
-        bool exitBrake = !dashing && grounded && _exitGround && eT < DASH_EXIT && now >= _hurtT && !finished;
-        _dsx = 1f; _dsy = 1f; _drot = 0f;
-        if (dashing)
-        {
-            if (windup) { float k = dT / DASH_WIND; _dsx = 1f + 0.10f * k; _dsy = 1f - 0.14f * k; _drot = 5f * _face * k; }
-            else
-            {
-                float u = Mathf.Clamp01((dT - (_dashGround ? DASH_WIND : 0f)) / 0.34f), e = (1f - u) * (1f - u);
-                _dsx = 1f + 0.16f * e; _dsy = 1f - 0.09f * e; _drot = -3f * _face * (1f - u);
-            }
-        }
-        else if (exitBrake)
-        {
-            float k = Mathf.Sin(Mathf.PI * eT / DASH_EXIT);
-            _dsx = 1f + 0.05f * k; _dsy = 1f - 0.08f * k; _drot = 4f * _face * k;
-        }
+        bool windup = dashing && dT < DASH_WIND && _dashGround && !_dashBaked;
+        float exitDur = _dashBaked ? (DASH_MS[DASH_MS.Length - 2] + DASH_MS[DASH_MS.Length - 1]) / 1000f : DASH_EXIT;
+        bool exitBrake = !dashing && grounded && _exitGround && eT < exitDur && now >= _hurtT && !finished;
 
         // ── facing ───────────────────────────────────────────────────────
         if (preStart) _face = 1;                                              // lined up for the start: everyone faces the course
@@ -395,6 +389,14 @@ public class CharacterRunner : MonoBehaviour
     // DASHANIM: crouch on the push-off (ground), then the flutter frames; air dashes start straight in the stretch
     Sprite DashSprite(bool windup, float dT)
     {
+        if (_dashBaked)
+        {
+            // frames 0..n-3 = push-off + dash (hold the last one if the dash runs longer); air dashes skip the push-off frame
+            float ms = dT * 1000f + (_dashGround ? 0f : DASH_MS[0]);
+            int n = DASH_MS.Length - 2, i = 0;
+            while (i < n - 1 && ms >= DASH_MS[i]) { ms -= DASH_MS[i]; i++; }
+            return _dashSeq[i];
+        }
         if (windup)
         {
             if (_landSeq.Length > 0) return _landSeq[Mathf.Min(_landSeq.Length - 1, _landSeq.Length / 2)];
@@ -410,6 +412,7 @@ public class CharacterRunner : MonoBehaviour
     // exit: the feet catch the ground (second half of the landing absorb), then the run cycle takes over
     Sprite BrakeSprite(float eT)
     {
+        if (_dashBaked) { int n = DASH_MS.Length; return _dashSeq[eT * 1000f < DASH_MS[n - 2] ? n - 2 : n - 1]; }
         if (_landSeq.Length > 0)
         {
             int n = _landSeq.Length, i0 = n / 2;
@@ -456,11 +459,9 @@ public class CharacterRunner : MonoBehaviour
             sy = 1f + Mathf.Sin(t * 2.2f) * _style.breathe;
             rot = Mathf.Sin(t * 1.3f) * _style.sway;
         }
-        if (Opts.ReduceMotion) { _dsx = 1f + (_dsx - 1f) * 0.4f; _dsy = 1f + (_dsy - 1f) * 0.4f; _drot *= 0.4f; }
-        rot += _drot; sy *= _dsy;
         _t.localPosition = new Vector3(0f, y, 0f);
         _t.localRotation = Quaternion.Euler(0f, 0f, rot);
-        if (sy != 1f || _dsx != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x * _dsx, ls.y * sy, ls.z); }
+        if (sy != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x, ls.y * sy, ls.z); }
     }
 
     void ApplyScale()
