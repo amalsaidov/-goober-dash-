@@ -222,6 +222,12 @@ public class LobbyHud : MonoBehaviour
             case "style": ProfilePanel.Show(); break;                                  // U9 review shot (sheet opens)
             case "match": ProfilePanel.ShowMatchDemo(); break;                         // U5 review shot
             case "results": ui?.HideMainMenu(); ResultsPanel.ShowDemo(); break;
+            case "levelup":   // U32 review shot (display only): &lv=N
+            {
+                int lvN = 3; var lvUrl = Application.absoluteURL ?? ""; int lvI = lvUrl.IndexOf("lv=");
+                if (lvI >= 0) { int lvJ = lvI + 3, lvV = 0; while (lvJ < lvUrl.Length && char.IsDigit(lvUrl[lvJ])) lvV = lvV * 10 + (lvUrl[lvJ++] - '0'); if (lvV > 0) lvN = lvV; }
+                LevelUpMoment.Show(Mathf.Max(1, lvN - 1), Mathf.Max(2, lvN)); break;
+            }
             case "path": ui?.HideMainMenu(); RoundPath.DemoStart(false); break;        // U21
             case "roundcard": ui?.HideMainMenu(); RoundPath.DemoStart(true); break;    // U23
             case "multi": ui?.HideMainMenu(); ui?.ShowLobbyPanel(); break;

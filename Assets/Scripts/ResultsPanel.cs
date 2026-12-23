@@ -50,6 +50,8 @@ public class ResultsPanel : MonoBehaviour
         e.rounds.Add(new MatchLog.RoundRec { r = 3, map = "Hanami Festival", place = 6, field = 8 });
         int lv = CoinHud.Level, xp = CoinHud.Xp;
         var g = new CoinHud.GrantInfo { valid = true, place = 6, rounds = 2, placeCoins = 10, roundCoins = 10, xp = 60, lv0 = lv, xp0 = Mathf.Max(0, xp - 60), lv1 = lv, xp1 = xp, coins0 = CoinHud.Coins };
+        if ((Application.absoluteURL ?? "").Contains("lvdemo=1"))   // U32 review: the bar rolls over into the next level (display only)
+        { g.lv1 = lv + 1; g.xp0 = Mathf.Max(0, CoinHud.XpToNext(lv) - 30); g.xp1 = 30; g.xp = 60; }
         Open(e, g, RU ? "ВЫБЫЛ" : "ELIMINATED", "Sakura", UIKit.Cream);
     }
 
@@ -378,16 +380,29 @@ public class ResultsPanel : MonoBehaviour
         FitSafe();
         FlyTick();
         ProgTick();
+        LevelUpCheck();
         if (_e == null || _done) { EscCheck(); return; }
         _t += Time.unscaledDeltaTime;
         Tick(_t);
         EscCheck();
     }
 
+    // U32: once the XP bar has rolled over a level → full-screen level-up moment (once per match entry)
+    static long _lvShownFor = -1; float _lvDoneT = -1f;
+    void LevelUpCheck()
+    {
+        if (_e == null || !_done || !_g.valid || _g.lv1 <= _g.lv0) { _lvDoneT = -1f; return; }
+        long key = _e.t * 1000 + _g.lv1;
+        if (_lvShownFor == key) return;
+        if (_lvDoneT < 0f) { _lvDoneT = Time.unscaledTime; return; }
+        if (Time.unscaledTime - _lvDoneT < 0.6f) return;
+        _lvShownFor = key; LevelUpMoment.Show(_g.lv0, _g.lv1);
+    }
+
     void EscCheck()
     {
         var kb = Keyboard.current;
-        if (kb == null) return;
+        if (kb == null || LevelUpMoment.IsOpen) return;
         if (kb.enterKey.wasPressedThisFrame) { Hide(); RaceManager.Instance?.PlayAgain(); }
         else if (kb.escapeKey.wasPressedThisFrame) { Hide(); RaceManager.Instance?.ReturnToMainMenu(); }
     }
