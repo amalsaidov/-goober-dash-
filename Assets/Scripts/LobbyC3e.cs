@@ -20,7 +20,7 @@ public partial class LobbyV2
     Text _name, _lvl, _coins, _gems, _frText, _evCap, _evPts, _psTitle, _psPts, _frBadgeT;
     RectTransform _lvlBox, _xpBox, _xpFill, _evFill, _psFill, _friends, _nav;
     readonly List<RectTransform> _tiles = new List<RectTransform>();
-    GameObject _mailBadge, _shopBadge, _passNavBadge, _friendsBadge;
+    GameObject _mailBadge, _shopBadge, _passNavBadge, _friendsBadge, _questBadge; Text _questBadgeT;
     static Font XBold => F("ExtraBold");
     static readonly string[] FrDefault = { "athlete", "courier", "flowers" };   // the mockup's three faces
 
@@ -188,6 +188,13 @@ public partial class LobbyV2
             var bg = Go("Badge", tile.transform, typeof(RawImage)); var bri = bg.GetComponent<RawImage>(); bri.texture = Tx(bn); bri.raycastTarget = false;
             Place(bg, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-(tp.xMax - bp.xMax), -(bp.y - tp.y)), bp.size);
             if (k == 0) _shopBadge = bg; if (k == 3) _passNavBadge = bg;
+            if (k == 2)
+            {   // U14: the mockup's baked "2/5" becomes a live count of claimable missions + ready chests
+                bg.SetActive(false);
+                var qb = Panel(tile.transform, "QBadge", Yel, 5); Place(qb.gameObject, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-(tp.xMax - bp.xMax), -(bp.y - tp.y)), new Vector2(40, bp.height));
+                _questBadgeT = T(qb.transform, "", 22, Ink, XBold, TextAnchor.MiddleCenter); Stretch(_questBadgeT.rectTransform);
+                _questBadge = qb.gameObject;
+            }
             if (k == 4)
             {
                 _friendsBadge = bg;
@@ -240,6 +247,7 @@ public partial class LobbyV2
         for (int k = 1; k < Skins.PRICES.Length; k++) if (!Skins.Owned(k) && PlayerPrefs.GetInt("u16_shop_seen_" + k, 0) == 0) { shopNew = true; break; }
         _shopBadge.SetActive(shopNew || ShopGiftReady);   // U40: the free gift waits
         _mailBadge.SetActive(PlayerPrefs.GetInt("mail_welcome_read", 0) == 0);
+        if (_questBadge != null) { int qn = Missions.Claimable; _questBadge.SetActive(qn > 0); Set(_questBadgeT, qn.ToString()); }
         _passNavBadge.SetActive(lv > PlayerPrefs.GetInt("pass_seen_lv", 1));
         // event: ends next Monday 00:00 local; 100 points per match finished this week
         var now = DateTime.Now; int dow = ((int)now.DayOfWeek + 6) % 7; var weekStart = now.Date.AddDays(-dow); var left = weekStart.AddDays(7) - now;

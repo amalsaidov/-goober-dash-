@@ -205,7 +205,7 @@ public class SakuraCoin : MonoBehaviour
             PlayerPrefs.SetString("HUBSECRET_" + _secret, Today); PlayerPrefs.Save();
             CoinHud.Add(SECRET_COINS); CoinHud.Flush();
             Sfx.Play("coin", 1f, 0f, 0f);
-            HubHud.ShowSecret(SECRET_COINS); Achievements.Bump("secret"); Achievements.Check();
+            HubHud.ShowSecret(SECRET_COINS); Achievements.Bump("secret"); Missions.Bump("secret"); Achievements.Check();
             Debug.Log($"[Hub] secret {_secret} +{SECRET_COINS} coins (total {CoinHud.Coins})");
             return;
         }

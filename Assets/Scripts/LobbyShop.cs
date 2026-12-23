@@ -287,7 +287,7 @@ public partial class LobbyV2
     /// called from StubAnim; true while it drives the header coin label itself
     bool ShopTick()
     {
-        if (_stubKey == "shop" && (_shopPoll -= Time.unscaledDeltaTime) <= 0f) { _shopPoll = 1f; ShopTimers(); }
+        if ((_stubKey == "shop" || _stubKey == "quests") && (_shopPoll -= Time.unscaledDeltaTime) <= 0f) { _shopPoll = 1f; ShopTimers(); QuestTimers(); }
         if (_shopCoinFrom < 0 || _stubCoins == null) return false;
         float a = Mathf.Clamp01((Time.unscaledTime - _shopCoinT0) / 0.6f);
         if (Opts.ReduceMotion) a = 1f;

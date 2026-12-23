@@ -137,7 +137,7 @@ public partial class LobbyV2
         var back = Panel(_stubSafe, "StubBack", Btn, 12, true); Place(back.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(48, -96), new Vector2(88, 88));
         Click(back.GetComponent<Button>(), () => CloseStub());
         Icon(back.transform, "back", 44, Txt);
-        var cap = T(_stubSafe, key == "shop" ? L("COSMETICS · FOR COINS", "КОСМЕТИКА · ЗА МОНЕТЫ") : L("PREVIEW · COMING SOON", "МАКЕТ · СКОРО"), 22, Yel, Bold); Place(cap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(160, -62), new Vector2(500, 28));
+        var cap = T(_stubSafe, key == "shop" ? L("COSMETICS · FOR COINS", "КОСМЕТИКА · ЗА МОНЕТЫ") : key == "quests" ? L("DAILY · WEEKLY CHESTS", "ДЕНЬ · НЕДЕЛЬНЫЕ СУНДУКИ") : L("PREVIEW · COMING SOON", "МАКЕТ · СКОРО"), 22, Yel, Bold); Place(cap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(160, -62), new Vector2(500, 28));
         var ttl = T(_stubSafe, StubTitle(key), 64, Txt, Heavy); Place(ttl.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(156, -110), new Vector2(900, 76));
 
         var home = Panel(_stubSafe, "Home", Btn, 12, true); Place(home.gameObject, new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-48, -96), new Vector2(88, 88));
@@ -160,6 +160,7 @@ public partial class LobbyV2
         }
         _stubTabs.Clear();
         if (key == "shop") { BuildShop(body); _toast.SetAsLastSibling(); return; }   // U38–U40: the real shop
+        if (key == "quests") { BuildQuests(body); _toast.SetAsLastSibling(); return; }   // U14: real missions
         var items = _stubData[key];
         foreach (var it in items) StubBox(body, key, it, items);
         _toast.SetAsLastSibling();
@@ -337,6 +338,7 @@ public partial class LobbyV2
     {
         if (_stub == null || _stubSafe == null) return;
         _stubSafe.anchorMin = _safe.anchorMin; _stubSafe.anchorMax = _safe.anchorMax;
+        QuestTick();
         if (!ShopTick() && _stubCoins != null) { var s = Num(CoinHud.Coins); if (_stubCoins.text != s) _stubCoins.text = s; }
     }
 }
