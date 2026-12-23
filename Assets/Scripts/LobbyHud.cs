@@ -115,7 +115,7 @@ public class LobbyHud : MonoBehaviour
 
     // ── U16: red dots with a count — Profile (new matches in History), Shop (outfits you can now afford, unseen) ──
     static string ShopSeenKey(int k) => "u16_shop_seen_" + k;
-    static void MarkShopSeen()
+    public static void MarkShopSeen()
     {
         int coins = CoinHud.Coins;
         for (int k = 1; k < Skins.PRICES.Length; k++) if (!Skins.Owned(k) && Skins.PRICES[k] <= coins) PlayerPrefs.SetInt(ShopSeenKey(k), 1);
