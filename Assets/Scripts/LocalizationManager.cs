@@ -439,7 +439,7 @@ public class LocalizationManager : MonoBehaviour
         { "st.r.motion", new[] { "Reduce Motion", "Меньше движения" }},
         { "st.d.motion", new[] { "No shake, no freeze-frames, fewer petals", "Без тряски и стоп-кадров, меньше лепестков" }},
         { "st.r.uiscale", new[] { "Interface Size", "Масштаб интерфейса" }},
-        { "st.d.uiscale", new[] { "Race HUD and buttons", "HUD гонки и кнопки" }},
+        { "st.d.uiscale", new[] { "Menu text, race HUD and buttons", "Текст меню, HUD гонки и кнопки" }},
         { "st.r.bigfont", new[] { "Large Text", "Крупный шрифт" }},
         { "st.d.bigfont", new[] { "Bigger labels and names", "Крупнее надписи и имена" }},
         { "st.r.subs", new[] { "Sound Captions", "Субтитры к звукам" }},

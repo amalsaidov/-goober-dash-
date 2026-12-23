@@ -34,32 +34,91 @@ public static class UiScaler
     }
 }
 
-/// «Large font»: every wrapped label may grow up to +18 % but never below its designed size, so nothing gets cut.
+/// «Large font» + U49 menu text size. Menus keep their tuned 100 % layout (a 1920x1080 canvas at 130 % would push the
+/// lobby off a 932x430 phone), so in menus the interface-size step scales the TEXT instead: 90 % shrinks every label,
+/// 115/130 % (and «large font», +18 %) let labels grow only as far as they still fit their box — best-fit with the designed
+/// size as the floor, so nothing gets clipped in EN or RU. While racing the HUD canvases are scaled whole (UiScaler) and
+/// only «large font» touches the text. World-space labels are left alone.
 public static class BigFont
 {
-    struct Orig { public bool fit; public int min, max, size; }
+    struct Orig { public bool fit; public int min, max, size; public float f; public bool conv; public int applied; }
     static readonly Dictionary<Text, Orig> _done = new Dictionary<Text, Orig>();
-    static bool _was;
+    static readonly List<Text> _dead = new List<Text>();
+    static float _last = 1f;
+    /// current text factor for screen-space labels (also read by the settings preview)
+    public static float Factor
+    {
+        get
+        {
+            var rm = RaceManager.Instance;
+            bool race = rm != null && (rm.IsRacing || RaceManager.Gathering);
+            return (race ? 1f : Opts.UiScale) * (Opts.On("a_font") ? 1.18f : 1f);
+        }
+    }
+    public static bool Active => Mathf.Abs(Factor - 1f) > 0.01f || _done.Count > 0;
+
     public static void Pass()
     {
-        bool on = Opts.On("a_font");
-        if (!on && !_was) return;
-        if (!on)
+        float f = Factor;
+        bool one = Mathf.Abs(f - 1f) < 0.01f;
+        if (one && _done.Count == 0) { _last = 1f; return; }
+        if (one)
         {
-            foreach (var kv in _done) if (kv.Key != null) { var o = kv.Value; kv.Key.resizeTextForBestFit = o.fit; kv.Key.resizeTextMinSize = o.min; kv.Key.resizeTextMaxSize = o.max; kv.Key.fontSize = o.size; }
-            _done.Clear(); _was = false; return;
+            foreach (var kv in _done) if (kv.Key != null) Restore(kv.Key, kv.Value);
+            _done.Clear(); _last = 1f; return;
         }
-        _was = true;
+        _last = f;
         foreach (var t in Object.FindObjectsByType<Text>(FindObjectsSortMode.None))
         {
-            if (_done.ContainsKey(t)) continue;
-            if (t.GetComponentInParent<Canvas>() == null) continue;
-            var o = new Orig { fit = t.resizeTextForBestFit, min = t.resizeTextMinSize, max = t.resizeTextMaxSize, size = t.fontSize };
+            var cv = t.canvas; if (cv == null) continue;
+            if (cv.rootCanvas.renderMode == RenderMode.WorldSpace) continue;
+            if (_done.TryGetValue(t, out var o))
+            {
+                // the code changed the size after we scaled it (count-ups, fit-to-width buttons) → take that as the new design
+                bool changed = o.conv ? (t.fontSize != o.size) : (!o.fit && t.fontSize != o.applied);
+                if (!changed && Mathf.Abs(o.f - f) < 0.001f) continue;
+                if (changed) { int sz = t.fontSize; Restore(t, o); o = new Orig { fit = t.resizeTextForBestFit, min = t.resizeTextMinSize, max = t.resizeTextMaxSize, size = sz }; }
+                else Restore(t, o);
+            }
+            else o = new Orig { fit = t.resizeTextForBestFit, min = t.resizeTextMinSize, max = t.resizeTextMaxSize, size = t.fontSize };
+            o.f = f; o.conv = false; o.applied = o.size;
+            if (o.fit)
+            {
+                int mx = Mathf.Max(6, Mathf.RoundToInt(o.max * f));
+                t.resizeTextMaxSize = mx;
+                t.resizeTextMinSize = f < 1f ? Mathf.Max(6, Mathf.Min(mx, Mathf.RoundToInt(o.min * f))) : Mathf.Min(o.min, mx);
+            }
+            else if (f < 1f)
+            {
+                o.applied = Mathf.Max(6, Mathf.RoundToInt(o.size * f));
+                t.fontSize = o.applied;
+            }
+            else if (t.horizontalOverflow == HorizontalWrapMode.Wrap && t.verticalOverflow == VerticalWrapMode.Truncate)
+            {
+                o.conv = true;
+                t.resizeTextForBestFit = true; t.resizeTextMinSize = o.size; t.resizeTextMaxSize = Mathf.RoundToInt(o.size * f);
+            }
+            else if (t.horizontalOverflow == HorizontalWrapMode.Overflow && !string.IsNullOrEmpty(t.text))
+            {
+                // single-line labels: grow only into the free room of their own box (a label that already spills stays put)
+                var r = t.rectTransform.rect; float pw = t.preferredWidth, ph = t.preferredHeight;
+                if (pw > 1f && ph > 1f)
+                {
+                    float g = Mathf.Min(f, Mathf.Max(1f, r.width / pw), Mathf.Max(1f, r.height / ph));
+                    int sz = Mathf.FloorToInt(o.size * g);
+                    if (sz > o.size) { o.applied = sz; t.fontSize = sz; }
+                }
+            }
             _done[t] = o;
-            if (o.fit) { t.resizeTextMaxSize = Mathf.RoundToInt(o.max * 1.18f); continue; }
-            if (t.horizontalOverflow != HorizontalWrapMode.Wrap || t.verticalOverflow != VerticalWrapMode.Truncate) continue;
-            t.resizeTextForBestFit = true; t.resizeTextMinSize = o.size; t.resizeTextMaxSize = Mathf.RoundToInt(o.size * 1.18f);
         }
+        _dead.Clear();
+        foreach (var kv in _done) if (kv.Key == null) _dead.Add(kv.Key);
+        foreach (var k in _dead) _done.Remove(k);
+    }
+
+    static void Restore(Text t, Orig o)
+    {
+        t.resizeTextForBestFit = o.fit; t.resizeTextMinSize = o.min; t.resizeTextMaxSize = o.max; t.fontSize = o.size;
     }
 }
 

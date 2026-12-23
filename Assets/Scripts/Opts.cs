@@ -166,7 +166,16 @@ public static class Opts
     public static float CamMul => new[] { 0.86f, 1f, 1.15f }[Get("g_cam")];
     /// background brightness 0.4..1
     public static float DimMul => 0.4f + 0.1f * Get("a_dim");
-    public static float UiScale => 0.9f + 0.1f * Get("a_ui");
+    public static float UiScale { get { if (_urlUi < 0f) _urlUi = UrlUi(); return _urlUi > 0f ? _urlUi : 0.9f + 0.1f * Get("a_ui"); } }
+    // ?uiscale=90|100|115|130 review aid for the U79 overflow screenshots (session only, not saved)
+    static float _urlUi = -1f;
+    static float UrlUi()
+    {
+        var u = Application.absoluteURL ?? ""; int i = u.IndexOf("uiscale=");
+        if (i < 0) return 0f; int j = i + 8, v = 0;
+        while (j < u.Length && char.IsDigit(u[j])) { v = v * 10 + (u[j] - '0'); j++; }
+        return v >= 80 && v <= 140 ? v / 100f : 0f;
+    }
     // controls
     public static float CtlSize => 0.7f + 0.1f * Get("c_size");
     public static float CtlAlpha => 0.2f + 0.1f * Get("c_alpha");
@@ -274,7 +283,7 @@ public class OptsRunner : MonoBehaviour
         Opts.Tick();
         TrapHints.Tick();
         if ((_scan -= Time.unscaledDeltaTime) > 0f) return;
-        _scan = 1f;
+        _scan = BigFont.Active ? 0.2f : 1f;   // U49: newly opened panels pick up the menu text size quickly
         UiScaler.Pass();
         BigFont.Pass();
         OptProgress.Pass();
