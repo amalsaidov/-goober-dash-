@@ -162,15 +162,15 @@ public class Crusher : MovingHazard
 
     void Update()
     {
-        if (_slab == null) return;
+        if (_slab == null || !BeatCull.Visible(transform.position, stroke + 2f)) return;   // U74: visuals only on screen
         float t = Beat.T, e = Ext(t);
         bool tell = Telling(t);
-        float jit = tell ? Mathf.Sin(t * 90f) * 0.05f : 0f;
+        float jit = tell ? Mathf.Sin(t * 90f) * (0.05f + 0.05f * MusicSections.DropK) : 0f;   // U71: harder tell in the drop
         float x = HOUSING * 0.5f + stroke * e + jit;
         _slab.localPosition = new Vector3(x, 0, 0);
         _rodA.localScale = new Vector3(Mathf.Max(0.01f, stroke * e + jit), 0.22f, 1f);
         _rodB.localScale = _rodA.localScale;
-        _lamp.color = tell ? (Mathf.Repeat(t * 10f, 1f) < 0.5f ? new Color(1f, 0.2f, 0.15f) : Color.white) : (e > 0.02f ? new Color(1f, 0.55f, 0.2f) : new Color(0.45f, 0.45f, 0.5f));
+        _lamp.color = tell ? (Mathf.Repeat(t * (10f + 6f * MusicSections.DropK), 1f) < 0.5f ? new Color(1f, 0.2f, 0.15f) : Color.white) : (e > 0.02f ? new Color(1f, 0.55f, 0.2f) : new Color(0.45f, 0.45f, 0.5f));
         float ma = tell ? 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(t * 18f)) : (e > 0.5f ? 0.9f : 0.28f);
         _mark.color = new Color(1f, 1f, 1f, ma);
         Beat.Cycle(pattern, period, phase, t, out _, out _, out int cyc);
@@ -271,7 +271,7 @@ public class SawArm : MovingHazard
         Contraption.Part(transform, "hub", HubSprite, new Vector3(0, 0, -0.01f), Vector3.one, 6);
     }
 
-    float AngleAt(float t) => t * omega * Mathf.Rad2Deg;
+    float AngleAt(float t) => MusicSections.Spin(t) * omega * Mathf.Rad2Deg;   // U71: 1.5× in the drop
     Vector2 BladeAt(int i, float t)
     {
         float a = (AngleAt(t) + 360f / blades * i) * Mathf.Deg2Rad;
@@ -281,7 +281,8 @@ public class SawArm : MovingHazard
     void Update()
     {
         if (_rotor == null) return;
-        _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(Beat.T));
+        _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(Beat.T));   // blades carry the kill colliders → always placed
+        if (!BeatCull.Visible(_c, radius + blade)) return;                 // U74: cosmetic blade spin only on screen
         float spin = -720f * Time.deltaTime;
         for (int i = 0; i < _blades.Count; i++) _blades[i].Rotate(0, 0, spin);
     }
@@ -344,8 +345,8 @@ public class SawRail : MovingHazard
     void Update()
     {
         if (_saw == null) return;
-        _saw.position = At(Beat.T);
-        _saw.Rotate(0, 0, -720f * Time.deltaTime);
+        _saw.position = At(Beat.T);                                        // kill collider → always placed
+        if (BeatCull.Visible(_saw.position, blade)) _saw.Rotate(0, 0, -720f * Time.deltaTime);   // U74: spin only on screen
     }
 
     public override bool Danger(Vector2 p, float rad, float horizon)
@@ -372,4 +373,25 @@ public class SawRail : MovingHazard
         float dx = x - 3.5f, dy = y - 3.5f, d = dx * dx + dy * dy;
         return d < 4f ? Contraption.Gold : d < 13f ? Contraption.LacquerDark : Contraption.C;
     }, new Vector2(0.5f, 0.5f), 16);
+}
+
+/// U74: one camera-rect test per frame for beat objects — off-screen ones skip their cosmetic transform work (their phase is
+/// a pure function of Beat.T, so nothing is lost; hit tests never read the sprites except saw blades, which keep moving).
+public static class BeatCull
+{
+    static int _frame = -1; static Vector2 _lo, _hi; static bool _ok;
+    public static bool Visible(Vector2 c, float rad)
+    {
+        if (_frame != Time.frameCount)
+        {
+            _frame = Time.frameCount; var cam = Camera.main; _ok = cam != null && cam.orthographic;
+            if (_ok)
+            {
+                float h = cam.orthographicSize + 2f, w = cam.orthographicSize * cam.aspect + 2f; Vector2 p = cam.transform.position;
+                _lo = new Vector2(p.x - w, p.y - h); _hi = new Vector2(p.x + w, p.y + h);
+            }
+        }
+        if (!_ok) return true;
+        return c.x + rad >= _lo.x && c.x - rad <= _hi.x && c.y + rad >= _lo.y && c.y - rad <= _hi.y;
+    }
 }

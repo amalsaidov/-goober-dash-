@@ -264,9 +264,10 @@ public class Windmill : MonoBehaviour
         x < 2 || x > 5 ? Contraption.C : (x == 2 ? Contraption.WoodDark : (y % 4 == 0 ? Contraption.WoodDark : Contraption.Wood)),
         new Vector2(0.5f, 1f), 8);   // 1 x 1 u (0.5 u wide wood), pivot top → scaled down to the ground
 
-    float AngleAt(float t) => t * omega * Mathf.Rad2Deg;
+    float AngleAt(float t) => MusicSections.Spin(t) * omega * Mathf.Rad2Deg;   // U71: 1.5× in the drop
 
-    void Update() { if (_rotor != null) _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(Beat.T)); }
+    // U74: off-screen = no transform work (hits are computed from the angle maths in FixedUpdate, not the sprites)
+    void Update() { if (_rotor != null && BeatCull.Visible(_c, radius + 1f)) _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(Beat.T)); }
 
     void FixedUpdate()
     {
@@ -395,13 +396,13 @@ public class Pusher : MonoBehaviour
 
     void Update()
     {
-        if (_head == null) return;
+        if (_head == null || !BeatCull.Visible(transform.position, stroke + 1.5f)) return;   // U74: visuals only on screen
         float t = Beat.T, e = Ext(t);
         bool tell = Telling(t);
-        float jit = tell ? Mathf.Sin(t * 80f) * 0.04f : 0f;
+        float jit = tell ? Mathf.Sin(t * 80f) * (0.04f + 0.04f * MusicSections.DropK) : 0f;   // U71: harder tell in the drop
         _head.localPosition = new Vector3(HOUSING * 0.5f + stroke * e + jit, 0, 0);
         _rod.localScale = new Vector3(Mathf.Max(0.01f, stroke * e + jit), _rod.localScale.y, 1f);
-        _lamp.color = tell ? (Mathf.Repeat(t * 10f, 1f) < 0.5f ? new Color(1f, 0.25f, 0.2f) : Color.white) : (e > 0.02f ? new Color(1f, 0.85f, 0.3f) : new Color(0.45f, 0.45f, 0.5f));
+        _lamp.color = tell ? (Mathf.Repeat(t * (10f + 6f * MusicSections.DropK), 1f) < 0.5f ? new Color(1f, 0.25f, 0.2f) : Color.white) : (e > 0.02f ? new Color(1f, 0.85f, 0.3f) : new Color(0.45f, 0.45f, 0.5f));
     }
 
     void FixedUpdate()

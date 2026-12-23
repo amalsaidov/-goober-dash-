@@ -93,7 +93,7 @@ public class BeatClock : MonoBehaviour
     void LateUpdate()
     {
         bool calm = Opts.ReduceMotion || !Opts.BeatPulse;   // U73 «Пульс в такт» off
-        if (OnDownbeat && !calm) _pulse = 1f; else _pulse = Mathf.Max(0f, _pulse - Time.deltaTime * 4f);
+        if ((OnDownbeat || (OnBeat && MusicSections.Drop)) && !calm) _pulse = OnDownbeat ? 1f : 0.7f;   // U71: every beat in the drop else _pulse = Mathf.Max(0f, _pulse - Time.deltaTime * 4f);
         if (calm) _pulse = 0f;
         float k = _pulse * _pulse;
         for (int i = _glows.Count - 1; i >= 0; i--)
