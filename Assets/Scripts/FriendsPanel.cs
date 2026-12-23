@@ -59,10 +59,23 @@ public class FriendsPanel : MonoBehaviour
         var l = new List<Type> { typeof(RectTransform) }; l.AddRange(t);
         var g = new GameObject(n, l.ToArray()); g.transform.SetParent(p, false); return g;
     }
+    // U53: RU for the static labels (live switch via LocalizedText pair mode)
+    static readonly System.Collections.Generic.Dictionary<string, string> RU = new System.Collections.Generic.Dictionary<string, string> {
+        { "FRIENDS", "ДРУЗЬЯ" },
+        { "BACK", "НАЗАД" },
+        { "YOUR FRIEND CODE", "ТВОЙ КОД ДРУГА" },
+        { "COPY", "КОПИРОВАТЬ" },
+        { "ADD A FRIEND BY CODE", "ДОБАВИТЬ ДРУГА ПО КОДУ" },
+        { "ADD", "ДОБАВИТЬ" },
+        { "MY FRIENDS", "МОИ ДРУЗЬЯ" },
+        { "No friends yet. Share your code or add theirs.", "Пока никого. Поделись кодом\nили добавь код друга." },
+        { "offline", "не в сети" },
+        { "INVITE", "ПОЗВАТЬ" } };
+    static string L(string en, string ru) => LobbyV2.Ru ? ru : en;
     static Text Label(Transform p, string s, int size, Color c, TextAnchor a)
     {
         var t = UI("T", p, typeof(Text)).GetComponent<Text>();
-        t.font = UIKit.Font(); t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.raycastTarget = false;
+        t.font = UIKit.Font(); t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.raycastTarget = false; if (s != null && RU.TryGetValue(s, out var ru)) LocalizedText.Pair(t, s, ru);   // U53
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         return t;
     }
@@ -72,7 +85,10 @@ public class FriendsPanel : MonoBehaviour
         var b = UI("Btn_" + label, p, typeof(Image), typeof(Button));
         RT(b).sizeDelta = size;
         UIKit.StyleButton(b, primary);
-        Fill(Label(b.transform, label, 30, UIKit.Cream, TextAnchor.MiddleCenter));
+        // U53: one font size that fits the longer of EN/RU (caps italic ≈ 0.78 em per glyph), so a live switch never overflows
+        int chars = Mathf.Max(label.Length, RU.TryGetValue(label, out var rl) ? rl.Length : 0);
+        int fs = Mathf.Clamp(Mathf.FloorToInt((size.x - 24f) / (0.78f * Mathf.Max(1, chars))), 16, 30);
+        Fill(Label(b.transform, label, fs, UIKit.Cream, TextAnchor.MiddleCenter));
         b.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); onClick(); });
         return b;
     }
@@ -95,7 +111,7 @@ public class FriendsPanel : MonoBehaviour
         UIKit.Rounded(card.GetComponent<Image>(), UIKit.Glass);
         var l1 = Label(card.transform, "YOUR FRIEND CODE", 30, UIKit.Muted, TextAnchor.MiddleCenter); var l1r = RT(l1.gameObject); l1r.anchorMin = l1r.anchorMax = new Vector2(0.5f, 1); l1r.anchoredPosition = new Vector2(0, -60); l1r.sizeDelta = new Vector2(600, 40);
         var code = Label(card.transform, MyCode, 96, UIKit.Pink, TextAnchor.MiddleCenter); UIKit.Title(code); code.verticalOverflow = VerticalWrapMode.Overflow; code.horizontalOverflow = HorizontalWrapMode.Overflow; if (string.IsNullOrEmpty(code.text)) code.text = MyCode; var cr = RT(code.gameObject); cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 1); cr.anchoredPosition = new Vector2(0, -145); cr.sizeDelta = new Vector2(600, 110);
-        var copy = Btn(card.transform, "COPY", false, new Vector2(240, 70), () => { GUIUtility.systemCopyBuffer = MyCode; Hint("Code copied: send it to a friend"); });
+        var copy = Btn(card.transform, "COPY", false, new Vector2(240, 70), () => { GUIUtility.systemCopyBuffer = MyCode; Hint(L("Code copied: send it to a friend", "Код скопирован — отправь другу")); });
         var cpr = RT(copy); cpr.anchorMin = cpr.anchorMax = new Vector2(0.5f, 1); cpr.anchoredPosition = new Vector2(0, -250);
 
         var l2 = Label(card.transform, "ADD A FRIEND BY CODE", 30, UIKit.Muted, TextAnchor.MiddleCenter); var l2r = RT(l2.gameObject); l2r.anchorMin = l2r.anchorMax = new Vector2(0.5f, 1); l2r.anchoredPosition = new Vector2(0, -350); l2r.sizeDelta = new Vector2(600, 40);
@@ -126,11 +142,11 @@ public class FriendsPanel : MonoBehaviour
     void AddFriend()
     {
         var c = (_input.text ?? "").Trim().ToUpperInvariant();
-        if (c.Length != 6) { Hint("A friend code has 6 letters/digits"); return; }
-        if (c == MyCode) { Hint("That's your own code :)"); return; }
+        if (c.Length != 6) { Hint(L("A friend code has 6 letters/digits", "В коде друга 6 букв/цифр")); return; }
+        if (c == MyCode) { Hint(L("That's your own code :)", "Это твой собственный код :)")); return; }
         var l = Friends();
-        if (l.Contains(c)) { Hint("Already in your friends"); return; }
-        l.Add(c); SaveFriends(l); _input.text = ""; Hint("Added " + c); Populate();
+        if (l.Contains(c)) { Hint(L("Already in your friends", "Уже в друзьях")); return; }
+        l.Add(c); SaveFriends(l); _input.text = ""; Hint(L("Added ", "Добавлен ") + c); Populate();
     }
 
     void Populate()
@@ -140,7 +156,7 @@ public class FriendsPanel : MonoBehaviour
         if (l.Count == 0)
         {
             var e = Label(_list, "No friends yet. Share your code or add theirs.", 28, UIKit.Muted, TextAnchor.MiddleCenter);
-            RT(e.gameObject).sizeDelta = new Vector2(700, 80);
+            RT(e.gameObject).sizeDelta = new Vector2(700, 80); e.horizontalOverflow = HorizontalWrapMode.Wrap; e.resizeTextForBestFit = true; e.resizeTextMinSize = 16; e.resizeTextMaxSize = 28;   // U53: RU is longer
             return;
         }
         foreach (var f in l)

@@ -36,10 +36,20 @@ public class MapSelectPanel : MonoBehaviour
         var l = new List<Type> { typeof(RectTransform) }; l.AddRange(t);
         var g = new GameObject(n, l.ToArray()); g.transform.SetParent(p, false); return g;
     }
+    // U53: RU for the static labels (live switch via LocalizedText pair mode)
+    static readonly System.Collections.Generic.Dictionary<string, string> RU = new System.Collections.Generic.Dictionary<string, string> {
+        { "CHOOSE A MAP", "ВЫБЕРИ КАРТУ" },
+        { "Bots learn every map on their own", "Боты сами учат каждую карту" },
+        { "BACK", "НАЗАД" },
+        { "SELECTED", "ВЫБРАНА" },
+        { "PLAY", "ИГРАТЬ" },
+        { "THE ORIGINAL\nNIGHT TOWN RUN", "ТОТ САМЫЙ\nНОЧНОЙ ГОРОД" },
+        { "YOUR MAP", "ТВОЯ КАРТА" } };
+    static string L(string en, string ru) => LobbyV2.Ru ? ru : en;
     static Text Label(Transform p, string s, int size, Color c, TextAnchor a)
     {
         var t = UI("T", p, typeof(Text)).GetComponent<Text>();
-        t.font = UIKit.Font(); t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.raycastTarget = false; t.fontStyle = FontStyle.Italic;
+        t.font = UIKit.Font(); t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.raycastTarget = false; t.fontStyle = FontStyle.Italic; if (s != null && RU.TryGetValue(s, out var ru)) LocalizedText.Pair(t, s, ru);   // U53
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         return t;
     }
@@ -115,15 +125,15 @@ public class MapSelectPanel : MonoBehaviour
     /// "NORMAL · PAR 1:02 · BEST 0:58.3 GOLD" — par from BotSim, best from your saved ghost run.
     static string CardTag(DefaultLevels.ParkourMap m)
     {
-        string tag = m.diff.ToString().ToUpperInvariant();
+        string tag = LobbyV2.Ru ? new[] { "ЛЕГКО", "СРЕДНЕ", "СЛОЖНО", "БЕЗУМИЕ" }[(int)m.diff] : m.diff.ToString().ToUpperInvariant();
         float par = m.level.parSeconds;
-        if (par <= 0f) return tag + "  ~" + Mathf.RoundToInt(MapGen.EstimateSeconds(m.level) / 60f + 0.4f) + " MIN";
-        tag += "  ·  PAR " + Clock(par).Replace(".0", "");
+        if (par <= 0f) return tag + "  ~" + Mathf.RoundToInt(MapGen.EstimateSeconds(m.level) / 60f + 0.4f) + L(" MIN", " МИН");
+        tag += L("  ·  PAR ", "  ·  ЦЕЛЬ ") + Clock(par).Replace(".0", "");
         float best = PlayerPrefs.GetFloat("ghost_" + m.level.name + "_t", 0f);
         if (best > 0f && best < 1e8f)
         {
-            string medal = best <= par ? "GOLD" : best <= par * 1.15f ? "SILVER" : best <= par * 1.4f ? "BRONZE" : "";
-            tag += "\nBEST " + Clock(best) + (medal.Length > 0 ? "  " + medal : "");
+            string medal = best <= par ? L("GOLD", "ЗОЛОТО") : best <= par * 1.15f ? L("SILVER", "СЕРЕБРО") : best <= par * 1.4f ? L("BRONZE", "БРОНЗА") : "";
+            tag += L("\nBEST ", "\nЛУЧШЕЕ ") + Clock(best) + (medal.Length > 0 ? "  " + medal : "");
         }
         return tag;
     }

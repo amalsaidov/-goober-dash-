@@ -351,7 +351,7 @@ public class LobbyHud : MonoBehaviour
         if (xpt != null)
         {
             var f = xpt.Find("f") as RectTransform; if (f) f.sizeDelta = new Vector2(xpt.sizeDelta.x * Mathf.Clamp01(xp / (float)need), 0f);
-            if (_xpCap != null) _xpCap.text = "LV " + lv + "  ·  " + xp + " / <color=#E91E63>" + need + " XP</color>";
+            if (_xpCap != null) _xpCap.text = LobbyV2.L("LV ", "УР ") + lv + "  ·  " + xp + " / <color=#E91E63>" + need + " XP</color>";
         }
     }
 
@@ -432,7 +432,7 @@ public class LobbyHud : MonoBehaviour
         r.anchoredPosition = new Vector2(srt.anchoredPosition.x, 112);
         var nmT = mg.transform.Find("Tag/Name").GetComponent<Text>(); nmT.text = m.Value.name;
         var stT = mg.transform.Find("Tag/State").GetComponent<Text>();
-        stT.text = m.Value.ready ? "READY" : "PICKING";
+        stT.text = m.Value.ready ? LobbyV2.L("READY", "ГОТОВ") : LobbyV2.L("PICKING", "ВЫБИРАЕТ");
         stT.color = m.Value.ready ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.82f, 0.25f);
         r.localScale = Vector3.one;   // Kris: no mirrored characters, ever
         var tagT = mg.transform.Find("Tag"); tagT.localScale = r.localScale;                        // keep the text readable

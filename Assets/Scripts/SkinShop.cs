@@ -20,7 +20,7 @@ public class SkinShop : MonoBehaviour
         int n = Skins.NAMES.Length;
         _rim = new Image[n]; _price = new Text[n];
         float w = 118f, gap = 12f, total = n * w + (n - 1) * gap;
-        var title = Label(transform, "OUTFIT", 24, new Vector2(-total / 2f - 80f, 8f), new Vector2(150, 40));
+        var title = LocalizedText.Pair(Label(transform, "OUTFIT", 24, new Vector2(-total / 2f - 80f, 8f), new Vector2(150, 40)), "OUTFIT", "НАРЯД");
         title.color = UIKit.Cream;
         for (int i = 0; i < n; i++)
         {

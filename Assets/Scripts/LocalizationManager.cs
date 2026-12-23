@@ -24,6 +24,9 @@ public class LocalizationManager : MonoBehaviour
             var sl = Application.systemLanguage;
             Current = sl == SystemLanguage.Russian || sl == SystemLanguage.Ukrainian || sl == SystemLanguage.Belarusian ? Lang.Russian : Lang.English;
         }
+        // U53 review aid: ?lang=ru|en forces the language for this session (not saved) — EN/RU screenshot audits
+        var u = Application.absoluteURL ?? "";
+        if (u.Contains("lang=ru")) Current = Lang.Russian; else if (u.Contains("lang=en")) Current = Lang.English;
     }
 
     public void SetLanguage(Lang lang)

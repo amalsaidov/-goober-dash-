@@ -236,7 +236,7 @@ public class LobbyPanelController : MonoBehaviour
         lblGO.transform.SetParent(btnGO.transform, false);
         var lblTxt = lblGO.AddComponent<Text>();
         lblTxt.font      = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        lblTxt.text      = "JOIN";
+        lblTxt.text      = LobbyV2.L("JOIN", "ВОЙТИ");
         lblTxt.fontSize  = 15;
         lblTxt.fontStyle = FontStyle.Bold;
         lblTxt.color     = Color.white;

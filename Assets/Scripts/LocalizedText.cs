@@ -9,6 +9,16 @@ using UnityEngine.UI;
 public class LocalizedText : MonoBehaviour
 {
     public string key;
+    /// U53: inline pair mode (no table key) — used by code-built panels so a language switch updates them live
+    public string en, ru;
+
+    public static Text Pair(Text t, string en, string ru)
+    {
+        if (t == null) return t;
+        var lt = t.GetComponent<LocalizedText>() ?? t.gameObject.AddComponent<LocalizedText>();
+        lt.key = null; lt.en = en; lt.ru = ru; lt._text = t; lt.Refresh();
+        return t;
+    }
 
     Text _text;
 
@@ -25,7 +35,10 @@ public class LocalizedText : MonoBehaviour
     void Refresh()
     {
         if (_text == null) _text = GetComponent<Text>();
-        if (_text == null || LocalizationManager.Instance == null) return;
-        _text.text = LocalizationManager.Instance.Get(key);
+        if (_text == null) return;
+        var lm = LocalizationManager.Instance;
+        if (string.IsNullOrEmpty(key)) { if (en != null) _text.text = lm != null && lm.Current == LocalizationManager.Lang.Russian && ru != null ? ru : en; return; }
+        if (lm == null) return;
+        _text.text = lm.Get(key);
     }
 }
