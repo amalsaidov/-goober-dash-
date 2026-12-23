@@ -234,7 +234,7 @@ public class PlayerController : MonoBehaviour
             _walkedOff = false; _jumpT = Time.time; _cutPending = false;
             jumpBufferTimer    = 0f;
             isWallSliding      = false;
-            StartCoroutine(WallJumpFlash()); Sfx.Play("jump", 0.45f); MatchLog.Jump();
+            StartCoroutine(WallJumpFlash()); Sfx.Play("jump", 0.45f); MatchLog.Jump(); Achievements.Bump("jump"); Achievements.Bump("wall");
             if (_dashLog) Debug.Log($"[DashLog] WALLKICK at x={rb.position.x:F2} vx={_kickVx:F1} wall={(wd > 0 ? "right" : "left")}");
         }
         // ── A6 super jump just after a dash ended (≤ 0.12 s) ─────────────────
@@ -248,7 +248,7 @@ public class PlayerController : MonoBehaviour
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
             jumpBufferTimer   = 0;
             coyoteTimer       = 0;
-            jumpsRemaining--; Sfx.Play("jump", 0.45f); MatchLog.Jump();
+            jumpsRemaining--; Sfx.Play("jump", 0.45f); MatchLog.Jump(); Achievements.Bump("jump");
             _walkedOff = false; _jumpT = Time.time; _cutPending = false;
         }
         // ── Double jump (in air) ─────────────────────────────────────────────
@@ -256,7 +256,7 @@ public class PlayerController : MonoBehaviour
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.9f);
             jumpsRemaining--;
-            StartCoroutine(DoubleJumpFlash()); Sfx.Play("djump", 0.5f); MatchLog.Jump();
+            StartCoroutine(DoubleJumpFlash()); Sfx.Play("djump", 0.5f); MatchLog.Jump(); Achievements.Bump("jump"); Achievements.Bump("djump");
             _jumpT = Time.time; _cutPending = false; _superAir = false;
         }
 
@@ -412,7 +412,7 @@ public class PlayerController : MonoBehaviour
     void SuperJump()
     {
         bool wasDash = isDashing || _dashEndTimer > 0f;
-        isDashing = false; _comboUsed = true; _dashEndTimer = 0f;
+        isDashing = false; _comboUsed = true; _dashEndTimer = 0f; Achievements.Bump("super");
         // slide speed → height: s = 0 at run speed (end of the slide / combo window) … 1 at the peak of the slide
         float run = Mathf.Max(CurrentSpeed, 0.1f);
         float spd = wasDash ? Mathf.Max(_curDashV, Mathf.Abs(rb.linearVelocity.x)) : run;
@@ -482,7 +482,7 @@ public class PlayerController : MonoBehaviour
         if (_body == null) _body = GetComponent<RacerBody>();
         if (_body != null) _body.IntentVx = dir * _dashV0;
         StartCoroutine(DashFlash());
-        Sfx.Play("dash", 0.6f); MatchLog.Dash();
+        Sfx.Play("dash", 0.6f); MatchLog.Dash(); Achievements.Bump("dash");
     }
 
     // ── Visuals ──────────────────────────────────────────────────────────────

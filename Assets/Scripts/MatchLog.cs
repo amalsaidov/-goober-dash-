@@ -85,6 +85,7 @@ public static class MatchLog
             e.pb = Bests(e);
             Add(e);
             Pending = e;
+            Achievements.OnMatch(e);   // U7
             Debug.Log($"[MatchLog] {e.reached} place {e.place} rounds {e.rounds.Count} +{e.coins}c +{e.xp}xp j{e.jumps} d{e.dashes} f{e.falls}");
         }
         catch (Exception ex) { Debug.LogWarning("[MatchLog] end " + ex.Message); }

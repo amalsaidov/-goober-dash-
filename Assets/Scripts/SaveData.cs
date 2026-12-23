@@ -84,6 +84,7 @@ public static class SaveData
         PlayerPrefs.SetInt(VER_KEY, VERSION);
         PlayerPrefs.Save();
         MatchLog.Forget();
+        Achievements.Reset();
         Debug.Log("[Save] progress reset (settings kept)");
     }
 }

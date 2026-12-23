@@ -205,11 +205,11 @@ public class SakuraCoin : MonoBehaviour
             PlayerPrefs.SetString("HUBSECRET_" + _secret, Today); PlayerPrefs.Save();
             CoinHud.Add(SECRET_COINS); CoinHud.Flush();
             Sfx.Play("coin", 1f, 0f, 0f);
-            HubHud.ShowSecret(SECRET_COINS);
+            HubHud.ShowSecret(SECRET_COINS); Achievements.Bump("secret"); Achievements.Check();
             Debug.Log($"[Hub] secret {_secret} +{SECRET_COINS} coins (total {CoinHud.Coins})");
             return;
         }
-        CoinHud.Add(1); Sfx.Play("coin", 0.7f, 0.02f, 0.02f);
+        CoinHud.Add(1); Achievements.Bump("coin"); Sfx.Play("coin", 0.7f, 0.02f, 0.02f);
     }
 
     // ── B5 hub secrets ─────────────────────────────────────────────────────

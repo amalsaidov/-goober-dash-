@@ -949,6 +949,7 @@ public class RaceManager : MonoBehaviour
 
         if (player.isHuman) { Sfx.Play("finish"); _humanFinishT = Time.time - _raceStart; }
         if (player.isHuman) GameStats.OnFinish(finished.Count, Time.time - _raceStart);
+        if (player.isHuman && !Training && !BotSim.Active) Achievements.OnRoundFinish(finished.Count);   // U7
         if (player.isHuman)
             UIManager.Instance?.ShowMessage(
                 string.Format(
@@ -1115,6 +1116,7 @@ public class RaceManager : MonoBehaviour
         if (Training)
         {
             bool done = _humanFinishT > 0f;
+            if (done) Achievements.OnTraining(_humanFinishT);   // U7
             string t = done ? (_humanFinishT.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) : "";
             if (ru) t = t.Replace('.', ',');
             UIManager.Instance?.ShowEndScreen(ru ? "ТРЕНИРОВКА" : "TRAINING",

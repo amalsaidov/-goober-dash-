@@ -34,6 +34,9 @@ public class ProfilePanel : MonoBehaviour
             _inst.Frame();
         }
         if (Has("histdemo")) MatchLog.DemoIfEmpty();
+        if (Has("achdemo")) AchDemo();
+        if (Has("achtoast")) AchToast.Show(Achievements.ALL[8], 2);   // U8 review: toast look
+        Achievements.Check();   // U7: saves counters, toasts anything newly reached
         { var all = MatchLog.All(); if (all.Count > 0) { PlayerPrefs.SetString("u16_prof_seen", all[0].t.ToString()); PlayerPrefs.Save(); } }   // U16: clears the lobby dot
         _inst._tab = tab; _inst._sheetE = null;
         _inst.gameObject.SetActive(true);
@@ -182,19 +185,21 @@ public class ProfilePanel : MonoBehaviour
         _head = LobbyV2.BuildHead(root, (RU ? "УР " : "LV ") + lv0 + " · " + Nick.ToUpperInvariant(), L("prof.title"), Close, Home,
             () => { Close(); LobbyV2.StubFromPanel("shop"); }, () => { Close(); LobbyV2.StubFromPanel("topup"); });
         _head.Refresh(!LobbyV2.InRace);
-        string[] tabs = { L("prof.tab.overview"), L("prof.tab.history"), L("prof.tab.stats") };
-        string[] icons = { "UI2/ic_list", "UI2/ic_clock", "UI2/ic_target" };
+        int achN = Achievements.Claimable;
+        string[] tabs = { L("prof.tab.overview"), L("prof.tab.history"), L("prof.tab.stats"), RU ? "ДОСТИЖЕНИЯ" : "ACHIEVEMENTS" };
+        string[] icons = { "UI2/ic_list", "UI2/ic_clock", "UI2/ic_target", "UI2/ic_trophy" };
         for (int i = 0; i < tabs.Length; i++)
         {
             int k = i;
-            LobbyV2.SideTab(root, i, icons[i], tabs[i], i == _tab, () => { if (_tab != k) { _tab = k; Rebuild(); } });
+            var st = LobbyV2.SideTab(root, i, icons[i], tabs[i], i == _tab, () => { if (_tab != k) { _tab = k; Rebuild(); } });
+            if (i == 3 && achN > 0) AchBadge(st.transform, achN);   // U8: claimable rewards
         }
         var body = UI("Body", root); var br = RT(body); br.anchorMin = Vector2.zero; br.anchorMax = Vector2.one;
         br.offsetMin = new Vector2(LobbyV2.SideX + LobbyV2.SideW + 20f, 0f); br.offsetMax = new Vector2(-48f, 0f);
         var fit = UI("Fit", body.transform); _fit = RT(fit); _fit.anchorMin = _fit.anchorMax = _fit.pivot = new Vector2(0.5f, 0.5f);
         _fit.sizeDelta = new Vector2(1440f, 1080f); _fitW = -1f;
         _sheet = null; _sheetCard = null;
-        if (_tab == 0) Overview(_fit); else if (_tab == 1) History(_fit); else Stats(_fit);
+        if (_tab == 0) Overview(_fit); else if (_tab == 1) History(_fit); else if (_tab == 2) Stats(_fit); else Ach(_fit);
         if (_sheetE != null) { var keep = _sheetE; Details(keep, true); }   // language change keeps the sheet open
     }
     void PanelSkinSafe() { try { PanelSkin.Apply(gameObject); } catch { } }
@@ -642,5 +647,135 @@ public class ProfilePanel : MonoBehaviour
             var pv = Label(bars.transform, Mathf.RoundToInt(val[i] * 100f) + "%", 26, Color.white, TextAnchor.MiddleRight, new Vector2(300, y), new Vector2(110, 34));
             pv.font = LobbyV2.Bold;
         }
+    }
+
+    // ── ACHIEVEMENTS (U7 + U8) ─────────────────────────────────────────────
+    static void AchBadge(Transform p, int n)
+    {
+        var b = UI("Badge", p, typeof(Image)); Place(b, new Vector2(1f, 1f), new Vector2(-6, -6), new Vector2(40, 40));
+        var bi = b.GetComponent<Image>(); bi.sprite = LobbyV2.Cut(6); bi.type = Image.Type.Sliced; bi.pixelsPerUnitMultiplier = 2f;
+        bi.color = LobbyV2.Hex(0xff4d5e); bi.raycastTarget = false;
+        var t = Label(b.transform, n.ToString(), 24, Color.white, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(40, 40)); t.font = LobbyV2.Heavy;
+    }
+
+    static void AchDemo()
+    {
+        if (PlayerPrefs.GetInt("ach_c_dash", 0) > 0) return;
+        Achievements.Bump("dash", 1240); Achievements.Bump("jump", 860); Achievements.Bump("djump", 120); Achievements.Bump("wall", 34);
+        Achievements.Bump("super", 12); Achievements.Bump("secret", 4); Achievements.Bump("coin", 230); Achievements.Bump("round1", 2);
+        Achievements.Bump("final", 1); Achievements.Bump("days", 3); Achievements.Bump("fall", 41); Achievements.Bump("sec", 1500);
+        Achievements.Save();
+        PlayerPrefs.SetInt("ach_t_dash", 1); PlayerPrefs.SetInt("ach_t_jump", 1); PlayerPrefs.SetInt("ach_t_wall", 1);
+        PlayerPrefs.SetInt("ach_t_secret", 1); PlayerPrefs.SetInt("ach_t_fall", 1); PlayerPrefs.SetInt("ach_t_minutes", 2);
+        PlayerPrefs.SetInt("ach_init", 1);
+        foreach (var d in Achievements.ALL) PlayerPrefs.SetInt("ach_seen_" + d.id, Achievements.Reached(d));
+        PlayerPrefs.Save();
+    }
+
+    void Ach(RectTransform root)
+    {
+        bool ru = RU;
+        // point track with 4 milestone rewards
+        int pts = Achievements.Points, ms = Achievements.MilestonesClaimed, top = Achievements.MS_PTS[Achievements.MS_PTS.Length - 1];
+        var tr = Card(root, "Track", new Vector2(0, 296), new Vector2(1420, 126), UIKit.Glass);
+        var tt = tr.transform;
+        var cap = Label(tt, ru ? "ОЧКИ ДОСТИЖЕНИЙ" : "ACHIEVEMENT POINTS", 22, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(34, 32), new Vector2(300, 30), new Vector2(0, 0.5f));
+        cap.rectTransform.pivot = new Vector2(0, 0.5f);
+        var pv = Label(tt, pts.ToString(), 56, Color.white, TextAnchor.MiddleLeft, new Vector2(34, -16), new Vector2(200, 66), new Vector2(0, 0.5f));
+        pv.rectTransform.pivot = new Vector2(0, 0.5f); pv.font = LobbyV2.Heavy;
+        var pm = Label(tt, "/ " + top, 28, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(40 + pv.preferredWidth, -22), new Vector2(120, 40), new Vector2(0, 0.5f));
+        pm.rectTransform.pivot = new Vector2(0, 0.5f);
+        const float BX = -330f, BW = 700f;
+        var track = Card(tt, "Bar", new Vector2(BX + BW * 0.5f, 12), new Vector2(BW, 16), new Color(1, 1, 1, 0.12f));
+        var fill = UI("Fill", track.transform, typeof(Image)); var fr = RT(fill); fr.anchorMin = Vector2.zero; fr.anchorMax = new Vector2(Mathf.Clamp01(pts / (float)top), 1); fr.offsetMin = fr.offsetMax = Vector2.zero;
+        fill.GetComponent<Image>().color = LobbyV2.Yel; fill.GetComponent<Image>().raycastTarget = false;
+        for (int m = 0; m < Achievements.MS_PTS.Length; m++)
+        {
+            float x = BX + BW * Achievements.MS_PTS[m] / (float)top;
+            bool got = m < ms, ready = !got && pts >= Achievements.MS_PTS[m];
+            var node = Card(tt, "Ms" + m, new Vector2(x, 12), new Vector2(38, 38), got ? LobbyV2.Yel : ready ? Color.white : LobbyV2.In2);
+            var ni = LobbyV2.Icon(node.transform, got ? "star" : ready ? "bag" : "lock", 24, got || ready ? LobbyV2.Ink : LobbyV2.Mut);
+            var nl = Label(tt, Achievements.MS_PTS[m].ToString(), 18, got ? LobbyV2.Yel : UIKit.Muted, TextAnchor.MiddleCenter, new Vector2(x, 46), new Vector2(80, 24));
+            var rl = Label(tt, Achievements.MilestoneLabel(m, ru), 17, ready ? Color.white : UIKit.Muted, TextAnchor.UpperCenter, new Vector2(x, -38), new Vector2(200, 30));
+            rl.horizontalOverflow = HorizontalWrapMode.Wrap;
+        }
+        if (ms < Achievements.MS_PTS.Length && pts >= Achievements.MS_PTS[ms])
+            Btn(tt, ru ? "ЗАБРАТЬ" : "CLAIM", true, new Vector2(-130, 0), new Vector2(210, 80), () =>
+            {
+                int c0 = CoinHud.Coins; Achievements.ClaimMilestone(); Sfx.Play("coin", 1f, 0f, 0f); Rebuild(); CountUp(c0);
+            }, new Vector2(1f, 0.5f), 32);
+        else
+        {
+            var nx = Label(tt, ms >= Achievements.MS_PTS.Length ? (ru ? "ВСЁ СОБРАНО" : "ALL CLAIMED") : (ru ? "СЛЕДУЮЩАЯ НАГРАДА: " : "NEXT REWARD: ") + (ms < Achievements.MS_PTS.Length ? Achievements.MS_PTS[ms].ToString() : ""),
+                20, UIKit.Muted, TextAnchor.MiddleCenter, new Vector2(-130, 0), new Vector2(230, 80), new Vector2(1f, 0.5f));
+            nx.horizontalOverflow = HorizontalWrapMode.Wrap;
+        }
+
+        // grid 4 × 6
+        var defs = Achievements.ALL;
+        for (int i = 0; i < defs.Length; i++)
+        {
+            var d = defs[i]; int col = i % 4, row = i / 4;
+            int reached = Achievements.Reached(d), claimed = Achievements.Claimed(d), val = Achievements.Value(d);
+            bool claim = reached > claimed, locked = reached == 0;
+            var pos = new Vector2(-534 + col * 356, 160 - row * 118);
+            var card = Card(root, "Ach_" + d.id, pos, new Vector2(346, 110), claim ? LobbyV2.Hex(0x2d3548, 0.97f) : UIKit.Glass);
+            var ct = card.transform;
+            var cg = card.gameObject.AddComponent<CanvasGroup>(); cg.alpha = locked && !claim ? 0.62f : 1f;
+            var medal = Card(ct, "Medal", new Vector2(46, 0), new Vector2(70, 70), Achievements.TIER_COL[reached], new Vector2(0, 0.5f));
+            var mi = LobbyV2.Icon(medal.transform, locked ? "lock" : d.icon, 42, locked ? LobbyV2.Txt : LobbyV2.Ink);
+            // tier pips
+            for (int k = 0; k < 3; k++)
+            {
+                var pip = Card(ct, "Pip" + k, new Vector2(-16 - (2 - k) * 20, -16), new Vector2(14, 14), k < reached ? Achievements.TIER_COL[k + 1] : new Color(1, 1, 1, 0.14f), new Vector2(1f, 1f));
+            }
+            var title = Label(ct, ru ? d.ru : d.en, 26, Color.white, TextAnchor.MiddleLeft, new Vector2(98, 30), new Vector2(178, 32), new Vector2(0, 0.5f));
+            title.rectTransform.pivot = new Vector2(0, 0.5f); title.font = LobbyV2.HeavyI;
+            title.horizontalOverflow = HorizontalWrapMode.Wrap; title.resizeTextForBestFit = true; title.resizeTextMinSize = 16; title.resizeTextMaxSize = 26;
+            int next = reached >= 3 ? d.t[2] : d.t[reached];
+            var desc = Label(ct, string.Format(ru ? d.dru : d.den, next), 18, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(98, 0), new Vector2(236, 26), new Vector2(0, 0.5f));
+            desc.rectTransform.pivot = new Vector2(0, 0.5f); desc.font = LobbyV2.Semi;
+            desc.horizontalOverflow = HorizontalWrapMode.Wrap; desc.resizeTextForBestFit = true; desc.resizeTextMinSize = 12; desc.resizeTextMaxSize = 18;
+            if (claim)
+            {
+                int coins = 0; for (int k = claimed; k < reached; k++) coins += Achievements.TIER_COINS[k];
+                var dd = d;
+                Btn(ct, (ru ? "ЗАБРАТЬ  +" : "CLAIM  +") + coins, true, new Vector2(98 + 118, -30), new Vector2(236, 40), () =>
+                {
+                    int c0 = CoinHud.Coins; Achievements.Claim(dd); Sfx.Play("coin", 1f, 0f, 0f); Rebuild(); CountUp(c0);
+                }, new Vector2(0, 0.5f), 22);
+            }
+            else
+            {
+                float f = reached >= 3 ? 1f : Mathf.Clamp01(val / (float)next);
+                var bar = Card(ct, "Bar", new Vector2(98 + 76, -30), new Vector2(152, 12), new Color(1, 1, 1, 0.12f), new Vector2(0, 0.5f));
+                var bf = UI("Fill", bar.transform, typeof(Image)); var bfr = RT(bf); bfr.anchorMin = Vector2.zero; bfr.anchorMax = new Vector2(Mathf.Max(0.03f, f), 1); bfr.offsetMin = bfr.offsetMax = Vector2.zero;
+                bf.GetComponent<Image>().color = reached >= 3 ? LobbyV2.Yel : reached > 0 ? Achievements.TIER_COL[reached] : LobbyV2.Gem; bf.GetComponent<Image>().raycastTarget = false;
+                string vs = reached >= 3 ? Achievements.TierName(3, ru) : Mathf.Min(val, next) + "/" + next;
+                var vl = Label(ct, vs, 18, reached >= 3 ? LobbyV2.Yel : LobbyV2.Txt, TextAnchor.MiddleRight, new Vector2(-14, -30), new Vector2(86, 24), new Vector2(1f, 0.5f));
+                vl.rectTransform.pivot = new Vector2(1f, 0.5f); vl.font = LobbyV2.Bold;
+                vl.resizeTextForBestFit = true; vl.resizeTextMinSize = 11; vl.resizeTextMaxSize = 18; vl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            }
+        }
+    }
+
+    /// U8: header coins count up from c0 to the new balance (0.6 s) after a claim.
+    void CountUp(int c0)
+    {
+        if (_head == null || _head.coins == null || !gameObject.activeInHierarchy) return;
+        StartCoroutine(CountUpCo(c0, CoinHud.Coins));
+    }
+    System.Collections.IEnumerator CountUpCo(int a, int b)
+    {
+        var t = _head != null ? _head.coins : null; float s = 0f;
+        while (t != null && s < 0.6f)
+        {
+            s += Time.unscaledDeltaTime; float k = 1f - Mathf.Pow(1f - Mathf.Clamp01(s / 0.6f), 3f);
+            int v = Mathf.RoundToInt(Mathf.Lerp(a, b, k));
+            t.text = v >= 1000 ? (v / 1000) + " " + (v % 1000).ToString("000") : v.ToString();
+            t.transform.localScale = Vector3.one * (1f + 0.15f * (1f - k));
+            yield return null;
+        }
+        if (t != null) t.transform.localScale = Vector3.one;
     }
 }
