@@ -14,8 +14,8 @@ public class PlayWipe : MonoBehaviour
     static PlayWipe _inst;
 
     const float InT = 0.30f, OutT = 0.32f, MaxHold = 4f, MinHold = 0.45f;
-    static readonly Color Top = new Color(0.30f, 0.07f, 0.20f), Bot = new Color(0.10f, 0.04f, 0.17f);
-    static readonly Color PetalA = new Color(1f, 0.70f, 0.82f), PetalB = new Color(1f, 0.86f, 0.91f), PetalC = new Color(0.93f, 0.42f, 0.62f);
+    static readonly Color Top = new Color(0.141f, 0.169f, 0.235f), Bot = new Color(0.051f, 0.067f, 0.098f);   // Q2: C3e dark, no pink
+    static readonly Color PetalA = new Color(1f, 0.824f, 0.227f), PetalB = new Color(1f, 0.94f, 0.75f), PetalC = new Color(0.93f, 0.64f, 0.16f);
 
     RectTransform _root, _curtain, _center;
     CanvasGroup _cg, _centerCg;

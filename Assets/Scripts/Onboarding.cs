@@ -56,7 +56,7 @@ public class Onboarding : MonoBehaviour
         var dim = R(transform, "dim", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject.AddComponent<Image>();
         dim.color = UIKit.Scrim;
         _card = R(transform, "card", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -10), new Vector2(1300, 760));
-        UIKit.Rounded(_card.gameObject.AddComponent<Image>(), new Color(0.07f, 0.05f, 0.15f, 0.985f));
+        UIKit.Rounded(_card.gameObject.AddComponent<Image>(), new Color(0.075f, 0.08f, 0.10f, 0.985f));
         var acc = R(_card, "acc", new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -8), new Vector2(0, 8)).gameObject.AddComponent<Image>();
         acc.color = UIKit.Pink; acc.raycastTarget = false;
 
@@ -203,7 +203,7 @@ public class Onboarding : MonoBehaviour
         b.onClick.AddListener(() => onClick());   // ButtonFeel plays the tick
         if (!string.IsNullOrEmpty(label))
         {
-            var t = Lbl(r, label, Vector2.zero, size, 40, primary ? Color.white : UIKit.Cream);
+            var t = Lbl(r, label, Vector2.zero, size, 40, primary ? UIKit.Ink : UIKit.Cream);
             Fill(t.rectTransform, 8);
         }
         return b;

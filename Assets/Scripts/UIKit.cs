@@ -4,18 +4,22 @@ using UnityEngine.UI;
 /// SAKURA UI KIT (runtime side) — the same visual language as the main menu, for screens that
 /// build their UI at runtime (Community Maps, Level Editor). SceneSetup has the editor-side twin
 /// (K_* colours + Kit* helpers); keep the two palettes identical.
-///   surfaces: dark night-glass + sakura-pink rim · primary button: pink fill · secondary: glass + pink rim
-///   titles: cream, ink outline, pink drop (like the logo) · font: RussoOne (Latin + Cyrillic)
+///   surfaces: neutral dark glass · primary button: yellow fill, dark label · secondary: glass + quiet rim
+///   titles: cream, ink outline, dark drop · font: RussoOne (Latin + Cyrillic)
 public static class UIKit
 {
-    public static readonly Color Pink   = new Color(233/255f, 30/255f, 99/255f, 1f);
-    public static readonly Color PinkD  = new Color(0.55f, 0.06f, 0.24f, 1f);
-    public static readonly Color Glass  = new Color(0.07f, 0.05f, 0.15f, 0.92f);
-    public static readonly Color Raised = new Color(0.16f, 0.11f, 0.26f, 1f);
-    public static readonly Color Cream  = new Color(0.96f, 0.92f, 0.79f, 1f);
-    public static readonly Color Ink    = new Color(0.11f, 0.06f, 0.19f, 1f);
-    public static readonly Color Muted  = new Color(0.72f, 0.66f, 0.82f, 1f);
-    public static readonly Color Scrim  = new Color(0.03f, 0.02f, 0.08f, 0.80f);
+    // Q2 (Kris 24.12): pink is only the logo's accent now — the kit is neutral dark + C3e yellow #ffd23a.
+    // "Pink"/"PinkD" keep their names (30+ call sites) but ARE the yellow accent / its dark amber rim.
+    public static readonly Color Pink   = new Color(1f, 0.824f, 0.227f, 1f);
+    public static readonly Color PinkD  = new Color(0.60f, 0.44f, 0.07f, 1f);
+    public static readonly Color Glass  = new Color(0.090f, 0.110f, 0.157f, 0.95f);   // C3e #171c28
+    public static readonly Color Raised = new Color(0.141f, 0.169f, 0.235f, 1f);     // C3e #242b3c
+    public static readonly Color Cream  = new Color(0.953f, 0.961f, 0.976f, 1f);     // C3e #f3f5f9
+    public static readonly Color Ink    = new Color(0.063f, 0.075f, 0.102f, 1f);     // C3e #10131a
+    public static readonly Color Muted  = new Color(0.639f, 0.671f, 0.741f, 1f);     // C3e #a3abbd
+    public static readonly Color Scrim  = new Color(0.051f, 0.067f, 0.098f, 0.80f);  // C3e #0d1119
+    public static readonly Color Rim    = new Color(1f, 1f, 1f, 0.16f);   // secondary rims: quiet, not accent
+    public static readonly Color Drop   = new Color(0f, 0f, 0f, 0.75f);   // title drop shadow
 
     static Font _font;
     public static Font Font()
@@ -59,15 +63,15 @@ public static class UIKit
     public static void Title(Text t)
     {
         t.font = Font(); t.color = Cream; t.fontStyle = FontStyle.Normal;
-        var sh = t.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(Pink.r, Pink.g, Pink.b, 0.95f); sh.effectDistance = new Vector2(0, -6);
+        var sh = t.gameObject.AddComponent<Shadow>(); sh.effectColor = Drop; sh.effectDistance = new Vector2(0, -6);
         var ol = t.gameObject.AddComponent<Outline>(); ol.effectColor = Ink; ol.effectDistance = new Vector2(3, -3);
     }
 
-    /// Turn a plain Image+Button+Text into a kit button. primary = pink fill, else glass with pink rim.
+    /// Turn a plain Image+Button+Text into a kit button. primary = yellow fill + dark label, else glass with a quiet rim.
     public static void StyleButton(GameObject go, bool primary)
     {
         var img = go.GetComponent<Image>();
-        if (img != null) Rounded(img, primary ? PinkD : Pink);
+        if (img != null) Rounded(img, primary ? PinkD : Rim);
         var fill = Inset(go.transform, "Fill", primary ? Pink : Glass, 4f);
         fill.transform.SetAsFirstSibling();
         // keep the fill under the label but above the rim
@@ -78,13 +82,14 @@ public static class UIKit
             var cb = btn.colors;
             cb.normalColor = Color.white; cb.highlightedColor = new Color(1.12f, 1.12f, 1.12f, 1f);
             cb.pressedColor = new Color(0.75f, 0.75f, 0.75f, 1f); cb.selectedColor = Color.white;
-            cb.colorMultiplier = 1.2f; cb.fadeDuration = 0.06f;
+            cb.colorMultiplier = primary ? 1f : 1.2f; cb.fadeDuration = 0.06f;   // primary: true #ffd23a, not lemon
             btn.colors = cb;
         }
         foreach (var t in go.GetComponentsInChildren<Text>(true))
         {
             t.font = Font(); t.fontStyle = FontStyle.Normal;
-            t.color = primary ? Color.white : Cream;
+            t.color = primary ? Ink : Cream;
+            if (primary) continue;   // dark label on yellow: no outline
             var ol = t.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(Ink.r, Ink.g, Ink.b, 0.85f); ol.effectDistance = new Vector2(2, -2);
         }
     }

@@ -783,7 +783,7 @@ public class SceneSetup : Editor
         var cdOl = cdT.gameObject.AddComponent<Outline>();
         cdOl.effectColor = K_INK; cdOl.effectDistance = new Vector2(4,-4);
         var cdSh = cdT.gameObject.AddComponent<Shadow>();
-        cdSh.effectColor = K_PINK; cdSh.effectDistance = new Vector2(0,-7);
+        cdSh.effectColor = K_DROP; cdSh.effectDistance = new Vector2(0,-7);
         ui.countdownText = cdT;
         cdp.SetActive(false);
 
@@ -1516,7 +1516,7 @@ public class SceneSetup : Editor
             var tgrt = tag.GetComponent<RectTransform>(); tgrt.anchorMin = tgrt.anchorMax = new Vector2(0.5f,1f);
             tgrt.anchoredPosition = new Vector2(0,0); tgrt.sizeDelta = new Vector2(170,40);
             var tTxt = T(tag.transform,"t","SELECTED",new Vector2(0.5f,0.5f),Vector2.zero,new Vector2(170,40),22,TextAnchor.MiddleCenter);
-            tTxt.color = Color.white; tTxt.raycastTarget = false;
+            tTxt.color = K_INK; tTxt.raycastTarget = false;
 
             var pick = card.AddComponent<CharacterPick>();
             pick.index = i; pick.bg = bg; pick.nameLabel = nm; pick.arrow = tag;
@@ -1607,7 +1607,7 @@ public class SceneSetup : Editor
         reset.transform.SetParent(panel.transform, false);
         var rsRt = reset.GetComponent<RectTransform>(); rsRt.anchorMin = rsRt.anchorMax = rsRt.pivot = new Vector2(1,1);
         rsRt.anchoredPosition = new Vector2(-40,-36); rsRt.sizeDelta = new Vector2(300,76);
-        UIKitRoundImg(reset.GetComponent<Image>(), K_PINK);
+        UIKitRoundImg(reset.GetComponent<Image>(), K_RIM);
         KitRound(reset.transform, "Fill", K_GLASS, new Vector2(4,4));
         var rsL = T(reset.transform, "ST_Reset_Lbl", "RESET DEFAULTS", new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(300,60), 26, TextAnchor.MiddleCenter);
         rsL.color = K_CREAM; rsL.raycastTarget = false;
@@ -1796,7 +1796,7 @@ public class SceneSetup : Editor
             ob.transform.SetParent(pg, false);
             var obRt = ob.GetComponent<RectTransform>(); obRt.anchorMin = obRt.anchorMax = new Vector2(1,1); obRt.pivot = new Vector2(1,0.5f);
             obRt.anchoredPosition = new Vector2(-12, y - 54); obRt.sizeDelta = new Vector2(440, 66);
-            UIKitRoundImg(ob.GetComponent<Image>(), K_PINK);
+            UIKitRoundImg(ob.GetComponent<Image>(), K_RIM);
             KitRound(ob.transform, "Fill", K_GLASS, new Vector2(4,4));
             var obL = T(ob.transform, "ST_OpenProfile_Lbl", LocalizationManager.Default("st.b.profile"), new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(440,60), 26, TextAnchor.MiddleCenter);
             obL.color = K_CREAM; obL.raycastTarget = false; obL.fontStyle = FontStyle.Normal; Loc(obL, "st.b.profile");
@@ -1912,7 +1912,7 @@ public class SceneSetup : Editor
         ob.transform.SetParent(page, false);
         var obRt = ob.GetComponent<RectTransform>(); obRt.anchorMin = obRt.anchorMax = new Vector2(1,1); obRt.pivot = new Vector2(1,0.5f);
         obRt.anchoredPosition = new Vector2(-12, y - 54); obRt.sizeDelta = new Vector2(440, 66);
-        UIKitRoundImg(ob.GetComponent<Image>(), (kind == SettingAction.Kind.DeleteData || kind == SettingAction.Kind.ResetProgress) ? new Color(0.85f, 0.22f, 0.25f) : K_PINK);
+        UIKitRoundImg(ob.GetComponent<Image>(), (kind == SettingAction.Kind.DeleteData || kind == SettingAction.Kind.ResetProgress) ? new Color(0.85f, 0.22f, 0.25f) : K_RIM);
         KitRound(ob.transform, "Fill", K_GLASS, new Vector2(4,4));
         var obL = T(ob.transform, "ST_Act_Lbl", LocalizationManager.Default(btnKey), new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(420,60), 24, TextAnchor.MiddleCenter);
         obL.color = K_CREAM; obL.raycastTarget = false; obL.fontStyle = FontStyle.Normal;
@@ -2063,7 +2063,7 @@ public class SceneSetup : Editor
                        104, TextAnchor.MiddleCenter);
         titleT.fontStyle = FontStyle.Normal;
         var shE = titleT.gameObject.AddComponent<Shadow>();
-        shE.effectColor = new Color(K_PINK.r, K_PINK.g, K_PINK.b, 0.95f); shE.effectDistance = new Vector2(0, -7);
+        shE.effectColor = K_DROP; shE.effectDistance = new Vector2(0, -7);
         var olE = titleT.gameObject.AddComponent<Outline>();
         olE.effectColor = K_INK; olE.effectDistance = new Vector2(3, -3);
 
@@ -2118,7 +2118,7 @@ public class SceneSetup : Editor
         var titleT = T(card.transform,"PAU_Title","PAUSED",
                        new Vector2(0.5f,1f), new Vector2(0,-106), new Vector2(420,72), 58, TextAnchor.UpperCenter);
         titleT.color = K_CREAM; titleT.fontStyle = FontStyle.Normal;
-        var pSh = titleT.gameObject.AddComponent<Shadow>(); pSh.effectColor = new Color(K_PINK.r,K_PINK.g,K_PINK.b,0.95f); pSh.effectDistance = new Vector2(0,-5);
+        var pSh = titleT.gameObject.AddComponent<Shadow>(); pSh.effectColor = K_DROP; pSh.effectDistance = new Vector2(0,-5);
         var ol = titleT.gameObject.AddComponent<Outline>();
         ol.effectColor = K_INK; ol.effectDistance = new Vector2(3,-3);
 
@@ -2587,13 +2587,16 @@ public class SceneSetup : Editor
     // ══════════ SAKURA UI KIT — one visual language derived from the main menu ══════════
     // dark night-glass surfaces + sakura-pink rim/fill (same pink as the PLAY panel / bar edge),
     // cream titles with ink outline + pink drop (like the logo). Every screen uses these.
-    static readonly Color K_PINK   = new Color(233/255f, 30/255f, 99/255f, 1f);
-    static readonly Color K_PINK_D = new Color(0.55f, 0.06f, 0.24f, 1f);
-    static readonly Color K_GLASS  = new Color(0.07f, 0.05f, 0.15f, 0.92f);
-    static readonly Color K_CREAM  = new Color(0.96f, 0.92f, 0.79f, 1f);
-    static readonly Color K_INK    = new Color(0.11f, 0.06f, 0.19f, 1f);
-    static readonly Color K_MUTED  = new Color(0.72f, 0.66f, 0.82f, 1f);
-    static readonly Color K_SCRIM  = new Color(0.03f, 0.02f, 0.08f, 0.78f);
+    // Q2 (Kris 24.12): neutral dark + C3e yellow; K_PINK keeps its name but IS the yellow accent (twin of UIKit).
+    static readonly Color K_PINK   = new Color(1f, 0.824f, 0.227f, 1f);
+    static readonly Color K_PINK_D = new Color(0.60f, 0.44f, 0.07f, 1f);
+    static readonly Color K_GLASS  = new Color(0.090f, 0.110f, 0.157f, 0.95f);
+    static readonly Color K_CREAM  = new Color(0.953f, 0.961f, 0.976f, 1f);
+    static readonly Color K_INK    = new Color(0.063f, 0.075f, 0.102f, 1f);
+    static readonly Color K_MUTED  = new Color(0.639f, 0.671f, 0.741f, 1f);
+    static readonly Color K_SCRIM  = new Color(0.051f, 0.067f, 0.098f, 0.78f);
+    static readonly Color K_RIM    = new Color(1f, 1f, 1f, 0.16f);
+    static readonly Color K_DROP   = new Color(0f, 0f, 0f, 0.75f);
 
     static Image UIKitRoundImg(Image im, Color c) { im.sprite = RoundSprite(); im.type = Image.Type.Sliced; im.color = c; return im; }
 
@@ -2611,7 +2614,7 @@ public class SceneSetup : Editor
     {
         var t = T(parent, name, text, new Vector2(0.5f,1f), new Vector2(0,y), new Vector2(1400,size+30), size, TextAnchor.UpperCenter);
         t.color = K_CREAM; t.fontStyle = FontStyle.Normal;
-        var sh = t.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(K_PINK.r,K_PINK.g,K_PINK.b,0.95f); sh.effectDistance = new Vector2(0,-6);
+        var sh = t.gameObject.AddComponent<Shadow>(); sh.effectColor = K_DROP; sh.effectDistance = new Vector2(0,-6);
         var ol = t.gameObject.AddComponent<Outline>(); ol.effectColor = K_INK; ol.effectDistance = new Vector2(3,-3);
         return t;
     }
@@ -2623,12 +2626,12 @@ public class SceneSetup : Editor
         return t;
     }
 
-    // Glass panel with pink rim (rounded). Returns the panel transform (content goes inside).
+    // Glass panel with a quiet rim (rounded). Returns the panel transform (content goes inside).
     static GameObject KitPanel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size, float rimAlpha = 0.9f)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(Image)); go.transform.SetParent(parent, false);
         var rim = go.GetComponent<Image>(); rim.sprite = RoundSprite(); rim.type = Image.Type.Sliced;
-        rim.color = new Color(K_PINK.r,K_PINK.g,K_PINK.b,rimAlpha);
+        rim.color = new Color(1f, 1f, 1f, 0.18f * rimAlpha);
         var rt = go.GetComponent<RectTransform>(); rt.anchorMin = rt.anchorMax = rt.pivot = anchor;
         rt.anchoredPosition = pos; rt.sizeDelta = size;
         KitRound(go.transform, "Fill", K_GLASS, new Vector2(3,3));
@@ -2642,7 +2645,7 @@ public class SceneSetup : Editor
         backGO.transform.SetParent(parent,false);
         var rt = backGO.GetComponent<RectTransform>(); rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0,1);
         rt.anchoredPosition = new Vector2(40,-36); rt.sizeDelta = new Vector2(190,76);
-        var img = backGO.GetComponent<Image>(); img.color = K_PINK; img.sprite = RoundSprite(); img.type = Image.Type.Sliced;
+        var img = backGO.GetComponent<Image>(); img.color = K_RIM; img.sprite = RoundSprite(); img.type = Image.Type.Sliced;
         backGO.GetComponent<Button>().targetGraphic = img;
         backGO.GetComponent<MenuButton>().action = action;
         backGO.AddComponent<ButtonHover>();
@@ -2669,7 +2672,7 @@ public class SceneSetup : Editor
 
         var img = go.AddComponent<Image>();   // rim / raycast target
         img.sprite = RoundSprite(); img.type = Image.Type.Sliced;
-        img.color = primary ? K_PINK_D : K_PINK;
+        img.color = primary ? K_PINK_D : K_RIM;
         var fill = KitRound(go.transform, name + "_Fill", primary ? K_PINK : K_GLASS, new Vector2(4,4));
 
         var btn = go.AddComponent<Button>();
@@ -2677,7 +2680,7 @@ public class SceneSetup : Editor
         var bc = btn.colors;
         bc.normalColor = Color.white; bc.highlightedColor = new Color(1.12f,1.12f,1.12f,1f);
         bc.pressedColor = new Color(0.75f,0.75f,0.75f,1f); bc.selectedColor = Color.white;
-        bc.colorMultiplier = 1.2f; bc.fadeDuration = 0.06f;
+        bc.colorMultiplier = primary ? 1f : 1.2f; bc.fadeDuration = 0.06f;
         btn.colors = bc;
 
         var lblGO = new GameObject(name + "_Lbl"); lblGO.transform.SetParent(go.transform, false);
@@ -2687,7 +2690,7 @@ public class SceneSetup : Editor
         lbl.fontSize  = Mathf.Clamp(Mathf.RoundToInt(size.y * 0.42f), 22, 46);
         lbl.fontStyle = FontStyle.Normal;
         lbl.alignment = TextAnchor.MiddleCenter;
-        lbl.color = primary ? Color.white : K_CREAM;
+        lbl.color = primary ? K_INK : K_CREAM;
         lbl.horizontalOverflow = HorizontalWrapMode.Overflow;   // never truncate-cull the label
         lbl.verticalOverflow   = VerticalWrapMode.Overflow;
         lbl.raycastTarget = false;
@@ -2703,10 +2706,10 @@ public class SceneSetup : Editor
     // ── Card container — surface + glow border ─────────────────
     static GameObject MakeCard(Transform parent, string name, Vector2 pos, Vector2 size)
     {
-        // Kit glass card with a soft pink rim (content children go on the returned object).
+        // Kit glass card with a quiet rim (content children go on the returned object).
         var go = new GameObject(name, typeof(RectTransform), typeof(Image)); go.transform.SetParent(parent, false);
         var rim = go.GetComponent<Image>(); rim.sprite = RoundSprite(); rim.type = Image.Type.Sliced;
-        rim.color = new Color(K_PINK.r, K_PINK.g, K_PINK.b, 0.70f);
+        rim.color = K_RIM;
         var rt = go.GetComponent<RectTransform>();
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = pos; rt.sizeDelta = size;

@@ -82,8 +82,8 @@ public class LevelEditorController : MonoBehaviour
 
     // ── design palette (shared Goober Dash spec) ────────────────
     static readonly Color C_BgDeep   = new Color(0.05f, 0.035f, 0.11f);          // kit night
-    static readonly Color C_BgCard   = new Color(0.07f, 0.05f, 0.15f, 0.94f);    // kit glass
-    static readonly Color C_BgRaised = new Color(0.16f, 0.11f, 0.26f);          // kit raised
+    static readonly Color C_BgCard   = new Color(0.090f, 0.110f, 0.157f, 0.94f);    // kit glass
+    static readonly Color C_BgRaised = new Color(0.141f, 0.169f, 0.235f);          // kit raised
     static readonly Color C_Accent   = new Color(233/255f, 30/255f, 99/255f);    // kit sakura pink
     static readonly Color C_Cyan     = new Color(0.133f, 0.827f, 0.933f);        // #22D3EE
     static readonly Color C_Gold     = new Color(1.000f, 0.780f, 0.051f);        // #FFC70D

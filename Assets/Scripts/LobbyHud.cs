@@ -60,7 +60,7 @@ public class LobbyHud : MonoBehaviour
         // U13: mini pipeline 32 > 16 > 8 > 4 > 1 (dots + numbers)
         _pipe = UI("LH_Pipe", card.transform).transform;
         var ppr = RT(_pipe.gameObject); ppr.anchorMin = ppr.anchorMax = new Vector2(0, 0.5f); ppr.pivot = new Vector2(0, 0.5f); ppr.anchoredPosition = new Vector2(180, -32); ppr.sizeDelta = new Vector2(250, 30);
-        _chg = Label(card.transform, "", 18, new Color(233 / 255f, 30 / 255f, 99 / 255f), TextAnchor.MiddleRight);
+        _chg = Label(card.transform, "", 18, new Color(1f, 0.824f, 0.227f), TextAnchor.MiddleRight);
         var chr = RT(_chg.gameObject); chr.anchorMin = chr.anchorMax = new Vector2(1, 0.5f); chr.pivot = new Vector2(1, 0.5f); chr.anchoredPosition = new Vector2(-30, 32); chr.sizeDelta = new Vector2(140, 30);
         card.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); MapSelectPanel.Show(); });
         card.AddComponent<ButtonHover>(); Italic(card.transform);
@@ -235,10 +235,12 @@ public class LobbyHud : MonoBehaviour
             case "racercard": RacerCard.Show("KitsuneRun", 1, false); break;           // U11 review shot
             case "coinfly": yield return new WaitForSecondsRealtime(7f); LobbyV2.Instance?.DemoCoinFly(); break;                    // U20 review shot (display only)
             case "podium":   // U34 review shot: a race starts, after 8 s the podium of the current field is shown and held
+                yield return new WaitForSecondsRealtime(1.5f);   // let the splash's menu fade-in finish first (else it can win over PLAY)
                 MainMenuManager.QuickRace();
                 if (RaceManager.Instance != null) RaceManager.Instance.StartCoroutine(PodiumHud.Demo(8f));
                 break;
             case "race":   // straight into a Normal race on the first map (HUD review screenshots)
+                yield return new WaitForSecondsRealtime(1.5f);   // same: menu reveal must be done before PLAY
                 MainMenuManager.QuickRace();                       // exactly what the PLAY button does
                 break;
         }
@@ -281,7 +283,7 @@ public class LobbyHud : MonoBehaviour
         // top-left profile plate (behind name + XP)
         var prof = t.Find("MM_ProfilePill") as RectTransform;
         if (prof) { Skin(prof, "hud_profile", new Vector2(430, 72)); prof.anchoredPosition = new Vector2(78, -30); }
-        var xp = t.Find("MM_Xp/f"); if (xp) xp.GetComponent<Image>().color = new Color(233 / 255f, 30 / 255f, 99 / 255f);
+        var xp = t.Find("MM_Xp/f"); if (xp) xp.GetComponent<Image>().color = new Color(1f, 0.824f, 0.227f);
         var xpt = t.Find("MM_Xp");
         if (xpt && xpt.Find("Cap") == null)
         {
@@ -486,7 +488,7 @@ public class LobbyHud : MonoBehaviour
             for (int d = 0; d < 2; d++)
             {
                 var dot = UI("d", _pipe, typeof(Image)); var dr = RT(dot); dr.anchorMin = dr.anchorMax = new Vector2(0, 0.5f); dr.anchoredPosition = new Vector2(x + 3 + d * 9, 0); dr.sizeDelta = new Vector2(5, 5);
-                dot.GetComponent<Image>().color = new Color(233 / 255f, 30 / 255f, 99 / 255f, 0.6f + 0.4f * d); dot.GetComponent<Image>().raycastTarget = false;
+                dot.GetComponent<Image>().color = new Color(1f, 0.824f, 0.227f, 0.6f + 0.4f * d); dot.GetComponent<Image>().raycastTarget = false;
             }
             x += 26f;
         }
@@ -507,7 +509,7 @@ public class LobbyHud : MonoBehaviour
         b.AddComponent<ButtonHover>(); Italic(b.transform);
         // count badge (top-right)
         badge = UI("Badge", b.transform, typeof(Image)); var br = RT(badge); br.anchorMin = br.anchorMax = new Vector2(1, 1); br.anchoredPosition = new Vector2(-8, -8); br.sizeDelta = new Vector2(30, 30);
-        badge.GetComponent<Image>().sprite = UIKit.Round(); badge.GetComponent<Image>().color = new Color(233 / 255f, 30 / 255f, 99 / 255f);
+        badge.GetComponent<Image>().sprite = UIKit.Round(); badge.GetComponent<Image>().color = new Color(0.92f, 0.24f, 0.24f);
         var bt = Label(badge.transform, "0", 22, Color.white, TextAnchor.MiddleCenter); var btr = RT(bt.gameObject); btr.anchorMin = Vector2.zero; btr.anchorMax = Vector2.one; btr.offsetMin = btr.offsetMax = Vector2.zero;
         if (name == "LH_Friends") _friendsBadge = bt; else { _dotTxt[badge] = bt; badge.SetActive(false); }
     }

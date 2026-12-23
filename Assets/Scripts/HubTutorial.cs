@@ -125,7 +125,7 @@ public class HubTutorial : MonoBehaviour
             if (i == cur)
             {   // gentle breathing highlight on the current move
                 float p = Opts.ReduceMotion ? 0.5f : 0.5f + 0.5f * Mathf.Sin(now * 4f);
-                _bar[i].color = new Color(0.91f, 0.12f, 0.39f, 0.22f + 0.16f * p);
+                _bar[i].color = new Color(1f, 0.824f, 0.227f, 0.14f + 0.12f * p);
             }
         }
     }
@@ -144,10 +144,10 @@ public class HubTutorial : MonoBehaviour
             _lab[i].text = lab;
             _hint[i].text = touch ? (ru ? HINT_T_RU[i] : HINT_T_EN[i]) : (ru ? HINT_KB_RU[i] : HINT_KB_EN[i]);
             _hint[i].gameObject.SetActive(i == cur);
-            _lab[i].color = ok ? new Color(1f, 0.84f, 0.30f) : i == cur ? new Color(1f, 0.97f, 0.90f) : new Color(0.80f, 0.74f, 0.82f, 0.75f);
-            _box[i].color = ok ? new Color(1f, 0.78f, 0.25f) : i == cur ? new Color(0.98f, 0.60f, 0.74f) : new Color(0.45f, 0.36f, 0.52f);
+            _lab[i].color = ok ? new Color(1f, 0.84f, 0.30f) : i == cur ? new Color(1f, 0.97f, 0.90f) : new Color(0.639f, 0.671f, 0.741f, 0.8f);
+            _box[i].color = ok ? new Color(1f, 0.78f, 0.25f) : i == cur ? new Color(0.953f, 0.961f, 0.976f) : new Color(0.38f, 0.42f, 0.50f);
             _tick[i].SetActive(ok);
-            _bar[i].color = i == cur ? new Color(0.91f, 0.12f, 0.39f, 0.3f) : new Color(0, 0, 0, 0);
+            _bar[i].color = i == cur ? new Color(1f, 0.824f, 0.227f, 0.2f) : new Color(0, 0, 0, 0);
         }
         _title.text = (ru ? "ОБУЧЕНИЕ  " : "TUTORIAL  ") + done + "/5" + (done < 5 ? "   <color=#FFD54D>+" + REWARD + "</color>" : "");
         Layout(cur);
@@ -177,8 +177,8 @@ public class HubTutorial : MonoBehaviour
         _cardRt = (RectTransform)_card.transform; _cardRt.SetParent(ui.hudRoot.transform, false);
         _cardRt.anchorMin = _cardRt.anchorMax = _cardRt.pivot = new Vector2(0f, 1f);
         _cardRt.anchoredPosition = new Vector2(24f, -200f); _cardRt.sizeDelta = new Vector2(W, 320f);
-        var bg = _card.AddComponent<Image>(); bg.raycastTarget = false; bg.color = new Color(0.10f, 0.06f, 0.18f, 0.84f);
-        var bol = _card.AddComponent<Outline>(); bol.effectColor = new Color(1f, 0.56f, 0.72f, 0.85f); bol.effectDistance = new Vector2(3, -3);
+        var bg = _card.AddComponent<Image>(); bg.raycastTarget = false; bg.color = new Color(0.090f, 0.110f, 0.157f, 0.88f);
+        var bol = _card.AddComponent<Outline>(); bol.effectColor = new Color(1f, 1f, 1f, 0.16f); bol.effectDistance = new Vector2(3, -3);
         // gold lacquer strip on top
         var strip = Img(_cardRt, "Strip", new Color(1f, 0.78f, 0.25f, 0.95f));
         var srt = strip.rectTransform; srt.anchorMin = new Vector2(0f, 1f); srt.anchorMax = new Vector2(1f, 1f); srt.pivot = new Vector2(0.5f, 1f);
@@ -224,7 +224,7 @@ public class HubTutorial : MonoBehaviour
         var go = new GameObject(name, typeof(RectTransform)); go.transform.SetParent(parent, false);
         var t = go.AddComponent<Text>(); t.raycastTarget = false; t.font = font; t.fontSize = size; t.color = col;
         t.alignment = TextAnchor.MiddleLeft; t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow;
-        var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0.11f, 0.06f, 0.19f, 0.95f); ol.effectDistance = new Vector2(2, -2);
+        var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0.063f, 0.075f, 0.102f, 0.95f); ol.effectDistance = new Vector2(2, -2);
         var rt = (RectTransform)go.transform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
         rt.anchoredPosition = pos; rt.sizeDelta = box;
         return t;

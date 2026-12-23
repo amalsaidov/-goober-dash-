@@ -63,7 +63,7 @@ public class LoadingScreen : MonoBehaviour
         var srt = (RectTransform)sh.transform; srt.anchorMin = srt.anchorMax = new Vector2(0.5f, 0.5f);
         srt.sizeDelta = new Vector2(300, 26); srt.anchoredPosition = new Vector2(-600, -330);
         var si = sh.GetComponent<Image>(); si.sprite = UIKit.Round(); si.type = Image.Type.Sliced;
-        si.color = new Color(1f, 0.45f, 0.65f, 0.18f); si.raycastTarget = false;
+        si.color = new Color(1f, 0.824f, 0.227f, 0.14f); si.raycastTarget = false;
 
         var tgo = new GameObject("LD_Tip", typeof(RectTransform), typeof(Text));
         tgo.transform.SetParent(transform, false);

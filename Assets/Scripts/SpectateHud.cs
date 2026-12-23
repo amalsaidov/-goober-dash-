@@ -313,8 +313,8 @@ public class SpectateHud : MonoBehaviour
         _banner.fontSize = 84; _banner.alignment = TextAnchor.MiddleCenter;
         _banner.horizontalOverflow = HorizontalWrapMode.Overflow; _banner.verticalOverflow = VerticalWrapMode.Overflow;
         _banner.color = new Color(1f, 0.84f, 0.30f);
-        var bol = bgo.AddComponent<Outline>(); bol.effectColor = new Color(0.11f, 0.06f, 0.19f, 1f); bol.effectDistance = new Vector2(5, -5);
-        var bsh = bgo.AddComponent<Shadow>(); bsh.effectColor = new Color(0.91f, 0.12f, 0.39f, 1f); bsh.effectDistance = new Vector2(0, -9);
+        var bol = bgo.AddComponent<Outline>(); bol.effectColor = new Color(0.063f, 0.075f, 0.102f, 1f); bol.effectDistance = new Vector2(5, -5);
+        var bsh = bgo.AddComponent<Shadow>(); bsh.effectColor = new Color(0f, 0f, 0f, 0.75f); bsh.effectDistance = new Vector2(0, -9);
         var brt = (RectTransform)bgo.transform; brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f, 1f);
         brt.anchoredPosition = new Vector2(0f, -190f); brt.sizeDelta = new Vector2(1200, 110);
 
@@ -334,7 +334,7 @@ public class SpectateHud : MonoBehaviour
         _sub.fontSize = 30; _sub.alignment = TextAnchor.UpperCenter;
         _sub.horizontalOverflow = HorizontalWrapMode.Overflow; _sub.verticalOverflow = VerticalWrapMode.Overflow;
         _sub.color = new Color(0.96f, 0.92f, 0.79f);
-        var sol = sgo.AddComponent<Outline>(); sol.effectColor = new Color(0.11f, 0.06f, 0.19f, 0.95f); sol.effectDistance = new Vector2(3, -3);
+        var sol = sgo.AddComponent<Outline>(); sol.effectColor = new Color(0.063f, 0.075f, 0.102f, 0.95f); sol.effectDistance = new Vector2(3, -3);
         var srt = (RectTransform)sgo.transform; srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(0.5f, 1f);
         srt.anchoredPosition = new Vector2(0f, -300f); srt.sizeDelta = new Vector2(1200, 120);
 
@@ -356,9 +356,9 @@ public class SpectateHud : MonoBehaviour
         // watch and the round countdown digit drew over it)
         _home = ChipClone(chip, "SpecHome", Vector2.zero, new Vector2(300, 88), 44, _root.transform, 0f);
         { var hrt0 = (RectTransform)_home.transform.parent; hrt0.anchorMin = hrt0.anchorMax = hrt0.pivot = Vector2.zero; hrt0.anchoredPosition = new Vector2(40f, 150f); }
-        _home.color = new Color(1f, 0.84f, 0.30f);
+        _home.color = new Color(0.063f, 0.075f, 0.102f);
         _homeGo = _home.transform.parent.gameObject;
-        var himg = _homeGo.GetComponent<Image>(); if (himg != null) himg.color = new Color(0.91f, 0.12f, 0.39f, 1f);
+        var himg = _homeGo.GetComponent<Image>(); if (himg != null) himg.color = new Color(1f, 0.824f, 0.227f, 1f);
         MakeButton(_homeGo, GoHome);
 
         var hgo = new GameObject("SpecHint", typeof(RectTransform));
@@ -367,7 +367,7 @@ public class SpectateHud : MonoBehaviour
         _hint.fontSize = 24; _hint.alignment = TextAnchor.MiddleCenter;
         _hint.horizontalOverflow = HorizontalWrapMode.Overflow; _hint.verticalOverflow = VerticalWrapMode.Overflow;
         _hint.color = new Color(0.96f, 0.92f, 0.79f, 0.85f);
-        var hol = hgo.AddComponent<Outline>(); hol.effectColor = new Color(0.11f, 0.06f, 0.19f, 0.95f); hol.effectDistance = new Vector2(2, -2);
+        var hol = hgo.AddComponent<Outline>(); hol.effectColor = new Color(0.063f, 0.075f, 0.102f, 0.95f); hol.effectDistance = new Vector2(2, -2);
         var hrt = (RectTransform)hgo.transform; hrt.anchorMin = hrt.anchorMax = hrt.pivot = new Vector2(0.5f, 0f);
         hrt.anchoredPosition = new Vector2(0f, 142f); hrt.sizeDelta = new Vector2(800, 36);
 

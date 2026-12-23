@@ -510,7 +510,7 @@ public class UIManager : MonoBehaviour
         tx.horizontalOverflow = HorizontalWrapMode.Overflow; tx.verticalOverflow = VerticalWrapMode.Overflow;
         tx.supportRichText = true;
         tx.text = "<color=#FF8FB8>+</color> " + s; tx.color = new Color(0.96f, 0.92f, 0.79f);
-        var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0.11f, 0.06f, 0.19f, 0.95f); ol.effectDistance = new Vector2(2, -2);
+        var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0.063f, 0.075f, 0.102f, 0.95f); ol.effectDistance = new Vector2(2, -2);
         var rt = (RectTransform)go.transform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
         rt.sizeDelta = new Vector2(520, FEED_LINE);
         _feed.Add(tx); LayoutFeed();
@@ -628,7 +628,7 @@ public class UIManager : MonoBehaviour
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f); rt.pivot = new Vector2(1f, 0.5f);
             rt.anchoredPosition = new Vector2(-6f, 0f); rt.sizeDelta = new Vector2(56f, 56f);
             var ri = go.GetComponent<RawImage>(); ri.texture = Resources.Load<Texture2D>("UI/circle_mask"); ri.raycastTarget = false;
-            ri.color = new Color(0.07f, 0.05f, 0.15f, 0.92f);
+            ri.color = new Color(0.090f, 0.110f, 0.157f, 0.92f);
             ResultsPanel.Mark(go.transform, true, Vector2.zero, 36f, AccessFx.Ui(new Color(0.45f, 0.95f, 0.5f)));
             ResultsPanel.Mark(go.transform, false, Vector2.zero, 32f, AccessFx.Ui(new Color(1f, 0.38f, 0.38f)));
             m = go.transform;

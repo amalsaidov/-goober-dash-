@@ -394,7 +394,7 @@ public class TouchControlsOverlay : MonoBehaviour
         {
             float f = Mathf.Clamp01(charges - i);
             _pipFill[i].fillAmount = f;
-            _pipFill[i].color = f >= 1f ? new Color(1f, 0.55f, 0.78f, 1f) : new Color(1f, 1f, 1f, 0.55f);
+            _pipFill[i].color = f >= 1f ? new Color(1f, 0.824f, 0.227f, 1f) : new Color(1f, 1f, 1f, 0.55f);
         }
     }
     System.Collections.IEnumerator PopDash(RectTransform d)
@@ -643,7 +643,7 @@ public class TouchControlsOverlay : MonoBehaviour
         foreach (var b in _btns.Values)
         {
             var im = b.GetComponent<Image>();
-            if (im) im.color = b == rt ? new Color(1f, 0.55f, 0.75f, 1f) : new Color(1f, 1f, 1f, Mathf.Max(0.82f, _opacity));
+            if (im) im.color = b == rt ? new Color(1f, 0.824f, 0.227f, 1f) : new Color(1f, 1f, 1f, Mathf.Max(0.82f, _opacity));
         }
     }
 
@@ -739,7 +739,7 @@ public class TouchControlsOverlay : MonoBehaviour
             if (on[i]) _tryLit[i] = 0.3f; else _tryLit[i] -= Time.unscaledDeltaTime;
             bool lit = _tryLit[i] > 0f;
             var bg = _tryChips[i].transform.parent.GetComponent<Image>();
-            bg.color = lit ? new Color(1f, 0.55f, 0.78f, 1f) : new Color(1f, 1f, 1f, 0.08f);
+            bg.color = lit ? new Color(1f, 0.824f, 0.227f, 1f) : new Color(1f, 1f, 1f, 0.08f);
             _tryChips[i].color = lit ? new Color(0.16f, 0.05f, 0.12f) : UIKit.Cream;
         }
         var kb = UnityEngine.InputSystem.Keyboard.current;

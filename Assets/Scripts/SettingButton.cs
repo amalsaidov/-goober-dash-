@@ -20,10 +20,10 @@ public class SettingButton : MonoBehaviour
     int OptValue => onOff ? 1 - valueIndex : valueIndex;
 
     // ── Colors ──────────────────────────────────────────────────
-    static readonly Color SEL_BG    = new Color(233/255f, 30/255f, 99/255f, 1f);  // kit sakura pink
+    static readonly Color SEL_BG    = new Color(1f, 0.824f, 0.227f, 1f);  // kit yellow (Q2)
     // D5: the C3e kit swaps these (yellow selected / navy unselected) when it dresses the settings panel
     public static Color SelBg = SEL_BG, UnselBg = new Color(0.16f, 0.11f, 0.26f, 1f), SelFg = Color.white, UnselFg = new Color(0.72f, 0.66f, 0.82f);
-    static readonly Color SEL_HI    = new Color(1.00f, 0.32f, 0.58f, 1f);
+    static readonly Color SEL_HI    = new Color(1.00f, 0.88f, 0.45f, 1f);
     static readonly Color UNSEL_BG  = new Color(0.16f, 0.11f, 0.26f, 1f);  // kit glass
     static readonly Color UNSEL_HI  = new Color(0.24f, 0.17f, 0.36f, 1f);
 

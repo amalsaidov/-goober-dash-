@@ -11,7 +11,7 @@ public class CharacterPick : MonoBehaviour, IPointerClickHandler
     public GameObject arrow;         // ▼ indicator shown above the chosen card
     public Text       nameLabel;     // character name under the card
     public Color normal   = new Color(0.45f, 0.32f, 0.60f, 0.55f);   // dim lilac rim
-    public Color selected = new Color(233/255f, 30/255f, 99/255f, 1f); // kit pink rim
+    public Color selected = new Color(1f, 0.824f, 0.227f, 1f); // kit yellow rim
 
     public void OnPointerClick(PointerEventData e)
     {

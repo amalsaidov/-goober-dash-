@@ -135,7 +135,7 @@ public static class OptProgress
         {
             _bar = new GameObject("OptRaceTrack", typeof(RectTransform), typeof(Image));
             _bar.transform.SetParent(ui.hudRoot.transform, false);
-            var ti = UIKit.Rounded(_bar.GetComponent<Image>(), new Color(0.07f, 0.05f, 0.15f, 0.70f)); ti.raycastTarget = false;
+            var ti = UIKit.Rounded(_bar.GetComponent<Image>(), new Color(0.090f, 0.110f, 0.157f, 0.70f)); ti.raycastTarget = false;
             var trt = (RectTransform)_bar.transform; trt.anchorMin = trt.anchorMax = trt.pivot = new Vector2(0.5f, 1f);
             trt.anchoredPosition = new Vector2(0, -96); trt.sizeDelta = new Vector2(640, 12);
             var end = new GameObject("EndTick", typeof(RectTransform), typeof(Image)); end.transform.SetParent(_bar.transform, false);
@@ -177,7 +177,7 @@ public class OptsOverlay : MonoBehaviour
         _hint = (RectTransform)h.transform; _hint.anchorMin = _hint.anchorMax = _hint.pivot = new Vector2(0.5f, 1f);
         _hint.anchoredPosition = new Vector2(0, -128); _hint.sizeDelta = new Vector2(820, 70);
         UIKit.Rounded(h.GetComponent<Image>(), UIKit.Pink).raycastTarget = false;
-        UIKit.Inset(h.transform, "Fill", new Color(0.07f, 0.05f, 0.15f, 0.94f), 3f).raycastTarget = false;
+        UIKit.Inset(h.transform, "Fill", new Color(0.090f, 0.110f, 0.157f, 0.94f), 3f).raycastTarget = false;
         _hintG = h.GetComponent<CanvasGroup>(); _hintG.alpha = 0f; _hintG.blocksRaycasts = false;
         _hintT = Txt(h.transform, 30, UIKit.Cream);
         var r = _hintT.rectTransform; r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = new Vector2(24, 0); r.offsetMax = new Vector2(-24, 0);

@@ -352,7 +352,7 @@ public partial class ProfilePanel : MonoBehaviour
         switch (reached)
         {
             case "WIN":   text = L("prof.res.win");   col = new Color(0.85f, 0.62f, 0.10f); icon = "UI/ic_records"; return;
-            case "FINAL": text = L("prof.res.final"); col = new Color(0.80f, 0.12f, 0.38f); icon = "UI/ic_records"; return;
+            case "FINAL": text = L("prof.res.final"); col = new Color(1f, 0.58f, 0.22f); icon = "UI/ic_records"; return;
             case "R3":    text = L("prof.res.r3");    col = new Color(0.45f, 0.20f, 0.62f); return;
             case "R2":    text = L("prof.res.r2");    col = new Color(0.18f, 0.32f, 0.62f); return;
             default:      text = L("prof.res.r1");    col = new Color(0.28f, 0.26f, 0.34f); icon = "UI/ic_left"; return;

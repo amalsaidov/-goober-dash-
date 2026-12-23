@@ -43,17 +43,17 @@ public class HubHud : MonoBehaviour
             rt.SetParent(ui.hudRoot.transform, false);
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0.5f);
             rt.anchoredPosition = new Vector2(-30f, 120f); rt.sizeDelta = new Vector2(330, 84);
-            var img = h._force.AddComponent<Image>(); img.color = new Color(0.91f, 0.12f, 0.39f, 0.92f);
-            var ol = h._force.AddComponent<Outline>(); ol.effectColor = new Color(1f, 0.84f, 0.30f, 1f); ol.effectDistance = new Vector2(3, -3);
+            var img = h._force.AddComponent<Image>(); img.color = new Color(1f, 0.824f, 0.227f, 0.95f);
+            var ol = h._force.AddComponent<Outline>(); ol.effectColor = new Color(0.60f, 0.44f, 0.07f, 1f); ol.effectDistance = new Vector2(3, -3);
             var tgo = new GameObject("Label", typeof(RectTransform));
             tgo.transform.SetParent(h._force.transform, false);
             var trt = (RectTransform)tgo.transform; trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = trt.offsetMax = Vector2.zero;
             var t = tgo.AddComponent<Text>(); t.font = font; t.raycastTarget = false;
             t.fontSize = 28; t.alignment = TextAnchor.MiddleCenter; t.lineSpacing = 0.9f;
             t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow;
-            t.color = new Color(1f, 0.92f, 0.55f);
+            t.color = new Color(0.063f, 0.075f, 0.102f);
             t.text = "FORCE START\n<size=20>(временно)</size>";
-            var tol = tgo.AddComponent<Outline>(); tol.effectColor = new Color(0.11f, 0.06f, 0.19f, 1f); tol.effectDistance = new Vector2(2, -2);
+            var tol = tgo.AddComponent<Outline>(); tol.effectColor = new Color(0.063f, 0.075f, 0.102f, 1f); tol.effectDistance = new Vector2(2, -2);
             h._force.AddComponent<Button>().targetGraphic = img;
         }
         var btn = h._force.GetComponent<Button>();
@@ -109,10 +109,10 @@ public class HubHud : MonoBehaviour
         var rt = (RectTransform)d.transform; rt.SetParent(h._avRow, false);
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 0.5f);
         rt.anchoredPosition = new Vector2((h._avCount - 1) * (AV + 6f), 0f); rt.sizeDelta = new Vector2(AV, AV);
-        var im = d.GetComponent<Image>(); im.raycastTarget = false; im.color = new Color(0.20f, 0.12f, 0.30f, 0.95f);
+        var im = d.GetComponent<Image>(); im.raycastTarget = false; im.color = new Color(0.141f, 0.169f, 0.235f, 0.95f);
         var tex = Resources.Load<Texture2D>("UI/circle_mask");
         if (tex != null) im.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
-        var ol = d.AddComponent<Outline>(); ol.effectColor = new Color(1f, 0.56f, 0.72f, 0.9f); ol.effectDistance = new Vector2(2, -2);
+        var ol = d.AddComponent<Outline>(); ol.effectColor = new Color(1f, 0.824f, 0.227f, 0.9f); ol.effectDistance = new Vector2(2, -2);
         var pg = new GameObject("P", typeof(RectTransform), typeof(RawImage));
         var prt = (RectTransform)pg.transform; prt.SetParent(rt, false);
         var sets = CharacterRunner.SETS; var ptex = Resources.Load<Texture2D>("Characters/" + sets[Mathf.Abs(hero) % sets.Length] + "_0");
@@ -146,7 +146,7 @@ public class HubHud : MonoBehaviour
         go.transform.SetParent(parent, false);
         var t = go.AddComponent<Text>(); t.raycastTarget = false; t.font = font; t.fontSize = size; t.color = col;
         t.alignment = TextAnchor.MiddleCenter; t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow;
-        var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0.11f, 0.06f, 0.19f, 0.95f); ol.effectDistance = new Vector2(2, -2);
+        var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0.063f, 0.075f, 0.102f, 0.95f); ol.effectDistance = new Vector2(2, -2);
         var rt = (RectTransform)go.transform; rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f); rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = pos; rt.sizeDelta = box;
         return t;
@@ -163,7 +163,7 @@ public class HubHud : MonoBehaviour
         var eg = new GameObject("Eta", typeof(RectTransform)); eg.transform.SetParent(hrt, false);
         _eta = eg.AddComponent<Text>(); _eta.raycastTarget = false; _eta.font = font; _eta.fontSize = 28; _eta.color = new Color(1f, 0.84f, 0.30f);
         _eta.alignment = TextAnchor.MiddleCenter; _eta.horizontalOverflow = HorizontalWrapMode.Overflow; _eta.verticalOverflow = VerticalWrapMode.Overflow;
-        var eol = eg.AddComponent<Outline>(); eol.effectColor = new Color(0.11f, 0.06f, 0.19f, 0.95f); eol.effectDistance = new Vector2(2, -2);
+        var eol = eg.AddComponent<Outline>(); eol.effectColor = new Color(0.063f, 0.075f, 0.102f, 0.95f); eol.effectDistance = new Vector2(2, -2);
         var ert = (RectTransform)eg.transform; ert.anchorMin = ert.anchorMax = ert.pivot = new Vector2(0.5f, 1f); ert.anchoredPosition = Vector2.zero; ert.sizeDelta = new Vector2(900, 36);
         var rg = new GameObject("Avatars", typeof(RectTransform)); rg.transform.SetParent(hrt, false);
         _avRow = (RectTransform)rg.transform; _avRow.anchorMin = _avRow.anchorMax = new Vector2(0.5f, 1f); _avRow.pivot = new Vector2(0f, 0.5f);
@@ -174,8 +174,8 @@ public class HubHud : MonoBehaviour
         var lrt = (RectTransform)_leave.transform; lrt.SetParent(ui.hudRoot.transform, false);
         lrt.anchorMin = lrt.anchorMax = lrt.pivot = new Vector2(1f, 0.5f);
         lrt.anchoredPosition = new Vector2(-30f, 20f); lrt.sizeDelta = new Vector2(330, 84);
-        var img = _leave.AddComponent<Image>(); img.color = new Color(0.10f, 0.06f, 0.18f, 0.88f);
-        var ol = _leave.AddComponent<Outline>(); ol.effectColor = new Color(1f, 0.56f, 0.72f, 0.9f); ol.effectDistance = new Vector2(3, -3);
+        var img = _leave.AddComponent<Image>(); img.color = new Color(0.090f, 0.110f, 0.157f, 0.90f);
+        var ol = _leave.AddComponent<Outline>(); ol.effectColor = new Color(1f, 1f, 1f, 0.22f); ol.effectDistance = new Vector2(3, -3);
         var lt = Txt(_leave.transform, "Label", 30, new Color(0.96f, 0.92f, 0.79f), Vector2.zero, Vector2.zero);
         var ltr = lt.rectTransform; ltr.anchorMin = Vector2.zero; ltr.anchorMax = Vector2.one; ltr.offsetMin = ltr.offsetMax = Vector2.zero;
         lt.gameObject.SetActive(false); var loc = lt.gameObject.AddComponent<LocalizedText>(); loc.key = "hub.leave"; lt.gameObject.SetActive(true);
@@ -235,8 +235,8 @@ public class HubHud : MonoBehaviour
         t.fontSize = size; t.alignment = TextAnchor.MiddleCenter;
         t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow;
         t.color = col;
-        var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0.11f, 0.06f, 0.19f, 1f); ol.effectDistance = new Vector2(outline, -outline);
-        var sh = go.AddComponent<Shadow>(); sh.effectColor = new Color(0.91f, 0.12f, 0.39f, 1f); sh.effectDistance = new Vector2(0, shadow);
+        var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0.063f, 0.075f, 0.102f, 1f); ol.effectDistance = new Vector2(outline, -outline);
+        var sh = go.AddComponent<Shadow>(); sh.effectColor = new Color(0f, 0f, 0f, 0.75f); sh.effectDistance = new Vector2(0, shadow);
         var rt = (RectTransform)go.transform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
         rt.anchoredPosition = pos; rt.sizeDelta = box;
         return t;

@@ -23,8 +23,8 @@ public class CommunityMapsController : MonoBehaviour
     GameObject modalRoot;
 
     // ── palette (shared Goober Dash design spec) ────────────────────────
-    static readonly Color BG      = new Color(0.03f, 0.02f, 0.08f);     // kit night
-    static readonly Color CARD    = new Color(0.07f, 0.05f, 0.15f, 0.92f); // kit glass
+    static readonly Color BG      = new Color(0.051f, 0.067f, 0.098f);     // kit night
+    static readonly Color CARD    = new Color(0.090f, 0.110f, 0.157f, 0.92f); // kit glass
     static readonly Color RAISED  = new Color(0.106f, 0.153f, 0.259f);  // #1B2742 elevated
     static readonly Color ACCENT  = new Color(0.231f, 0.510f, 0.965f);  // #3B82F6 primary blue
     static readonly Color CYAN    = new Color(0.133f, 0.827f, 0.933f);  // #22D3EE secondary

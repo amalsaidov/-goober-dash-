@@ -10,7 +10,7 @@ public class SettingsTabs : MonoBehaviour
     int _cur;
     public int Current => _cur;
 
-    static readonly Color SEL   = new Color(233/255f, 30/255f, 99/255f, 1f);
+    static readonly Color SEL   = new Color(1f, 0.824f, 0.227f, 1f);
     static readonly Color UNSEL = new Color(1f, 1f, 1f, 0f);
     static readonly Color CREAM = new Color(0.96f, 0.92f, 0.79f, 1f);
     static readonly Color MUTED = new Color(0.72f, 0.66f, 0.82f, 1f);

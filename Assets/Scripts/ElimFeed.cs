@@ -17,7 +17,7 @@ public class ElimFeed : MonoBehaviour
     class Row { public RectTransform rt; public CanvasGroup g; public float t; }
 
     static bool RU => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-    static readonly Color Red = new Color(0.86f, 0.18f, 0.28f), Pink = new Color(233 / 255f, 30 / 255f, 99 / 255f);
+    static readonly Color Red = new Color(0.86f, 0.18f, 0.28f), Pink = new Color(1f, 0.824f, 0.227f);
 
     static ElimFeed Get()
     {
@@ -84,7 +84,7 @@ public class ElimFeed : MonoBehaviour
         if (name == null)
         {
             // summary row: no cross, cream text on a thin dark pill
-            img.color = new Color(0.06f, 0.03f, 0.12f, 0.6f);
+            img.color = new Color(0.051f, 0.067f, 0.098f, 0.6f);
             var t = Txt(rt, tail, 24, new Color(0.96f, 0.92f, 0.82f), TextAnchor.MiddleRight);
             var tr = (RectTransform)t.transform; tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one; tr.offsetMin = new Vector2(12, 0); tr.offsetMax = new Vector2(-14, 0);
             float w = Mathf.Clamp(t.preferredWidth + 30f, 160f, W);
@@ -92,7 +92,8 @@ public class ElimFeed : MonoBehaviour
         }
         else
         {
-            img.color = human ? new Color(Pink.r, Pink.g, Pink.b, 0.88f) : new Color(0.06f, 0.03f, 0.12f, 0.78f);
+            img.color = human ? new Color(0.141f, 0.169f, 0.235f, 0.92f) : new Color(0.051f, 0.067f, 0.098f, 0.78f);
+            if (human) { var hol = rt.gameObject.AddComponent<Outline>(); hol.effectColor = Pink; hol.effectDistance = new Vector2(2, -2); }
             rt.sizeDelta = new Vector2(W, ROW_H);
             var chip = new GameObject("X", typeof(RectTransform), typeof(Image));
             var cr = (RectTransform)chip.transform; cr.SetParent(rt, false);
@@ -104,7 +105,7 @@ public class ElimFeed : MonoBehaviour
                 var bar = new GameObject("bar", typeof(RectTransform), typeof(Image));
                 var br = (RectTransform)bar.transform; br.SetParent(cr, false); br.sizeDelta = new Vector2(22, 5);
                 br.localRotation = Quaternion.Euler(0, 0, k == 0 ? 45 : -45);
-                var bi = bar.GetComponent<Image>(); bi.color = human ? Pink : Color.white; bi.raycastTarget = false;
+                var bi = bar.GetComponent<Image>(); bi.color = human ? new Color(0.063f, 0.075f, 0.102f) : Color.white; bi.raycastTarget = false;
             }
             var nt = Txt(rt, name, 26, Color.white, TextAnchor.MiddleLeft);
             var nr = (RectTransform)nt.transform; nr.anchorMin = nr.anchorMax = nr.pivot = new Vector2(0, 0.5f); nr.anchoredPosition = new Vector2(54, 0); nr.sizeDelta = new Vector2(190, 36);

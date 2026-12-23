@@ -46,7 +46,7 @@ public class FinishFeed : MonoBehaviour
     }
 
     static readonly Color Gold = new Color(1f, 0.82f, 0.25f), Silver = new Color(0.85f, 0.88f, 0.95f), Bronze = new Color(0.86f, 0.55f, 0.32f);
-    static readonly Color Pink = new Color(233 / 255f, 30 / 255f, 99 / 255f);
+    static readonly Color Pink = new Color(1f, 0.824f, 0.227f);   // Q2: your accent = C3e yellow
 
     void AddRow(int place, string name, bool human, RacePlayer who = null)
     {
@@ -62,7 +62,8 @@ public class FinishFeed : MonoBehaviour
             var b = row.AddComponent<Button>(); b.transition = Selectable.Transition.None; b.targetGraphic = img;
             b.onClick.AddListener(() => { if (who != null && !HumanRacing()) RacerCard.Show(who); });
         }
-        img.color = human ? new Color(Pink.r, Pink.g, Pink.b, 0.85f) : new Color(0.06f, 0.03f, 0.12f, 0.72f);
+        img.color = human ? new Color(0.141f, 0.169f, 0.235f, 0.92f) : new Color(0.051f, 0.067f, 0.098f, 0.72f);
+        if (human) { var hol = row.AddComponent<Outline>(); hol.effectColor = Pink; hol.effectDistance = new Vector2(2, -2); }
         // place chip
         var chip = new GameObject("Place", typeof(RectTransform), typeof(Image));
         var cr = (RectTransform)chip.transform; cr.SetParent(rt, false);

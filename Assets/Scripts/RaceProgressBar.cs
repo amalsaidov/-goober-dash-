@@ -8,7 +8,7 @@ public class RaceProgressBar : MonoBehaviour
 {
     public RectTransform track;          // the bar; dots are children positioned along its width
     public Color botColor  = new Color(0.96f, 0.92f, 0.79f, 0.85f);
-    public Color youColor  = new Color(233/255f, 30/255f, 99/255f, 1f);
+    public Color youColor  = new Color(1f, 0.824f, 0.227f, 1f);
 
     readonly List<RawImage> _dots = new List<RawImage>();
     RawImage _you;

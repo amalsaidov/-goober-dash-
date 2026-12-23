@@ -264,7 +264,7 @@ public class PodiumHud : MonoBehaviour
         rt.anchoredPosition = new Vector2(Random.Range(-1000f, 1000f), anywhere ? Random.Range(-200f, 700f) : 620f);
         var im = go.GetComponent<Image>(); im.sprite = _petal; im.raycastTarget = false;
         float r = Random.value;
-        im.color = r < 0.55f ? new Color(1f, 0.70f, 0.82f) : r < 0.8f ? new Color(1f, 0.92f, 0.95f) : new Color(1f, 0.84f, 0.35f);
+        im.color = r < 0.55f ? new Color(1f, 0.824f, 0.227f) : r < 0.8f ? new Color(0.95f, 0.96f, 0.98f) : new Color(0.50f, 0.85f, 1f);
         rt.localEulerAngles = new Vector3(0, 0, Random.Range(0f, 360f));
         _petals.Add((rt, new Vector2(Random.Range(-40f, 40f), Random.Range(-260f, -140f)), Random.Range(-200f, 200f), Random.Range(0f, 6.3f)));
     }

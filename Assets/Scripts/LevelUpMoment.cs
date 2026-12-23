@@ -24,7 +24,7 @@ public class LevelUpMoment : MonoBehaviour
 
     static bool Ru => LobbyV2.Ru;
     static string L(string en, string ru) => Ru ? ru : en;
-    static readonly Color Gold = new Color(1f, 0.82f, 0.23f), Petal = new Color(1f, 0.62f, 0.78f);
+    static readonly Color Gold = new Color(1f, 0.82f, 0.23f), Petal = new Color(1f, 0.93f, 0.70f);
 
     int _lv0, _lv1; float _t0; RectTransform _stage, _hero, _rays, _title, _card, _disc; Text _discT; CanvasGroup _cg; bool _closing; float _closeT;
     readonly List<(RectTransform rt, Vector2 v, float spin)> _petals = new List<(RectTransform, Vector2, float)>();
@@ -82,7 +82,7 @@ public class LevelUpMoment : MonoBehaviour
                 float fall = Mathf.Clamp01(1f - r); fall *= fall;
                 float glow = Mathf.Clamp01(1f - r * 1.6f); glow *= glow;
                 float a = Mathf.Clamp01(ray * fall * 0.55f + glow * 0.6f);
-                Color c = Color.Lerp(new Color(1f, 0.55f, 0.75f), new Color(1f, 0.86f, 0.45f), glow);
+                Color c = Color.Lerp(new Color(1f, 0.70f, 0.20f), new Color(1f, 0.90f, 0.55f), glow);
                 px[y * N + x] = new Color(c.r, c.g, c.b, a);
             }
         _raysTex.SetPixels(px); _raysTex.Apply(false, true);
@@ -106,7 +106,7 @@ public class LevelUpMoment : MonoBehaviour
         // full-screen scrim = tap catcher
         var scrim = UI("Scrim", root, typeof(Image), typeof(Button));
         var srt = (RectTransform)scrim.transform; srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one; srt.offsetMin = srt.offsetMax = Vector2.zero;
-        scrim.GetComponent<Image>().color = new Color(0.03f, 0.015f, 0.08f, 0.97f);
+        scrim.GetComponent<Image>().color = new Color(0.051f, 0.067f, 0.098f, 0.97f);
         var sb = scrim.GetComponent<Button>(); sb.transition = Selectable.Transition.None; sb.onClick.AddListener(() => { if (Time.unscaledTime - _t0 > 0.9f) Close(); });
 
         // stage 1500x860, scaled to fit the canvas (portrait-safe)
@@ -180,7 +180,7 @@ public class LevelUpMoment : MonoBehaviour
         }
         else
         {
-            var bg = UI("Bg", iconBox, typeof(Image)).GetComponent<Image>(); UIKit.Rounded(bg, new Color(0.30f, 0.12f, 0.30f)); bg.raycastTarget = false;
+            var bg = UI("Bg", iconBox, typeof(Image)).GetComponent<Image>(); UIKit.Rounded(bg, new Color(0.141f, 0.169f, 0.235f)); bg.raycastTarget = false;
             Place(bg.gameObject, Vector2.zero, new Vector2(130, 130));
             var ic = UI("Ic", iconBox, typeof(RawImage)).GetComponent<RawImage>(); ic.raycastTarget = false;
             ic.texture = Resources.Load<Texture2D>(u.kind == "mode" ? "UI2/ic_trophy" : "UI2/ic_star"); ic.color = Gold;

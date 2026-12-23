@@ -175,9 +175,9 @@ public class ResultsPanel : MonoBehaviour
             float x = x0 + step * i;
             bool passed = i <= reach, shown = lit > i, me = i == reach, lost = !live && !e.won && i == reach + 1;
             bool on = passed && shown;
-            if (me && shown) Disc(root.transform, "Ring", new Vector2(x, 0), 104, gold);
-            var d = Disc(root.transform, "Node" + i, new Vector2(x, 0), me && shown ? 88 : 74, on ? (i == n - 1 ? gold : UIKit.Pink) : new Color(0.20f, 0.16f, 0.28f, 1f));
-            var num = Label(d.transform, fields[i].ToString(), me ? 34 : 28, on && i == n - 1 ? UIKit.Ink : Color.white, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(90, 50));
+            if (me && shown) Disc(root.transform, "Ring", new Vector2(x, 0), 104, UIKit.Cream);
+            var d = Disc(root.transform, "Node" + i, new Vector2(x, 0), me && shown ? 88 : 74, on ? (i == n - 1 ? gold : UIKit.Pink) : new Color(0.18f, 0.19f, 0.22f, 1f));
+            var num = Label(d.transform, fields[i].ToString(), me ? 34 : 28, on ? UIKit.Ink : Color.white, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(90, 50));
             num.fontStyle = FontStyle.Bold;
             if (lost && lit > reach + 0.5f) Mark(root.transform, false, new Vector2(x + 30, 30), 34, new Color(1f, 0.35f, 0.35f));
             // stage name + your place in that round
@@ -196,7 +196,7 @@ public class ResultsPanel : MonoBehaviour
     void Frame()
     {
         Fill(RT(gameObject));
-        var bg = gameObject.AddComponent<Image>(); bg.color = new Color(0.03f, 0.02f, 0.08f, 0.9f);
+        var bg = gameObject.AddComponent<Image>(); bg.color = new Color(0.02f, 0.02f, 0.03f, 0.9f);
         gameObject.AddComponent<Button>().onClick.AddListener(Skip);   // tap empty space = skip the animation
         var b = GetComponent<Button>(); b.transition = Selectable.Transition.None;
         _cg = gameObject.AddComponent<CanvasGroup>();
@@ -222,8 +222,8 @@ public class ResultsPanel : MonoBehaviour
         int nodes = Fields(e).Count;
 
         // ── header: medallion with the place + title + what you reached ──
-        var med = Disc(root, "Medal", new Vector2(-560, 392), 156, e.won ? gold : UIKit.PinkD);
-        Disc(med.transform, "In", Vector2.zero, 132, e.won ? new Color(0.95f, 0.70f, 0.15f) : new Color(0.38f, 0.05f, 0.14f));
+        var med = Disc(root, "Medal", new Vector2(-560, 392), 156, e.won ? gold : new Color(0.30f, 0.31f, 0.35f));
+        Disc(med.transform, "In", Vector2.zero, 132, e.won ? new Color(0.95f, 0.70f, 0.15f) : new Color(0.12f, 0.13f, 0.16f));
         var pt = Label(med.transform, "#" + e.place, e.place >= 10 ? 50 : 60, e.won ? UIKit.Ink : Color.white, TextAnchor.MiddleCenter, new Vector2(0, 4), new Vector2(150, 80)); pt.fontStyle = FontStyle.Bold;
         string pb = e.pb ?? "";
         if (pb.IndexOf('p') >= 0) Stamp(root, L("res.pb"), new Vector2(-560, 306), 230, 22);
@@ -250,7 +250,7 @@ public class ResultsPanel : MonoBehaviour
         _total = 0; foreach (var x in list) _total += x.Item2;
         // U64 coins pill (top-right): from the balance before these rewards up to the balance now
         _pillEnd = CoinHud.Coins; _pillStart = Mathf.Max(0, _pillEnd - _total);
-        var pill = Card(root, "CoinsPill", new Vector2(790, 466), new Vector2(260, 78), new Color(0.07f, 0.05f, 0.15f, 1f)); _pill = pill.rectTransform;
+        var pill = Card(root, "CoinsPill", new Vector2(790, 466), new Vector2(260, 78), new Color(0.075f, 0.08f, 0.10f, 1f)); _pill = pill.rectTransform;
         var pol = pill.gameObject.AddComponent<Outline>(); pol.effectColor = new Color(1f, 0.82f, 0.25f, 0.55f); pol.effectDistance = new Vector2(2, -2);
         var pc = UI("Coin", pill.transform, typeof(RawImage)); Place(pc, new Vector2(0.5f, 0.5f), new Vector2(-88, 0), new Vector2(50, 50));
         pc.GetComponent<RawImage>().texture = Resources.Load<Texture2D>("UI/ic_coin"); pc.GetComponent<RawImage>().raycastTarget = false;
@@ -489,7 +489,7 @@ public class ResultsPanel : MonoBehaviour
         {
             if (tab.bg == null) return;
             tab.bg.color = on ? UIKit.Pink : new Color(1, 1, 1, 0.06f);
-            tab.t.color = on ? Color.white : UIKit.Muted;
+            tab.t.color = on ? UIKit.Ink : UIKit.Muted;
         }
         Style(_tabM, !_onProg); Style(_tabP, _onProg);
         if (_tabP.bg != null) _tabP.bg.gameObject.SetActive(_prog.Count > 0);
@@ -596,7 +596,7 @@ public class ResultsPanel : MonoBehaviour
         }
         else
         {
-            var d = Disc(_content, "XpMote", a, 26, new Color(1f, 0.55f, 0.75f));
+            var d = Disc(_content, "XpMote", a, 26, new Color(1f, 0.93f, 0.70f));
             var o = d.gameObject.AddComponent<Outline>(); o.effectColor = new Color(1f, 0.85f, 0.35f, 0.9f); o.effectDistance = new Vector2(2, -2);
             rt = d.rectTransform;
         }

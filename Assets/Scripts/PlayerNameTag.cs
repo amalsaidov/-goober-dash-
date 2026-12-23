@@ -100,7 +100,7 @@ public class PlayerNameTag : MonoBehaviour
         if (_ghost != null && _ghost.Active) top = Mathf.Max(top, _ghost.HaloTop - 0.2f);   // A5/E1: clear the petal halo
         transform.position = new Vector3(_target.position.x, top + 0.32f + _row * 0.42f, -0.1f);
         if (_tm != null && string.IsNullOrEmpty(_tm.text) && _target.name == "Player")
-        { _tm.text = "YOU"; _tm.color = new Color(1f, 0.45f, 0.70f); }
+        { _tm.text = "YOU"; _tm.color = new Color(1f, 0.824f, 0.227f); }
         if (_shadow != null && _shadow.text != _tm.text) _shadow.text = _tm.text;
         Plate();
     }
