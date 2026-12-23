@@ -773,6 +773,29 @@ public class RaceManager : MonoBehaviour
 
     float _raceStart;
     bool _firstFinishCut;
+    // SH2 boulder trial: racers it caught stay in `players` (so this trial's quota ToKeep(n) doesn't move) but are out
+    readonly List<RacePlayer> _caught = new List<RacePlayer>();
+    public bool IsCaught(RacePlayer p) => p != null && _caught.Contains(p);
+    /// the human got caught: the boulder hurries; at most 9 s more of this trial, then it is cut by progress
+    IEnumerator BoulderHumanCap()
+    {
+        float t0 = Time.time;
+        while (racing && Time.time - t0 < 9f) yield return null;
+        if (racing && round == 1) StartCoroutine(EndRound());
+    }
+    public bool BoulderCatch(RacePlayer p)
+    {
+        if (!racing || p == null || p.hasFinished || _caught.Contains(p) || !players.Contains(p)) return false;
+        _caught.Add(p);
+        if (p.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = Vector2.zero;
+        p.Eliminate();
+        int quota = players.Count - ToKeep(players.Count);
+        Debug.Log($"[Boulder] caught {p.name} t={Time.time - _raceStart:F1} {_caught.Count}/{quota}");
+        ElimFeed.Out(p, players.Count - _caught.Count);
+        if (p.isHuman) StartCoroutine(BoulderHumanCap());
+        if (_caught.Count >= quota) { Debug.Log("[Boulder] quota out -> round over"); BoulderChase.Halt(); StartCoroutine(EndRound()); }
+        return true;
+    }
     readonly Dictionary<RacePlayer, float> _best = new Dictionary<RacePlayer, float>();
     /// Higher = further along. Route-aware via NavGraph (min seconds-to-finish reached so far, so a fall
     /// doesn't flicker the ranking); falls back to world X on maps without a graph.
@@ -795,7 +818,7 @@ public class RaceManager : MonoBehaviour
         if (Time.unscaledTime - _top3T > 0.3f)
         {
             _top3T = Time.unscaledTime; _top3.Clear(); _top3Tmp.Clear();
-            foreach (var p in players) if (p != null && p.isActiveAndEnabled) _top3Tmp.Add(p);
+            foreach (var p in players) if (p != null && p.isActiveAndEnabled && !_caught.Contains(p)) _top3Tmp.Add(p);
             _top3Tmp.Sort((a, b) => a.hasFinished != b.hasFinished ? (a.hasFinished ? -1 : 1) : Progress(b).CompareTo(Progress(a)));
             for (int i = 0; i < _top3Tmp.Count && i < 3; i++) _top3.Add(_top3Tmp[i].transform);
         }
@@ -805,7 +828,7 @@ public class RaceManager : MonoBehaviour
     public List<RacePlayer> SpectateCandidates()
     {
         var c = new List<RacePlayer>();
-        foreach (var p in players) if (p != null && p.isActiveAndEnabled && !p.isHuman && !p.hasFinished) c.Add(p);
+        foreach (var p in players) if (p != null && p.isActiveAndEnabled && !p.isHuman && !p.hasFinished && !_caught.Contains(p)) c.Add(p);
         c.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
         return c;
     }
@@ -841,7 +864,8 @@ public class RaceManager : MonoBehaviour
     {
         racing = true; _raceStart = Time.time;
         timer  = RoundTime(); if (Training) timer = 999f; _humanFinishT = -1f;
-        _best.Clear(); _firstFinishCut = false;
+        _best.Clear(); _firstFinishCut = false; _caught.Clear();
+        if (BoulderChase.WillRun(round)) BoulderChase.Begin(); else BoulderChase.Stop();   // SH2
         finished.Clear(); FinishFeed.Clear(); if (round <= 1) { RacerBody.Bonks = RacerBody.Bonked = 0; _resultGranted = false; ResetMatchMaps(); _outTitle = _outSub = ""; }
         foreach (var p in players) p.OnRaceStart();
         if (round <= 1 && !BotSim.Active && !Training && players.Exists(q => q != null && q.isHuman)) MatchLog.Begin(CharacterRunner.PlayerChoice, players.Count);   // U3
@@ -927,14 +951,15 @@ public class RaceManager : MonoBehaviour
 
         // Position tracker
         RacePlayer human = players.Find(p => p.isHuman);
-        if (human != null)
+        if (human != null && !_caught.Contains(human))
         {
             int pos = 1;
             float hp = Progress(human);
             if (human.hasFinished) pos = finished.IndexOf(human) + 1;   // finished → your real finishing place
             else
             foreach (var p in players)
-                if (!p.isHuman && !p.hasFinished && Progress(p) > hp) pos++;
+                if (_caught.Contains(p)) continue;
+                else if (!p.isHuman && !p.hasFinished && Progress(p) > hp) pos++;
                 else if (!p.isHuman && p.hasFinished && !human.hasFinished) pos++;
             if (OutMe && CaptureMode.ElimTest) pos = players.Count - 2;
             UIManager.Instance?.UpdatePosition(pos, players.Count, ToKeep(players.Count));
@@ -945,7 +970,7 @@ public class RaceManager : MonoBehaviour
 
     public void PlayerFinished(RacePlayer player)
     {
-        if (!racing || player == null || player.hasFinished) return;
+        if (!racing || player == null || player.hasFinished || _caught.Contains(player)) return;
         player.hasFinished = true;
         finished.Add(player); Debug.Log($"[Finish] {player.name} t={Time.time - _raceStart:F1}");
         FinishFeed.OnFinish(player, finished.Count);   // C3 feed + C4 "+10" popup
@@ -991,6 +1016,7 @@ public class RaceManager : MonoBehaviour
     {
         if (!racing) yield break;
         racing = false;
+        BoulderChase.Halt();
         SpectateHud.End();
         // review-8 nit 1: the round is over → no stale "13th / 16" / "0 / 8 QUALIFIED" through the ghost phase + banner
         UIManager.Instance?.SetRaceChips(false);
@@ -1001,9 +1027,10 @@ public class RaceManager : MonoBehaviour
         // (on a timeout the leader used to be eliminated too — and if nobody finished, EVERYONE was).
         var ranking = new List<RacePlayer>(finished);
         var runners = new List<RacePlayer>();
-        foreach (var p in players) if (!p.hasFinished) runners.Add(p);
+        foreach (var p in players) if (!p.hasFinished && !_caught.Contains(p)) runners.Add(p);
         runners.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
         ranking.AddRange(runners);
+        for (int ci = _caught.Count - 1; ci >= 0; ci--) if (_caught[ci] != null && players.Contains(_caught[ci])) ranking.Add(_caught[ci]);   // SH2: caught last first
         if (OutMe && CaptureMode.ElimTest) { int h = ranking.FindIndex(q => q != null && q.isHuman); if (h >= 0) { var hp = ranking[h]; ranking.RemoveAt(h); ranking.Insert(Mathf.Min(ranking.Count, ToKeep(players.Count) + 1), hp); } }
 
         { int hi = ranking.FindIndex(q => q != null && q.isHuman); if (hi >= 0) MatchLog.Round(round, CustomMapRace.Current != null ? CustomMapRace.Current.name : "", hi + 1, ranking.Count); }   // U3
@@ -1030,12 +1057,15 @@ public class RaceManager : MonoBehaviour
             }
         }
 
+        var newlyOut = new List<RacePlayer>();
         foreach (var p in didntFinish)
         {
             players.Remove(p);
-            p.Eliminate();
+            if (_caught.Contains(p)) continue;   // SH2: already out (ghost) — fed one by one
+            p.Eliminate(); newlyOut.Add(p);
         }
-        ElimFeed.Batch(didntFinish, players.Count);   // SH1 kill feed
+        _caught.Clear();
+        ElimFeed.Batch(newlyOut, players.Count);   // SH1 kill feed
 
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
@@ -1703,6 +1733,7 @@ public class RaceManager : MonoBehaviour
 
     void ReviveAllPlayers()
     {
+        BoulderChase.Stop(); _caught.Clear();
         SpectateHud.End(true);
         racing = false;
         FinishFeed.Clear();

@@ -42,7 +42,7 @@ public class RoundPath : MonoBehaviour
     public const int TRIALS = 4;
     public static int TrialNo(int round, int field) => round > 1 && field <= 4 ? TRIALS : Mathf.Clamp(round, 1, TRIALS - 1);
     /// type of the trial as it is played today (trials 2–3 are races until SH3/SH4 arenas land)
-    public static string TrialType(int no) => no >= TRIALS ? (RU ? "ФИНАЛ" : "FINAL") : (RU ? "ЗАБЕГ" : "RACE");
+    public static string TrialType(int no) => no >= TRIALS ? (RU ? "ФИНАЛ" : "FINAL") : no == 1 && BoulderChase.WillRun(1) ? (RU ? "ВАЛУН" : "BOULDER") : (RU ? "ЗАБЕГ" : "RACE");
 
     /// SH1 trial card before every race trial: «ИСПЫТАНИЕ 2 ИЗ 4», 4 pips, the map name, [ЗАБЕГ] chip + the funnel/rule.
     public static IEnumerator Trial(int round, int field, int keep, string map, float hold = 2.1f)
@@ -181,6 +181,12 @@ public class RoundPath : MonoBehaviour
         string type = TrialType(no);
         string rule = ru ? $"пройдут {keep} из {field}  ·  остальные вылетают"
                          : $"{keep} of {field} go through  ·  the rest are out";   // RussoOne has no arrow glyph
+        if (no == 1 && BoulderChase.WillRun(1))
+        {   // SH2: trial 1 is «run from the boulder» on this map
+            _big.text = ru ? "УБЕГАЙ ОТ ВАЛУНА" : "RUN FROM THE BOULDER";
+            rule = ru ? $"{MapTitle(map)}  ·  кого догонит, тот вылетает  ·  пройдут {keep} из {field}"
+                      : $"{MapTitle(map)}  ·  caught = out  ·  {keep} of {field} go through";
+        }
         var rt = Label(_band, "rule", new Vector2(0, -68), new Vector2(1500, 60), 42, Color.white);
         rt.text = rule; rt.alignment = TextAnchor.MiddleLeft;
         var ct = Label(_band, "type", Vector2.zero, new Vector2(10, 52), 36, new Color(0.10f, 0.06f, 0.14f));
