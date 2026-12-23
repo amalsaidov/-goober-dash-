@@ -379,7 +379,7 @@ public class SpectateHud : MonoBehaviour
 
     Text ChipClone(GameObject src, string name, Vector2 pos, Vector2 size, int fontSize, Transform parent, float anchorY)
     {
-        var go = Instantiate(src, parent, false); go.name = name + "_HBg";
+        var go = Instantiate(src, parent, false); go.name = name + "_HBg"; UIManager.StripMark(go);
         go.SetActive(true);
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, anchorY);

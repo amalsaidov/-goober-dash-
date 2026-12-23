@@ -61,8 +61,9 @@ public class RaceProgressBar : MonoBehaviour
         int keep = rm.KeepNow;
         _xs.Clear();
         foreach (var p in ps) if (p != null && p.gameObject.activeInHierarchy) _xs.Add(p.hasFinished ? _finish.position.x : p.transform.position.x);
-        _xs.Sort((a, b) => b.CompareTo(a));
-        bool showCut = keep > 0 && keep < _xs.Count;
+        _xs.Sort();                        // U75: default comparer, ascending (a Comparison lambda allocated a comparer every frame)
+        int nx = _xs.Count;                // leader = _xs[nx - 1]
+        bool showCut = keep > 0 && keep < nx;
         if (_cut == null && showCut)
         {
             var cg = new GameObject("cut", typeof(RectTransform), typeof(Image)); cg.transform.SetParent(track, false);
@@ -70,13 +71,15 @@ public class RaceProgressBar : MonoBehaviour
             var crt = (RectTransform)cg.transform; crt.anchorMin = crt.anchorMax = new Vector2(0f, 0.5f); crt.pivot = new Vector2(0.5f, 0.5f);
             crt.sizeDelta = new Vector2(5f, 34f);
             var ol = cg.AddComponent<Outline>(); ol.effectColor = new Color(0.07f, 0.04f, 0.14f, 0.9f); ol.effectDistance = new Vector2(1.5f, -1.5f);
+            // U46: the cut is colour + ✕ shape, not a red line alone
+            ResultsPanel.Mark(cg.transform, false, new Vector2(0f, 30f), 18f, new Color(1f, 0.38f, 0.38f));
         }
         if (_cut != null)
         {
             _cut.gameObject.SetActive(showCut);
             if (showCut)
             {
-                float cx = (_xs[keep - 1] + _xs[keep]) * 0.5f;
+                float cx = (_xs[nx - keep] + _xs[nx - keep - 1]) * 0.5f;
                 _cut.rectTransform.anchoredPosition = new Vector2(w * Mathf.Clamp01((cx - _startX) / span), 0f);
                 _cut.transform.SetAsLastSibling();
             }

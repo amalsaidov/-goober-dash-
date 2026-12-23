@@ -72,7 +72,33 @@ public class UIManager : MonoBehaviour
 
     // ── HUD ────────────────────────────────────────────────────────────────
 
-    public void ShowHUD() { if (hudRoot) hudRoot.SetActive(true);  TouchControlsOverlay.Instance?.SetVisible(true); }
+    public void ShowHUD() { if (hudRoot) hudRoot.SetActive(true);  TouchControlsOverlay.Instance?.SetVisible(true); IsolateDynamic(); }
+
+    // ── U75 HUD canvas split: chips that change every frame (timer pulse, place punch, progress dots, feed slide)
+    // get their own nested Canvas, so a change re-batches only that chip and not the whole static HUD.
+    // Only non-interactive graphics: a nested canvas without its own GraphicRaycaster would swallow button taps.
+    bool _isolated;
+    public static void Isolate(GameObject go)
+    {
+        if (go == null || go.GetComponent<Canvas>() != null) return;
+        go.AddComponent<Canvas>();   // nested: inherits sorting + render mode from the HUD canvas
+    }
+    void IsolateDynamic()
+    {
+        if (_isolated || !hudRoot) return;
+        _isolated = true;
+        if (TimerChip()) Isolate(TimerChip().gameObject);
+        if (positionText) Isolate(positionText.transform.parent.gameObject);
+        var bar = hudRoot.GetComponentInChildren<RaceProgressBar>(true);
+        if (bar != null) Isolate(bar.gameObject);
+    }
+    Transform _timerChip;
+    Transform TimerChip()
+    {
+        if (_timerChip == null && timerText)   // cached: Object.name allocates a new string on every call
+            _timerChip = timerText.transform.parent != null && timerText.transform.parent.name.EndsWith("_HBg") ? timerText.transform.parent : timerText.transform;
+        return _timerChip;
+    }
     public void HideHUD() { if (hudRoot) hudRoot.SetActive(false); TouchControlsOverlay.Instance?.SetVisible(false); }
 
     public void ShowLoading() { if (loadingPanel) loadingPanel.SetActive(true); }
@@ -86,19 +112,22 @@ public class UIManager : MonoBehaviour
     public void UpdateLives(int lives) { }
 
     int _lastTimerSec = -1, _lastPos = -1, _lastPosTotal = -1;
+    bool _timerScaled = true;
     public void UpdateTimer(float time)
     {
         if (!timerText) return;
         // S1: round timer can be hidden (the chip goes with it)
-        var chip = timerText.transform.parent != null && timerText.transform.parent.name.EndsWith("_HBg") ? timerText.transform.parent : timerText.transform;
+        var chip = TimerChip();
         if (!Opts.On("g_timer")) { if (chip.gameObject.activeSelf) chip.gameObject.SetActive(false); return; }
         int t = Mathf.Max(0, Mathf.CeilToInt(time));
         if (t != _lastTimerSec)                       // called every frame: no string garbage unless the second changed
         { _lastTimerSec = t; timerText.text = (t / 60) + ":" + (t % 60).ToString("00"); }
         // last 10 s: red + pulse
         bool hurry = t <= 10;
-        timerText.color = hurry ? new Color(1f, 0.35f, 0.35f) : new Color(0.96f, 0.92f, 0.79f);
+        timerText.color = hurry ? new Color(1f, 0.35f, 0.35f) : new Color(0.96f, 0.92f, 0.79f);   // setter no-ops when equal
+        if (!hurry && !_timerScaled) return;      // U75: nothing changes → no canvas touch at all
         float k = hurry ? 1f + 0.08f * Mathf.Abs(Mathf.Sin(Time.time * 6f)) : 1f;
+        _timerScaled = hurry;
         timerText.transform.localScale = new Vector3(k, k, 1f);
     }
 
@@ -356,10 +385,12 @@ public class UIManager : MonoBehaviour
         // review-2 R2: no "– / 16" before GO — the chip stays hidden (scale 0; clones of it reset their own scale) until the first place
         positionText.text = "";
         positionText.transform.parent.localScale = Vector3.zero;
+        SetMark(positionText.transform.parent, 0);
     }
     /// review-2 R2: the eliminated spectator sees a grey OUT / ВЫБЫЛ chip instead of "– / 8"
     void ShowOutChip()
     {
+        SetMark(positionText.transform.parent, 0);
         bool ru = LocalizationManager.Instance?.Current == LocalizationManager.Lang.Russian;
         positionText.transform.parent.localScale = Vector3.one;
         positionText.supportRichText = true;
@@ -374,7 +405,7 @@ public class UIManager : MonoBehaviour
         if (_qualText != null) return _qualText;
         if (!positionText) return null;
         var src = positionText.transform.parent;               // Pos_HBg (already skinned by PanelSkin)
-        var go = Instantiate(src.gameObject, src.parent, false); go.name = "Qual_HBg";
+        var go = Instantiate(src.gameObject, src.parent, false); go.name = "Qual_HBg"; StripMark(go);
         var rt = (RectTransform)go.transform; var srt = (RectTransform)src;
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1);
         rt.anchoredPosition = new Vector2(srt.anchoredPosition.x, srt.anchoredPosition.y - srt.sizeDelta.y - 6f);
@@ -404,6 +435,7 @@ public class UIManager : MonoBehaviour
                          : string.Format(L != null ? L.Get("hud.qualified.fmt") : "{0} / {1} QUALIFIED", Mathf.Min(done, keep), keep);
         bool full = !final && done >= keep;
         t.color = AccessFx.Ui(full ? new Color(0.45f, 0.95f, 0.5f) : final ? new Color(1f, 0.85f, 0.25f) : new Color(0.96f, 0.92f, 0.79f));
+        SetMark(t.transform.parent, full ? 1 : 0);   // U61: all places taken = ✓, not only green
         if (s == _qualLast) return;
         bool pulse = _qualLast != null && done > 0;
         _qualLast = s; t.text = s;
@@ -431,7 +463,7 @@ public class UIManager : MonoBehaviour
         if (_lobbyText != null) return _lobbyText;
         if (!positionText) return null;
         var src = positionText.transform.parent;
-        var go = Instantiate(src.gameObject, src.parent, false); go.name = "Lobby_HBg";
+        var go = Instantiate(src.gameObject, src.parent, false); go.name = "Lobby_HBg"; StripMark(go);
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
         rt.anchoredPosition = new Vector2(0f, -168f); rt.sizeDelta = new Vector2(440, 76);   // under the coin chip
@@ -531,6 +563,8 @@ public class UIManager : MonoBehaviour
                              pos == 3 ? new Color(0.95f, 0.6f, 0.3f) : new Color(0.55f, 0.95f, 0.6f));
         if (up) StartCoroutine(PunchPos());
         ShowToCut(outOfCut && !_qFinal ? pos - keep : 0);
+        // U61: red place = ✕ badge, inside the cut = ✓ badge (never colour alone; no badge in the final / single race)
+        SetMark(positionText.transform.parent, keep < total && !_qFinal ? (outOfCut ? -1 : 1) : 0);
     }
     int _lastKeep = -1;
 
@@ -571,6 +605,33 @@ public class UIManager : MonoBehaviour
         // icon sits just left of the right-aligned text
         var irt2 = (RectTransform)_cutRoot.transform.Find("Up");
         irt2.anchoredPosition = new Vector2(-_cutText.preferredWidth - 2f, 0f);
+    }
+    // ── U61 ✓ / ✕ badge on a HUD chip: dark disc just outside the chip's left edge, shape-drawn mark ──
+    const string MARK = "U61Mark";
+    public static void StripMark(GameObject clone) { var m = clone.transform.Find(MARK); if (m) { m.name = "deadMark"; Destroy(m.gameObject); } }
+    /// state: 1 = ✓, -1 = ✕, 0 = hidden
+    static void SetMark(Transform chip, int state)
+    {
+        if (chip == null) return;
+        var m = chip.Find(MARK);
+        if (state == 0) { if (m && m.gameObject.activeSelf) m.gameObject.SetActive(false); return; }
+        if (m == null)
+        {
+            var go = new GameObject(MARK, typeof(RectTransform), typeof(RawImage));
+            go.transform.SetParent(chip, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f); rt.pivot = new Vector2(1f, 0.5f);
+            rt.anchoredPosition = new Vector2(-6f, 0f); rt.sizeDelta = new Vector2(56f, 56f);
+            var ri = go.GetComponent<RawImage>(); ri.texture = Resources.Load<Texture2D>("UI/circle_mask"); ri.raycastTarget = false;
+            ri.color = new Color(0.07f, 0.05f, 0.15f, 0.92f);
+            ResultsPanel.Mark(go.transform, true, Vector2.zero, 36f, AccessFx.Ui(new Color(0.45f, 0.95f, 0.5f)));
+            ResultsPanel.Mark(go.transform, false, Vector2.zero, 32f, AccessFx.Ui(new Color(1f, 0.38f, 0.38f)));
+            m = go.transform;
+        }
+        if (!m.gameObject.activeSelf) m.gameObject.SetActive(true);
+        var tick = m.Find("Tick"); var cross = m.Find("Cross");
+        if (tick && tick.gameObject.activeSelf != (state > 0)) tick.gameObject.SetActive(state > 0);
+        if (cross && cross.gameObject.activeSelf != (state < 0)) cross.gameObject.SetActive(state < 0);
     }
     IEnumerator PunchPos()
     {

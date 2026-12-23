@@ -110,13 +110,14 @@ public class ResultsPanel : MonoBehaviour
         return b;
     }
     /// Shape-drawn ✓ / ✕ (the title font has no such glyphs) — results never rely on colour alone (U61).
-    static void Mark(Transform p, bool tick, Vector2 pos, float s, Color c)
+    public static void Mark(Transform p, bool tick, Vector2 pos, float s, Color c)
     {
         var root = UI(tick ? "Tick" : "Cross", p); Place(root, new Vector2(0.5f, 0.5f), pos, new Vector2(s, s));
         if (tick)
         {
-            Bar(root.transform, new Vector2(-s * 0.2f, -s * 0.1f), new Vector2(s * 0.42f, s * 0.14f), -45f + 90f, c);
-            Bar(root.transform, new Vector2(s * 0.12f, s * 0.02f), new Vector2(s * 0.8f, s * 0.14f), 50f, c);
+            // short leg ↘ (-0.32,0)→(-0.08,-0.24), long leg ↗ (-0.08,-0.24)→(0.36,0.26); was both ↗ = a squiggle
+            Bar(root.transform, new Vector2(-s * 0.2f, -s * 0.12f), new Vector2(s * 0.4f, s * 0.17f), -45f, c);
+            Bar(root.transform, new Vector2(s * 0.14f, s * 0.01f), new Vector2(s * 0.72f, s * 0.17f), 48.7f, c);
         }
         else
         {
