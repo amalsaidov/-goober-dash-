@@ -17,6 +17,10 @@ public static class WebGLBuild
         try { SceneSetup.Setup(); }
         catch (System.Exception e) { Debug.LogWarning("[WebGLBuild] scene regen: " + e.Message); }
 
+        // Q1: hero/UI/tile art uncompressed + no mipmaps (sharp, same on every device)
+        try { SharpImport.Ensure(); }
+        catch (System.Exception e) { Debug.LogWarning("[WebGLBuild] sharp import: " + e.Message); }
+
         // Explicit scene list so CREATE MAP (LevelEditor) and COMMUNITY MAPS load in the build.
         // SampleScene MUST stay index 0 (startup scene).
         string[] scenes = new[]

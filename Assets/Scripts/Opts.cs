@@ -127,8 +127,9 @@ public static class Opts
 
     // ── presets: what Low … Ultra set (like the big mobile games: the preset fills the detailed options) ──
     //                         quality res(idx) shadow aa petals par bloom
-    static readonly int[,] PRE = { { 0, 2, 0, 0, 0, 1, 0 },     // Low:    70 %
-                                   { 1, 3, 1, 0, 1, 2, 0 },     // Medium: 80 %
+    // Q1 (Kris: soapy picture): render scale no longer drops below 80 % — Low 80 %, Medium native
+    static readonly int[,] PRE = { { 0, 3, 0, 0, 0, 1, 0 },     // Low:    80 %
+                                   { 1, 5, 1, 0, 1, 2, 0 },     // Medium: 100 %
                                    { 2, 5, 1, 0, 1, 2, 0 },     // High:  100 %
                                    { 3, 5, 1, 1, 2, 2, 1 } };   // Ultra: 100 % + AA + bloom
 
