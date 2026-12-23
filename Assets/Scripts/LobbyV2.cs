@@ -124,8 +124,8 @@ public partial class LobbyV2 : MonoBehaviour
         "MM_Bar", "MM_Ver", "MM_PartySlot0", "MM_PartySlot1", "MM_Records", "MM_Maps", "MM_Heroes", "MM_Multi", "MM_Create", "MM_Community" };
 
     void Awake() { Instance = this; }
-    void OnEnable() { LocalizationManager.OnLanguageChanged += Rebuild; _poll = 0f; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(true); LobbyVideo.Instance?.SetShown(true); }
-    void OnDisable() { CloseStub(true); CloseModes(); FxFlush(); LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); LobbyVideo.Instance?.SetShown(false); }
+    void OnEnable() { LocalizationManager.OnLanguageChanged += Rebuild; _poll = 0f; CoinsOnEnable(); if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(true); LobbyVideo.Instance?.SetShown(true); }
+    void OnDisable() { CloseStub(true); CloseModes(); FxFlush(); CoinsFlush(); LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); LobbyVideo.Instance?.SetShown(false); }
     static bool SceneOn => LobbyScene.Instance != null || LobbyVideo.Instance != null;
 
     /// D7: the festival street is the mockup's own pre-rendered loop (C3e.mp4 without UI, StreamingAssets/lobby) right above the
@@ -141,7 +141,7 @@ public partial class LobbyV2 : MonoBehaviour
         LobbyVideo.Create(root, at).SetShown(gameObject.activeInHierarchy);
     }
     void Start() { Build(); }
-    void Rebuild() { FxFlush(); var sk = _stubKey; KillStub(); CloseModes(); FxFlush(); if (_modes != null) Destroy(_modes.gameObject); _modes = null; if (_root != null) Destroy(_root.gameObject); _root = null; _lastW = -1f; Build(); if (sk != null) OpenStubRaw(sk); }
+    void Rebuild() { FxFlush(); CoinsFlush(); var sk = _stubKey; KillStub(); CloseModes(); FxFlush(); if (_modes != null) Destroy(_modes.gameObject); _modes = null; if (_root != null) Destroy(_root.gameObject); _root = null; _lastW = -1f; Build(); if (sk != null) OpenStubRaw(sk); }
 
     void LateUpdate()
     {
@@ -158,7 +158,7 @@ public partial class LobbyV2 : MonoBehaviour
         float w = _safe.rect.width;
         if (Mathf.Abs(w - _lastW) > 0.5f) { _lastW = w; Layout(); }
         if ((_poll -= Time.unscaledDeltaTime) <= 0f) { _poll = 0.5f; Refresh(); }
-        ModesAnim(); StubAnim(); FxTick();
+        ModesAnim(); StubAnim(); FxTick(); CoinsTick(); NewsTick();
         if (_toast != null)
         {
             float a = Time.unscaledTime - _toastT0;
@@ -184,7 +184,7 @@ public partial class LobbyV2 : MonoBehaviour
         var rg = Go("L2", transform); _root = (RectTransform)rg.transform; Stretch(_root);
         _safe = (RectTransform)Go("Safe", _root).transform; _lastSafe = new Rect(-1, -1, 0, 0); ApplySafe();
         EnsureScene();
-        BuildC3e(); BuildToast();
+        BuildC3e(); BuildNews(); BuildToast();
         // the centre hero stands on the nav otherwise: lift it above the bar (no flip, same art)
         var hero = transform.Find("MM_Hero") as RectTransform;
         if (hero != null && hero.anchoredPosition.y < 170f) { hero.anchoredPosition = new Vector2(hero.anchoredPosition.x, 178f); hero.localScale = Vector3.one * 0.92f; }

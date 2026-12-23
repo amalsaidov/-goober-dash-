@@ -138,6 +138,8 @@ public partial class LobbyV2
         _right = (RectTransform)Go("L2_Right", _safe).transform; Stretch(_right);
         var coin = Piece(_right, "coin", TR, true, () => { LobbyHud.MarkShopSeen(); OpenStub("shop"); });
         _coins = Val(coin, "coin", "coin", XBold, 36, Txt, _R["coinplus"].x - _T["coin"].x - 6f);
+        _coinPill = coin.rectTransform; _coinPill.pivot = new Vector2(0.5f, 0.5f);   // U20: bump around the centre
+        _coinPill.anchoredPosition += new Vector2(_coinPill.sizeDelta.x * 0.5f, -_coinPill.sizeDelta.y * 0.5f);
         var gem = Piece(_right, "gem", TR, true, () => Soon(L("Gem shop", "Магазин самоцветов")));
         _gems = Val(gem, "gem", "gem", XBold, 36, Txt, _R["gemplus"].x - _T["gem"].x - 6f);
         Piece(_right, "mail", TR, true, () => OpenStub("mail"));
@@ -222,7 +224,7 @@ public partial class LobbyV2
         _lvlBox.sizeDelta = new Vector2(bw, _lvlBox.sizeDelta.y);
         _xpBox.anchoredPosition = new Vector2(lp.x + bw + 14f, _xpBox.anchoredPosition.y);
         _xpFill.offsetMax = new Vector2(_xpBox.sizeDelta.x * Mathf.Clamp01(xp / (float)need), 0);
-        Set(_coins, Num(CoinHud.Coins));
+        if (!Demo) CoinTarget(CoinHud.Coins);
         Set(_gems, Num(PlayerPrefs.GetInt("gems", 0)));
         // friends: real friends' faces when there are some, the mockup's three heroes otherwise
         var fl = FriendsPanel.Friends(); int n = fl.Count;

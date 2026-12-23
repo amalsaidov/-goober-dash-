@@ -19,6 +19,7 @@ public class PodiumHud : MonoBehaviour
 
     public static void Close()
     {
+        RacerCard.Close();
         if (_inst != null && _inst._root != null) Destroy(_inst._root);
         if (_inst != null) { _inst._petals.Clear(); _inst._winner = null; }
     }
@@ -35,7 +36,7 @@ public class PodiumHud : MonoBehaviour
         Sfx.Play("finish");
         float t = 0f;
         _inst._skip = false;
-        while (t < SHOW && !(_inst._skip && t > 1.4f)) { t += Time.unscaledDeltaTime; yield return null; }
+        while (t < SHOW && !(_inst._skip && t > 1.4f)) { if (!RacerCard.IsOpen) t += Time.unscaledDeltaTime; else _inst._skip = false; yield return null; }   // U11: a open card holds the podium
         Close();
     }
 
@@ -75,6 +76,15 @@ public class PodiumHud : MonoBehaviour
             Label(brt, (place + 1).ToString(), place == 0 ? 120 : 96, new Color(0.18f, 0.09f, 0.03f, 0.85f), new Vector2(0, h * 0.5f - 6f), new Vector2(240, 140), new Vector2(0.5f, 0f));
             string nm = p.isHuman ? (ru ? "ТЫ" : "YOU") : PlayerNameTag.NameOf(p.transform);
             Label(rrt, nm, 34, p.isHuman ? UIKit.Pink : UIKit.Cream, new Vector2(xs[k], baseY - 34f), new Vector2(300, 50));
+            {   // U11: tap the racer (name, step or hero) → mini card
+                var tap = new GameObject("Tap" + (place + 1), typeof(RectTransform), typeof(Image), typeof(Button));
+                var trt = (RectTransform)tap.transform; trt.SetParent(rrt, false);
+                trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 0.5f); trt.pivot = new Vector2(0.5f, 0f);
+                trt.anchoredPosition = new Vector2(xs[k], baseY - 64f); trt.sizeDelta = new Vector2(290f, h + 64f + (place == 0 ? 280f : 225f));
+                tap.GetComponent<Image>().color = new Color(0, 0, 0, 0);
+                var tb = tap.GetComponent<Button>(); tb.transition = Selectable.Transition.None; var pp = p;
+                tb.onClick.AddListener(() => RacerCard.Show(pp));
+            }
 
             // the hero standing on the step
             var cr = p.GetComponent<CharacterRunner>();

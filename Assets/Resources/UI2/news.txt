@@ -1,0 +1,5 @@
+# U19 lobby news card: caption ru|caption en|line ru|line en|target (modes, quick, ach, stats, history, shop, settings, stub:<key>)
+Новое|New|Шоу на выбывание: убегай от валуна|Elimination show: run from the boulder|modes
+Новое|New|24 достижения и награды в профиле|24 achievements with rewards in your profile|ach
+Профиль|Profile|Твоя форма за последние 10 матчей|Your form over the last 10 matches|stats
+Режимы|Modes|Быстрый забег: одна гонка, 8 игроков|Quick race: one race, 8 players|quick

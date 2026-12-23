@@ -223,6 +223,8 @@ public class LobbyHud : MonoBehaviour
             case "roundcard": ui?.HideMainMenu(); RoundPath.DemoStart(true); break;    // U23
             case "multi": ui?.HideMainMenu(); ui?.ShowLobbyPanel(); break;
             case "loading": ui?.ShowLoading(); break;                                  // U66 review shot
+            case "racercard": RacerCard.Show("KitsuneRun", 1, false); break;           // U11 review shot
+            case "coinfly": yield return new WaitForSecondsRealtime(7f); LobbyV2.Instance?.DemoCoinFly(); break;                    // U20 review shot (display only)
             case "race":   // straight into a Normal race on the first map (HUD review screenshots)
                 MainMenuManager.QuickRace();                       // exactly what the PLAY button does
                 break;

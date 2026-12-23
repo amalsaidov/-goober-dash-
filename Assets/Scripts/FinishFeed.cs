@@ -19,7 +19,7 @@ public class FinishFeed : MonoBehaviour
         if (_inst == null) _inst = ui.gameObject.AddComponent<FinishFeed>();
         if (!_inst.Build()) return;
         string nm = p.isHuman ? "YOU" : PlayerNameTag.NameOf(p.transform);
-        if (Opts.On("g_feed")) _inst.AddRow(place, nm, p.isHuman);   // S1: event feed can be switched off
+        if (Opts.On("g_feed")) _inst.AddRow(place, nm, p.isHuman, p);   // S1: event feed can be switched off
         CoinPopup.Spawn(p.transform, FINISH_COINS, p.isHuman);
         if (p.isHuman) CoinHud.Add(FINISH_COINS);
     }
@@ -29,6 +29,7 @@ public class FinishFeed : MonoBehaviour
         if (_inst == null) return;
         foreach (var r in _inst._rows) if (r.rt) Destroy(r.rt.gameObject);
         _inst._rows.Clear();
+        RacerCard.Close();
     }
 
     bool Build()
@@ -47,7 +48,7 @@ public class FinishFeed : MonoBehaviour
     static readonly Color Gold = new Color(1f, 0.82f, 0.25f), Silver = new Color(0.85f, 0.88f, 0.95f), Bronze = new Color(0.86f, 0.55f, 0.32f);
     static readonly Color Pink = new Color(233 / 255f, 30 / 255f, 99 / 255f);
 
-    void AddRow(int place, string name, bool human)
+    void AddRow(int place, string name, bool human, RacePlayer who = null)
     {
         var row = new GameObject("Row" + place, typeof(RectTransform), typeof(Image));
         var rt = (RectTransform)row.transform; rt.SetParent(_root, false);
@@ -55,6 +56,12 @@ public class FinishFeed : MonoBehaviour
         rt.sizeDelta = new Vector2(340, 46);
         rt.anchoredPosition = new Vector2(0, -(_rows.Count) * 52);
         var img = row.GetComponent<Image>(); img.sprite = UIKit.Round(); img.type = Image.Type.Sliced; img.raycastTarget = false;
+        if (who != null)
+        {   // U11: once you are no longer racing (finished / out) a row opens that racer's mini card
+            img.raycastTarget = true;
+            var b = row.AddComponent<Button>(); b.transition = Selectable.Transition.None; b.targetGraphic = img;
+            b.onClick.AddListener(() => { if (who != null && !HumanRacing()) RacerCard.Show(who); });
+        }
         img.color = human ? new Color(Pink.r, Pink.g, Pink.b, 0.85f) : new Color(0.06f, 0.03f, 0.12f, 0.72f);
         // place chip
         var chip = new GameObject("Place", typeof(RectTransform), typeof(Image));
@@ -69,6 +76,13 @@ public class FinishFeed : MonoBehaviour
         var coin = MakeText(rt, "+" + FINISH_COINS, 24, Gold, TextAnchor.MiddleRight);
         var kr = (RectTransform)coin.transform; kr.anchorMin = kr.anchorMax = new Vector2(1, 0.5f); kr.pivot = new Vector2(1, 0.5f); kr.anchoredPosition = new Vector2(-12, 0); kr.sizeDelta = new Vector2(70, 32);
         _rows.Add((rt, 0f));
+    }
+
+    static bool HumanRacing()
+    {
+        foreach (var r in FindObjectsByType<RacePlayer>(FindObjectsSortMode.None))
+            if (r.isHuman) return !r.hasFinished && r.gameObject.activeInHierarchy && r.enabled;
+        return false;
     }
 
     static string Suffix(int n)
