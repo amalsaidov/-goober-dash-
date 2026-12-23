@@ -465,6 +465,7 @@ public class PlayerController : MonoBehaviour
         return dir;
     }
 
+    RacePlayer _rp;
     void StartDash()
     {
         bool chain = isDashing;
@@ -482,6 +483,8 @@ public class PlayerController : MonoBehaviour
         if (_body == null) _body = GetComponent<RacerBody>();
         if (_body != null) _body.IntentVx = dir * _dashV0;
         StartCoroutine(DashFlash());
+        if (_rp == null) _rp = GetComponent<RacePlayer>();
+        if (_rp != null && _rp.isHuman) DashTrail.Fire(gameObject);   // U36: shop dash trail (human only)
         Sfx.Play("dash", 0.6f); MatchLog.Dash(); Achievements.Bump("dash");
     }
 

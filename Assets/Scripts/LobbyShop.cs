@@ -2,7 +2,9 @@ using System;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// U38 + U39 + U40 (+ the outfit part of U36): the SHOP stub becomes a real screen for what the game sells today —
+/// U36 + U37 (+ U38 / U39 / U40): tabs Featured · Outfits · Dash trails · Ghost halos · Frames · Currency; the daily
+/// showcase picks 3 items from 3 different categories; every card is a live try-on (Cosmetics.cs previews).
+/// Original header: U38 + U39 + U40 (+ the outfit part of U36): the SHOP stub becomes a real screen for what the game sells today —
 /// outfit colours (Skins, coins, local PlayerPrefs). Left tabs: Featured (3 outfits rotating daily by the local date,
 /// countdown to midnight, free daily gift) · Outfits (all 6) · Currency (→ gem stub). Every card shows the outfit live on
 /// the player's own hero (front idle recoloured, never mirrored) and one state bar, the same on every tab:
@@ -27,14 +29,70 @@ public partial class LobbyV2
     }
     static string HeroSet => CharacterRunner.SETS[Mathf.Max(0, CharacterRunner.PlayerChoice) % CharacterRunner.SETS.Length];
 
-    /// the three outfits on show today: a date-seeded shuffle of the paid ones
+    // ── U36 item codes: cat * 100 + index (0 outfit · 1 dash trail · 2 ghost halo · 3 frame) ──────────
+    static int Cat(int c) => c / 100;
+    static int Idx(int c) => c % 100;
+    static int FrameIdx(string id) { for (int i = 0; i < Customize.FRAMES.Length; i++) if (Customize.FRAMES[i].id == id) return i; return 0; }
+    static Customize.Item Fr(int c) => Customize.FRAMES[Idx(c) % Customize.FRAMES.Length];
+    static bool ItOwned(int c)
+    {
+        switch (Cat(c)) { case 0: return Skins.Owned(Idx(c)); case 3: return Customize.IsOpen(Fr(c)) || (Cosmetics.FramePrice(Fr(c).id) >= 0 && Cosmetics.FrameOwned(Fr(c).id)); default: return Cosmetics.Owned(Cat(c), Idx(c)); }
+    }
+    static bool ItWorn(int c)
+    {
+        switch (Cat(c)) { case 0: return Skins.Selected == Idx(c); case 3: return Customize.FrameId == Fr(c).id; default: return Cosmetics.Selected(Cat(c)) == Idx(c); }
+    }
+    /// coin price, or -1 when the item is earned, not sold (level / achievement frames)
+    static int ItPrice(int c)
+    {
+        switch (Cat(c)) { case 0: return Skins.PRICES[Idx(c)]; case 3: return Cosmetics.FramePrice(Fr(c).id); default: return Cosmetics.Of(Cat(c))[Idx(c)].price; }
+    }
+    static string ItName(int c)
+    {
+        switch (Cat(c)) { case 0: return SkinName(Idx(c)); case 3: return Customize.Name(Fr(c)).ToUpperInvariant(); default: return Cosmetics.Name(Cosmetics.Of(Cat(c))[Idx(c)]).ToUpperInvariant(); }
+    }
+    static string ItKind(int c)
+    {
+        switch (Cat(c)) { case 0: return L("Outfit · all heroes", "Наряд · все герои"); case 1: return L("Dash trail", "След рывка"); case 2: return L("Ghost halo", "Нимб призрака"); default: return L("Profile frame", "Рамка профиля"); }
+    }
+    static string ItKindShort(int c)
+    {
+        switch (Cat(c)) { case 0: return L("Outfit", "Наряд"); case 1: return L("Trail", "След"); case 2: return L("Halo", "Нимб"); default: return L("Frame", "Рамка"); }
+    }
+    static string ItDesc(int c)
+    {
+        switch (Cat(c))
+        {
+            case 0: return L("Recolours your clothes · works on every hero", "Перекрашивает одежду · на всех героях");
+            case 3: return L("Around your portrait in the lobby, the feed and on the podium", "Вокруг портрета в лобби, в ленте и на пьедестале");
+            case 1: return Cosmetics.Desc(Cosmetics.TRAILS[Idx(c)]) + L(" · behind your dash", " · за твоим рывком");
+            default: return Cosmetics.Desc(Cosmetics.HALOS[Idx(c)]) + L(" · after a finish or knock-out", " · после финиша или вылета");
+        }
+    }
+    static Color ItSwatch(int c)
+    {
+        switch (Cat(c)) { case 0: return Skins.SWATCH[Idx(c)]; case 3: return Yel; default: return Cosmetics.Of(Cat(c))[Idx(c)].a; }
+    }
+    static void ItWear(int c)
+    {
+        switch (Cat(c)) { case 0: Skins.Selected = Idx(c); break; case 3: Customize.FrameId = Fr(c).id; Instance?.RefreshProfile(); break; default: Cosmetics.Select(Cat(c), Idx(c)); break; }
+    }
+    static bool ItBuy(int c)
+    {
+        switch (Cat(c)) { case 0: return Skins.Buy(Idx(c)); case 3: return Cosmetics.BuyFrame(Fr(c).id); default: return Cosmetics.Buy(Cat(c), Idx(c)); }
+    }
+
+    /// the three items on show today: one date-seeded pick from three different categories (outfits, trails, halos, shop frames)
     static int[] Featured()
     {
-        int n = Skins.PRICES.Length - 1; var a = new int[n];
-        for (int i = 0; i < n; i++) a[i] = i + 1;
         var rnd = new System.Random(int.Parse(ToDay));
-        for (int i = n - 1; i > 0; i--) { int j = rnd.Next(i + 1); int t = a[i]; a[i] = a[j]; a[j] = t; }
-        return new[] { a[0], a[1], a[2] };
+        var pools = new System.Collections.Generic.List<int[]>();
+        { var o = new int[Skins.PRICES.Length - 1]; for (int i = 0; i < o.Length; i++) o[i] = i + 1; pools.Add(o); }
+        { var o = new int[Cosmetics.TRAILS.Length - 1]; for (int i = 0; i < o.Length; i++) o[i] = 100 + i + 1; pools.Add(o); }
+        { var o = new int[Cosmetics.HALOS.Length - 1]; for (int i = 0; i < o.Length; i++) o[i] = 200 + i + 1; pools.Add(o); }
+        { var o = new int[Cosmetics.SHOP_FRAMES.Length]; for (int i = 0; i < o.Length; i++) o[i] = 300 + FrameIdx(Cosmetics.SHOP_FRAMES[i]); pools.Add(o); }
+        for (int i = pools.Count - 1; i > 0; i--) { int j = rnd.Next(i + 1); var t = pools[i]; pools[i] = pools[j]; pools[j] = t; }
+        return new[] { pools[0][rnd.Next(pools[0].Length)], pools[1][rnd.Next(pools[1].Length)], pools[2][rnd.Next(pools[2].Length)] };
     }
     static string UntilMidnight()
     {
@@ -46,23 +104,32 @@ public partial class LobbyV2
     void BuildShop(RectTransform body)
     {
         _shopBody = body; _sheet = null;
-        string[] tabs = { L("Featured", "Рекомендуем"), L("Outfits", "Наряды"), L("Currency", "Валюта") };
+        string[] tabs = { L("Featured", "Рекомендуем"), L("Outfits", "Наряды"), L("Dash trails", "Следы рывка"), L("Ghost halos", "Нимбы призрака"), L("Frames", "Рамки"), L("Currency", "Валюта") };
         for (int i = 0; i < tabs.Length; i++)
         {
             int k = i; bool sel = i == _shopTab;
             var tb = Panel(body, "ShopTab" + i, sel ? Yel : Pan, 10, true);
-            Place(tb.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -i * 132f), new Vector2(286, 118));
-            var tt = T(tb.transform, tabs[i], 32, sel ? Ink : Txt, HeavyI, TextAnchor.MiddleCenter); Stretch(tt.rectTransform, 10, 0, 10, 0);
+            Place(tb.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -i * 128f), new Vector2(286, 112));
+            var tt = T(tb.transform, tabs[i], 30, sel ? Ink : Txt, HeavyI, TextAnchor.MiddleCenter); Stretch(tt.rectTransform, 12, 0, 12, 0);
+            tt.horizontalOverflow = HorizontalWrapMode.Wrap; tt.resizeTextForBestFit = true; tt.resizeTextMinSize = 18; tt.resizeTextMaxSize = 30;
             Click(tb.GetComponent<Button>(), () =>
             {
-                if (k == 2) { PushStub("topup"); return; }
+                if (k == 5) { PushStub("topup"); return; }
                 if (k == _shopTab) return;
                 _shopTab = k; OpenStubRaw("shop");
             });
         }
         _shopContent = (RectTransform)Go("ShopContent", body).transform; Stretch(_shopContent, 318, 0, 0, 0);
-        if (_shopTab == 1) BuildOutfits(_shopContent); else BuildFeatured(_shopContent);
+        switch (_shopTab)
+        {
+            case 1: Grid(_shopContent, Codes(0, Skins.PRICES.Length), 3); break;
+            case 2: Grid(_shopContent, Codes(100, Cosmetics.TRAILS.Length), 3); break;
+            case 3: Grid(_shopContent, Codes(200, Cosmetics.HALOS.Length), 3); break;
+            case 4: Grid(_shopContent, Codes(300, Customize.FRAMES.Length), 5); break;
+            default: BuildFeatured(_shopContent); break;
+        }
     }
+    static int[] Codes(int b, int n) { var a = new int[n]; for (int i = 0; i < n; i++) a[i] = b + i; return a; }
 
     /// child rectangle in fractions of the parent (y measured from the top), inset by pad
     static RectTransform Frac(GameObject g, float x0, float y0, float x1, float y1, float pad = 0f)
@@ -113,86 +180,125 @@ public partial class LobbyV2
         ShopTimers();
     }
 
-    void BuildOutfits(RectTransform c)
+    void Grid(RectTransform c, int[] codes, int cols)
     {
-        int n = Skins.PRICES.Length;
-        for (int k = 0; k < n; k++)
+        int rows = Mathf.Max(1, (codes.Length + cols - 1) / cols);
+        for (int i = 0; i < codes.Length; i++)
         {
-            int col = k % 3, rw = k / 3;
-            var card = ItemCard(c, k); Frac(card.gameObject, col / 3f, rw / 2f, (col + 1) / 3f, (rw + 1) / 2f, 8);
+            int col = i % cols, rw = i / cols;
+            var card = ItemCard(c, codes[i], cols > 3); Frac(card.gameObject, col / (float)cols, rw / (float)rows, (col + 1) / (float)cols, (rw + 1) / (float)rows, 8);
         }
     }
 
-    /// one outfit card: the player's hero wearing it, name, kind, state bar (BUY price / WEAR / WORN ✓)
-    Image ItemCard(Transform p, int k)
+    /// U37: live preview of an item — outfit on the hero's front idle, a looping dash with the trail, the pale ghost with
+    /// its halo, or your portrait in the frame. Never mirrored.
+    void ItemArt(RectTransform area, int c)
     {
-        bool own = Skins.Owned(k), worn = own && Skins.Selected == k;
-        var card = Panel(p, "Item" + k, Pan, 12, true);
-        if (worn) { var rim = Panel(card.transform, "rim", Yel, 12); Stretch(rim.rectTransform); var inn = Panel(card.transform, "in", Pan, 12); Stretch(inn.rectTransform, 4, 4, 4, 4); card.color = new Color(0, 0, 0, 0); }
-        // art: hero front idle in this outfit, standing on a soft floor, never mirrored
-        var art = Panel(card.transform, "Art", Hex(0x1d2333), 10); var ar = art.rectTransform; Stretch(ar, 12, 156, 12, 12);
-        var sw = Go("swatch", art.transform, typeof(Image)).GetComponent<Image>(); sw.color = new Color(Skins.SWATCH[k].r, Skins.SWATCH[k].g, Skins.SWATCH[k].b, 0.9f); sw.raycastTarget = false;
+        int cat = Cat(c);
+        if (cat == 3)
+        {
+            var fit = Go("fit", area, typeof(AspectRatioFitter)); Stretch((RectTransform)fit.transform, 6, 6, 6, 6);
+            var arf = fit.GetComponent<AspectRatioFitter>(); arf.aspectMode = AspectRatioFitter.AspectMode.FitInParent; arf.aspectRatio = 1f;
+            var av = Customize.Avatar(fit.transform, 100f, Customize.Portrait, Fr(c).id, "FrameAva");
+            av.anchorMin = new Vector2(0.16f, 0.16f); av.anchorMax = new Vector2(0.84f, 0.84f); av.offsetMin = av.offsetMax = Vector2.zero;
+            if (!ItOwned(c) && ItPrice(c) < 0) foreach (var g in av.GetComponentsInChildren<Graphic>()) g.color = new Color(g.color.r * 0.4f, g.color.g * 0.4f, g.color.b * 0.4f, g.color.a);
+            return;
+        }
+        var sw = Go("swatch", area, typeof(Image)).GetComponent<Image>(); var scol = ItSwatch(c); sw.color = new Color(scol.r, scol.g, scol.b, 0.9f); sw.raycastTarget = false;
         var swr = sw.rectTransform; swr.anchorMin = new Vector2(0, 0); swr.anchorMax = new Vector2(1, 0); swr.pivot = new Vector2(0.5f, 0); swr.offsetMin = new Vector2(10, 8); swr.offsetMax = new Vector2(-10, 14);
-        var fit = Go("fit", art.transform, typeof(AspectRatioFitter)); var fr = (RectTransform)fit.transform; Stretch(fr, 6, 14, 6, 6);
-        var arf = fit.GetComponent<AspectRatioFitter>(); arf.aspectMode = AspectRatioFitter.AspectMode.FitInParent; arf.aspectRatio = 270f / 220f;
-        var hero = Go("hero", fit.transform, typeof(RawImage)).GetComponent<RawImage>(); hero.raycastTarget = false; Stretch(hero.rectTransform);
-        hero.texture = Skins.Load(HeroSet + "_idle", k);
-        // name + kind
-        var nm = T(card.transform, SkinName(k), 34, Txt, Heavy); Place(nm.gameObject, new Vector2(0, 0), new Vector2(0, 0), new Vector2(22, 100), new Vector2(300, 46));
-        var kd = T(card.transform, L("Outfit · all heroes", "Наряд · все герои"), 22, Mut, Semi, TextAnchor.MiddleRight);
-        var kr = kd.rectTransform; kr.anchorMin = new Vector2(0, 0); kr.anchorMax = new Vector2(1, 0); kr.pivot = new Vector2(1, 0); kr.offsetMin = new Vector2(150, 104); kr.offsetMax = new Vector2(-22, 140);
-        kd.horizontalOverflow = HorizontalWrapMode.Wrap; kd.resizeTextForBestFit = true; kd.resizeTextMinSize = 14; kd.resizeTextMaxSize = 22;
-        StateBar(card.transform, k, own, worn);
-        Click(card.GetComponent<Button>(), () => TapItem(k));
+        var stage = (RectTransform)Go("stage", area).transform; Stretch(stage, 6, 14, 6, 6);
+        if (cat == 1)
+        {
+            var tex = Skins.Load(HeroSet + "_dash", Skins.Selected); if (tex == null) tex = Skins.Load(HeroSet + "_idle", Skins.Selected);
+            TrailPreview.Make(stage, Cosmetics.TRAILS[Idx(c)], tex); return;
+        }
+        if (cat == 2)
+        {
+            float hx = GhostFx.HEAD_X.TryGetValue(HeroSet, out var v) ? v : 0.5f;
+            HaloPreview.Make(stage, Cosmetics.HALOS[Idx(c)], Skins.Load(HeroSet + "_idle", Skins.Selected), hx); return;
+        }
+        var t2 = Skins.Load(HeroSet + "_idle", Idx(c));
+        var fit2 = Go("fit", stage, typeof(AspectRatioFitter)); var fr2 = (RectTransform)fit2.transform; Stretch(fr2, 0, 0, 0, 0);
+        var arf2 = fit2.GetComponent<AspectRatioFitter>(); arf2.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+        arf2.aspectRatio = t2 != null ? t2.width / (float)t2.height : 270f / 220f;
+        var hero = Go("hero", fit2.transform, typeof(RawImage)).GetComponent<RawImage>(); hero.raycastTarget = false; Stretch(hero.rectTransform);
+        hero.texture = t2;
+    }
+
+    /// one item card: live preview, kind, name, state bar (BUY price / WEAR / WORN ✓ / 🔒 how to earn)
+    Image ItemCard(Transform p, int c, bool narrow = false)
+    {
+        bool own = ItOwned(c), worn = own && ItWorn(c);
+        var card = Panel(p, "Item" + c, Pan, 12, true);
+        if (worn) { var rim = Panel(card.transform, "rim", Yel, 12); Stretch(rim.rectTransform); var inn = Panel(card.transform, "in", Pan, 12); Stretch(inn.rectTransform, 4, 4, 4, 4); card.color = new Color(0, 0, 0, 0); }
+        var art = Panel(card.transform, "Art", Hex(0x1d2333), 10); var ar = art.rectTransform; Stretch(ar, 12, narrow ? 150 : 156, 12, 12);
+        var stage = (RectTransform)Go("ArtStage", art.transform).transform; Stretch(stage, 0, 0, 0, 38);
+        ItemArt(stage, c);
+        var kd = T(art.transform, ItKind(c), 22, Mut, Semi, TextAnchor.MiddleCenter);
+        var kr = kd.rectTransform; kr.anchorMin = new Vector2(0, 1); kr.anchorMax = new Vector2(1, 1); kr.pivot = new Vector2(0.5f, 1); kr.offsetMin = new Vector2(8, -40); kr.offsetMax = new Vector2(-8, -6);
+        kd.resizeTextForBestFit = true; kd.resizeTextMinSize = 14; kd.resizeTextMaxSize = 22;
+        var nm = T(card.transform, ItName(c), 34, Txt, Heavy, TextAnchor.MiddleCenter);
+        var nr = nm.rectTransform; nr.anchorMin = new Vector2(0, 0); nr.anchorMax = new Vector2(1, 0); nr.pivot = new Vector2(0.5f, 0); nr.offsetMin = new Vector2(14, 98); nr.offsetMax = new Vector2(-14, 146);
+        nm.resizeTextForBestFit = true; nm.resizeTextMinSize = 18; nm.resizeTextMaxSize = narrow ? 28 : 34;
+        StateBar(card.transform, c, own, worn, narrow);
+        Click(card.GetComponent<Button>(), () => TapItem(c));
         return card;
     }
 
-    /// U39: the same three states everywhere — text + icon
-    void StateBar(Transform card, int k, bool own, bool worn)
+    /// U39: the same states everywhere — text + icon
+    void StateBar(Transform card, int c, bool own, bool worn, bool narrow)
     {
-        Image bar;
+        Image bar; int fs = narrow ? 26 : 32; int price = ItPrice(c);
         if (worn)
         {
             bar = Panel(card, "State", Hex(0x0b0e15, 0.9f), 10);
             var ck = Go("ck", bar.transform, typeof(RawImage)).GetComponent<RawImage>(); ck.texture = Check(); ck.color = Yel; ck.raycastTarget = false;
-            var t = T(bar.transform, L("WORN", "НАДЕТО"), 32, Yel, HeavyI, TextAnchor.MiddleCenter); Stretch(t.rectTransform, 0, 0, 40, 0);
-            float w = t.preferredWidth; Place(ck.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(w / 2f + 4f, 0), new Vector2(34, 34));
+            var t = T(bar.transform, L("WORN", "НАДЕТО"), fs, Yel, HeavyI, TextAnchor.MiddleCenter); Stretch(t.rectTransform, 0, 0, 40, 0);
+            float w = t.preferredWidth; Place(ck.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(w / 2f + 4f, 0), new Vector2(fs + 2, fs + 2));
         }
         else if (own)
         {
             bar = Panel(card, "State", In2, 10);
-            var ic = Icon(bar.transform, "user", 32, Txt);
-            var t = T(bar.transform, L("WEAR", "НАДЕТЬ"), 32, Txt, HeavyI, TextAnchor.MiddleCenter); Stretch(t.rectTransform, 40, 0, 0, 0);
-            float w = t.preferredWidth; Place(ic.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-w / 2f - 4f, 0), new Vector2(32, 32));
+            var ic = Icon(bar.transform, "user", fs, Txt);
+            var t = T(bar.transform, L("WEAR", "НАДЕТЬ"), fs, Txt, HeavyI, TextAnchor.MiddleCenter); Stretch(t.rectTransform, 40, 0, 0, 0);
+            float w = t.preferredWidth; Place(ic.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-w / 2f - 4f, 0), new Vector2(fs, fs));
+        }
+        else if (price < 0)
+        {   // earned, not sold: lock + how
+            bar = Panel(card, "State", Hex(0x161b26, 0.95f), 10);
+            var ic = Icon(bar.transform, "lock", fs - 4, Mut);
+            var t = T(bar.transform, Customize.Short(Fr(c)), fs - 2, Mut, Bold, TextAnchor.MiddleCenter); Stretch(t.rectTransform, fs, 0, 0, 0);
+            float w = t.preferredWidth; Place(ic.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(fs / 2f - w / 2f - fs * 0.55f, 0), new Vector2(fs - 4, fs - 4));
         }
         else
         {
-            bool afford = CoinHud.Coins >= Skins.PRICES[k];
+            bool afford = CoinHud.Coins >= price;
             bar = Panel(card, "State", Yel, 10);
-            var t = T(bar.transform, L("BUY", "КУПИТЬ"), 32, Ink, HeavyI); Stretch(t.rectTransform, 20, 0, 0, 0);
-            var pr = T(bar.transform, Num(Skins.PRICES[k]), 34, afford ? Ink : Hex(0x9a1f1f), Heavy, TextAnchor.MiddleRight); Stretch(pr.rectTransform, 0, 0, 20, 0);
-            var ci = Icon(bar.transform, "UI/ic_coin", 36, Color.white);
-            Place(ci.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-28 - pr.preferredWidth, 0), new Vector2(36, 36));
+            var t = T(bar.transform, L("BUY", "КУПИТЬ"), fs, Ink, HeavyI); Stretch(t.rectTransform, 18, 0, 0, 0);
+            var pr = T(bar.transform, Num(price), fs + 2, afford ? Ink : Hex(0x9a1f1f), Heavy, TextAnchor.MiddleRight); Stretch(pr.rectTransform, 0, 0, 18, 0);
+            var ci = Icon(bar.transform, "UI/ic_coin", fs + 4, Color.white);
+            Place(ci.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-24 - pr.preferredWidth, 0), new Vector2(fs + 4, fs + 4));
         }
         var r = bar.rectTransform; r.anchorMin = new Vector2(0, 0); r.anchorMax = new Vector2(1, 0); r.pivot = new Vector2(0.5f, 0); r.offsetMin = new Vector2(12, 12); r.offsetMax = new Vector2(-12, 88);
     }
 
-    void TapItem(int k)
+    void TapItem(int c)
     {
         LobbyHud.MarkShopSeen();
-        if (Skins.Owned(k))
+        if (ItOwned(c))
         {
-            if (Skins.Selected != k) { Skins.Selected = k; Toast(SkinName(k) + " · " + L("worn", "надето")); }
+            if (!ItWorn(c)) { ItWear(c); Sfx.Play("click", 0.7f); Toast(ItName(c) + " · " + L("worn", "надето")); }
             OpenStubRaw("shop"); return;
         }
-        OpenSheet(k);
+        if (ItPrice(c) < 0) { Toast(Customize.Name(Fr(c)) + ": " + Customize.Hint(Fr(c))); return; }
+        OpenSheet(c);
     }
 
-    // ── U38 purchase sheet ──────────────────────────────────────────────────────────────────────
-    void OpenSheet(int k)
+    // ── U38 purchase sheet (U37 try-on on the left) ─────────────────────────────────────────────
+    void OpenSheet(int c)
     {
         CloseSheet();
-        int price = Skins.PRICES[k], coins = CoinHud.Coins; bool afford = coins >= price;
+        int price = Mathf.Max(0, ItPrice(c)), coins = CoinHud.Coins; bool afford = coins >= price;
         _sheet = (RectTransform)Go("ShopSheet", _stubSafe).transform; Stretch(_sheet);
         var dim = Go("dim", _sheet, typeof(Image), typeof(Button)).GetComponent<Image>(); dim.color = new Color(0.02f, 0.03f, 0.06f, 0.78f);
         Stretch(dim.rectTransform, -400, -400, -400, -400);
@@ -206,24 +312,21 @@ public partial class LobbyV2
         float aw = Mathf.Min(500f, W * 0.42f);
         var art = Panel(win.transform, "Art", Hex(0x1d2333), 14); var ar = art.rectTransform;
         ar.anchorMin = new Vector2(0, 0); ar.anchorMax = new Vector2(0, 1); ar.pivot = new Vector2(0, 0.5f); ar.offsetMin = new Vector2(36, 36); ar.offsetMax = new Vector2(36 + aw, -36);
-        var sw = Go("swatch", art.transform, typeof(Image)).GetComponent<Image>(); sw.color = Skins.SWATCH[k]; sw.raycastTarget = false;
-        var swr = sw.rectTransform; swr.anchorMin = new Vector2(0, 0); swr.anchorMax = new Vector2(1, 0); swr.pivot = new Vector2(0.5f, 0); swr.offsetMin = new Vector2(16, 14); swr.offsetMax = new Vector2(-16, 22);
-        var fit = Go("fit", art.transform, typeof(AspectRatioFitter)); Stretch((RectTransform)fit.transform, 10, 22, 10, 60);
-        var arf = fit.GetComponent<AspectRatioFitter>(); arf.aspectMode = AspectRatioFitter.AspectMode.FitInParent; arf.aspectRatio = 270f / 220f;
-        var hero = Go("hero", fit.transform, typeof(RawImage)).GetComponent<RawImage>(); hero.raycastTarget = false; Stretch(hero.rectTransform);
-        hero.texture = Skins.Load(HeroSet + "_idle", k);
-        var tryT = T(art.transform, L("TRY-ON · ", "ПРИМЕРКА · ") + ProfilePanel.HERO_NAMES[Mathf.Max(0, CharacterRunner.PlayerChoice) % ProfilePanel.HERO_NAMES.Length].ToUpperInvariant(), 22, Mut, Bold, TextAnchor.MiddleCenter);
+        var stage = (RectTransform)Go("stage", art.transform).transform; Stretch(stage, 10, 8, 10, 60);
+        ItemArt(stage, c);
+        string who = Cat(c) == 3 ? "" : " · " + ProfilePanel.HERO_NAMES[Mathf.Max(0, CharacterRunner.PlayerChoice) % ProfilePanel.HERO_NAMES.Length].ToUpperInvariant();
+        var tryT = T(art.transform, L("TRY-ON", "ПРИМЕРКА") + who, 22, Mut, Bold, TextAnchor.MiddleCenter);
         var tr = tryT.rectTransform; tr.anchorMin = new Vector2(0, 1); tr.anchorMax = new Vector2(1, 1); tr.pivot = new Vector2(0.5f, 1); tr.offsetMin = new Vector2(0, -50); tr.offsetMax = new Vector2(0, -14);
 
         // right: name · kind · price · balance after / short · BUY · cancel
         float x0 = 36 + aw + 44, rwid = W - x0 - 40;
-        Text Line(string s, int size, Color c, Font f, float y, float h)
+        Text Line(string s, int size, Color col, Font f, float y, float h)
         {
-            var t = T(win.transform, s, size, c, f); Place(t.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(x0, -y), new Vector2(rwid, h));
+            var t = T(win.transform, s, size, col, f); Place(t.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(x0, -y), new Vector2(rwid, h));
             t.resizeTextForBestFit = true; t.resizeTextMaxSize = size; t.resizeTextMinSize = Mathf.Max(14, size / 2); t.horizontalOverflow = HorizontalWrapMode.Wrap; return t;
         }
-        Line(L("Outfit «", "Наряд «") + SkinName(k) + "»", 54, Txt, Heavy, 44, 70);
-        Line(L("Recolours your clothes · works on every hero", "Перекрашивает одежду · на всех героях"), 26, Mut, Semi, 118, 40);
+        Line(ItKindShort(c) + " «" + ItName(c) + "»", 54, Txt, Heavy, 44, 70);
+        Line(ItDesc(c), 26, Mut, Semi, 118, 60);
         var row = Panel(win.transform, "Price", Pan, 10); Place(row.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(x0, -190), new Vector2(rwid, 96));
         var pl = T(row.transform, L("Price", "Цена"), 32, Mut, Bold); Stretch(pl.rectTransform, 26, 0, 0, 0);
         var pv = T(row.transform, Num(price), 46, Txt, Heavy, TextAnchor.MiddleRight); Stretch(pv.rectTransform, 0, 0, 26, 0);
@@ -241,7 +344,7 @@ public partial class LobbyV2
         }
         var buy = Panel(win.transform, "Buy", afford ? Yel : In2, 18, afford); Place(buy.gameObject, new Vector2(0, 0), new Vector2(0, 0), new Vector2(x0, 150), new Vector2(rwid, 136));
         var bt = T(buy.transform, L("BUY", "КУПИТЬ"), 56, afford ? Ink : Mut, Heavy, TextAnchor.MiddleCenter); Stretch(bt.rectTransform);
-        if (afford) Click(buy.GetComponent<Button>(), () => Purchase(k));
+        if (afford) Click(buy.GetComponent<Button>(), () => Purchase(c));
         var cn = Panel(win.transform, "Cancel", Btn, 12, true); Place(cn.gameObject, new Vector2(0, 0), new Vector2(0, 0), new Vector2(x0, 36), new Vector2(rwid, 92));
         var ct = T(cn.transform, L("Cancel", "Отмена"), 32, Txt, Bold, TextAnchor.MiddleCenter); Stretch(ct.rectTransform);
         Click(cn.GetComponent<Button>(), CloseSheet);
@@ -255,16 +358,16 @@ public partial class LobbyV2
     }
     bool SheetBack() { if (_sheet == null) return false; Sfx.Play("click", 0.7f); CloseSheet(); return true; }
 
-    void Purchase(int k)
+    void Purchase(int c)
     {
         int before = CoinHud.Coins;
-        if (!Skins.Buy(k)) { Toast(L("Not enough coins", "Не хватает монет")); return; }
-        Skins.Selected = k;
+        if (!ItBuy(c)) { Toast(L("Not enough coins", "Не хватает монет")); return; }
+        ItWear(c);
         Sfx.Play("coin"); Sfx.Play("checkpoint", 0.7f);
         CloseSheet();
         OpenStubRaw("shop");
         ShopCoinAnim(before, CoinHud.Coins);
-        Toast(SkinName(k) + " · " + L("WORN ✓", "НАДЕТО ✓"));
+        Toast(ItName(c) + " · " + L("WORN ✓", "НАДЕТО ✓"));
     }
 
     // ── U40 daily gift ──────────────────────────────────────────────────────────────────────────

@@ -21,7 +21,7 @@ public class GhostFx : MonoBehaviour
 
     // head column of each hero's idle sprite (fraction of the sprite width, measured from the PNGs; the
     // idle frames are cropped tight, so the sprite's top edge is the top of the hair)
-    static readonly System.Collections.Generic.Dictionary<string, float> HEAD_X = new System.Collections.Generic.Dictionary<string, float>
+    public static readonly System.Collections.Generic.Dictionary<string, float> HEAD_X = new System.Collections.Generic.Dictionary<string, float>
     { { "hoodie", 0.50f }, { "flowers", 0.44f }, { "mechanic", 0.54f }, { "athlete", 0.49f }, { "courier", 0.57f } };
     const float PETAL_SIZE = 0.16f;
 
@@ -72,6 +72,7 @@ public class GhostFx : MonoBehaviour
         for (int i = 0; i < _cols.Length; i++) { _colOn[i] = _cols[i].enabled; if (!Physical) _cols[i].enabled = false; }
 
         BuildHalo();
+        ApplyHaloStyle();
         _halo.gameObject.SetActive(true);
         if (_aura == null)
         {
@@ -97,6 +98,18 @@ public class GhostFx : MonoBehaviour
         if (_halo != null) _halo.gameObject.SetActive(false);
         if (_aura != null) _aura.gameObject.SetActive(false);
         if (_loose != null) foreach (var l in _loose) if (l != null) l.gameObject.SetActive(false);
+    }
+
+    /// U36: the human's ghost wears the halo chosen in the shop (colour + petals / glowing dots); bots keep sakura
+    Color _petalC = PETAL; bool _dots;
+    void ApplyHaloStyle()
+    {
+        var rp = GetComponent<RacePlayer>();
+        var d = rp != null && rp.isHuman ? Cosmetics.Halo : Cosmetics.HALOS[0];
+        _petalC = new Color(d.a.r, d.a.g, d.a.b, 1f); _dots = d.style == 1;
+        var spr = _dots ? Cosmetics.Dot() : _petal;
+        foreach (var r in _ring) r.sprite = spr;
+        foreach (var l in _loose) l.GetComponent<SpriteRenderer>().sprite = spr;
     }
 
     void BuildHalo()
@@ -168,9 +181,11 @@ public class GhostFx : MonoBehaviour
             var pt = _ring[i].transform;
             pt.localPosition = new Vector3(Mathf.Cos(ang) * 0.30f, s * 0.09f, 0f);
             pt.localRotation = Quaternion.Euler(0f, 0f, ang * Mathf.Rad2Deg + 90f);
-            pt.localScale = Vector3.one * (PETAL_SIZE * (front ? 1.05f : 0.85f));
+            float pk = _dots ? 0.8f + 0.25f * Mathf.Sin(t * 5f + i * 1.7f) : 1f;
+            pt.localScale = Vector3.one * (PETAL_SIZE * (front ? 1.05f : 0.85f) * pk);
+            if (_dots) pt.localRotation = Quaternion.identity;
             _ring[i].sortingOrder = _sr.sortingOrder + (front ? 1 : -1);
-            var pc = PETAL; pc.a *= k * (front ? 1f : 0.8f); _ring[i].color = pc;
+            var pc = _petalC; pc.a *= k * (front ? 1f : 0.8f); _ring[i].color = pc;
         }
 
         // a few loose petals drift off as it rises
@@ -190,7 +205,7 @@ public class GhostFx : MonoBehaviour
             l.position += new Vector3(_looseV[i].x + Mathf.Sin(lt * 5f + i) * 0.3f, _looseV[i].y - lt * 0.6f, 0f) * Time.deltaTime;
             l.Rotate(0f, 0f, (i % 2 == 0 ? 180f : -160f) * Time.deltaTime);
             var lr = l.GetComponent<SpriteRenderer>();
-            var lc = PETAL; lc.a *= Mathf.Clamp01(1f - lt / 1.2f) * Mathf.Max(k, 0.3f); lr.color = lc;
+            var lc = _petalC; lc.a *= Mathf.Clamp01(1f - lt / 1.2f) * Mathf.Max(k, 0.3f); lr.color = lc;
         }
     }
 

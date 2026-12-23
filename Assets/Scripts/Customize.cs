@@ -23,6 +23,8 @@ public static class Customize
         new Item { id = "crown", ShortEn = "1 win", ShortRu = "1 победа",   en = "Crown",   ru = "Корона",   HintEn = "Win a match",    HintRu = "Выиграй матч",       Open = () => GameStats.Wins >= 1 },
         new Item { id = "petal", ShortEn = "50 pts", ShortRu = "50 очков",   en = "Petal",   ru = "Лепесток", HintEn = "Achievements: 50 points",  HintRu = "Достижения: 50 очков",  Open = () => PlayerPrefs.GetInt("frame_own_petal", 0) == 1 },
         new Item { id = "lantern", ShortEn = "500 pts", ShortRu = "500 очков", en = "Lantern", ru = "Фонарь",   HintEn = "Achievements: 500 points", HintRu = "Достижения: 500 очков", Open = () => PlayerPrefs.GetInt("frame_own_lantern", 0) == 1 },
+        new Item { id = "moon", ShortEn = "500 coins", ShortRu = "500 монет", en = "Moon", ru = "Луна", HintEn = "Shop: 500 coins", HintRu = "Магазин: 500 монет", Open = () => PlayerPrefs.GetInt("frame_own_moon", 0) == 1 },
+        new Item { id = "wave", ShortEn = "800 coins", ShortRu = "800 монет", en = "Wave", ru = "Волна", HintEn = "Shop: 800 coins", HintRu = "Магазин: 800 монет", Open = () => PlayerPrefs.GetInt("frame_own_wave", 0) == 1 },
     };
 
     public static readonly Item[] TITLES =
@@ -222,6 +224,34 @@ public static class Customize
                     if (Ellipse(x, y, cx, cy, 0f, 7f, 15.5f) <= 0f) o = Over(o, P(Amber), true);
                     if (Mathf.Abs(x - cx) < 9f && Mathf.Abs(y - (cy + 19f)) < 3.5f) o = Over(o, P(LobbyV2.Hex(0x2a0a04)), true);
                     if (Mathf.Abs(x - cx) < 9f && Mathf.Abs(y - (cy - 19f)) < 3.5f) o = Over(o, P(LobbyV2.Hex(0x2a0a04)), true);
+                }
+                break;
+            case "moon":   // silver band, crescent moon top-right, small stars
+                Band(-1f, 9f, LobbyV2.Hex(0x2b3550)); Band(1f, 6f, LobbyV2.Hex(0xc9d6ee));
+                {
+                    float mx = E - 2f, my = E - 2f;
+                    if (Circle(x, y, mx, my, 29f) <= 0f) o = Over(o, P(LobbyV2.Hex(0x1b2238)), true);
+                    if (Circle(x, y, mx, my, 25f) <= 0f && Circle(x, y, mx + 11f, my + 8f, 21f) > 0f) o = Over(o, P(LobbyV2.Hex(0xfff3c4)), true);
+                    Dot(-E + 18f, E + 4f, 4.5f, LobbyV2.Hex(0xfff3c4)); Dot(-E - 2f, -E + 30f, 3.5f, LobbyV2.Hex(0xc9d6ee));
+                    Dot(E + 3f, -E + 16f, 4f, LobbyV2.Hex(0xfff3c4)); Dot(-E + 46f, -E - 3f, 3f, LobbyV2.Hex(0xc9d6ee));
+                }
+                break;
+            case "wave":   // indigo band with a row of seigaiha-style arcs along the bottom edge + white foam dots
+                Band(-1f, 12f, LobbyV2.Hex(0x10224a)); Band(1f, 9f, LobbyV2.Hex(0x2f6fd0));
+                if (d > 1f && d < 9f)
+                {
+                    float u = (Mathf.Abs(y) > Mathf.Abs(x) ? x : y) + 300f;
+                    float ph = Mathf.Repeat(u, 16f) - 8f;
+                    float r = Mathf.Sqrt(ph * ph + (d - 1f) * (d - 1f));
+                    if (Mathf.Abs(r - 6.5f) < 1.1f) o = Over(o, P(LobbyV2.Hex(0xbfe0ff)), true);
+                }
+                foreach (var s in Corners)
+                {
+                    float cx = s.x * (E + 5f), cy = s.y * (E + 5f);
+                    if (Circle(x, y, cx, cy, 15f) <= 0f) o = Over(o, P(LobbyV2.Hex(0x10224a)), true);
+                    if (Circle(x, y, cx, cy, 12f) <= 0f) o = Over(o, P(LobbyV2.Hex(0x2f6fd0)), true);
+                    if (Mathf.Abs(Circle(x, y, cx, cy, 7f)) < 1.6f) o = Over(o, P(LobbyV2.Hex(0xffffff)), true);
+                    Dot(cx, cy, 2.5f, LobbyV2.Hex(0xffffff));
                 }
                 break;
             default:   // basic — the mockup's yellow square border

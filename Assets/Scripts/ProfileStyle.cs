@@ -62,21 +62,22 @@ public partial class ProfilePanel
         // frames
         Section(ct, RU ? "РАМКА" : "FRAME", new Vector2(RX, -330));
         string fcur = Customize.FrameId;
+        float FS = Customize.FRAMES.Length > 7 ? 124f : 152f, FT = FS > 130f ? 116f : 104f;   // 9 frames since U36 (shop Moon / Wave)
         for (int i = 0; i < Customize.FRAMES.Length; i++)
         {
             var it = Customize.FRAMES[i]; bool open = Customize.IsOpen(it), sel = it.id == fcur;
-            var tile = Tile(ct, new Vector2(RX + 62 + i * 152, -428), 116, sel, open, () =>
+            var tile = Tile(ct, new Vector2(RX + 62 + i * FS, -428), FT, sel, open, () =>
             {
                 if (open) { Customize.FrameId = it.id; _styleHint = ""; LobbyV2.Instance?.RefreshProfile(); }
                 else _styleHint = Customize.Name(it) + ": " + Customize.Hint(it);
                 Rebuild();
             });
-            var face = Customize.Avatar(tile, 88f, cur, it.id, "Face");
+            var face = Customize.Avatar(tile, FT - 28f, cur, it.id, "Face");
             face.anchorMin = face.anchorMax = new Vector2(0.5f, 0.5f); face.anchoredPosition = Vector2.zero;
             if (!open) foreach (var g in face.GetComponentsInChildren<Graphic>()) g.color = new Color(g.color.r * 0.4f, g.color.g * 0.4f, g.color.b * 0.4f, g.color.a);
             var cap = Label(ct, open ? Customize.Name(it) : Customize.Short(it), 19, open ? (sel ? LobbyV2.Yel : LobbyV2.Txt) : LobbyV2.Mut,
-                TextAnchor.MiddleCenter, new Vector2(RX + 62 + i * 152, -510), new Vector2(146, 28), TL);
-            while (cap.fontSize > 13 && cap.preferredWidth > 144f) cap.fontSize--;
+                TextAnchor.MiddleCenter, new Vector2(RX + 62 + i * FS, -510), new Vector2(FS - 6f, 28), TL);
+            while (cap.fontSize > 13 && cap.preferredWidth > FS - 8f) cap.fontSize--;
         }
 
         // titles
