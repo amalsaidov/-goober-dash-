@@ -121,8 +121,14 @@ public class RacePlayer : MonoBehaviour
         return true;
     }
 
+    /// BAG2 death-cause log: callers set Why right before Respawn(); ?deathlog=1 also shows it on screen for the human
+    [System.NonSerialized] public string Why;
+    static readonly bool _deathLog = (Application.absoluteURL ?? "").Contains("deathlog=1");
     public void Respawn()
     {
+        string why = string.IsNullOrEmpty(Why) ? "?" : Why; Why = null;
+        if (isHuman) Debug.Log($"[Death] cause={why} at ({transform.position.x:F1},{transform.position.y:F1})");
+        if (isHuman && _deathLog) UIManager.Instance?.ShowMessage("DEATH: " + why, new Color(1f, 0.5f, 0.4f), true);
         // E3 survival final: any death (lava, saw, spikes, falling out) knocks you out instead of respawning
         if (RaceManager.Instance != null && RaceManager.Instance.SurvivalKill(this)) return;
         if (isHuman) MatchLog.Fall();
@@ -139,6 +145,7 @@ public class RacePlayer : MonoBehaviour
     /// FIX1: boulder hit = back to the last checkpoint (like a fall) + a little upward shove; bots re-plan their route.
     public void KnockToCheckpoint()
     {
+        Why = "boulder";
         Respawn();
         if (!isActiveAndEnabled) return;
         if (TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = new Vector2(0f, 7f);

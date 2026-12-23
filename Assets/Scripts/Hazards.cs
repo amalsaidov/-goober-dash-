@@ -199,7 +199,7 @@ public class Crusher : MovingHazard
             if (p.x + Contraption.HALF_W - m < lo.x || p.x - Contraption.HALF_W + m > hi.x || p.y + Contraption.HALF_H - m < lo.y || p.y - Contraption.HALF_H + m > hi.y) continue;
             var rp = r.GetComponent<RacePlayer>(); if (rp == null || rp.hasFinished) continue;
             if (r.IsHuman || (Application.absoluteURL ?? "").Contains("botlog=1")) Debug.Log($"[Crusher] {r.name} crushed at ({p.x:F1},{p.y:F1})");
-            rp.Respawn();
+            rp.Why = "crusher"; rp.Respawn();
         }
     }
 

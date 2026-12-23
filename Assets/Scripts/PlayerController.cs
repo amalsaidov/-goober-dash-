@@ -282,7 +282,7 @@ public class PlayerController : MonoBehaviour
             else _peakY = Mathf.Max(_peakY, transform.position.y);
             if (!isGrounded) _lastWasSuper = _superAir;
         }
-        if (transform.position.y < -12f) Respawn();
+        if (transform.position.y < -12f) { if (TryGetComponent<RacePlayer>(out var why)) why.Why = "fell below y-12"; Respawn(); }
     }
     float _peakY, _takeoffY; bool _lastWasSuper;
 

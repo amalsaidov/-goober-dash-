@@ -163,7 +163,7 @@ public class BoulderChase : MonoBehaviour
         foreach (var p in alive)
         {
             if (p == null || !p.isActiveAndEnabled || p.hasFinished || rm.IsCaught(p)) continue;
-            float r = g != null ? g.Remaining((Vector2)p.transform.position + Vector2.down * 0.5f) : float.MaxValue;
+            float r = Rem(p, g);
             if (p.isHuman) { human = p; humRem = r; }
             if (r < float.MaxValue && r > tail) tail = r;
         }
@@ -184,10 +184,10 @@ public class BoulderChase : MonoBehaviour
             var p = alive[i];
             if (p == null || !p.isActiveAndEnabled || p.hasFinished || rm.IsCaught(p)) continue;
             Vector2 pp = p.transform.position;
-            float r = g != null ? g.Remaining(pp + Vector2.down * 0.5f) : float.MaxValue;
+            float r = Rem(p, g);
             bool crushed = (pp - c).sqrMagnitude < (R + 0.15f) * (R + 0.15f);
             // overtaken on the route: only when the stone is right there, or long past you (no catches from off-screen)
-            bool over = r < float.MaxValue && r > _T + 0.15f && ((pp - c).sqrMagnitude < (R + 5f) * (R + 5f) || r > _T + 2.5f);
+            bool over = r < float.MaxValue && r > _T + 0.15f && ((pp - c).sqrMagnitude < (R + 5f) * (R + 5f) || (r > _T + 2.5f && !Airborne(p)));   // ropes/ziplines/wind: only when it's right there
             if (_knocked.TryGetValue(p, out var kt))
             {   // behind the stone after a knock: free until ahead of it by 1 route-second
                 bool clear = (pp - c).sqrMagnitude > (R + 2.5f) * (R + 2.5f);
@@ -196,7 +196,11 @@ public class BoulderChase : MonoBehaviour
             }
             float b = _behind.TryGetValue(p, out var bb) ? bb : 0f;
             b = over || crushed ? b + dt : 0f; _behind[p] = b;
-            if (crushed || b > 0.2f) { _behind[p] = 0f; _knocked[p] = _t; Catch(p, pp); }
+            if (crushed || b > 0.2f)
+            {
+                if (p.isHuman || _log) Debug.Log($"[BoulderHit] {p.name} {(crushed ? "crushed" : "overtaken")} dist={Vector2.Distance(pp, c) - R:F1} rem={r:F1} T={_T:F1} air={_air.Contains(p)}");
+                _behind[p] = 0f; _knocked[p] = _t; Catch(p, pp);
+            }
             if (!isActiveAndEnabled) return;
         }
 
@@ -232,6 +236,37 @@ public class BoulderChase : MonoBehaviour
         }
         if (_au != null) _au.volume = Opts.Get("s_sfx") == 0 ? 0f : Opts.Pct("s_sfx") * (0.12f + 0.75f * near);
         Warn(cam, c, human, humRem);
+    }
+
+    /// BAG2 (Kris 01:34 «прыгаю и умираю в воздухе»): NavGraph.Remaining of an AIRBORNE point snaps to whatever surface
+    /// is nearest at that height (Nearest looks only 3 u down) — a high jump/double jump read as «far behind on the route»
+    /// and the «overtaken» rule hit you in mid-air from anywhere. Route progress now only updates while the feet are on a
+    /// surface; in the air the last grounded value is kept.
+    readonly Dictionary<RacePlayer, float> _remOf = new Dictionary<RacePlayer, float>();
+    readonly HashSet<RacePlayer> _air = new HashSet<RacePlayer>(), _spikeLogged = new HashSet<RacePlayer>();
+    readonly Dictionary<RacePlayer, float> _airT = new Dictionary<RacePlayer, float>();
+    /// long airtime (wall cling, rope, zipline, wind shaft) stops shielding from the «long past you» rule after this
+    bool Airborne(RacePlayer p) => _air.Contains(p) && _airT.TryGetValue(p, out var t0) && Time.time - t0 < 3f;
+    static readonly bool _log = (Application.absoluteURL ?? "").Contains("deathlog=1");
+    float Rem(RacePlayer p, NavGraph g)
+    {
+        if (g == null) return float.MaxValue;
+        Vector2 feet = (Vector2)p.transform.position + Vector2.down * 0.5f;
+        if (g.SurfaceAt(feet) != null)
+        {
+            _air.Remove(p);
+            float r = g.Remaining(feet);
+            if (r < float.MaxValue) _remOf[p] = r;
+            return r;
+        }
+        if (_air.Add(p)) _airT[p] = Time.time;
+        float keep = _remOf.TryGetValue(p, out var last) ? last : float.MaxValue;
+        if (_log && _ready && !_spikeLogged.Contains(p))
+        {   // review aid: how the old code would have read this mid-air point
+            float raw = g.Remaining(feet);
+            if (raw < float.MaxValue && raw > _T + 2.5f && keep <= _T + 2.5f) { _spikeLogged.Add(p); Debug.Log($"[BAG2] {p.name} mid-air spike raw={raw:F1} kept={keep:F1} T={_T:F1} (old code = hit)"); }
+        }
+        return keep;
     }
 
     void Catch(RacePlayer p, Vector2 pp)

@@ -864,7 +864,7 @@ public class RisingHazard : MonoBehaviour
             if (feet.y > area.yMax + 0.5f || !inX && feet.y > area.yMin + 4f) { _rising = false; _draining = true; }   // escaped
             else if (inX && feet.y < _level - 0.25f)
             {
-                _hp.Respawn(); _rising = false; _draining = true;
+                _hp.Why = "flood"; _hp.Respawn(); _rising = false; _draining = true;
                 CameraFollow.Instance?.Shake(0.2f, 0.2f);
             }
         }
