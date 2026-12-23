@@ -74,8 +74,101 @@ public static class WebGLBuild
             options = BuildOptions.None
         };
 
+        // U80: main build = DXT textures (desktop GPUs). A second pass with ASTC (phones/tablets: iOS Safari and most
+        // Android Chrome have no DXT, so the loader unpacked those blocks to RGBA32 on the CPU = 4-8x the GPU memory)
+        // only differs in the .data file -> copied in as webgl.astc.data.unityweb; index.html picks it by GL extension.
+        AstcOverrides(false);   // undo a crashed earlier ASTC pass, if any
+
         BuildReport report = BuildPipeline.BuildPlayer(opts);
-        Debug.Log("[WebGLBuild] result=" + report.summary.result + " totalSize=" + report.summary.totalSize + " out=" + OutDir);
-        EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 7);
+        Debug.Log("[WebGLBuild] dxt result=" + report.summary.result + " totalSize=" + report.summary.totalSize);
+        bool ok = report.summary.result == BuildResult.Succeeded;
+        string sumLine = "[WebGLBuild] result=" + report.summary.result + " totalSize=" + report.summary.totalSize + " out=" + OutDir;   // the report object dies with the next BuildPlayer
+
+        if (ok && System.Environment.GetEnvironmentVariable("SD_NO_ASTC") != "1")
+        {
+            string astcDir = OutDir + "_astc";
+            try
+            {
+                // (EditorUserBuildSettings.webGLBuildSubtarget is ignored by the Unity 6 build profile -> per-texture overrides)
+                AstcOverrides(true);
+                var o2 = opts; o2.locationPathName = astcDir;
+                BuildReport r2 = BuildPipeline.BuildPlayer(o2);
+                Debug.Log("[WebGLBuild] astc result=" + r2.summary.result + " totalSize=" + r2.summary.totalSize);
+                string src = astcDir + "/Build/webgl_astc.data.unityweb";
+                if (!System.IO.File.Exists(src)) src = astcDir + "/Build/" + System.IO.Path.GetFileName(astcDir) + ".data.unityweb";
+                string dst = OutDir + "/Build/webgl.astc.data.unityweb";
+                if (r2.summary.result == BuildResult.Succeeded && System.IO.File.Exists(src))
+                {
+                    System.IO.File.Copy(src, dst, true);
+                    string Md5(string f) { using (var m = System.Security.Cryptography.MD5.Create()) using (var st = System.IO.File.OpenRead(f)) return System.BitConverter.ToString(m.ComputeHash(st)); }
+                    bool same = Md5(OutDir + "/Build/webgl.wasm.unityweb") == Md5(astcDir + "/Build/" + System.IO.Path.GetFileName(astcDir) + ".wasm.unityweb");
+                    Debug.Log("[WebGLBuild] astc data copied: " + new System.IO.FileInfo(dst).Length + " bytes (dxt " +
+                              new System.IO.FileInfo(OutDir + "/Build/webgl.data.unityweb").Length + "), wasm identical=" + same);
+                    if (!same) { System.IO.File.Delete(dst); Debug.LogWarning("[WebGLBuild] wasm differs -> astc data dropped"); }
+                }
+                else Debug.LogWarning("[WebGLBuild] astc data missing: " + src);
+            }
+            catch (System.Exception e) { Debug.LogWarning("[WebGLBuild] astc pass: " + e.Message); }
+            finally
+            {
+                try { AstcOverrides(false); } catch (System.Exception e) { Debug.LogWarning("[WebGLBuild] astc revert: " + e.Message); }
+                try { System.IO.Directory.Delete(astcDir, true); } catch { }
+            }
+        }
+
+        Debug.Log(sumLine);
+        EditorApplication.Exit(ok ? 0 : 7);
+    }
+
+    const string AstcList = "Library/sd_astc_overrides.txt";
+
+    /// on: every block-compressed texture without its own WebGL override gets a temporary WebGL override to ASTC
+    /// (6x6 opaque / 4x4 with alpha; ASTC also packs the NPOT backgrounds DXT had to leave raw). Uncompressed folders
+    /// (SharpImport: heroes, UI, tiles) stay uncompressed. off: removes exactly the overrides listed in AstcList.
+    static void AstcOverrides(bool on)
+    {
+        var done = new System.Collections.Generic.List<string>();
+        AssetDatabase.StartAssetEditing();
+        try
+        {
+            if (on)
+            {
+                foreach (var g in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets" }))
+                {
+                    string p = AssetDatabase.GUIDToAssetPath(g);
+                    if (!(AssetImporter.GetAtPath(p) is TextureImporter ti)) continue;
+                    if (ti.textureCompression == TextureImporterCompression.Uncompressed) continue;
+                    var web = ti.GetPlatformTextureSettings("WebGL");
+                    if (web.overridden) continue;
+                    web.overridden = true;
+                    web.maxTextureSize = ti.maxTextureSize;
+                    web.textureCompression = ti.textureCompression;
+                    web.format = ti.DoesSourceTextureHaveAlpha() ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.ASTC_6x6;
+                    ti.SetPlatformTextureSettings(web);
+                    ti.SaveAndReimport();
+                    done.Add(p);
+                }
+                System.IO.File.WriteAllLines(AstcList, done);
+                Debug.Log("[WebGLBuild] astc overrides on: " + done.Count + " -> " + string.Join(", ", done));
+            }
+            else
+            {
+                if (!System.IO.File.Exists(AstcList)) return;
+                foreach (var p in System.IO.File.ReadAllLines(AstcList))
+                {
+                    if (!(AssetImporter.GetAtPath(p) is TextureImporter ti)) continue;
+                    var web = ti.GetPlatformTextureSettings("WebGL");
+                    if (!web.overridden) continue;
+                    web.overridden = false;
+                    web.format = TextureImporterFormat.Automatic;
+                    ti.SetPlatformTextureSettings(web);
+                    ti.SaveAndReimport();
+                    done.Add(p);
+                }
+                System.IO.File.Delete(AstcList);
+                Debug.Log("[WebGLBuild] astc overrides off: " + done.Count);
+            }
+        }
+        finally { AssetDatabase.StopAssetEditing(); AssetDatabase.Refresh(); }
     }
 }
