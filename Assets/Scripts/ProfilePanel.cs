@@ -8,7 +8,7 @@ using UnityEngine.UI;
 /// Tabs: OVERVIEW (front-idle hero on a plinth, nickname with edit, level + XP, title, 4 career tiles, top-3 heroes)
 /// and HISTORY (last matches from MatchLog). Career totals read the old ST_* records (GameStats) → nothing resets (U10).
 /// Built at runtime on GameCanvas; content is rebuilt on every open / tab switch / language change.
-public class ProfilePanel : MonoBehaviour
+public partial class ProfilePanel : MonoBehaviour
 {
     static ProfilePanel _inst;
     public static bool IsOpen => _inst != null && _inst.gameObject.activeSelf;
@@ -38,7 +38,7 @@ public class ProfilePanel : MonoBehaviour
         if (Has("achtoast")) AchToast.Show(Achievements.ALL[8], 2);   // U8 review: toast look
         Achievements.Check();   // U7: saves counters, toasts anything newly reached
         { var all = MatchLog.All(); if (all.Count > 0) { PlayerPrefs.SetString("u16_prof_seen", all[0].t.ToString()); PlayerPrefs.Save(); } }   // U16: clears the lobby dot
-        _inst._tab = tab; _inst._sheetE = null;
+        _inst._tab = tab; _inst._sheetE = null; _inst._styleOpen = Has("screen=style");
         _inst.gameObject.SetActive(true);
         _inst.transform.SetAsLastSibling();
         _inst.Rebuild();
@@ -201,6 +201,7 @@ public class ProfilePanel : MonoBehaviour
         _sheet = null; _sheetCard = null;
         if (_tab == 0) Overview(_fit); else if (_tab == 1) History(_fit); else if (_tab == 2) Stats(_fit); else Ach(_fit);
         if (_sheetE != null) { var keep = _sheetE; Details(keep, true); }   // language change keeps the sheet open
+        else if (_styleOpen) StyleSheet(true);   // U9: picking an item rebuilds behind the open style sheet
     }
     void PanelSkinSafe() { try { PanelSkin.Apply(gameObject); } catch { } }
 
@@ -227,25 +228,36 @@ public class ProfilePanel : MonoBehaviour
 
         // right column (x −220 … +700)
         const float X0 = -220f;
-        _nameT = Label(root, Nick, 60, Color.white, TextAnchor.MiddleLeft, new Vector2(X0 + 380, 270), new Vector2(760, 76));
+        // U9: framed avatar (tap → style sheet); name / level / XP / title move right of it
+        const float X1 = X0 + 200f;
+        {
+            var av = Customize.Avatar(root, 172f, Customize.Portrait, Customize.FrameId, "CzAvatar");
+            av.anchorMin = av.anchorMax = new Vector2(0.5f, 0.5f); av.anchoredPosition = new Vector2(X0 + 86f, 206f);
+            av.GetComponent<Image>().raycastTarget = true;
+            var ab = av.gameObject.AddComponent<Button>(); ab.transition = Selectable.Transition.None; ab.onClick.AddListener(() => { Sfx.Play("click"); OpenStyle(); });
+            av.gameObject.AddComponent<ButtonHover>();
+            var chip = Card(av, "StyleChip", new Vector2(0, -14), new Vector2(150, 40), LobbyV2.Yel, new Vector2(0.5f, 0f));
+            var ct = Label(chip.transform, RU ? "ОФОРМИТЬ" : "STYLE", 22, LobbyV2.Ink, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(150, 40)); ct.font = LobbyV2.HeavyI;
+        }
+        _nameT = Label(root, Nick, 60, Color.white, TextAnchor.MiddleLeft, new Vector2(X1 + 280, 270), new Vector2(560, 76));
         _nameT.font = LobbyV2.Heavy;
-        float nameW = Mathf.Min(_nameT.preferredWidth, 640f);
-        var edit = Btn(root, L("prof.edit"), false, new Vector2(X0 + nameW + 40 + 80, 270), new Vector2(160, 60), BeginEdit, null, 22);
+        float nameW = Mathf.Min(_nameT.preferredWidth, 420f);
+        var edit = Btn(root, L("prof.edit"), false, new Vector2(X1 + nameW + 40 + 80, 270), new Vector2(160, 60), BeginEdit, null, 22);
         edit.name = "Btn_EditName";
 
         // level badge + XP bar
         int lv = CoinHud.Level, xp = CoinHud.Xp, need = CoinHud.XpToNext(lv);
         var circTex = Resources.Load<Texture2D>("UI/circle_mask");
-        var badge = UI("LvBadge", root, typeof(Image)); Place(badge, new Vector2(0.5f, 0.5f), new Vector2(X0 + 36, 186), new Vector2(72, 72));
+        var badge = UI("LvBadge", root, typeof(Image)); Place(badge, new Vector2(0.5f, 0.5f), new Vector2(X1 + 36, 186), new Vector2(72, 72));
         var bim = badge.GetComponent<Image>(); bim.color = new Color(1f, 0.82f, 0.25f); bim.raycastTarget = false;
         if (circTex != null) bim.sprite = Sprite.Create(circTex, new Rect(0, 0, circTex.width, circTex.height), new Vector2(0.5f, 0.5f));
         var lt = Label(badge.transform, lv.ToString(), 36, new Color(0.12f, 0.06f, 0f), TextAnchor.MiddleCenter, Vector2.zero, new Vector2(72, 72)); lt.fontStyle = FontStyle.Bold;
-        Label(root, L("prof.level") + " " + lv, 26, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(X0 + 90 + 150, 206), new Vector2(300, 34));
-        var track = Card(root, "XpTrack", new Vector2(X0 + 90 + 280, 174), new Vector2(560, 20), new Color(1, 1, 1, 0.16f));
+        Label(root, L("prof.level") + " " + lv, 26, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(X1 + 90 + 150, 206), new Vector2(300, 34));
+        var track = Card(root, "XpTrack", new Vector2(X1 + 90 + 230, 174), new Vector2(460, 20), new Color(1, 1, 1, 0.16f));
         var fill = UI("XpFill", track.transform, typeof(Image)); var frt = RT(fill); frt.anchorMin = new Vector2(0, 0); frt.anchorMax = new Vector2(Mathf.Clamp01(xp / (float)need), 1); frt.offsetMin = frt.offsetMax = Vector2.zero;
         var fim = fill.GetComponent<Image>(); fim.color = LobbyV2.Yel; fim.raycastTarget = false;
-        Label(root, xp + " / " + need + " XP", 26, Color.white, TextAnchor.MiddleRight, new Vector2(X0 + 90 + 410, 206), new Vector2(300, 34));
-        Label(root, TitleLine(lv), 28, new Color(1f, 0.82f, 0.25f), TextAnchor.MiddleLeft, new Vector2(X0 + 90 + 280, 128), new Vector2(560, 36));
+        Label(root, xp + " / " + need + " XP", 26, Color.white, TextAnchor.MiddleRight, new Vector2(X1 + 90 + 310, 206), new Vector2(300, 34));
+        Label(root, Customize.Title, 28, new Color(1f, 0.82f, 0.25f), TextAnchor.MiddleLeft, new Vector2(X1 + 90 + 230, 128), new Vector2(460, 36));
 
         // 4 career tiles (old ST_* records → nothing resets, U10)
         int g = GameStats.Games, w = GameStats.Wins;
@@ -412,7 +424,7 @@ public class ProfilePanel : MonoBehaviour
 
     void CloseSheet()
     {
-        _sheetE = null;
+        _sheetE = null; _styleOpen = false;
         if (_sheet != null) Destroy(_sheet);
         _sheet = null; _sheetCard = null; _sheetFit = null;
     }

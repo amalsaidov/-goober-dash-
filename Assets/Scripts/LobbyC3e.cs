@@ -16,7 +16,7 @@ public partial class LobbyV2
     readonly Dictionary<string, Rect> _P = new Dictionary<string, Rect>(), _R = new Dictionary<string, Rect>(), _T = new Dictionary<string, Rect>();
     string _lang = "ru";
 
-    RawImage _ava; readonly RawImage[] _frAva = new RawImage[3];
+    RawImage _ava, _avaFrame; readonly RawImage[] _frAva = new RawImage[3];
     Text _name, _lvl, _coins, _gems, _frText, _evCap, _evPts, _psTitle, _psPts, _frBadgeT;
     RectTransform _lvlBox, _xpBox, _xpFill, _evFill, _psFill, _friends, _nav;
     readonly List<RectTransform> _tiles = new List<RectTransform>();
@@ -119,6 +119,7 @@ public partial class LobbyV2
         var prof = Piece(_safe, "prof", TL, true, () => ProfilePanel.Show());
         _ava = Go("ava", prof.transform, typeof(RawImage)).GetComponent<RawImage>(); _ava.raycastTarget = false;
         Sub(_ava.gameObject, prof.rectTransform, _P["prof"], _R["av"]);
+        _avaFrame = Customize.AddFrame(_ava.transform, "basic"); _avaFrame.gameObject.SetActive(false);   // U9: chosen frame over the mockup's yellow square
         _name = Val(prof, "prof", "nm", Heavy, 36, Txt, 290f);
         var lb = Panel(prof.transform, "Lvl", Yel, 6); _lvlBox = Sub(lb.gameObject, prof.rectTransform, _P["prof"], _R["lvbox"]);
         _lvl = T(lb.transform, "", 22, Ink, XBold, TextAnchor.MiddleCenter);
@@ -196,6 +197,7 @@ public partial class LobbyV2
         }
     }
 
+    internal void RefreshProfile() => Refresh();
     void PassMark() { PlayerPrefs.SetInt("pass_seen_lv", CoinHud.Level); PlayerPrefs.Save(); Refresh(); }
 
     // ── layout (width-dependent) ────────────────────────────────────────────────────────────────
@@ -217,7 +219,8 @@ public partial class LobbyV2
     {
         if (!_built || _name == null) return;
         Set(_name, (ProfilePanel.Nick ?? "Player").ToUpperInvariant());
-        _ava.texture = Ava(Mathf.Max(0, CharacterRunner.PlayerChoice));
+        _ava.texture = Customize.AvaTex();   // U9: chosen portrait (default = the hero you play)
+        { string fr = Customize.FrameId; _avaFrame.gameObject.SetActive(fr != "basic"); if (fr != "basic") _avaFrame.texture = Customize.FrameTex(fr); }
         int lv = CoinHud.Level, xp = CoinHud.Xp, need = Mathf.Max(1, CoinHud.XpToNext(lv));
         _lvl.text = L("LV ", "УР ") + lv;
         float bw = _lvl.preferredWidth + 20f; var lp = _lvlBox.anchoredPosition;

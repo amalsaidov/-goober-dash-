@@ -54,6 +54,7 @@ public class PodiumHud : MonoBehaviour
         string wn = w == null ? "" : w.isHuman ? (ru ? "ТЫ" : "YOU") : PlayerNameTag.NameOf(w.transform);
         Label(rrt, ru ? "ПОБЕДИТЕЛЬ!" : "WINNER!", 92, Gold, new Vector2(0, 410), new Vector2(1200, 120));
         Label(rrt, wn, 52, w != null && w.isHuman ? UIKit.Pink : Color.white, new Vector2(0, 325), new Vector2(1000, 70));
+        if (w != null && w.isHuman) { var wt = Label(rrt, Customize.Title, 28, Gold, new Vector2(0, 278), new Vector2(1000, 36)); }   // U9
 
         // podium: 2nd left, 1st centre (tallest), 3rd right
         int[] order = { 1, 0, 2 };
@@ -76,6 +77,11 @@ public class PodiumHud : MonoBehaviour
             Label(brt, (place + 1).ToString(), place == 0 ? 120 : 96, new Color(0.18f, 0.09f, 0.03f, 0.85f), new Vector2(0, h * 0.5f - 6f), new Vector2(240, 140), new Vector2(0.5f, 0f));
             string nm = p.isHuman ? (ru ? "ТЫ" : "YOU") : PlayerNameTag.NameOf(p.transform);
             Label(rrt, nm, 34, p.isHuman ? UIKit.Pink : UIKit.Cream, new Vector2(xs[k], baseY - 34f), new Vector2(300, 50));
+            if (p.isHuman)
+            {   // U9: your title under your name
+                var tt = Label(rrt, Customize.Title, 22, new Color(1f, 0.82f, 0.25f), new Vector2(xs[k], baseY - 66f), new Vector2(300, 30));
+                while (tt.fontSize > 14 && tt.preferredWidth > 290f) tt.fontSize--;
+            }
             {   // U11: tap the racer (name, step or hero) → mini card
                 var tap = new GameObject("Tap" + (place + 1), typeof(RectTransform), typeof(Image), typeof(Button));
                 var trt = (RectTransform)tap.transform; trt.SetParent(rrt, false);

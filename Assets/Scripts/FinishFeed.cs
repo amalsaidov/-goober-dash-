@@ -71,8 +71,15 @@ public class FinishFeed : MonoBehaviour
         ci.color = place == 1 ? Gold : place == 2 ? Silver : place == 3 ? Bronze : new Color(1, 1, 1, 0.18f);
         var pt = MakeText(cr, place + Suffix(place), 26, place <= 3 ? new Color(0.12f, 0.06f, 0.02f) : Color.white, TextAnchor.MiddleCenter);
         ((RectTransform)pt.transform).sizeDelta = new Vector2(52, 32);
+        float nx = 68f;
+        if (human)
+        {   // U9: your framed avatar in your row
+            var av = Customize.Avatar(rt, 34f, Customize.Portrait, Customize.FrameId, "Ava");
+            av.anchorMin = av.anchorMax = new Vector2(0, 0.5f); av.pivot = new Vector2(0, 0.5f); av.anchoredPosition = new Vector2(70, 0);
+            nx = 114f;
+        }
         var nt = MakeText(rt, name, 28, Color.white, TextAnchor.MiddleLeft);
-        var nr = (RectTransform)nt.transform; nr.anchorMin = nr.anchorMax = new Vector2(0, 0.5f); nr.pivot = new Vector2(0, 0.5f); nr.anchoredPosition = new Vector2(68, 0); nr.sizeDelta = new Vector2(180, 36);
+        var nr = (RectTransform)nt.transform; nr.anchorMin = nr.anchorMax = new Vector2(0, 0.5f); nr.pivot = new Vector2(0, 0.5f); nr.anchoredPosition = new Vector2(nx, 0); nr.sizeDelta = new Vector2(248 - nx, 36);
         var coin = MakeText(rt, "+" + FINISH_COINS, 24, Gold, TextAnchor.MiddleRight);
         var kr = (RectTransform)coin.transform; kr.anchorMin = kr.anchorMax = new Vector2(1, 0.5f); kr.pivot = new Vector2(1, 0.5f); kr.anchoredPosition = new Vector2(-12, 0); kr.sizeDelta = new Vector2(70, 32);
         _rows.Add((rt, 0f));

@@ -219,6 +219,7 @@ public class LobbyHud : MonoBehaviour
             case "history": ProfilePanel.Show(1); break;
             case "stats": ProfilePanel.Show(2); break;                                 // U6
             case "ach": ProfilePanel.Show(3); break;                                   // U8
+            case "style": ProfilePanel.Show(); break;                                  // U9 review shot (sheet opens)
             case "match": ProfilePanel.ShowMatchDemo(); break;                         // U5 review shot
             case "results": ui?.HideMainMenu(); ResultsPanel.ShowDemo(); break;
             case "path": ui?.HideMainMenu(); RoundPath.DemoStart(false); break;        // U21

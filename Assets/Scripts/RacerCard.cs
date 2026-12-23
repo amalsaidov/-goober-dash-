@@ -58,8 +58,9 @@ public class RacerCard : MonoBehaviour
         LobbyV2.Place(pf.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(34, 0), new Vector2(220, 220));
         var sets = CharacterRunner.SETS; string set = sets[Mathf.Abs(hero) % sets.Length];
         var av = LobbyV2.Go("ava", pf.transform, typeof(RawImage)).GetComponent<RawImage>(); av.raycastTarget = false;
-        av.texture = Resources.Load<Texture2D>("UI2/ava_" + set);
+        av.texture = human ? Customize.AvaTex() : Resources.Load<Texture2D>("UI2/ava_" + set);   // U9: your portrait + frame
         LobbyV2.Stretch(av.rectTransform, 10, 10, 10, 10);
+        if (human) Customize.AddFrame(av.transform, Customize.FrameId);
 
         // name + hero
         float x0 = 282f;
@@ -67,8 +68,9 @@ public class RacerCard : MonoBehaviour
         LobbyV2.Place(nm.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(x0, -34), new Vector2(390, 56));
         while (nm.fontSize > 26 && nm.preferredWidth > 390f) nm.fontSize--;
         string hn = ProfilePanel.HERO_NAMES[Mathf.Abs(hero) % ProfilePanel.HERO_NAMES.Length];
-        var ht = LobbyV2.T(card.transform, hn + (human ? (ru ? "  ·  ЭТО ТЫ" : "  ·  YOU") : ""), 28, human ? UIKit.Pink : LobbyV2.Yel, LobbyV2.HeavyI);
+        var ht = LobbyV2.T(card.transform, human ? Customize.Title : hn, 28, human ? UIKit.Pink : LobbyV2.Yel, LobbyV2.HeavyI);
         LobbyV2.Place(ht.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(x0, -90), new Vector2(390, 36));
+        while (ht.fontSize > 18 && ht.preferredWidth > 390f) ht.fontSize--;
 
         // three stats
         string[] cap = ru ? new[] { "УРОВЕНЬ", "ПОБЕД", "МАТЧЕЙ" } : new[] { "LEVEL", "WINS", "MATCHES" };
