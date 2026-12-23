@@ -178,14 +178,14 @@ public class CameraBackdrop : MonoBehaviour
     struct Deco { public Transform t, skirt; public float x, y, d; }
     readonly List<Deco> _decor = new List<Deco>();
     readonly List<GameObject> _pool = new List<GameObject>();
-    List<DecorData> _decorSrc; bool _decorBuilt; Color _tint = Color.white;
+    List<DecorData> _decorSrc; bool _decorBuilt; Color _tint = Color.white; float _decorBg = 1f;
 
     void SyncDecor()
     {
         var src = RuntimeLevelBuilder.CurrentDecor;
         Color tint = _sr != null ? _sr.color : Color.white;
-        if (_decorBuilt && src == _decorSrc && tint == _tint) return;
-        _decorBuilt = true; _decorSrc = src; _tint = tint;
+        if (_decorBuilt && src == _decorSrc && tint == _tint && _decorBg == AccessFx.BgMul) return;
+        _decorBuilt = true; _decorSrc = src; _tint = tint; _decorBg = AccessFx.BgMul;
         _decor.Clear();
         int used = 0;
         if (src != null)
@@ -209,7 +209,7 @@ public class CameraBackdrop : MonoBehaviour
                 int bucket = Mathf.Clamp(Mathf.RoundToInt((1f - d) * 4f), 0, 4);   // deeper = drawn first
                 var r = go.GetComponent<SpriteRenderer>();
                 r.sprite = s; r.sortingOrder = O_DECOR + bucket * 2;
-                float dim = Mathf.Clamp(0.9f - 0.4f * d, 0.45f, 0.85f) * ZoneDarkAt(dd.x, dd.y + 1f);
+                float dim = Mathf.Clamp(0.9f - 0.4f * d, 0.45f, 0.85f) * ZoneDarkAt(dd.x, dd.y + 1f) * AccessFx.BgMul;
                 r.color = new Color(dim * 0.96f * tint.r, dim * 0.96f * tint.g, dim * 1.04f * tint.b, 1f);
                 go.transform.localScale = new Vector3(sc, sc, 1f);
                 var skirt = go.transform.GetChild(0);
@@ -231,7 +231,7 @@ public class CameraBackdrop : MonoBehaviour
         LateUpdate();
     }
 
-    float _lastDark = -1f;
+    float _lastDark = -1f, _lastBg = 1f;
     void LateUpdate()
     {
         if (_cam == null) { _cam = Camera.main; if (_cam == null) return; }
@@ -316,6 +316,7 @@ public class CameraBackdrop : MonoBehaviour
 
         // zone mood (cave / mine darker) × map tint, only when it changes
         float dark = ZoneDarkAt(p.x, p.y - LIFT * 0.5f);
+        if (AccessFx.BgMul != _lastBg) { _lastBg = AccessFx.BgMul; _lastDark = -1f; }
         if (Mathf.Abs(dark - _lastDark) > 0.004f) { _lastDark = dark; ApplyDark(dark); }
     }
 
@@ -323,6 +324,7 @@ public class CameraBackdrop : MonoBehaviour
     {
         Color tint = _sr != null ? _sr.color : Color.white;
         if (Dawn) tint = Color.white;   // dawn colours come from its own sky / fog, not the map tint
+        float bg = AccessFx.BgMul; tint = new Color(tint.r * bg, tint.g * bg, tint.b * bg, tint.a);   // U44 high contrast: background -40 %
         Color C(float v, float a = 1f) => new Color(v * tint.r, v * tint.g, v * tint.b, a);
         Color W(Color c, float v, float a = 1f) => new Color(v * c.r, v * c.g, v * c.b, a);
         _skyR.color = C(k);

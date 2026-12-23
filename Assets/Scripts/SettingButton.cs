@@ -8,7 +8,8 @@ public class SettingButton : MonoBehaviour
     {
         Quality, CameraShake, PlayerTrails, RoundTime, ElimPerRound, Language, Theme, DebugOverlay,
         ButtonOpacity, Petals,  // appended (serialized as ints)
-        Sound, Music
+        Sound, Music,
+        ColorBlind, ColorBlindStrength, HighContrast   // U43 / U44
     }
 
     public SettingId setting;
@@ -54,6 +55,9 @@ public class SettingButton : MonoBehaviour
             case SettingId.DebugOverlay:  gs.debugOverlay  = valueIndex == 0;     break;
             case SettingId.ButtonOpacity: gs.buttonOpacity = valueIndex;          break;
             case SettingId.Petals:        gs.petals        = valueIndex;          break;
+            case SettingId.ColorBlind:    gs.colorBlind    = valueIndex;          break;
+            case SettingId.ColorBlindStrength: gs.cbStrength = valueIndex;        break;
+            case SettingId.HighContrast:  gs.highContrast  = valueIndex == 0;     break;
         }
 
         gs.Apply();
@@ -89,6 +93,9 @@ public class SettingButton : MonoBehaviour
             case SettingId.DebugOverlay:  sel = (valueIndex == 0) == gs.debugOverlay;       break;
             case SettingId.ButtonOpacity: sel = gs.buttonOpacity == valueIndex;              break;
             case SettingId.Petals:        sel = gs.petals == valueIndex;                     break;
+            case SettingId.ColorBlind:    sel = gs.colorBlind == valueIndex;                 break;
+            case SettingId.ColorBlindStrength: sel = gs.cbStrength == valueIndex;            break;
+            case SettingId.HighContrast:  sel = (valueIndex == 0) == gs.highContrast;       break;
         }
 
         ApplyVisual(sel);

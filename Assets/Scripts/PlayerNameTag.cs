@@ -98,6 +98,45 @@ public class PlayerNameTag : MonoBehaviour
         if (_tm != null && string.IsNullOrEmpty(_tm.text) && _target.name == "Player")
         { _tm.text = "YOU"; _tm.color = new Color(1f, 0.45f, 0.70f); }
         if (_shadow != null && _shadow.text != _tm.text) _shadow.text = _tm.text;
+        Plate();
+    }
+
+    // U44 high contrast: dark rounded plate under the nickname (readable over any background)
+    SpriteRenderer _plate;
+    static Sprite _plateSpr;
+    void Plate()
+    {
+        bool on = AccessFx.HighContrast && _mr != null && _mr.enabled && _tm != null && !string.IsNullOrEmpty(_tm.text);
+        if (!on) { if (_plate != null && _plate.enabled) _plate.enabled = false; return; }
+        if (_plate == null)
+        {
+            if (_plateSpr == null)
+            {
+                const int S = 32; var t = new Texture2D(S, S) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < S; y++) for (int x = 0; x < S; x++)
+                {   // rounded box, 8 px corner
+                    float dx = Mathf.Max(0f, Mathf.Abs(x + 0.5f - S / 2f) - (S / 2f - 8f)), dy = Mathf.Max(0f, Mathf.Abs(y + 0.5f - S / 2f) - (S / 2f - 8f));
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);   // distance from the inner box; the edge is at 8
+                    bool rim = d > 4.5f;   // light rim (~1.5 px on screen) so the plate also reads on the night sky
+                    var px = rim ? new Color(1f, 0.95f, 0.85f, 0.65f) : new Color(0.04f, 0.02f, 0.08f, 0.88f);
+                    px.a *= Mathf.Clamp01(8.5f - d);
+                    t.SetPixel(x, y, px);
+                }
+                t.Apply();
+                _plateSpr = Sprite.Create(t, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(10, 10, 10, 10));
+            }
+            var g = new GameObject("hcPlate"); g.transform.SetParent(transform, false);
+            _plate = g.AddComponent<SpriteRenderer>(); _plate.sprite = _plateSpr; _plate.drawMode = SpriteDrawMode.Sliced;
+            _plate.color = Color.white;
+            _plate.sortingLayerID = _mr.sortingLayerID; _plate.sortingOrder = _mr.sortingOrder - 2;
+        }
+        if (!_plate.enabled) _plate.enabled = true;
+        var bd = _mr.bounds;
+        Vector3 ls = transform.lossyScale; float sx = Mathf.Max(1e-4f, Mathf.Abs(ls.x)), sy = Mathf.Max(1e-4f, Mathf.Abs(ls.y));
+        _plate.transform.localScale = Vector3.one;
+        _plate.size = new Vector2((bd.size.x + 0.24f) / sx, (bd.size.y + 0.08f) / sy);
+        Vector3 c = transform.InverseTransformPoint(bd.center); c.z = 0.02f;
+        _plate.transform.localPosition = c;
     }
 
     // Rows for all tags at once (owner positions → stable, no jitter). Left to right, each tag takes the lowest row

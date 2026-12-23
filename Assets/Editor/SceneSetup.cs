@@ -1717,6 +1717,9 @@ public class SceneSetup : Editor
         pg = tabs.pages[4].transform; y = 0;
         KitSectionK(pg, "st.sec.vision", ref y);
         KitRowK(pg, "st.r.theme", "st.d.theme", new[]{"opt.standard","opt.bw"}, SettingButton.SettingId.Theme, ref y);
+        KitRowK(pg, "st.r.cb", "st.d.cb", new[]{"opt.off","opt.protan","opt.deutan","opt.tritan"}, SettingButton.SettingId.ColorBlind, ref y);
+        KitRowK(pg, "st.r.cbstr", "st.d.cbstr", new[]{"25%","50%","75%","100%"}, SettingButton.SettingId.ColorBlindStrength, ref y);
+        KitRowK(pg, "st.r.hc", "st.d.hc", onOff, SettingButton.SettingId.HighContrast, ref y);
 
         // 5 · PROFILE
         pg = tabs.pages[5].transform; y = 0;

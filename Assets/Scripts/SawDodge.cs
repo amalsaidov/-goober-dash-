@@ -294,6 +294,7 @@ public class FlyingSaw : MovingHazard
         AddBlade(b, size);
         s._blade = b; s._bsr = b.GetComponent<SpriteRenderer>(); s._col = b.GetComponent<Collider2D>();
         s._bsr.enabled = false; s._col.enabled = false;
+        AccessFx.Hazard(go);   // U44 outline
         _all.Add(s);
         return s;
     }

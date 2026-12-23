@@ -314,7 +314,7 @@ public static class RuntimeLevelBuilder
                 go.transform.localScale = new Vector3(b.w, b.w, 1f);
                 var ssr = go.AddComponent<SpriteRenderer>(); ssr.sprite = SawSprite; ssr.sortingOrder = 4;
                 var scc = go.AddComponent<CircleCollider2D>(); scc.isTrigger = true; scc.radius = 0.4f;   // a bit inside the teeth: fair
-                if (interactive) { go.AddComponent<KillZone>(); var sb = go.AddComponent<SawBlade>(); sb.distance = b.distance; sb.speed = b.speed > 0 ? b.speed : 2f; }
+                if (interactive) { go.AddComponent<KillZone>(); var sb = go.AddComponent<SawBlade>(); sb.distance = b.distance; sb.speed = b.speed > 0 ? b.speed : 2f; AccessFx.Hazard(go); }
                 break;
             case BlockType.Wind:
                 go = Trigger(parent, b, new Color(0.7f, 1f, 0.92f, interactive ? 0f : 0.25f));   // in-race: no flat box (read as a grey glitch pillar on iPhone) — the rising streaks show the updraft
@@ -439,7 +439,7 @@ public static class RuntimeLevelBuilder
                 pu.period = Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f;
                 pu.phase = b.distance >= 0f && b.distance < 30f ? b.distance : 0f;
                 pu.Init(b.Pos - (Vector3)(pu.dir * (len * 0.5f - Pusher.HOUSING * 0.5f)));
-                if (!interactive) pu.enabled = false;
+                if (!interactive) pu.enabled = false; else AccessFx.Hazard(go);
                 break;
             }
             case BlockType.Crusher:
@@ -454,7 +454,7 @@ public static class RuntimeLevelBuilder
                 cr.period = Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f;
                 cr.phase = b.distance >= 0f && b.distance < 30f ? b.distance : 0f;
                 cr.Init(b.Pos - (Vector3)(cr.dir * (len * 0.5f - Crusher.HOUSING * 0.5f)));
-                if (!interactive) cr.enabled = false;
+                if (!interactive) cr.enabled = false; else AccessFx.Hazard(go);
                 break;
             }
             case BlockType.SawArm:
@@ -466,7 +466,7 @@ public static class RuntimeLevelBuilder
                 sa.omega = Mathf.Abs(b.speed) > 0.2f ? b.speed : 1.6f;
                 sa.blades = b.distance >= 1f && b.distance <= 3.5f ? Mathf.RoundToInt(b.distance) : 2;
                 sa.Init();
-                if (!interactive) { sa.enabled = false; foreach (var k in go.GetComponentsInChildren<KillZone>()) k.enabled = false; }
+                if (!interactive) { sa.enabled = false; foreach (var k in go.GetComponentsInChildren<KillZone>()) k.enabled = false; } else AccessFx.Hazard(go);
                 break;
             }
             case BlockType.SawRail:
@@ -481,7 +481,7 @@ public static class RuntimeLevelBuilder
                 sr2.period = Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f;
                 sr2.phase = b.distance >= 0f && b.distance < 30f ? b.distance : 0f;
                 sr2.Init();
-                if (!interactive) { sr2.enabled = false; foreach (var k in go.GetComponentsInChildren<KillZone>()) k.enabled = false; }
+                if (!interactive) { sr2.enabled = false; foreach (var k in go.GetComponentsInChildren<KillZone>()) k.enabled = false; } else AccessFx.Hazard(go);
                 break;
             }
             case BlockType.Finish:
@@ -613,6 +613,7 @@ public static class RuntimeLevelBuilder
         sr.sprite = _spike; sr.drawMode = SpriteDrawMode.Tiled; sr.size = new Vector2(Mathf.Max(0.5f, Mathf.Round(b.w * 2f) / 2f), SH);
         sr.flipY = ceiling;
         sr.sortingOrder = 5;
+        AccessFx.Hazard(go);   // U44 outline
     }
 
     static GameObject Trigger(Transform parent, BlockData b, Color c)

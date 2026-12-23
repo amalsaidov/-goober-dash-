@@ -18,6 +18,9 @@ public class GameSettings : MonoBehaviour
     public int  elimPerRound  = 1;   // 0=1    1=2    2=3
     public int  buttonOpacity = 1;   // touch buttons: 0=Low 1=Med 2=High
     public int  petals        = 1;   // sakura petals: 0=Off 1=Light 2=Full
+    public int  colorBlind    = 0;   // U43: 0=Off 1=Protan 2=Deutan 3=Tritan
+    public int  cbStrength    = 3;   // U43: 25/50/75/100 %
+    public bool highContrast  = false; // U44
 
     public static readonly float[] RoundTimes  = { 45f, 60f, 75f };
     public static readonly int[]   ElimCounts  = { 1, 2, 3 };
@@ -49,6 +52,9 @@ public class GameSettings : MonoBehaviour
         worldTheme    = PlayerPrefs.GetInt  ("GS_theme",    0);
         buttonOpacity = Mathf.Clamp(PlayerPrefs.GetInt("GS_btnOpacity", 1), 0, 2);
         petals        = Mathf.Clamp(PlayerPrefs.GetInt("GS_petals", 1), 0, 2);
+        colorBlind    = Mathf.Clamp(PlayerPrefs.GetInt("GS_cb", 0), 0, 3);
+        cbStrength    = Mathf.Clamp(PlayerPrefs.GetInt("GS_cbStr", 3), 0, 3);
+        highContrast  = PlayerPrefs.GetInt("GS_hc", 0) == 1;
     }
 
     public void Apply()
@@ -65,6 +71,7 @@ public class GameSettings : MonoBehaviour
         if (dbg != null) dbg.SetEnabledBySettings(debugOverlay && UrlFlagGate.Allowed("debug=1"));   // U41: testers only
 
         WorldThemeManager.Instance?.Apply(worldTheme);
+        AccessFx.Apply(colorBlind, cbStrength, highContrast);
 
         TouchControlsOverlay.Instance?.SetOpacity(new[] { 0.45f, 0.82f, 1f }[Mathf.Clamp(buttonOpacity, 0, 2)]);
         foreach (var sp in Object.FindObjectsByType<SakuraPetals>(FindObjectsSortMode.None))
@@ -82,7 +89,7 @@ public class GameSettings : MonoBehaviour
     public void ResetDefaults()
     {
         qualityLevel = 2; worldTheme = 0; cameraShake = true; playerTrails = true; debugOverlay = false;
-        roundTimeIdx = 2; elimPerRound = 1; buttonOpacity = 1; petals = 1;
+        roundTimeIdx = 2; elimPerRound = 1; buttonOpacity = 1; petals = 1; colorBlind = 0; cbStrength = 3; highContrast = false;
         Apply(); Save();
     }
 
@@ -97,6 +104,9 @@ public class GameSettings : MonoBehaviour
         PlayerPrefs.SetInt("GS_theme",    worldTheme);
         PlayerPrefs.SetInt("GS_btnOpacity", buttonOpacity);
         PlayerPrefs.SetInt("GS_petals",     petals);
+        PlayerPrefs.SetInt("GS_cb",         colorBlind);
+        PlayerPrefs.SetInt("GS_cbStr",      cbStrength);
+        PlayerPrefs.SetInt("GS_hc",         highContrast ? 1 : 0);
         PlayerPrefs.Save();
     }
 }

@@ -395,7 +395,7 @@ public class UIManager : MonoBehaviour
                  : final ? (L != null ? L.Get("hud.final.rule") : "FINAL \u00b7 first wins")
                          : string.Format(L != null ? L.Get("hud.qualified.fmt") : "{0} / {1} QUALIFIED", Mathf.Min(done, keep), keep);
         bool full = !final && done >= keep;
-        t.color = full ? new Color(0.45f, 0.95f, 0.5f) : final ? new Color(1f, 0.85f, 0.25f) : new Color(0.96f, 0.92f, 0.79f);
+        t.color = AccessFx.Ui(full ? new Color(0.45f, 0.95f, 0.5f) : final ? new Color(1f, 0.85f, 0.25f) : new Color(0.96f, 0.92f, 0.79f));
         if (s == _qualLast) return;
         bool pulse = _qualLast != null && done > 0;
         _qualLast = s; t.text = s;
@@ -516,10 +516,10 @@ public class UIManager : MonoBehaviour
         positionText.supportRichText = true;
         positionText.text = pos + suf + " / " + total;
         bool outOfCut = keep < total && pos > keep;
-        positionText.color = outOfCut ? new Color(1f, 0.32f, 0.32f) :
+        positionText.color = AccessFx.Ui(outOfCut ? new Color(1f, 0.32f, 0.32f) :
                              pos == 1 ? new Color(1f, 0.85f, 0.1f) :
                              pos == 2 ? new Color(0.8f, 0.8f, 0.8f) :
-                             pos == 3 ? new Color(0.95f, 0.6f, 0.3f) : new Color(0.55f, 0.95f, 0.6f);
+                             pos == 3 ? new Color(0.95f, 0.6f, 0.3f) : new Color(0.55f, 0.95f, 0.6f));
         if (up) StartCoroutine(PunchPos());
     }
     int _lastKeep = -1;

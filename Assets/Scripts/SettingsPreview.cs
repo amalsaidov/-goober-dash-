@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Rendering.Universal;
 
 /// U42 — live preview pane in Settings (+ U41 responsive layout).
 /// A tiny looping scene (your hero + a bot running on a treadmill strip with spikes, a saw and a coin) is built far
@@ -19,7 +20,7 @@ public class SettingsPreview : MonoBehaviour
     const float SPEED = 3.0f, SPAN = 9f, HERO_X = -0.6f, BOT_X = -2.5f, JUMP_T = 0.62f, JUMP_H = 1.55f;
 
     RectTransform _panel, _content, _pane, _imgRt, _chipRt, _youRt;
-    RawImage _img; Text _title, _live, _hint, _chip, _you;
+    RawImage _img; Text _title, _live, _hint, _chip, _you; Image _chipBg, _youPlate;
     Image[] _btns = new Image[4]; RawImage[] _btnIc = new RawImage[4]; RectTransform[] _btnRt = new RectTransform[4];
     int _mode = -1; float _lastW = -1f, _lastH = -1f;
 
@@ -112,13 +113,15 @@ public class SettingsPreview : MonoBehaviour
         _imgRt.anchorMin = _imgRt.anchorMax = _imgRt.pivot = new Vector2(0.5f, 1f);
         // qualify chip (top-left of the picture)
         var chip = new GameObject("Chip", typeof(RectTransform), typeof(Image)); chip.transform.SetParent(ig.transform, false);
-        UIKit.Rounded(chip.GetComponent<Image>(), new Color(0.13f, 0.62f, 0.36f, 0.95f)).raycastTarget = false;
+        _chipBg = UIKit.Rounded(chip.GetComponent<Image>(), new Color(0.13f, 0.62f, 0.36f, 0.95f)); _chipBg.raycastTarget = false;
         _chipRt = (RectTransform)chip.transform; _chipRt.anchorMin = _chipRt.anchorMax = _chipRt.pivot = new Vector2(0, 1);
         _chip = Txt(chip.transform, "", 22, Color.white, TextAnchor.MiddleCenter);
         var crt = _chip.rectTransform; crt.anchorMin = Vector2.zero; crt.anchorMax = Vector2.one; crt.offsetMin = crt.offsetMax = Vector2.zero;
         var csh = _chip.gameObject.AddComponent<Shadow>(); csh.effectColor = new Color(0, 0, 0, 0.6f); csh.effectDistance = new Vector2(1, -2);
 
-        // name tag over your hero
+        // name tag over your hero (+ U44 dark plate behind it in high contrast)
+        var plate = new GameObject("YouPlate", typeof(RectTransform), typeof(Image)); plate.transform.SetParent(ig.transform, false);
+        _youPlate = UIKit.Rounded(plate.GetComponent<Image>(), new Color(0.05f, 0.03f, 0.09f, 0.82f)); _youPlate.raycastTarget = false;
         _you = Txt(ig.transform, "", 20, Color.white, TextAnchor.MiddleCenter);
         _youRt = _you.rectTransform; _youRt.anchorMin = _youRt.anchorMax = new Vector2(0, 0); _youRt.pivot = new Vector2(0.5f, 0f); _youRt.sizeDelta = new Vector2(200, 28);
         var yol = _you.gameObject.AddComponent<Outline>(); yol.effectColor = UIKit.Ink; yol.effectDistance = new Vector2(2, -2);
@@ -237,6 +240,7 @@ public class SettingsPreview : MonoBehaviour
         saw.name = "blade";
         _coin = new GameObject("Coin").transform; _coin.SetParent(w, false);
         _coinSr = Spr(_coin, "c", SakuraCoin.CoinSprite, Color.white, Vector3.zero, Vector3.one * 0.62f, 6, false);
+        AccessFx.Hazard(_spikes.gameObject); AccessFx.Hazard(saw.gameObject);   // U44 outlines
 
         // petals
         for (int i = 0; i < 18; i++)
@@ -356,6 +360,12 @@ public class SettingsPreview : MonoBehaviour
         // name tag over the hero, in picture space
         Vector3 vp = _cam.WorldToViewportPoint(_hero.t.position + new Vector3(0, 2.05f, 0));
         _youRt.anchoredPosition = new Vector2(vp.x * _imgRt.rect.width, vp.y * _imgRt.rect.height);
+        if (_youPlate.enabled)
+        {
+            var prt = _youPlate.rectTransform; prt.anchorMin = prt.anchorMax = Vector2.zero; prt.pivot = new Vector2(0.5f, 0f);
+            prt.sizeDelta = new Vector2(_you.preferredWidth + 18f, _you.fontSize + 8f);
+            prt.anchoredPosition = _youRt.anchoredPosition + new Vector2(0, (_youRt.sizeDelta.y - _you.fontSize - 8f) * 0.5f);
+        }
     }
 
     void StepRunner(Runner r, float spx, float sawx, float dt)
@@ -397,6 +407,7 @@ public class SettingsPreview : MonoBehaviour
         int lang = LocalizationManager.Instance != null ? (int)LocalizationManager.Instance.Current : 0;
         int hero = Mathf.Max(0, CharacterRunner.PlayerChoice), skin = Skins.Selected;
         int h = theme | q << 2 | pet << 5 | op << 7 | col << 9 | lang << 14 | hero << 15 | skin << 19 | _mode << 26;
+        h = h * 31 + AccessFx.Mode * 8 + Mathf.RoundToInt(AccessFx.Strength * 4f) + (AccessFx.HighContrast ? 100 : 0);
         if (h == _hash) return;
         _hash = h;
 
@@ -416,7 +427,15 @@ public class SettingsPreview : MonoBehaviour
             if (bw) { float g = c.r * 0.299f + c.g * 0.587f + c.b * 0.114f; sr.color = new Color(g, g, g, c.a); }
             else sr.color = c;
         }
-        _cam.backgroundColor = bw ? Color.black : new Color(0.10f, 0.06f, 0.20f);
+        float bgm = AccessFx.BgMul;   // U44: background layers −40 %
+        _cam.backgroundColor = bw ? Color.black : new Color(0.10f * bgm, 0.06f * bgm, 0.20f * bgm);
+        foreach (var (sr, c) in _tinted)
+            if (sr != null && sr.sortingOrder <= -97) { var k = sr.color; sr.color = new Color(k.r * bgm, k.g * bgm, k.b * bgm, k.a); }
+        // U43: colour filter runs as post-processing on this camera too; UI chip colours get the same matrix
+        var ucd = _cam.GetUniversalAdditionalCameraData();
+        if (ucd != null) ucd.renderPostProcessing = AccessFx.Mode != 0;
+        _chipBg.color = AccessFx.Ui(new Color(0.13f, 0.62f, 0.36f, 0.95f));
+        _youPlate.enabled = AccessFx.HighContrast;
 
         // petals Off / Light / Full
         int np = pet == 0 ? 0 : (pet == 1 ? 7 : 18);
