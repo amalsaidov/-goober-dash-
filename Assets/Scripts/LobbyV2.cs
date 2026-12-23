@@ -10,7 +10,7 @@ using UnityEngine.UI;
 /// dynamic fonts (glyphs rasterised at the real screen size → crisp at any scale, Cyrillic included), 128 px icons with
 /// mipmaps, everything anchored inside Screen.safeArea; the canvas scaler (1920x1080, AspectFit) does the rest.
 /// The old lobby pieces (MM_*/LH_*) stay alive but hidden, so their logic keeps working. ?lobby=old shows the old one.
-public class LobbyV2 : MonoBehaviour
+public partial class LobbyV2 : MonoBehaviour
 {
     static readonly Color Yel = Hex(0xffd23a), Ink = Hex(0x10131a), Txt = Hex(0xf3f5f9), Mut = Hex(0xa3abbd),
         Pan = Hex(0x141924, 0.97f), Btn = Hex(0x1b2130, 0.97f), In2 = Hex(0x242b3c), Dark = Hex(0x0b0e15, 0.9f), Gem = Hex(0x7fd8ff);
@@ -131,7 +131,7 @@ public class LobbyV2 : MonoBehaviour
 
     void Awake() { Instance = this; }
     void OnEnable() { LocalizationManager.OnLanguageChanged += Rebuild; _poll = 0f; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(true); }
-    void OnDisable() { LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); }
+    void OnDisable() { CloseModes(); LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); }
 
     /// D2: the live festival-street scene sits right above the static menu backdrop (below the scrim and every panel).
     /// ?scene=0 keeps the old static hero over the shrine picture.
@@ -144,7 +144,7 @@ public class LobbyV2 : MonoBehaviour
         sc.gameObject.SetActive(gameObject.activeInHierarchy);
     }
     void Start() { Build(); }
-    void Rebuild() { if (_root != null) Destroy(_root.gameObject); _root = null; _lastW = -1f; Build(); }
+    void Rebuild() { CloseModes(); if (_modes != null) Destroy(_modes.gameObject); _modes = null; if (_root != null) Destroy(_root.gameObject); _root = null; _lastW = -1f; Build(); }
 
     void LateUpdate()
     {
@@ -161,6 +161,7 @@ public class LobbyV2 : MonoBehaviour
         float w = _safe.rect.width;
         if (Mathf.Abs(w - _lastW) > 0.5f) { _lastW = w; Layout(); }
         if ((_poll -= Time.unscaledDeltaTime) <= 0f) { _poll = 0.5f; Refresh(); }
+        ModesAnim();
         if (_toast != null)
         {
             float a = Time.unscaledTime - _toastT0;
@@ -324,7 +325,7 @@ public class LobbyV2 : MonoBehaviour
             var tb = Panel(w.transform, "Tab" + i, Dark, 6, true);
             Place(tb.gameObject, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20 - (ModeIc.Length - 1 - i) * 64, -18), new Vector2(58, 48));
             var ic = Icon(tb.transform, ModeIc[i], 26, Mut);
-            Click(tb.GetComponent<Button>(), () => { if (k == 1) { Toast(ModeName(1)); return; } Soon(ModeName(k)); });
+            Click(tb.GetComponent<Button>(), () => OpenModes(k));   // D3: a tab opens mode select on that mode
             _tabs.Add(tb); _tabIc.Add(ic);
         }
         _modeTitle = T(w.transform, ModeName(1).ToUpperInvariant(), 50, Txt, Heavy);
@@ -334,7 +335,7 @@ public class LobbyV2 : MonoBehaviour
         _chPlayers = MetaChip("users", false); MetaChip("clock", false).text = L("~10 min", "~10 мин"); _chRounds = MetaChip("flag", false); _chMap = MetaChip("map", true);
         var play = Panel(w.transform, "Play", Yel, 24, true);
         var pr = (RectTransform)play.transform; pr.anchorMin = Vector2.zero; pr.anchorMax = new Vector2(1, 0); pr.pivot = new Vector2(0.5f, 0); pr.offsetMin = new Vector2(14, 14); pr.offsetMax = new Vector2(-14, 146);
-        Click(play.GetComponent<Button>(), () => MainMenuManager.Instance?.OnPlay());
+        Click(play.GetComponent<Button>(), () => OpenModes());   // D3: PLAY → mode select → FIND MATCH (same spot)
         var pi = Icon(play.transform, "play", 56, Ink); var pt = T(play.transform, L("PLAY", "ИГРАТЬ"), 86, Ink, Heavy);
         float tw = pt.preferredWidth, total = 56 + 22 + tw;
         Place(pi.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(-total / 2f, 0), new Vector2(56, 56));
@@ -344,7 +345,7 @@ public class LobbyV2 : MonoBehaviour
     Text MetaChip(string icon, bool button)
     {
         var c = Panel(_chipRow, "c_" + icon, Dark, 6, button); Place(c.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Vector2.zero, new Vector2(100, 44));
-        if (button) Click(c.GetComponent<Button>(), () => MapSelectPanel.Show());
+        if (button) Click(c.GetComponent<Button>(), () => OpenModes());   // D3: the map comes from the rotation (old map pick off the main path)
         var i = Icon(c.transform, icon, 22, Yel); Place(i.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(12, 0), new Vector2(22, 22));
         var t = T(c.transform, "", 21, Txt, Bold); Place(t.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(42, 1), new Vector2(200, 30));
         return t;
@@ -431,7 +432,7 @@ public class LobbyV2 : MonoBehaviour
         ((RectTransform)_frText.transform).anchoredPosition = new Vector2(x, 0);
         float w = showText ? full : compact;
         _friends.sizeDelta = new Vector2(w, 88);
-        _friends.gameObject.SetActive(560f + w <= maxRight);
+        if (!ModesOpen) _friends.gameObject.SetActive(560f + w <= maxRight);
     }
 
     // ── data ────────────────────────────────────────────────────────────────────────────────────

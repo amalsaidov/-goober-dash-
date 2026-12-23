@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// D3 (Kris 23.12 14:53, mockup M1 / wireframe 06): the mode-select screen after PLAY. It lives on the lobby itself, so the
+/// live festival scene keeps running behind it: the lobby chrome (profile, banners, mode widget, nav) slides away, the
+/// currencies/mail/settings stay. Left: six modes as rows, the selected one expands into a card (art, rules, chips).
+/// Right: party slots, the rotation card (the map is given by the rotation, not picked) and FIND MATCH in the same spot as
+/// PLAY (two taps = quick start). Only Elimination is playable today; the rest show a lock ("soon" / level).
+/// Esc / phone Back closes it (MenuBack), Enter = FIND MATCH. ?screen=modes opens it.
+public partial class LobbyV2
+{
+    public static bool ModesOpen => Instance != null && Instance._modes != null && Instance._modes.gameObject.activeInHierarchy;
+
+    RectTransform _modes, _modeList, _findBtn; Text _findT, _partyT; Image _findImg; RawImage _findIc;
+    readonly List<RectTransform> _rows = new List<RectTransform>();
+    readonly List<GameObject> _hiddenForModes = new List<GameObject>();
+    int _modeSel = 1; float _modesT0;
+
+    // order on screen: quick, elimination, ranked, friends, training, event
+    static readonly string[] MIc = { "bolt", "crown", "trophy", "friends", "target", "party" };
+    static readonly string[] MArt = { "zone_sakura", "sunset_town", "night_town", "lobby_terrace", "zone_grotto", "zone_crimson" };
+    const int RankedLevel = 10;
+
+    static string MName(int i) => i == 5 ? L("Event: King of the hill", "Событие: Царь горы") : ModeName(i);
+    static string MMeta(int i)
+    {
+        switch (i)
+        {
+            case 0: return L("1 round · 8 players · ~2 min", "1 раунд · 8 игроков · ~2 мин");
+            case 2: return L("League points · from level " + RankedLevel, "Очки лиги · с " + RankedLevel + " уровня");
+            case 3: return L("Private match by code", "Свой матч по коду");
+            case 4: return L("Bots, no score", "Боты, без очков");
+            case 5: return EventLeft();
+            default: return "32 → 16 → 8 → 4 → 1";
+        }
+    }
+    static string MDesc(int i)
+    {
+        switch (i)
+        {
+            case 0: return L("One short race on a random map.\nWarm-up before the big one.", "Один короткий забег на случайной карте.\nРазминка перед большим.");
+            case 2: return L("Same rounds, but every place counts\nfor your league. Unlocks at level " + RankedLevel + ".", "Те же раунды, но каждое место —\nочки лиги. Откроется на " + RankedLevel + " уровне.");
+            case 3: return L("Make a room, share the code,\nrace only with your friends.", "Создай комнату, дай код друзьям\nи гоняй только своей компанией.");
+            case 4: return L("Run any map at your own pace.\nNo places, no pressure.", "Любая карта в своём темпе.\nБез мест и без спешки.");
+            case 5: return L("Stay on top of the hill the longest.\nA weekend event.", "Продержись на вершине дольше всех.\nСобытие выходных.");
+            default: return L("The slowest drop out after every round.\nOnly one will remain.", "После каждого раунда отсеиваются последние.\nОстанется один.");
+        }
+    }
+    static string EventLeft()
+    {
+        var now = DateTime.Now; int dow = ((int)now.DayOfWeek + 6) % 7; var end = now.Date.AddDays(7 - dow); var left = end - now;
+        return L("Starts in ", "Начнётся через ") + left.Days + L(" d ", " д ") + left.Hours + L(" h", " ч");
+    }
+    /// null = playable; otherwise the lock text
+    static string MLock(int i)
+    {
+        if (i == 1) return null;
+        if (i == 2 && CoinHud.Level < RankedLevel) return L("LV ", "УР ") + RankedLevel;
+        return L("SOON", "СКОРО");
+    }
+
+    // ── open / close ────────────────────────────────────────────────────────────────────────────
+    /// PLAY in the lobby widget, Enter on the lobby, a mode tab or the map chip: open mode select (sel = mode to show).
+    public void OpenModes(int sel = -1)
+    {
+        if (!_built) return;
+        if (sel >= 0) _modeSel = sel;
+        if (_modes == null) BuildModes();
+        if (!_modes.gameObject.activeSelf)
+        {
+            _hiddenForModes.Clear();
+            for (int i = 0; i < _safe.childCount; i++)
+            {
+                var c = _safe.GetChild(i).gameObject;
+                if (c == _modes.gameObject || c == _right.gameObject || !c.activeSelf) continue;
+                c.SetActive(false); _hiddenForModes.Add(c);
+            }
+            _modes.gameObject.SetActive(true); _modesT0 = Time.unscaledTime;
+        }
+        SelectMode(_modeSel, false);
+    }
+    public void CloseModes()
+    {
+        if (_modes == null || !_modes.gameObject.activeSelf) return;
+        _modes.gameObject.SetActive(false);
+        foreach (var g in _hiddenForModes) if (g != null) g.SetActive(true);
+        _hiddenForModes.Clear(); _lastW = -1f;
+    }
+    /// Enter on the lobby: first press opens the modes, second finds a match.
+    public void PlayPressed() { if (ModesOpen) FindMatch(); else OpenModes(); }
+
+    void FindMatch()
+    {
+        var lk = MLock(_modeSel);
+        if (lk != null) { Toast(MName(_modeSel) + " · " + (_modeSel == 2 && CoinHud.Level < RankedLevel ? L("from level " + RankedLevel, "с " + RankedLevel + " уровня") : L("coming soon", "скоро"))); return; }
+        CloseModes();
+        MainMenuManager.Instance?.OnPlay();
+    }
+
+    // ── build ───────────────────────────────────────────────────────────────────────────────────
+    void BuildModes()
+    {
+        _modes = (RectTransform)Go("L2_Modes", _safe).transform; Stretch(_modes);
+        _modes.gameObject.AddComponent<CanvasGroup>();
+        // soft shade behind the list so the rows read over the street
+        var sh = Go("shade", _modes, typeof(RawImage)).GetComponent<RawImage>(); sh.texture = Fade(); sh.color = Hex(0x0b0e15, 0.78f); sh.raycastTarget = false;
+        var shr = sh.rectTransform; shr.anchorMin = Vector2.zero; shr.anchorMax = new Vector2(0, 1); shr.pivot = new Vector2(0, 0.5f); shr.offsetMin = new Vector2(-200, -200); shr.offsetMax = new Vector2(1180, 200);
+
+        // header: back · caption · title
+        var back = Panel(_modes, "ModesBack", Btn, 12, true); Place(back.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(48, -96), new Vector2(88, 88));
+        Click(back.GetComponent<Button>(), CloseModes);
+        Icon(back.transform, "back", 44, Txt);
+        var cap = T(_modes, L("PLAY", "ИГРАТЬ"), 22, Yel, Bold); Place(cap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(160, -62), new Vector2(400, 28));
+        var ttl = T(_modes, L("CHOOSE MODE", "ВЫБОР РЕЖИМА"), 64, Txt, Heavy); Place(ttl.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(156, -110), new Vector2(700, 76));
+
+        // party: you + 3 open slots
+        var pty = Panel(_modes, "Party", Pan, 12, true); Place(pty.gameObject, new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-48, -206), new Vector2(470, 84));
+        Click(pty.GetComponent<Button>(), () => FriendsPanel.Show());
+        for (int i = 0; i < 4; i++)
+        {
+            var s = Panel(pty.transform, "S" + i, i == 0 ? Yel : In2, 6); Place(s.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14 + i * 66, 0), new Vector2(58, 58));
+            if (i == 0)
+            {
+                var bg = Go("bg", s.transform, typeof(Image)); bg.GetComponent<Image>().color = Hex(0x2b2236); bg.GetComponent<Image>().raycastTarget = false; Stretch((RectTransform)bg.transform, 3, 3, 3, 3);
+                var a = Go("img", s.transform, typeof(RawImage)).GetComponent<RawImage>(); a.raycastTarget = false; Stretch(a.rectTransform, 3, 3, 3, 3);
+                a.texture = Ava(Mathf.Max(0, CharacterRunner.PlayerChoice)); a.name = "you";
+            }
+            else Icon(s.transform, "plus", 26, Mut);
+        }
+        _partyT = T(pty.transform, L("PARTY 1/4", "ГРУППА 1/4"), 32, Txt, Heavy, TextAnchor.MiddleRight);
+        Place(_partyT.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-20, 0), new Vector2(170, 50));
+
+        // mode list
+        _modeList = (RectTransform)Go("List", _modes).transform; Place(_modeList.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -176), new Vector2(780, 800));
+        _rows.Clear();
+        for (int i = 0; i < MIc.Length; i++) _rows.Add(BuildRow(i));
+
+        // rotation card + FIND MATCH (same corner as PLAY)
+        _findImg = Panel(_modes, "Find", Yel, 24, true);
+        _findBtn = Place(_findImg.gameObject, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-48, 48), new Vector2(560, 140));
+        Click(_findImg.GetComponent<Button>(), FindMatch);
+        _findIc = Icon(_findImg.transform, "search", 56, Ink);
+        _findT = T(_findImg.transform, "", 74, Ink, Heavy);
+
+        var mc = Panel(_modes, "Rotation", Pan, 14, true); Place(mc.gameObject, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-48 - 560 - 16, 48), new Vector2(520, 140));
+        Click(mc.GetComponent<Button>(), () => Toast(L("Hanami → Lantern Tower → Oni Castle → super round", "Ханами → Фонарная башня → Замок Они → супер-раунд")));
+        var thb = Go("thumb", mc.transform, typeof(Image)); thb.GetComponent<Image>().color = In2; thb.GetComponent<Image>().raycastTarget = false;
+        Place(thb, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(170, 112));
+        var th = Go("img", thb.transform, typeof(RawImage)).GetComponent<RawImage>(); th.raycastTarget = false; Stretch(th.rectTransform, 3, 3, 3, 3);
+        th.texture = Resources.Load<Texture2D>("Backgrounds/zone_sakura"); th.uvRect = new Rect(0.15f, 0.1f, 0.7f, 0.8f);
+        var mcap = T(mc.transform, L("MAP · ROTATION", "КАРТА · РОТАЦИЯ"), 19, Mut, Bold); Place(mcap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(202, -34), new Vector2(300, 24));
+        var mn = T(mc.transform, L("HANAMI FESTIVAL", "ХАНАМИ-ФЕСТИВАЛЬ"), 36, Txt, Heavy); Place(mn.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(200, -72), new Vector2(262, 44));
+        mn.horizontalOverflow = HorizontalWrapMode.Wrap; mn.verticalOverflow = VerticalWrapMode.Truncate; mn.resizeTextForBestFit = true; mn.resizeTextMaxSize = 36; mn.resizeTextMinSize = 22;
+        var more = T(mc.transform, L("+ 2 more in rotation", "+ ещё 2 в ротации"), 22, Mut, Semi); Place(more.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(202, -108), new Vector2(300, 28));
+        var sw = Icon(mc.transform, "swap", 30, Mut); Place(sw.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-18, 0), new Vector2(30, 30));
+
+        _modes.gameObject.SetActive(false);
+    }
+
+    RectTransform BuildRow(int i)
+    {
+        int k = i;
+        var row = Panel(_modeList, "Mode" + i, Pan, 14, true); row.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+        var r = (RectTransform)row.transform; r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 1); r.sizeDelta = new Vector2(780, 92);
+        Click(row.GetComponent<Button>(), () => SelectMode(k, true));
+        // expanded-only: art + fade + yellow edge + caption + title + desc + chips
+        var ex = Go("ex", row.transform); Stretch((RectTransform)ex.transform);
+        var art = Go("art", ex.transform, typeof(RawImage)).GetComponent<RawImage>(); art.raycastTarget = false; art.color = new Color(1, 1, 1, 0.75f);
+        art.texture = Resources.Load<Texture2D>("Backgrounds/" + MArt[i]); art.uvRect = new Rect(0.3f, 0.25f, 0.6f, 0.5f);
+        Place(art.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), Vector2.zero, new Vector2(560, 360));
+        var fd = Go("fade", ex.transform, typeof(RawImage)).GetComponent<RawImage>(); fd.texture = Fade(); fd.color = Pan; fd.raycastTarget = false; Stretch(fd.rectTransform);
+        var edge = Go("edge", ex.transform, typeof(Image)); edge.GetComponent<Image>().color = Yel; edge.GetComponent<Image>().raycastTarget = false;
+        var er = (RectTransform)edge.transform; er.anchorMin = Vector2.zero; er.anchorMax = new Vector2(0, 1); er.pivot = new Vector2(0, 0.5f); er.offsetMin = new Vector2(0, 14); er.offsetMax = new Vector2(8, -14);
+        var lk = MLock(i);
+        var ec = T(ex.transform, lk == null ? L("SELECTED · SEASON 1", "ВЫБРАНО · СЕЗОН 1") : L("PREVIEW · ", "ПРЕВЬЮ · ") + lk, 20, Yel, Bold);
+        Place(ec.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(36, -38), new Vector2(500, 26));
+        if (i == 1)
+        {
+            var hit = Panel(ex.transform, "Hit", Yel, 5); Place(hit.gameObject, new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-20, -38), new Vector2(76, 34));
+            var ht = T(hit.transform, L("HOT", "ХИТ"), 22, Ink, HeavyI, TextAnchor.MiddleCenter); Stretch(ht.rectTransform);
+        }
+        var et = T(ex.transform, MName(i).ToUpperInvariant(), 54, Txt, Heavy); Place(et.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(34, -92), new Vector2(720, 64));
+        et.horizontalOverflow = HorizontalWrapMode.Wrap; et.verticalOverflow = VerticalWrapMode.Truncate; et.resizeTextForBestFit = true; et.resizeTextMaxSize = 54; et.resizeTextMinSize = 30;
+        var ed = T(ex.transform, MDesc(i), 25, Txt, Semi, TextAnchor.UpperLeft); Place(ed.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(36, -132), new Vector2(720, 70));
+        ed.lineSpacing = 1.05f;
+        var chips = Go("chips", ex.transform); Place(chips, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(36, -238), new Vector2(700, 46));
+        string[] ci, ct;
+        switch (i)
+        {
+            case 0: ci = new[] { "users", "clock", "flag" }; ct = new[] { L("8 players", "8 игроков"), L("~2 min", "~2 мин"), L("1 round", "1 раунд") }; break;
+            case 2: ci = new[] { "users", "trophy", "flag" }; ct = new[] { L("32 players", "32 игрока"), L("league", "лига"), L("4 rounds", "4 раунда") }; break;
+            case 3: ci = new[] { "friends", "users" }; ct = new[] { L("room code", "код комнаты"), L("2–32 players", "2–32 игрока") }; break;
+            case 4: ci = new[] { "target", "clock" }; ct = new[] { L("any map", "любая карта"), L("no timer", "без таймера") }; break;
+            case 5: ci = new[] { "clock", "star" }; ct = new[] { EventLeft(), L("weekend", "выходные") }; break;
+            default: ci = new[] { "users", "clock", "flag" }; ct = new[] { L("32 players", "32 игрока"), L("~10 min", "~10 мин"), L("4 rounds", "4 раунда") }; break;
+        }
+        float cx = 0f;
+        for (int c = 0; c < ci.Length; c++)
+        {
+            var cp = Panel(chips.transform, "c" + c, Dark, 6); var t = T(cp.transform, ct[c], 24, Txt, Bold);
+            var ic = Icon(cp.transform, ci[c], 24, Yel); Place(ic.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(24, 24));
+            Place(t.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(48, 1), new Vector2(t.preferredWidth + 6, 32));
+            float w = 48 + t.preferredWidth + 16; Place(cp.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(cx, 0), new Vector2(w, 46)); cx += w + 10;
+        }
+        // collapsed-only: icon · name · meta · lock · chevron
+        var co = Go("co", row.transform); Stretch((RectTransform)co.transform);
+        var ri = Icon(co.transform, MIc[i], 40, Mut); Place(ri.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(40, 40));
+        var rn = T(co.transform, MName(i).ToUpperInvariant(), 34, Txt, HeavyI); Place(rn.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(88, -30), new Vector2(520, 42));
+        rn.horizontalOverflow = HorizontalWrapMode.Wrap; rn.verticalOverflow = VerticalWrapMode.Truncate; rn.resizeTextForBestFit = true; rn.resizeTextMaxSize = 34; rn.resizeTextMinSize = 22;
+        var rm = T(co.transform, MMeta(i), 21, Mut, Semi); Place(rm.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(90, -66), new Vector2(520, 26));
+        var ch = Icon(co.transform, "chev", 30, Mut); Place(ch.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-24, 0), new Vector2(30, 30));
+        if (lk != null)
+        {
+            var lp = Panel(co.transform, "Lock", In2, 6); var lt = T(lp.transform, lk, 21, Mut, Bold);
+            var li = Icon(lp.transform, "lock", 20, Mut); Place(li.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(12, 0), new Vector2(20, 20));
+            Place(lt.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(40, 1), new Vector2(lt.preferredWidth + 4, 28));
+            Place(lp.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-70, 0), new Vector2(40 + lt.preferredWidth + 14, 40));
+        }
+        return r;
+    }
+
+    const float RowH = 92f, CardH = 300f, RowGap = 10f;
+    void SelectMode(int k, bool tap)
+    {
+        if (_modes == null) return;
+        if (tap && k == _modeSel && MLock(k) == null) { FindMatch(); return; }   // second tap on the open card = go
+        _modeSel = k;
+        float y = 0f;
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            bool on = i == k; var r = _rows[i];
+            r.anchoredPosition = new Vector2(0, -y); r.sizeDelta = new Vector2(780, on ? CardH : RowH);
+            r.Find("ex").gameObject.SetActive(on); r.Find("co").gameObject.SetActive(!on);
+            r.GetComponent<Image>().color = on ? Hex(0x1a2030, 0.98f) : Pan;
+            y += (on ? CardH : RowH) + RowGap;
+        }
+        var lk = MLock(k); bool ok = lk == null;
+        _findImg.color = ok ? Yel : Hex(0x3a4152, 0.97f);
+        _findIc.texture = Resources.Load<Texture2D>(ok ? "UI2/ic_search" : "UI2/ic_lock"); _findIc.color = ok ? Ink : Mut;
+        _findT.text = ok ? L("FIND MATCH", "НАЙТИ МАТЧ") : lk; _findT.color = ok ? Ink : Mut;
+        float tw = _findT.preferredWidth, total = 56 + 20 + tw;
+        if (total > 520f) { _findT.fontSize = Mathf.Max(48, Mathf.FloorToInt(74 * (520f - 76f) / tw)); tw = _findT.preferredWidth; total = 76 + tw; }
+        Place(_findIc.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(-total / 2f, 0), new Vector2(56, 56));
+        Place(_findT.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(-total / 2f + 76, 4), new Vector2(tw + 10, 120));
+    }
+
+    /// small slide-in of the list (D6 will unify transitions)
+    void ModesAnim()
+    {
+        if (_modes == null || !_modes.gameObject.activeSelf) return;
+        float a = Mathf.Clamp01((Time.unscaledTime - _modesT0) / 0.18f), e = 1f - (1f - a) * (1f - a);
+        _modes.GetComponent<CanvasGroup>().alpha = e;
+        _modeList.anchoredPosition = new Vector2(48 - 40f * (1f - e), -176);
+        if (_partyT != null) { var you = _modes.Find("Party/S0/you") as RectTransform; if (you != null) you.GetComponent<RawImage>().texture = Ava(Mathf.Max(0, CharacterRunner.PlayerChoice)); }
+    }
+}

@@ -100,7 +100,8 @@ public class MenuBack : MonoBehaviour
     {
         if (Busy) return false;
         if ((Live || Paused) && !SettingsOpen) return false;   // race: Esc = pause (PauseManager)
-        var b = TopBack(); if (b == null) return false;
+        var b = TopBack();
+        if (b == null) { if (LobbyV2.ModesOpen) { Sfx.Play("click"); LobbyV2.Instance.CloseModes(); return true; } return false; }   // D3
         b.onClick.Invoke();
         return true;
     }
@@ -112,13 +113,14 @@ public class MenuBack : MonoBehaviour
         if (Busy || Live || Paused || TypingInField() || TopBack() != null) return;
         var ob = GameObject.Find("OnboardingPanel"); if (ob != null && ob.activeInHierarchy) return;
         Sfx.Play("click");
-        MainMenuManager.Instance?.OnPlay();
+        if (LobbyV2.Instance != null && LobbyV2.Instance.isActiveAndEnabled) LobbyV2.Instance.PlayPressed();   // D3: Enter = PLAY → modes, again = FIND MATCH
+        else MainMenuManager.Instance?.OnPlay();
     }
 
     bool BrowserBackUseful()
     {
         if (Live || Paused || ProfilePanel.IsOpen || ResultsPanel.IsOpen) return true;
-        return TopBack() != null;
+        return TopBack() != null || LobbyV2.ModesOpen;
     }
 
     /// Called from SakuraBack.jslib when the extra history entry is popped (phone Back / browser Back).
