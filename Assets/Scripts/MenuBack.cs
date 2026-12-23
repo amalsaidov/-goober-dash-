@@ -128,7 +128,7 @@ public class MenuBack : MonoBehaviour
     {
         _armed = false; _nextArmCheck = 0f;
         if (KeyBindButton.Listening || (TouchControlsOverlay.Instance != null && TouchControlsOverlay.Instance.Busy)) return;
-        if (ProfilePanel.IsOpen) { Sfx.Play("click"); ProfilePanel.Close(); return; }
+        if (ProfilePanel.IsOpen) { ProfilePanel.Back(); return; }
         if (ResultsPanel.IsOpen) { ResultsPanel.Hide(); RaceManager.Instance?.ReturnToMainMenu(); return; }
         if (SettingsOpen || !(Live || Paused)) { TryBack(); return; }
         PauseManager.Instance?.TogglePause();   // race / hub: Back pauses, Back on the pause card resumes

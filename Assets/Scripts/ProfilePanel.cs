@@ -35,12 +35,26 @@ public class ProfilePanel : MonoBehaviour
         }
         if (Has("histdemo")) MatchLog.DemoIfEmpty();
         { var all = MatchLog.All(); if (all.Count > 0) { PlayerPrefs.SetString("u16_prof_seen", all[0].t.ToString()); PlayerPrefs.Save(); } }   // U16: clears the lobby dot
-        _inst._tab = tab;
+        _inst._tab = tab; _inst._sheetE = null;
         _inst.gameObject.SetActive(true);
         _inst.transform.SetAsLastSibling();
         _inst.Rebuild();
         _inst._anim = 0f; _inst._cg.alpha = 0f;
         UIManager.Instance?.HideMainMenu();
+    }
+
+    /// U5: Esc / phone Back — closes the match sheet first, then the panel.
+    public static void Back()
+    {
+        if (_inst != null && _inst._sheet != null) { Sfx.Play("click"); _inst.CloseSheet(); return; }
+        Sfx.Play("click"); Close();
+    }
+    /// ?screen=match review link: history with the newest match's details open.
+    public static void ShowMatchDemo()
+    {
+        MatchLog.DemoIfEmpty();
+        Show(1);
+        var all = MatchLog.All(); if (_inst != null && all.Count > 0) _inst.Details(all[0]);
     }
 
     public static void Close()
@@ -68,7 +82,8 @@ public class ProfilePanel : MonoBehaviour
         if (_safe != null && Screen.safeArea != _lastSafe) { _lastSafe = Screen.safeArea; LobbyV2.FitSafe(_safe); _fitW = -1f; }
         FitBody();
         var kb = Keyboard.current;
-        if (kb != null && kb.escapeKey.wasPressedThisFrame && !_editing) { Sfx.Play("click"); Close(); }
+        if (kb != null && kb.escapeKey.wasPressedThisFrame && !_editing) Back();
+        SheetTick();
     }
 
     // ── builders ───────────────────────────────────────────────────────────
@@ -167,8 +182,8 @@ public class ProfilePanel : MonoBehaviour
         _head = LobbyV2.BuildHead(root, (RU ? "УР " : "LV ") + lv0 + " · " + Nick.ToUpperInvariant(), L("prof.title"), Close, Home,
             () => { Close(); LobbyV2.StubFromPanel("shop"); }, () => { Close(); LobbyV2.StubFromPanel("topup"); });
         _head.Refresh(!LobbyV2.InRace);
-        string[] tabs = { L("prof.tab.overview"), L("prof.tab.history") };
-        string[] icons = { "UI2/ic_list", "UI2/ic_clock" };
+        string[] tabs = { L("prof.tab.overview"), L("prof.tab.history"), L("prof.tab.stats") };
+        string[] icons = { "UI2/ic_list", "UI2/ic_clock", "UI2/ic_target" };
         for (int i = 0; i < tabs.Length; i++)
         {
             int k = i;
@@ -178,7 +193,9 @@ public class ProfilePanel : MonoBehaviour
         br.offsetMin = new Vector2(LobbyV2.SideX + LobbyV2.SideW + 20f, 0f); br.offsetMax = new Vector2(-48f, 0f);
         var fit = UI("Fit", body.transform); _fit = RT(fit); _fit.anchorMin = _fit.anchorMax = _fit.pivot = new Vector2(0.5f, 0.5f);
         _fit.sizeDelta = new Vector2(1440f, 1080f); _fitW = -1f;
-        if (_tab == 0) Overview(_fit); else History(_fit);
+        _sheet = null; _sheetCard = null;
+        if (_tab == 0) Overview(_fit); else if (_tab == 1) History(_fit); else Stats(_fit);
+        if (_sheetE != null) { var keep = _sheetE; Details(keep, true); }   // language change keeps the sheet open
     }
     void PanelSkinSafe() { try { PanelSkin.Apply(gameObject); } catch { } }
 
@@ -339,6 +356,13 @@ public class ProfilePanel : MonoBehaviour
     {
         var row = UI("Row", list, typeof(Image)); RT(row).sizeDelta = new Vector2(0, 116);
         var im = row.GetComponent<Image>(); im.sprite = LobbyV2.Cut(10); im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 2f; im.color = LobbyV2.Pan2; im.raycastTarget = true;   // drag-scroll anywhere
+        {   // U5: tap a row → match details sheet (a drag hands the press to the ScrollRect, so scrolling never opens it)
+            var rb = row.AddComponent<Button>(); rb.targetGraphic = im;
+            var cb = rb.colors; cb.highlightedColor = new Color(1.12f, 1.12f, 1.12f, 1f); cb.pressedColor = new Color(0.82f, 0.82f, 0.82f, 1f); cb.fadeDuration = 0.06f; rb.colors = cb;
+            rb.onClick.AddListener(() => { Sfx.Play("click"); _inst?.Details(e); });
+            var chev = UI("Chev", row.transform, typeof(RawImage)); Place(chev, new Vector2(1, 0.5f), new Vector2(-6, 0), new Vector2(26, 26), new Vector2(1, 0.5f));
+            var cr = chev.GetComponent<RawImage>(); cr.texture = Resources.Load<Texture2D>("UI2/ic_chev"); cr.color = new Color(1, 1, 1, 0.35f); cr.raycastTarget = false;
+        }
         Badge(e.reached, e.left, out var btxt, out var bcol, out var bic);
         // result badge (icon + text, not colour-only)
         var b = Card(row.transform, "Badge", new Vector2(130, 0), new Vector2(230, 84), bcol, new Vector2(0, 0.5f));
@@ -374,6 +398,249 @@ public class ProfilePanel : MonoBehaviour
         {   // U33: personal best set in this match
             var st = ResultsPanel.Stamp(row.transform, L("prof.pb"), Vector2.zero, 124, 16, -6f).GetComponent<RectTransform>();
             st.anchorMin = st.anchorMax = new Vector2(0, 0.5f); st.anchoredPosition = new Vector2(338, 42);
+        }
+    }
+
+    // ── MATCH DETAILS SHEET (U5) ───────────────────────────────────────────
+    GameObject _sheet; RectTransform _sheetCard, _sheetFit; CanvasGroup _sheetCg; MatchLog.Entry _sheetE; float _sheetA = 1f, _sheetW = -1f;
+    const float SheetW = 1640f, SheetH = 700f;
+
+    void CloseSheet()
+    {
+        _sheetE = null;
+        if (_sheet != null) Destroy(_sheet);
+        _sheet = null; _sheetCard = null; _sheetFit = null;
+    }
+
+    void SheetTick()
+    {
+        if (_sheet == null || _sheetFit == null) return;
+        float w = _content.rect.width, h = _content.rect.height;
+        if (Mathf.Abs(w - _sheetW) > 0.5f)
+        {
+            _sheetW = w;
+            float k = Mathf.Min(1f, (w - 40f) / SheetW, (h - 120f) / SheetH); _sheetFit.localScale = new Vector3(k, k, 1f);
+        }
+        if (_sheetA < 1f)   // slides up ≤ 220 ms
+        {
+            _sheetA = Opts.ReduceMotion ? 1f : Mathf.Min(1f, _sheetA + Time.unscaledDeltaTime / 0.2f);
+            float e = 1f - Mathf.Pow(1f - _sheetA, 3f);
+            _sheetCg.alpha = e; _sheetCard.anchoredPosition = new Vector2(0f, (1f - e) * -SheetH);
+        }
+    }
+
+    static string RoundName(MatchLog.RoundRec r) => r.field <= 4 ? L("prof.round.final") : (RU ? "Р" : "R") + r.r;
+    static string Clock(float t) { int s = Mathf.RoundToInt(Mathf.Max(0f, t)); return (s / 60) + ":" + (s % 60).ToString("00"); }
+
+    /// "R2: from #14 to #5" — the biggest climb between two rounds; otherwise the best relative finish.
+    public static string BestMoment(MatchLog.Entry e)
+    {
+        var rs = new List<MatchLog.RoundRec>(e.rounds); rs.Sort((a, b) => a.r.CompareTo(b.r));
+        if (rs.Count == 0) return "";
+        if (e.won) return string.Format(L("prof.bm.win"), rs[rs.Count - 1].field > 0 ? rs[rs.Count - 1].field : 4);
+        int bi = -1, gain = 0;
+        for (int i = 1; i < rs.Count; i++) { int g = rs[i - 1].place - rs[i].place; if (g > gain) { gain = g; bi = i; } }
+        if (bi > 0 && gain >= 2) return RoundName(rs[bi]) + ": " + string.Format(L("prof.bm.climb"), rs[bi - 1].place, rs[bi].place);
+        MatchLog.RoundRec best = rs[0];
+        foreach (var r in rs) if (r.field > 0 && best.field > 0 && r.place / (float)r.field < best.place / (float)best.field) best = r;
+        return RoundName(best) + ": " + string.Format(L("prof.bm.place"), best.place, Mathf.Max(best.field, best.place));
+    }
+
+    void Details(MatchLog.Entry e, bool instant = false)
+    {
+        if (e == null) return;
+        if (_sheet != null) Destroy(_sheet);
+        _sheetE = e; _sheetW = -1f;
+        _sheet = UI("MatchSheet", _content); Fill(RT(_sheet));
+        _sheetCg = _sheet.AddComponent<CanvasGroup>();
+        // dim: tap outside closes (the card is a sibling, so its taps never reach the dim's button)
+        var dim = UI("Dim", _sheet.transform, typeof(Image), typeof(Button)); Fill(RT(dim));
+        dim.GetComponent<Image>().color = new Color(0.02f, 0.03f, 0.06f, 0.72f);
+        var db = dim.GetComponent<Button>(); db.transition = Selectable.Transition.None; db.onClick.AddListener(() => { Sfx.Play("click"); CloseSheet(); });
+        var fitGo = UI("SheetFit", _sheet.transform); _sheetFit = RT(fitGo);
+        _sheetFit.anchorMin = _sheetFit.anchorMax = _sheetFit.pivot = new Vector2(0.5f, 0f); _sheetFit.anchoredPosition = Vector2.zero; _sheetFit.sizeDelta = new Vector2(SheetW, SheetH);
+        var card = Card(fitGo.transform, "Card", Vector2.zero, new Vector2(SheetW, SheetH + 24f), LobbyV2.Pan2, new Vector2(0.5f, 0f));
+        card.rectTransform.pivot = new Vector2(0.5f, 0f); card.rectTransform.anchoredPosition = new Vector2(0, -24f); card.raycastTarget = true;
+        _sheetCard = _sheetFit;
+        var ct = card.transform;
+        var edge = UI("TopEdge", ct, typeof(Image)); var er = Place(edge, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(SheetW - 24f, 6f), new Vector2(0.5f, 1f));
+        edge.GetComponent<Image>().color = LobbyV2.Yel; edge.GetComponent<Image>().raycastTarget = false;
+        var handle = Card(ct, "Handle", new Vector2(0, -26), new Vector2(120, 10), new Color(1, 1, 1, 0.25f), new Vector2(0.5f, 1f));
+
+        // header: badge · portrait · hero + place · when / time / close
+        Badge(e.reached, e.left, out var btxt, out var bcol, out var bic);
+        var b = Card(ct, "Badge", new Vector2(160, -96), new Vector2(240, 84), bcol, new Vector2(0, 1f));
+        var ic = UI("Ic", b.transform, typeof(RawImage)); Place(ic, new Vector2(0, 0.5f), new Vector2(34, 0), new Vector2(40, 40));
+        ic.GetComponent<RawImage>().texture = Resources.Load<Texture2D>(bic); ic.GetComponent<RawImage>().raycastTarget = false;
+        var bt = Label(b.transform, btxt, 28, Color.white, TextAnchor.MiddleCenter, new Vector2(22, 0), new Vector2(176, 60));
+        bt.resizeTextForBestFit = true; bt.resizeTextMinSize = 18; bt.resizeTextMaxSize = 28; bt.horizontalOverflow = HorizontalWrapMode.Wrap;
+        var disc = Card(ct, "Disc", new Vector2(350, -96), new Vector2(100, 100), LobbyV2.In2, new Vector2(0, 1f));
+        PortraitImg(disc.transform, e.hero, new Vector2(0, 2), 88);
+        var h1 = Label(ct, HeroName(e.hero) + "  ·  " + string.Format(L("prof.place.fmt"), e.place, e.field), 40, Color.white, TextAnchor.MiddleLeft, new Vector2(420, -78), new Vector2(760, 50), new Vector2(0, 1f));
+        h1.rectTransform.pivot = new Vector2(0, 0.5f); h1.font = LobbyV2.HeavyI;
+        string when = DateTimeOffset.FromUnixTimeSeconds(e.t).ToLocalTime().ToString("dd.MM  HH:mm");
+        var h2 = Label(ct, Ago(e.t, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) + "  ·  " + when + "  ·  " + L("res.s.time") + " " + Clock(e.time), 24, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(420, -122), new Vector2(760, 34), new Vector2(0, 1f));
+        h2.rectTransform.pivot = new Vector2(0, 0.5f);
+        var x = UI("Close", ct, typeof(Image), typeof(Button)); Place(x, new Vector2(1f, 1f), new Vector2(-70, -90), new Vector2(92, 92));
+        { var xi = x.GetComponent<Image>(); xi.sprite = LobbyV2.Cut(10); xi.type = Image.Type.Sliced; xi.pixelsPerUnitMultiplier = 2f; xi.color = LobbyV2.In2;
+          x.GetComponent<Button>().targetGraphic = xi; x.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); CloseSheet(); }); x.AddComponent<ButtonHover>();
+          ResultsPanel.Mark(x.transform, false, Vector2.zero, 40, Color.white); }
+
+        // round timeline 32→16→8→4→1 (same widget as the results screen) + the map of each round under its node
+        ResultsPanel.Timeline(ct, e, new Vector2(0, 30), 1300, 99f);
+        var fields = ResultsPanel.Fields(e); int n = fields.Count; float step = 1300f / (n - 1);
+        for (int i = 0; i < n; i++)
+        {
+            MatchLog.RoundRec rr = null;
+            foreach (var r in e.rounds) if (r.field == fields[i] || (fields[i] > 4 && r.r == i + 1 && r.field > 4)) { rr = r; break; }
+            if (rr == null || string.IsNullOrEmpty(rr.map) || fields[i] == 1) continue;
+            var m = Label(ct, rr.map, 20, UIKit.Muted, TextAnchor.MiddleCenter, new Vector2(-650f + step * i, 30 - 122), new Vector2(step - 12, 28));
+            m.horizontalOverflow = HorizontalWrapMode.Wrap; m.resizeTextForBestFit = true; m.resizeTextMinSize = 14; m.resizeTextMaxSize = 20;
+        }
+
+        // best moment + match stats
+        var strip = Card(ct, "Strip", new Vector2(-190, 114), new Vector2(1180, 120), LobbyV2.In2, new Vector2(0.5f, 0f));
+        var star = UI("Star", strip.transform, typeof(RawImage)); Place(star, new Vector2(0, 0.5f), new Vector2(54, 18), new Vector2(40, 40));
+        star.GetComponent<RawImage>().texture = Resources.Load<Texture2D>("UI2/ic_star"); star.GetComponent<RawImage>().color = LobbyV2.Yel; star.GetComponent<RawImage>().raycastTarget = false;
+        var bm = Label(strip.transform, L("prof.bm") + "   " + BestMoment(e), 30, LobbyV2.Yel, TextAnchor.MiddleLeft, new Vector2(90, 18), new Vector2(1100, 44), new Vector2(0, 0.5f));
+        bm.rectTransform.pivot = new Vector2(0, 0.5f); bm.font = LobbyV2.Bold;
+        string stats = L("res.s.jumps") + " " + e.jumps + "   ·   " + L("res.s.dashes") + " " + e.dashes + "   ·   " + L("res.s.falls") + " " + e.falls
+            + "   ·   +" + e.coins + " " + L("prof.coins") + "   ·   +" + e.xp + " XP";
+        var st = Label(strip.transform, stats, 24, LobbyV2.Txt, TextAnchor.MiddleLeft, new Vector2(90, -24), new Vector2(1100, 34), new Vector2(0, 0.5f));
+        st.rectTransform.pivot = new Vector2(0, 0.5f);
+        // rematch: same hero, straight into a match (what PLAY does)
+        var rem = Btn(ct, L("prof.rematch"), true, new Vector2(-220, 114), new Vector2(340, 120), () =>
+        {
+            CharacterRunner.PlayerChoice = Mathf.Abs(e.hero) % CharacterRunner.SETS.Length;
+            CloseSheet(); Close(); LobbyV2.HomeFromPanel(); MainMenuManager.QuickRace();
+        }, new Vector2(1f, 0f), 40);
+
+        _sheet.transform.SetAsLastSibling();
+        _sheetA = instant ? 1f : 0f; SheetTick();
+        if (instant) { _sheetCg.alpha = 1f; _sheetCard.anchoredPosition = Vector2.zero; }
+    }
+
+    // ── STATS (U6) ─────────────────────────────────────────────────────────
+    void Stats(RectTransform root)
+    {
+        var all = MatchLog.All();
+        // totals (career records → nothing resets)
+        float bt = GameStats.BestTime;
+        string[] vals = { GameStats.Games.ToString(), GameStats.Wins.ToString(), GameStats.Podiums.ToString(), GameStats.Rounds.ToString(), bt > 0 ? Clock(bt) : "-" };
+        string[] labs = { L("prof.matches"), L("prof.wins"), L("prof.st.top3"), L("prof.st.rounds"), L("prof.st.besttime") };
+        for (int i = 0; i < 5; i++)
+        {
+            var tile = Card(root, "Total" + i, new Vector2(-576 + i * 288, 262), new Vector2(268, 140), i == 1 ? LobbyV2.Hex(0x2d3548, 0.97f) : UIKit.Glass);
+            var v = Label(tile.transform, vals[i], 54, i == 1 ? UIKit.Pink : UIKit.Cream, TextAnchor.MiddleCenter, new Vector2(0, 16), new Vector2(256, 72)); v.font = LobbyV2.Heavy;
+            var l = Label(tile.transform, labs[i], 22, UIKit.Muted, TextAnchor.MiddleCenter, new Vector2(0, -42), new Vector2(256, 30));
+            l.horizontalOverflow = HorizontalWrapMode.Wrap; l.resizeTextForBestFit = true; l.resizeTextMinSize = 14; l.resizeTextMaxSize = 22;
+        }
+        if (all.Count == 0)
+        {
+            var box = Card(root, "Empty", new Vector2(0, -150), new Vector2(1420, 520), UIKit.Glass);
+            Label(box.transform, L("prof.hist.empty"), 40, UIKit.Cream, TextAnchor.MiddleCenter, new Vector2(0, 90), new Vector2(1300, 60));
+            Label(box.transform, L("prof.st.empty"), 26, UIKit.Muted, TextAnchor.MiddleCenter, new Vector2(0, 30), new Vector2(1300, 40));
+            Btn(box.transform, L("prof.play"), true, new Vector2(0, -90), new Vector2(340, 96), () => { Close(); MainMenuManager.QuickRace(); }, null, 40);
+            return;
+        }
+
+        // per-hero table (from the match log: last ≤ 50 matches)
+        var tab = Card(root, "HeroTable", new Vector2(-365, -140), new Vector2(690, 580), UIKit.Glass);
+        var tt = tab.transform;
+        Label(tt, string.Format(L("prof.st.heroes"), all.Count), 24, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(30, -36), new Vector2(630, 32), new Vector2(0, 1f)).rectTransform.pivot = new Vector2(0, 0.5f);
+        float[] cx = { 300, 440, 580 };
+        string[] hd = { L("prof.matches"), L("prof.wins"), L("prof.best") };
+        for (int c = 0; c < 3; c++)
+        {
+            var hl = Label(tt, hd[c], 18, UIKit.Muted, TextAnchor.MiddleCenter, new Vector2(cx[c], -80), new Vector2(136, 26), new Vector2(0, 1f));
+            hl.resizeTextForBestFit = true; hl.resizeTextMinSize = 12; hl.resizeTextMaxSize = 18; hl.horizontalOverflow = HorizontalWrapMode.Wrap;
+        }
+        int H = CharacterRunner.SETS.Length;
+        int[] hm = new int[H], hw = new int[H], hb = new int[H];
+        foreach (var e in all) { int h = Mathf.Abs(e.hero) % H; hm[h]++; if (e.won) hw[h]++; if (!e.left && (hb[h] == 0 || e.place < hb[h])) hb[h] = e.place; }
+        var order = new List<int>(); for (int i = 0; i < H; i++) order.Add(i);
+        order.Sort((a, c2) => hm[c2] != hm[a] ? hm[c2].CompareTo(hm[a]) : a.CompareTo(c2));
+        for (int k = 0; k < Mathf.Min(5, H); k++)
+        {
+            int h = order[k]; float y = -142 - k * 86;
+            var row = Card(tt, "HRow" + k, new Vector2(345, y), new Vector2(650, 78), k % 2 == 0 ? LobbyV2.In2 : new Color(1, 1, 1, 0.03f), new Vector2(0, 1f));
+            var d = Card(row.transform, "Disc", new Vector2(44, 0), new Vector2(64, 64), LobbyV2.Pan2, new Vector2(0, 0.5f));
+            PortraitImg(d.transform, h, new Vector2(0, 2), 58);
+            var hn = Label(row.transform, HeroName(h), 28, hm[h] > 0 ? Color.white : UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(90, 0), new Vector2(170, 40), new Vector2(0, 0.5f));
+            hn.rectTransform.pivot = new Vector2(0, 0.5f); hn.font = LobbyV2.HeavyI;
+            string[] cv = { hm[h].ToString(), hw[h].ToString(), hb[h] > 0 ? "#" + hb[h] : "-" };
+            for (int c = 0; c < 3; c++)
+            {
+                var v = Label(row.transform, cv[c], 30, c == 2 && hb[h] == 1 ? LobbyV2.Yel : (hm[h] > 0 ? Color.white : UIKit.Muted), TextAnchor.MiddleCenter, new Vector2(cx[c] - 25, 0), new Vector2(130, 40), new Vector2(0, 0.5f));
+                v.font = LobbyV2.Bold;
+            }
+        }
+
+        // sparkline: place in the last 10 matches (oldest → newest, #1 at the top)
+        var sp = Card(root, "Spark", new Vector2(365, 20), new Vector2(690, 260), UIKit.Glass);
+        var spt = sp.transform;
+        int cnt = Mathf.Min(10, all.Count);
+        Label(spt, string.Format(L("prof.st.spark"), cnt), 24, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(30, -32), new Vector2(630, 32), new Vector2(0, 1f)).rectTransform.pivot = new Vector2(0, 0.5f);
+        int maxF = 4; for (int i = 0; i < cnt; i++) maxF = Mathf.Max(maxF, all[i].field);
+        var plot = UI("Plot", spt); var pr = Place(plot, new Vector2(0.5f, 0.5f), new Vector2(20, -18), new Vector2(560, 150));
+        Label(spt, "#1", 18, UIKit.Muted, TextAnchor.MiddleRight, new Vector2(-306, 57), new Vector2(60, 24));
+        Label(spt, "#" + maxF, 18, UIKit.Muted, TextAnchor.MiddleRight, new Vector2(-306, -93), new Vector2(60, 24));
+        for (int gl = 0; gl < 2; gl++) { var g2 = Card(plot.transform, "Grid", new Vector2(0, gl == 0 ? 75 : -75), new Vector2(560, 2), new Color(1, 1, 1, 0.10f)); }
+        var pts = new Vector2[cnt];
+        for (int i = 0; i < cnt; i++)
+        {
+            var e = all[cnt - 1 - i];
+            float t = maxF > 1 ? (Mathf.Clamp(e.place, 1, maxF) - 1f) / (maxF - 1f) : 0f;
+            float px = cnt > 1 ? -260f + 520f * i / (cnt - 1) : 0f;
+            pts[i] = new Vector2(px, 75f - 150f * Mathf.Sqrt(t));   // sqrt: the top places get more room
+        }
+        for (int i = 1; i < cnt; i++)
+        {
+            Vector2 a = pts[i - 1], c2 = pts[i], mid = (a + c2) * 0.5f, dv = c2 - a;
+            var seg = UI("Seg", plot.transform, typeof(Image)); Place(seg, new Vector2(0.5f, 0.5f), mid, new Vector2(dv.magnitude, 5f));
+            seg.GetComponent<Image>().color = new Color(1f, 0.82f, 0.23f, 0.7f); seg.GetComponent<Image>().raycastTarget = false;
+            seg.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dv.y, dv.x) * Mathf.Rad2Deg);
+        }
+        var circ = Resources.Load<Texture2D>("UI/circle_mask");
+        Sprite cs = circ != null ? Sprite.Create(circ, new Rect(0, 0, circ.width, circ.height), new Vector2(0.5f, 0.5f)) : null;
+        for (int i = 0; i < cnt; i++)
+        {
+            var e = all[cnt - 1 - i];
+            var dot = UI("Dot", plot.transform, typeof(Image)); Place(dot, new Vector2(0.5f, 0.5f), pts[i], new Vector2(20, 20));
+            var di = dot.GetComponent<Image>(); di.sprite = cs; di.raycastTarget = false;
+            di.color = e.won ? LobbyV2.Yel : e.left ? UIKit.Muted : Color.white;
+            var pl = Label(plot.transform, e.won ? "1" : e.place.ToString(), 18, e.won ? LobbyV2.Yel : LobbyV2.Txt, TextAnchor.MiddleCenter, pts[i] + new Vector2(0, pts[i].y > 40 ? -24 : 24), new Vector2(50, 24));
+        }
+
+        // 5 skill bars (0–100)
+        int rp = 0, rq = 0, fin = 0, nn = 0; float pos = 0f, tm = 0f; int dsh = 0, fl = 0, posN = 0;
+        foreach (var e in all)
+        {
+            nn++; if (e.won || e.reached == "FINAL") fin++;
+            int c = e.rounds.Count; bool through = e.won || e.left;
+            rp += e.left ? c + 1 : c; rq += through ? c : Mathf.Max(0, c - 1);
+            foreach (var r in e.rounds) if (r.field > 1) { pos += 1f - (Mathf.Clamp(r.place, 1, r.field) - 1f) / (r.field - 1f); posN++; }
+            tm += e.time; dsh += e.dashes; fl += e.falls;
+        }
+        float mins = Mathf.Max(0.5f, tm / 60f);
+        float[] val = {
+            posN > 0 ? pos / posN : 0f,
+            rp > 0 ? rq / (float)rp : 0f,
+            Mathf.Clamp01(dsh / mins / 12f),
+            Mathf.Clamp01(1f - fl / mins / 3f),
+            nn > 0 ? fin / (float)nn : 0f };
+        string[] bl = { L("prof.st.speed"), L("prof.st.survive"), L("prof.st.dash"), L("prof.st.nofall"), L("prof.st.finals") };
+        var bars = Card(root, "Bars", new Vector2(365, -280), new Vector2(690, 300), UIKit.Glass);
+        for (int i = 0; i < 5; i++)
+        {
+            float y = 112 - i * 56;
+            var l = Label(bars.transform, bl[i], 24, LobbyV2.Txt, TextAnchor.MiddleLeft, new Vector2(-325, y), new Vector2(220, 34));
+            l.rectTransform.pivot = new Vector2(0, 0.5f); l.resizeTextForBestFit = true; l.resizeTextMinSize = 14; l.resizeTextMaxSize = 24;
+            var tr = Card(bars.transform, "Track" + i, new Vector2(70, y), new Vector2(330, 18), new Color(1, 1, 1, 0.12f));
+            var f = UI("Fill", tr.transform, typeof(Image)); var frt = RT(f); frt.anchorMin = Vector2.zero; frt.anchorMax = new Vector2(Mathf.Max(0.02f, val[i]), 1); frt.offsetMin = frt.offsetMax = Vector2.zero;
+            f.GetComponent<Image>().color = i == 0 ? LobbyV2.Yel : i == 4 ? UIKit.Pink : LobbyV2.Gem; f.GetComponent<Image>().raycastTarget = false;
+            var pv = Label(bars.transform, Mathf.RoundToInt(val[i] * 100f) + "%", 26, Color.white, TextAnchor.MiddleRight, new Vector2(300, y), new Vector2(110, 34));
+            pv.font = LobbyV2.Bold;
         }
     }
 }
