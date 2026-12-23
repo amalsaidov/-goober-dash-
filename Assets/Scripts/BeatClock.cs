@@ -20,7 +20,7 @@ public class BeatClock : MonoBehaviour
 
     const float GAIN = 0.12f, MAXCORR = 0.05f;
     float _lastHead = -1f, _headStill, _nextLog = 30f, _maxAbs;
-    int _lastBeat = int.MinValue;
+    int _lastBeat = int.MinValue, _metro = int.MinValue;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -45,7 +45,7 @@ public class BeatClock : MonoBehaviour
             float bl = 60f / Beat.BPM; int bars = Mathf.FloorToInt((src.clip.length - 0.05f - Beat.MUSIC_OFFSET) / (4f * bl));
             if (bars >= 2 && head >= Beat.MUSIC_OFFSET + bars * 4f * bl)
             { head -= bars * 4f * bl; src.time = head; _lastHead = head; }
-            float musicBeats = (head - Beat.MUSIC_OFFSET) * Beat.BPM / 60f;
+            float musicBeats = (head - Opts.LatencyMs * 0.001f - Beat.MUSIC_OFFSET) * Beat.BPM / 60f;   // U73: what the ears hear now
             float hazBeats = Beat.T / Beat.LEN;
             float err = Mathf.Repeat(musicBeats - hazBeats + 2f, 4f) - 2f;   // beats, bar-aligned
             if (!AnythingMoving() && Mathf.Abs(err) > 0.05f)
@@ -65,6 +65,15 @@ public class BeatClock : MonoBehaviour
         OnDownbeat = OnBeat && (bi & 3) == 0;
         _lastBeat = bi;
 
+        // U73 metronome: ticks on the hazard beat grid during a match, fired early by the calibrated latency so it lands on time
+        if (Opts.On("s_metro") && Time.timeScale > 0f && (MatchLog.Live || AnythingMoving()) && !ResultsPanel.IsOpen)
+        {
+            int mi = Mathf.FloorToInt((Beat.T + Mathf.Max(0, Opts.LatencyMs) * 0.001f * Beat.K) / Beat.LEN);
+            if (mi != _metro && _metro != int.MinValue) Sfx.Tick((mi & 3) == 0);
+            _metro = mi;
+        }
+        else _metro = int.MinValue;
+
         if (Time.unscaledTime >= _nextLog)
         {
             _nextLog = Time.unscaledTime + 30f;
@@ -83,7 +92,7 @@ public class BeatClock : MonoBehaviour
 
     void LateUpdate()
     {
-        bool calm = Opts.ReduceMotion;
+        bool calm = Opts.ReduceMotion || !Opts.BeatPulse;   // U73 «Пульс в такт» off
         if (OnDownbeat && !calm) _pulse = 1f; else _pulse = Mathf.Max(0f, _pulse - Time.deltaTime * 4f);
         if (calm) _pulse = 0f;
         float k = _pulse * _pulse;

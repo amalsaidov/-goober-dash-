@@ -658,7 +658,7 @@ public class ProfilePanel : MonoBehaviour
         var t = Label(b.transform, n.ToString(), 24, Color.white, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(40, 40)); t.font = LobbyV2.Heavy;
     }
 
-    static void AchDemo()
+    internal static void AchDemo()
     {
         if (PlayerPrefs.GetInt("ach_c_dash", 0) > 0) return;
         Achievements.Bump("dash", 1240); Achievements.Bump("jump", 860); Achievements.Bump("djump", 120); Achievements.Bump("wall", 34);

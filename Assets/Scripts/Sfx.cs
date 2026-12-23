@@ -34,6 +34,27 @@ public class Sfx : MonoBehaviour
         _i._ui.PlayOneShot(c, 0.8f * Opts.Pct("s_voice"));
     }
 
+    // ── U73 metronome / calibration click: short procedural wood-block tick (accent = higher, on the downbeat) ──
+    static AudioClip _tickHi, _tickLo;
+    static AudioClip MakeTick(string n, float hz)
+    {
+        int rate = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 44100, len = rate * 45 / 1000;
+        var d = new float[len];
+        for (int i = 0; i < len; i++)
+        {
+            float t = i / (float)rate, env = Mathf.Exp(-t * 90f) * Mathf.Min(1f, t * 4000f);
+            d[i] = env * (0.75f * Mathf.Sin(2f * Mathf.PI * hz * t) + 0.25f * Mathf.Sin(2f * Mathf.PI * hz * 2.01f * t));
+        }
+        var c = AudioClip.Create(n, len, 1, rate, false); c.SetData(d, 0); return c;
+    }
+    /// metronome tick on the UI source (UI volume), accent = bar downbeat
+    public static void Tick(bool accent, float vol = 1f)
+    {
+        if (_i == null) return;
+        if (_tickHi == null) { _tickHi = MakeTick("tick_hi", 1760f); _tickLo = MakeTick("tick_lo", 1180f); }
+        _i._ui.PlayOneShot(accent ? _tickHi : _tickLo, 0.7f * vol * Mathf.Max(0.35f, Opts.Pct("s_ui")));
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
     {

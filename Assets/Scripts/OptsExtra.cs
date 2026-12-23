@@ -280,7 +280,7 @@ public static class Captions
 /// (delete local data asks twice).
 public class SettingAction : MonoBehaviour
 {
-    public enum Kind { ShowTutorial, ResetSettings, DeleteData, TryControls, EditLayout, ResetProgress }
+    public enum Kind { ShowTutorial, ResetSettings, DeleteData, TryControls, EditLayout, ResetProgress, Calibrate }
     public Kind kind;
     public string labelKey;
     Text _lbl; int _armed; float _armT;
@@ -295,20 +295,26 @@ public class SettingAction : MonoBehaviour
         if (name.StartsWith("ST_Act_") && System.Enum.TryParse(name.Substring(7), out Kind k)) kind = k;
         if (kind == Kind.TryControls) labelKey = "st.b.try";
         else if (kind == Kind.EditLayout) labelKey = "st.b.layout";
+        else if (kind == Kind.Calibrate) labelKey = "st.b.calib";
     }
 
     void Start()
     {
         _lbl = GetComponentInChildren<Text>(true);
         GetComponent<Button>().onClick.AddListener(Click);
+        if (kind == Kind.Calibrate) Disarm();   // show the saved delay
     }
-    void OnDisable() { _snapOpts = null; _snapGs = null; _snapLayout = null; _snapKeys = null; _undoLeft = 0f; Disarm(); }
+    void OnDisable() { CalStop(); _snapOpts = null; _snapGs = null; _snapLayout = null; _snapKeys = null; _undoLeft = 0f; Disarm(); }
 
     void Click()
     {
+        if (kind == Kind.Calibrate && _calOn) return;   // taps during the calibration are read in Update
         Sfx.Play("click");
         switch (kind)
         {
+            case Kind.Calibrate:
+                CalStart();
+                break;
             case Kind.TryControls:
                 TouchControlsOverlay.Ensure().BeginTry();
                 break;
@@ -375,10 +381,70 @@ public class SettingAction : MonoBehaviour
     }
 
     void Say(string s, float t) { if (_lbl) _lbl.text = s; _armT = t; }
-    void Disarm() { _armed = 0; _armT = 0f; if (_lbl) _lbl.text = LocalizationManager.Instance != null ? LocalizationManager.Instance.Get(labelKey) : LocalizationManager.Default(labelKey); }
+    void Disarm()
+    {
+        _armed = 0; _armT = 0f;
+        if (!_lbl) return;
+        _lbl.text = LocalizationManager.Instance != null ? LocalizationManager.Instance.Get(labelKey) : LocalizationManager.Default(labelKey);
+        if (kind == Kind.Calibrate && Opts.LatencyMs != 0) _lbl.text += "  ·  " + (Opts.LatencyMs > 0 ? "+" : "") + Opts.LatencyMs + OptsText.L(" ms", " мс");
+    }
+
+    // ── U73 latency calibration: 4 count-in clicks, then 8 clicks to tap along; median tap offset = sound delay ──
+    bool _calOn; float _calT0, _calMusic = -1f; int _calNext; readonly System.Collections.Generic.List<float> _calOff = new System.Collections.Generic.List<float>();
+    const int CAL_IN = 4, CAL_N = 8;
+    static float CalBeat => 60f / Beat.BPM;
+    void CalStart()
+    {
+        _calOn = true; _calT0 = Time.unscaledTime + 0.5f; _calNext = 0; _calOff.Clear(); _armT = 0f;
+        var m = Sfx.Music; if (m != null) { _calMusic = m.volume; m.volume = 0f; }
+        Say(OptsText.L("LISTEN…", "СЛУШАЙ…"), 0f);
+    }
+    void CalStop()
+    {
+        if (!_calOn) return;
+        _calOn = false;
+        var m = Sfx.Music; if (m != null && _calMusic >= 0f) m.volume = _calMusic;
+        _calMusic = -1f;
+    }
+    static bool AnyPress()
+    {
+        var kb = UnityEngine.InputSystem.Keyboard.current; var ms = UnityEngine.InputSystem.Mouse.current; var ts = UnityEngine.InputSystem.Touchscreen.current;
+        if (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)) return true;
+        if (ms != null && ms.leftButton.wasPressedThisFrame) return true;
+        if (ts != null) foreach (var t in ts.touches) if (t.press.wasPressedThisFrame) return true;
+        return false;
+    }
+    void CalTick()
+    {
+        float now = Time.unscaledTime, b = CalBeat;
+        while (_calNext < CAL_IN + CAL_N && now >= _calT0 + _calNext * b)
+        {
+            Sfx.Tick(_calNext % 4 == 0, 1.2f);
+            _calNext++;
+            if (_lbl) _lbl.text = _calNext <= CAL_IN ? OptsText.L("LISTEN · ", "СЛУШАЙ · ") + (CAL_IN + 1 - _calNext)
+                                                     : OptsText.L("TAP · ", "ТАПАЙ · ") + (_calNext - CAL_IN) + "/" + CAL_N;
+        }
+        if (AnyPress() && _calNext > CAL_IN - 1)
+        {
+            // nearest measured click (the count-in only teaches the tempo)
+            float best = 9f;
+            for (int i = CAL_IN; i < CAL_IN + CAL_N; i++) { float d = now - (_calT0 + i * b); if (Mathf.Abs(d) < Mathf.Abs(best)) best = d; }
+            if (best > -0.25f && best < 0.45f) _calOff.Add(best);
+        }
+        if (now < _calT0 + (CAL_IN + CAL_N - 1) * b + 0.6f) return;
+        CalStop();
+        if (_calOff.Count < 5) { Say(OptsText.L("TOO FEW TAPS · AGAIN", "МАЛО ТАПОВ · ЕЩЁ РАЗ"), 2.5f); return; }
+        _calOff.Sort();
+        float med = _calOff.Count % 2 == 1 ? _calOff[_calOff.Count / 2] : 0.5f * (_calOff[_calOff.Count / 2 - 1] + _calOff[_calOff.Count / 2]);
+        Opts.LatencyMs = Mathf.RoundToInt(med * 1000f);
+        Debug.Log($"[Calib] taps={_calOff.Count} median={med * 1000f:0}ms");
+        Say(OptsText.L("DELAY ", "ЗАДЕРЖКА ") + (Opts.LatencyMs > 0 ? "+" : "") + Opts.LatencyMs + OptsText.L(" ms ✓", " мс ✓"), 2.5f);
+        SavedTick.Ping();
+    }
 
     void Update()
     {
+        if (_calOn) { CalTick(); return; }
         if (_armed == 3)
         {
             _undoLeft -= Time.unscaledDeltaTime;

@@ -43,6 +43,7 @@ public class ResultsPanel : MonoBehaviour
 
     public static void ShowDemo()
     {
+        if ((Application.absoluteURL ?? "").Contains("achdemo=1")) ProfilePanel.AchDemo();   // U35: claimable rows in the demo
         var e = new MatchLog.Entry { hero = Mathf.Max(0, CharacterRunner.PlayerChoice), reached = "R3", place = 6, field = 32, time = 214f, jumps = 71, dashes = 23, falls = 2, coins = 46, xp = 60, pb = "pd", t = DateTimeOffset.UtcNow.ToUnixTimeSeconds() };
         e.rounds.Add(new MatchLog.RoundRec { r = 1, map = "Hanami Festival", place = 9, field = 32 });
         e.rounds.Add(new MatchLog.RoundRec { r = 2, map = "Hanami Festival", place = 5, field = 16 });
@@ -212,6 +213,7 @@ public class ResultsPanel : MonoBehaviour
     {
         for (int i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
         _rows.Clear(); _t = 0f; _done = false; _tlLit = -1f;
+        _prog.Clear(); _progT0 = -1f; _tabUser = false;
         foreach (var fl in _fly) if (fl.rt != null) Destroy(fl.rt.gameObject);
         _fly.Clear(); _rowFlown.Clear(); _xpFlown = false; _pillBump = _lvBump = -9f;
         var root = _content; var e = _e; var gold = new Color(1f, 0.82f, 0.25f);
@@ -270,14 +272,20 @@ public class ResultsPanel : MonoBehaviour
 
         // ── match stats (right card) ──
         var sc = Card(root, "Stats", new Vector2(360, -128), new Vector2(620, 330), UIKit.Glass);
-        Label(sc.transform, L("res.stats"), 26, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(-10, 136), new Vector2(560, 34));
+        // U35: two tabs in the card header — МАТЧ (stats) / ПРОГРЕСС (achievements this match advanced, «Забрать»)
+        var sBody = UI("StatsBody", sc.transform); Fill(RT(sBody)); _statsBody = sBody;
+        _progBody = UI("ProgBody", sc.transform); Fill(RT(_progBody));
+        _tabM = TabChip(sc.transform, L("res.stats"), new Vector2(-200, 136), () => { _tabUser = true; ShowTab(false); });
+        _tabP = TabChip(sc.transform, RU ? "ПРОГРЕСС" : "PROGRESS", new Vector2(-20, 136), () => { _tabUser = true; ShowTab(true); });
+        BuildProgress();
+        ShowTab(false);
         int mm = Mathf.FloorToInt(e.time / 60f), ss = Mathf.FloorToInt(e.time % 60f);
         string[] sv = { mm + ":" + ss.ToString("00"), e.jumps.ToString(), e.dashes.ToString(), e.falls.ToString() };
         string[] sl = { L("res.s.time"), L("res.s.jumps"), L("res.s.dashes"), L("res.s.falls") };
         string[] si = { "UI/ic_play", "UI/ic_jump", "UI/ic_dash", "UI/ic_left" };
         for (int i = 0; i < 4; i++)
         {
-            var tile = Card(sc.transform, "S" + i, new Vector2(-148 + (i % 2) * 296, 50 - (i / 2) * 116), new Vector2(280, 104), new Color(1, 1, 1, 0.06f));
+            var tile = Card(sBody.transform, "S" + i, new Vector2(-148 + (i % 2) * 296, 50 - (i / 2) * 116), new Vector2(280, 104), new Color(1, 1, 1, 0.06f));
             var ic = UI("Ic", tile.transform, typeof(RawImage)); Place(ic, new Vector2(0.5f, 0.5f), new Vector2(-100, 0), new Vector2(44, 44));
             ic.GetComponent<RawImage>().texture = Resources.Load<Texture2D>(si[i]); ic.GetComponent<RawImage>().raycastTarget = false;
             Label(tile.transform, sv[i], 40, Color.white, TextAnchor.MiddleLeft, new Vector2(40, 14), new Vector2(180, 50)).fontStyle = FontStyle.Bold;
@@ -286,9 +294,9 @@ public class ResultsPanel : MonoBehaviour
             if (rec) { var tol = tile.gameObject.AddComponent<Outline>(); tol.effectColor = gold; tol.effectDistance = new Vector2(2, -2); }
         }
         if (pb.IndexOf('s') >= 0)
-            Stamp(sc.transform, string.Format(L("res.pb.streak"), MatchLog.StreakWith(e)), new Vector2(0, -142), 470, 20, 0f);
+            Stamp(sBody.transform, string.Format(L("res.pb.streak"), MatchLog.StreakWith(e)), new Vector2(0, -142), 470, 20, 0f);
         else if (!string.IsNullOrEmpty(_winner))
-            Label(sc.transform, string.Format(L("res.winner"), _winner), 26, gold, TextAnchor.MiddleCenter, new Vector2(0, -142), new Vector2(580, 34));
+            Label(sBody.transform, string.Format(L("res.winner"), _winner), 26, gold, TextAnchor.MiddleCenter, new Vector2(0, -142), new Vector2(580, 34));
 
         // ── XP bar ──
         var xb = UI("Xp", root); Place(xb, new Vector2(0.5f, 0.5f), new Vector2(15, -340), new Vector2(1300, 60));
@@ -369,6 +377,7 @@ public class ResultsPanel : MonoBehaviour
     {
         FitSafe();
         FlyTick();
+        ProgTick();
         if (_e == null || _done) { EscCheck(); return; }
         _t += Time.unscaledDeltaTime;
         Tick(_t);
@@ -435,7 +444,127 @@ public class ResultsPanel : MonoBehaviour
             for (int k = 0; k < 6; k++) SpawnFly(false, _xpFrom, b, Time.unscaledTime + k * 0.05f);
         }
         SetXp(Mathf.Clamp01((t - _xpT0) / 0.9f));
+        // U35: after the rewards counted, the right card flips to ПРОГРЕСС (unless the player picked a tab) and the bars fill
+        if (_prog.Count > 0 && !_tabUser && _progT0 < 0f && (t >= _rowsEnd + 0.3f || t >= 99f)) { ShowTab(true); _progT0 = t >= 99f ? -99f : Time.unscaledTime; }
         if (t >= 99f || t > _xpT0 + 1.0f) { _done = true; foreach (var r in _rows) { r.row.gameObject.SetActive(true); r.val.text = "+" + r.amount; } _totalT.text = _total.ToString(); SetXp(1f); if (_pillT != null) _pillT.text = _pillEnd.ToString(); }
+    }
+
+    // ── U35 achievement progress ───────────────────────────────────────────
+    GameObject _statsBody, _progBody; (Image bg, Text t) _tabM, _tabP; GameObject _tabDot; bool _tabUser, _onProg; float _progT0 = -1f;
+    class ProgRow { public Achievements.Def d; public float from, to; public RectTransform fill; public Text val; public GameObject btn; public Image medal; public RectTransform host; }
+    readonly List<ProgRow> _prog = new List<ProgRow>();
+
+    (Image, Text) TabChip(Transform p, string label, Vector2 pos, Action click)
+    {
+        var g = UI("Tab_" + label, p, typeof(Image), typeof(Button)); Place(g, new Vector2(0.5f, 0.5f), pos, new Vector2(170, 42));
+        var im = UIKit.Rounded(g.GetComponent<Image>(), new Color(1, 1, 1, 0.06f));
+        var t = Label(g.transform, label, 24, UIKit.Muted, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(170, 42)); Fill(RT(t.gameObject));
+        t.resizeTextForBestFit = true; t.resizeTextMinSize = 16; t.resizeTextMaxSize = 24; t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        var b = g.GetComponent<Button>(); b.transition = Selectable.Transition.None;
+        b.onClick.AddListener(() => { Sfx.Play("click"); click(); });
+        return (im, t);
+    }
+
+    void ShowTab(bool prog)
+    {
+        _onProg = prog && _prog.Count > 0;
+        if (_statsBody != null) _statsBody.SetActive(!_onProg);
+        if (_progBody != null) _progBody.SetActive(_onProg);
+        void Style((Image bg, Text t) tab, bool on)
+        {
+            if (tab.bg == null) return;
+            tab.bg.color = on ? UIKit.Pink : new Color(1, 1, 1, 0.06f);
+            tab.t.color = on ? Color.white : UIKit.Muted;
+        }
+        Style(_tabM, !_onProg); Style(_tabP, _onProg);
+        if (_tabP.bg != null) _tabP.bg.gameObject.SetActive(_prog.Count > 0);
+        if (_onProg && _progT0 < 0f && _progT0 > -50f) _progT0 = Time.unscaledTime;
+        if (_tabDot != null) _tabDot.SetActive(ClaimableShown() > 0);
+    }
+
+    int ClaimableShown() { int n = 0; foreach (var r in _prog) if (r.btn != null && r.btn.activeSelf) n++; return n; }
+
+    static float Frac(Achievements.Def d, int v, int floor, int goal) => goal <= floor ? 1f : Mathf.Clamp01((v - floor) / (float)(goal - floor));
+
+    void BuildProgress()
+    {
+        // which achievements this match moved (or that wait to be claimed); demo / no snapshot = the 3 closest to their next tier
+        var cand = new List<(Achievements.Def d, int from, int to, bool claim, float score)>();
+        foreach (var d in Achievements.ALL)
+        {
+            int v = Achievements.Value(d), s0 = Achievements.StartValue(d);
+            bool claim = Achievements.Reached(d) > Achievements.Claimed(d);
+            int fl = Achievements.Floor(d, v), go = Achievements.Goal(d, v);
+            float fr = v >= d.t[2] ? 1f : Frac(d, v, fl, go);
+            if (s0 < 0)
+            {
+                if (!claim && v >= d.t[2]) continue;
+                int from = Mathf.Max(fl, v - Mathf.Max(1, (go - fl) / 6));
+                cand.Add((d, from, v, claim, (claim ? 10f : 0f) + fr));
+            }
+            else if (claim || v > s0) cand.Add((d, s0, v, claim, (claim ? 10f : 0f) + fr + (v > s0 ? 1f : 0f)));
+        }
+        cand.Sort((a, b) => b.score.CompareTo(a.score));
+        var host = _progBody.transform;
+        for (int i = 0; i < cand.Count && i < 3; i++)
+        {
+            var c = cand[i]; var d = c.d;
+            int fl = Achievements.Floor(d, c.to), go = Achievements.Goal(d, c.to);
+            var r = new ProgRow { d = d, from = c.to >= d.t[2] && c.from >= d.t[2] ? 1f : Frac(d, c.from, fl, go), to = c.to >= d.t[2] ? 1f : Frac(d, c.to, fl, go) };
+            if (c.claim) r.to = 1f;   // the tier is reached: full gold bar until claimed
+            var row = UI("P" + i, host); r.host = Place(row, new Vector2(0.5f, 0.5f), new Vector2(0, 64 - i * 92), new Vector2(570, 84));
+            var rb = UI("Bg", row.transform, typeof(Image)); Fill(RT(rb)); UIKit.Rounded(rb.GetComponent<Image>(), new Color(1, 1, 1, 0.06f)).raycastTarget = false;
+            int tierNow = Mathf.Max(Achievements.Claimed(d), 0);
+            r.medal = Disc(row.transform, "Medal", new Vector2(-240, 0), 60, Achievements.TIER_COL[tierNow]);
+            var ic = LobbyV2.Icon(r.medal.transform, d.icon, 34, UIKit.Ink); ic.raycastTarget = false;
+            var nm = Label(row.transform, RU ? d.ru : d.en, 26, Color.white, TextAnchor.MiddleLeft, new Vector2(-30, 18), new Vector2(360, 34));
+            nm.horizontalOverflow = HorizontalWrapMode.Wrap; nm.resizeTextForBestFit = true; nm.resizeTextMinSize = 16; nm.resizeTextMaxSize = 26;
+            var track = Card(row.transform, "Track", new Vector2(-30, -18), new Vector2(360, 14), new Color(1, 1, 1, 0.14f));
+            var f = UI("Fill", track.transform, typeof(Image)); r.fill = RT(f); r.fill.anchorMin = Vector2.zero; r.fill.anchorMax = new Vector2(r.from, 1); r.fill.offsetMin = r.fill.offsetMax = Vector2.zero;
+            UIKit.Rounded(f.GetComponent<Image>(), c.claim ? new Color(1f, 0.82f, 0.25f) : UIKit.Pink).raycastTarget = false;
+            r.val = Label(row.transform, Mathf.Min(c.to, go) + " / " + go, 24, UIKit.Muted, TextAnchor.MiddleCenter, new Vector2(210, 0), new Vector2(140, 40));
+            if (c.claim)
+            {
+                int coins = 0; for (int k = Achievements.Claimed(d); k < Achievements.Reached(d); k++) coins += Achievements.TIER_COINS[k];
+                var pr = r;
+                r.btn = Btn(row.transform, (RU ? "ЗАБРАТЬ +" : "CLAIM +") + coins, true, new Vector2(210, 0), new Vector2(150, 58), () => ClaimRow(pr), 22);
+                var bl = r.btn.GetComponentInChildren<Text>(); bl.resizeTextForBestFit = true; bl.resizeTextMinSize = 14; bl.resizeTextMaxSize = 22; bl.horizontalOverflow = HorizontalWrapMode.Wrap;
+                r.val.gameObject.SetActive(false);
+            }
+            _prog.Add(r);
+        }
+        if (_tabP.bg != null)
+        {
+            var dot = Disc(_tabP.bg.transform, "Dot", new Vector2(80, 16), 18, new Color(0.95f, 0.22f, 0.25f)); _tabDot = dot.gameObject;
+        }
+    }
+
+    void ClaimRow(ProgRow r)
+    {
+        if (r.btn == null) return;
+        int coins = Achievements.Claim(r.d);
+        Vector2 from = new Vector2(360f, -128f) + r.host.anchoredPosition + new Vector2(210f, 0f);
+        r.btn.SetActive(false);
+        r.val.gameObject.SetActive(true); r.val.text = RU ? "ПОЛУЧЕНО" : "CLAIMED"; r.val.color = new Color(0.55f, 0.95f, 0.55f);
+        r.medal.color = Achievements.TIER_COL[Achievements.Claimed(r.d)];
+        r.to = 1f; r.fill.anchorMax = new Vector2(1f, 1f);
+        _pillStart += coins; _pillEnd += coins;
+        if (!Opts.ReduceMotion && _t < 99f)
+        {
+            for (int k = 0; k < Mathf.Clamp(coins / 10, 3, 6); k++) SpawnFly(true, from, PillCoinPos(), Time.unscaledTime + k * 0.07f);
+            if (_done && _pillT != null) StartCoroutine(PillLater(FlyDur + 0.35f));
+        }
+        else { if (_pillT != null) _pillT.text = _pillEnd.ToString(); _pillBump = Time.unscaledTime; Sfx.Play("coin", 0.5f); }
+        if (_tabDot != null) _tabDot.SetActive(ClaimableShown() > 0);
+    }
+    System.Collections.IEnumerator PillLater(float s) { yield return new WaitForSecondsRealtime(s); if (_pillT != null) _pillT.text = _pillEnd.ToString(); }
+
+    void ProgTick()
+    {
+        if (!_onProg || _prog.Count == 0) return;
+        float k = _progT0 <= -50f || Opts.ReduceMotion ? 1f : Mathf.Clamp01((Time.unscaledTime - _progT0 - 0.15f) / 0.7f);
+        k = 1f - Mathf.Pow(1f - k, 3f);
+        foreach (var r in _prog) if (r.fill != null) r.fill.anchorMax = new Vector2(Mathf.Lerp(r.from, r.to, k), 1f);
     }
 
     // ── U64 fly-ins ────────────────────────────────────────────────────────

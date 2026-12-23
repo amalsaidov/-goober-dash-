@@ -138,6 +138,20 @@ public static class Achievements
         }
     }
 
+    // ── U35: values at match start, so the results screen can show what this match advanced ──
+    static Dictionary<string, int> _start;
+    public static void MatchStart()
+    {
+        try { _start = new Dictionary<string, int>(); foreach (var d in ALL) _start[d.id] = Value(d); }
+        catch (Exception ex) { _start = null; Debug.LogWarning("[Ach] start " + ex.Message); }
+    }
+    /// value at match start, or -1 when unknown (demo / no snapshot)
+    public static int StartValue(Def d) => _start != null && _start.TryGetValue(d.id, out var v) ? v : -1;
+    /// next goal for a value (the gold goal once everything is reached)
+    public static int Goal(Def d, int v) { for (int i = 0; i < 3; i++) if (v < d.t[i]) return d.t[i]; return d.t[2]; }
+    /// lower bound of the current tier (0, bronze or silver goal)
+    public static int Floor(Def d, int v) { int f = 0; for (int i = 0; i < 3; i++) if (v >= d.t[i]) f = d.t[i]; return Mathf.Min(f, d.t[2]); }
+
     // ── hooks ───────────────────────────────────────────────────────────────
     /// MatchLog.End: the finished match (quick or elimination).
     public static void OnMatch(MatchLog.Entry e)

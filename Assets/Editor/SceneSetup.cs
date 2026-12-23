@@ -1764,6 +1764,10 @@ public class SceneSetup : Editor
         KitRowO(pg, "st.r.count", "st.d.count", onOff, "s_count", true, ref y);
         KitRowO(pg, "st.r.bgsnd", "st.d.bgsnd", onOff, "s_bg", true, ref y);
         KitRowO(pg, "st.r.mute", "st.d.mute", onOff, "s_mute", true, ref y);
+        KitSectionK(pg, "st.sec.rhythm", ref y);   // U73
+        KitRowO(pg, "st.r.pulse", "st.d.pulse", onOff, "s_pulse", true, ref y);
+        KitRowO(pg, "st.r.metro", "st.d.metro", onOff, "s_metro", true, ref y);
+        KitActionK(pg, "st.r.calib", "st.d.calib", "st.b.calib", SettingAction.Kind.Calibrate, ref y);
         FitPage(pg, y);
 
         // 4 · ACCESSIBILITY

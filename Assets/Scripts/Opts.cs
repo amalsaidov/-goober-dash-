@@ -34,6 +34,8 @@ public static class Opts
         { "s_bg",     new Def(0, 2) },
         { "s_count",  new Def(1, 2) },
         { "s_mute",   new Def(0, 2) },
+        { "s_pulse",  new Def(1, 2) },   // U73: pulse lanterns / HUD on the beat
+        { "s_metro",  new Def(0, 2) },   // U73: metronome click in races (for muted play)
         // ── game (S1 part 2) ──
         { "g_tags",   new Def(0, 3) },   // name tags: All / Top 3 / Off
         { "g_bar",    new Def(0, 2) },   // race progress strip (off by default — Kris removed the old bar)
@@ -102,6 +104,7 @@ public static class Opts
     {
         foreach (var kv in D) { PlayerPrefs.DeleteKey("O_" + kv.Key); _cache.Remove(kv.Key); }
         PlayerPrefs.DeleteKey("spec_ghost");
+        PlayerPrefs.DeleteKey(LAT_KEY);
         PlayerPrefs.Save();
         ApplyAll();
     }
@@ -172,6 +175,10 @@ public static class Opts
     public static bool LeftHanded => On("c_left");
     public static float JumpBufMul => new[] { 0.6f, 1f, 1.7f }[Get("c_buf")];
     public static bool AutoRun => On("c_auto");
+    // U73: audio latency from the tap calibration (ms, + = sound reaches the ears later than the game clock)
+    const string LAT_KEY = "beat_lat_ms";
+    public static int LatencyMs { get => Mathf.Clamp(PlayerPrefs.GetInt(LAT_KEY, 0), -150, 400); set { PlayerPrefs.SetInt(LAT_KEY, Mathf.Clamp(value, -150, 400)); PlayerPrefs.Save(); } }
+    public static bool BeatPulse => On("s_pulse");
 
     static readonly Dictionary<UniversalRenderPipelineAsset, float> _baseScale = new Dictionary<UniversalRenderPipelineAsset, float>();
 

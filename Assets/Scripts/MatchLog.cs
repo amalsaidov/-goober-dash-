@@ -51,6 +51,7 @@ public static class MatchLog
             _cur = new Entry { hero = Mathf.Max(0, hero), field = Mathf.Max(1, field) };
             Pending = null; CoinHud.Last = default;
             _t0 = _roundT0 = Time.time; _coins0 = CoinHud.Coins; _xp0 = TotalXp();
+            Achievements.MatchStart();   // U35
         }
         catch (Exception e) { Debug.LogWarning("[MatchLog] begin " + e.Message); _cur = null; }
     }
