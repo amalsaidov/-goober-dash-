@@ -1,3 +1,28 @@
+match_results|40|130|560|390|img|0|c|40|0|go:reward|2-е МЕСТО · Финал\n(герой в позе)|2nd PLACE · Final\n(hero pose)
+match_results|40|540|560|150|row|0|c|30|0||32 → 16 → 8 → 4 → [2]\nтвой путь по раундам|32 → 16 → 8 → 4 → [2]\nyour path through the rounds
+match_results|40|710|560|120|row|0|c|30|0||НОВЫЙ РЕКОРД: место|NEW BEST: place
+match_results|640|130|640|560|panel|0|c|32|0|||
+match_results|660|150|600|88|row|0|l|30|0||Монеты за место  +60|Coins for place  +60
+match_results|660|254|600|88|row|0|l|30|0||Бонус раундов  +30|Round bonus  +30
+match_results|660|358|600|88|row|0|l|30|0||Первая победа дня  x2|First win of the day  x2
+match_results|660|462|600|88|row|0|l|30|0||Опыт  +120|XP  +120
+match_results|660|566|600|88|row|0|l|30|0||Очки пропуска  +40|Pass points  +40
+match_results|640|720|640|70|bar|0|c|32|0|||
+match_results|640|795|640|50|text|0|c|27|0||Ур. 12 → 13 скоро|Lv 12 → 13 soon
+match_results|1320|130|580|380|panel|0|c|30|0||Задания:\nПройди 2 раунда  2/2  [Забрать]\nСделай 20 рывков  14/20|Missions:\nClear 2 rounds  2/2  [Claim]\nDash 20 times  14/20
+match_results|1320|530|580|170|panel|0|c|30|0||Пропуск ур. 7  +40|Pass lv 7  +40
+match_results|40|900|270|140|btn|0|c|32|0||Поделиться|Share
+match_results|330|900|270|140|btn|0|c|32|0|profile|Профиль|Profile
+match_results|620|900|300|140|btn|0|c|32|0|home|В лобби|Lobby
+match_results|940|900|440|140|btn|0|c|32|0||x2 награда (реклама)|x2 reward (ad)
+match_results|1420|880|480|170|primary|0|c|44|0|mode1|ИГРАТЬ СНОВА|PLAY AGAIN
+reward|460|100|1000|860|panel|0|c|32|0|||
+reward|500|130|920|100|text|0|c|56|0||НОВЫЙ УРОВЕНЬ 13!|LEVEL 13!
+reward|660|250|600|380|img|0|c|34|0||Награда: рамка «Лепесток»|Reward: “Petal” frame
+reward|500|650|920|60|text|0|c|32|0||+100 монет · Сундук · новый титул|+100 coins · Chest · new title
+reward|500|790|300|130|btn|0|c|32|0||Надеть|Equip
+reward|820|790|280|130|btn|0|c|30|0||x2 (рекл.)|x2 (ad)
+reward|1120|780|300|150|primary|0|c|40|0|back|ЗАБРАТЬ|CLAIM
 heroes|20|130|200|80|tab|1|c|28|0|tab|Все|All
 heroes|232|130|200|80|tab|0|c|28|0|tab|Мои|Mine
 heroes|444|130|200|80|tab|0|c|28|0|tab|Скорость|Speed
@@ -13,24 +38,57 @@ heroes|340|640|300|390|btn|0|c|30|0|lock|МИКА\n\n\n\nскоро|MIKA\n\n\n\n
 heroes|660|640|300|390|btn|0|c|30|0|lock|ТЭЦУ\n\n\n\nскоро|TETSU\n\n\n\nsoon
 heroes|980|640|300|390|btn|0|c|30|0|lock|СОРА\n\n\n\nскоро|SORA\n\n\n\nsoon
 heroes|1310|230|590|560|img|0|c|32|0|heroes|Превью: Хана\n(idle, не зеркалить)|Preview: selected hero\n(idle)
-heroes|1310|820|285|130|btn|0|c|32|0|heroes|Подробнее|Details
+heroes|1310|820|285|130|btn|0|c|32|0|go:hero_detail|Подробнее|Details
 heroes|1615|820|285|130|primary|0|c|36|0|heroes|ВЫБРАТЬ|SELECT
+hero_detail|20|130|520|620|panel|0|c|32|0|||
+hero_detail|40|160|480|170|text|0|l|30|0||Пассивка: Лёгкие ноги — +5% к скорости на земле|Passive: Light feet — +5% ground speed
+hero_detail|40|350|480|200|text|0|l|30|0||Способность: Рывок-призрак — сквозь игроков, перезарядка 8 с|Ability: Ghost dash — through racers, 8 s cooldown
+hero_detail|40|600|480|110|btn|0|c|32|0||→ Видео способности|→ Ability video
+hero_detail|20|770|520|290|panel|0|c|34|0||Скорость\nПрыжок\nКонтроль|Speed\nJump\nControl
+hero_detail|580|130|760|690|img|0|c|32|0||ГЕРОЙ крупно (крутить пальцем)|HERO, large (drag to turn)
+hero_detail|580|835|760|80|row|0|c|30|0||Уровень героя 3 ·  120/200|Hero level 3 · 120/200
+hero_detail|580|940|240|120|btn|0|c|30|0||Попробовать|Try
+hero_detail|840|940|240|120|btn|0|c|28|0||Улучшить\n300 мон.|Upgrade\n300 coins
+hero_detail|1100|930|240|140|primary|0|c|36|0|heroes|ВЫБРАТЬ|SELECT
+hero_detail|1380|130|520|60|text|0|l|36|0||Скины|Skins
+hero_detail|1380|200|250|280|btn|1|c|28|0||Базовый\n\nНАДЕТО|Basic\n\nEQUIPPED
+hero_detail|1650|200|250|280|btn|0|c|28|0|go:purchase|Ночная\n\n150 сам.|Night\n\n150 gems
+hero_detail|1380|500|250|280|btn|0|c|28|0||Фестиваль\n\nпропуск|Festival\n\npass
+hero_detail|1650|500|250|280|btn|0|c|28|0|go:purchase|Сакура\n\nнабор|Sakura\n\nbundle
+hero_detail|1380|820|520|100|btn|0|c|30|0|go:shop|Все скины в магазине →|All skins in the shop →
 shop|20|130|290|118|tab|1|c|30|0|tab|Рекомендуем|Featured
 shop|20|262|290|118|tab|0|c|30|0|heroes|Скины|Skins
 shop|20|394|290|118|tab|0|c|30|0|heroes|Герои|Heroes
 shop|20|526|290|118|tab|0|c|30|0|tab|Эффекты|Effects
 shop|20|658|290|118|tab|0|c|30|0|tab|Наборы|Bundles
-shop|20|790|290|118|tab|0|c|30|0|tab|Валюта|Currency
+shop|20|790|290|118|tab|0|c|30|0|go:topup|Валюта|Currency
 shop|20|922|290|118|tab|0|c|30|0|tab|Бесплатно|Free
-shop|340|130|760|560|img|0|c|36|0||ГЛАВНОЕ ПРЕДЛОЖЕНИЕ\nНабор «Сакура» −40%\n299 сам. · ост. 2 д|FEATURED OFFER\n“Sakura” bundle −40%\n299 gems · 2 d left
-shop|1120|130|380|270|btn|0|c|30|0||Скин «Ночная Хана»\n150 сам.|“Night Hana” skin\n150 gems
-shop|1520|130|380|270|btn|0|c|30|0||След рывка\n900 мон.|Dash trail\n900 coins
-shop|1120|420|380|270|btn|0|c|30|0||Эмоция\n300 мон.|Emote\n300 coins
-shop|1520|420|380|270|btn|0|c|30|0||Рамка\n80 сам.|Frame\n80 gems
+shop|340|130|760|560|img|0|c|36|0|go:purchase|ГЛАВНОЕ ПРЕДЛОЖЕНИЕ\nНабор «Сакура» −40%\n299 сам. · ост. 2 д|FEATURED OFFER\n“Sakura” bundle −40%\n299 gems · 2 d left
+shop|1120|130|380|270|btn|0|c|30|0|go:purchase|Скин «Ночная Хана»\n150 сам.|“Night Hana” skin\n150 gems
+shop|1520|130|380|270|btn|0|c|30|0|go:purchase|След рывка\n900 мон.|Dash trail\n900 coins
+shop|1120|420|380|270|btn|0|c|30|0|go:purchase|Эмоция\n300 мон.|Emote\n300 coins
+shop|1520|420|380|270|btn|0|c|30|0|go:purchase|Рамка\n80 сам.|Frame\n80 gems
 shop|1120|710|780|50|text|0|c|28|0||Обновится через 5 ч|Refreshes in 5 h
 shop|340|720|760|330|btn|0|c|36|1||БЕСПЛАТНЫЙ ПОДАРОК ДНЯ\n[ Забрать ]|FREE DAILY GIFT\n[ Claim ]
 shop|1120|780|780|120|btn|0|c|30|0||Реклама → +20 монет (3/3)|Watch ad → +20 coins (3/3)
-shop|1120|920|780|130|btn|0|c|30|0||Первая покупка: x2 самоцветов|First purchase: x2 gems
+shop|1120|920|780|130|btn|0|c|30|0|go:topup|Первая покупка: x2 самоцветов|First purchase: x2 gems
+purchase|360|100|1200|880|panel|0|c|32|0|||
+purchase|400|140|520|660|img|0|c|32|0||ПРИМЕРКА на герое\n(крутить пальцем)|TRY-ON on the hero\n(drag to turn)
+purchase|400|830|520|110|btn|0|c|32|0||Подарить другу|Gift to a friend
+purchase|960|140|560|80|text|0|l|40|0||Скин «Ночная Хана»|“Night Hana” skin
+purchase|960|225|560|60|text|0|l|28|0||Эпический · для Ханы|Epic · for Hana
+purchase|960|320|560|90|row|0|c|34|0||Цена: 150 самоцветов|Price: 150 gems
+purchase|960|420|560|80|text|0|l|30|0||У тебя 80 · не хватает 70|You have 80 · 70 short
+purchase|960|520|560|120|btn|0|c|32|0|go:topup|ПОПОЛНИТЬ →|TOP UP →
+purchase|960|670|560|140|primary|0|c|44|0||КУПИТЬ|BUY
+purchase|960|840|560|100|btn|0|c|32|0|back|Отмена|Cancel
+topup|20|130|1880|90|row|0|c|32|0||Первая покупка любого пакета — x2 самоцветов|First purchase of any pack — x2 gems
+topup|20|240|610|390|btn|0|c|34|0||Реклама\n\n+5 сам.\n(3 в день)|Watch ad\n\n+5 gems\n(3 a day)
+topup|655|240|610|390|btn|0|c|34|0||Горстка\n\n60 сам.\n49 руб. / 25|Handful\n\n60 gems\n$0.99
+topup|1290|240|610|390|btn|0|c|34|0||Мешочек\n\n330 сам.\n249 руб.|Pouch\n\n330 gems\n$4.99
+topup|20|650|610|390|btn|0|c|34|0||Сундук\n\n700 сам.\n499 руб.|Chest\n\n700 gems\n$9.99
+topup|655|650|610|390|btn|0|c|34|0||Ларец\n\n1500 сам.\n999 руб.|Casket\n\n1500 gems\n$19.99
+topup|1290|650|610|390|btn|0|c|34|0||Пропуск+\n\nПремиум-пропуск\n+ 200 сам.|Pass+\n\nPremium pass\n+ 200 gems
 pass|20|130|900|190|panel|0|c|34|0||Уровень 7 ·  340/500 очков\nконец сезона через 24 дн|Level 7 · 340/500 points\nseason ends in 24 d
 pass|1440|130|460|190|btn|0|c|34|0||КУПИТЬ ПРЕМИУМ\n499 сам.|BUY PREMIUM\n499 gems
 pass|20|350|180|270|row|0|c|30|0||БЕСПЛ.|FREE
@@ -90,10 +148,26 @@ ranked|620|586|700|136|tab|0|c|32|0|tab|Золото|Gold
 ranked|620|738|700|136|tab|1|c|32|0|tab|Серебро  ← ты|Silver  ← you
 ranked|620|890|700|136|tab|0|c|32|0|tab|Бронза|Bronze
 ranked|1360|130|540|300|panel|0|c|30|0||Сезон 1 · ост. 24 дн\nНаграда за итог: рамка лиги + самоцветы|Season 1 · 24 d left\nEnd reward: league frame + gems
-ranked|1360|450|540|110|btn|0|c|32|0||Таблица лидеров →|Leaderboard →
+ranked|1360|450|540|110|btn|0|c|32|0|go:leaderboards|Таблица лидеров →|Leaderboard →
 ranked|1360|580|540|110|btn|0|c|32|0||История рейтинга|Rating history
 ranked|1360|710|540|110|btn|0|c|32|0||Как считаются очки|How points work
 ranked|1360|880|540|180|primary|0|c|40|0|mode2|ИГРАТЬ РЕЙТИНГ|PLAY RANKED
+leaderboards|20|130|210|80|tab|1|c|30|0|tab|Мир|World
+leaderboards|242|130|210|80|tab|0|c|30|0|tab|Страна|Country
+leaderboards|464|130|210|80|tab|0|c|30|0|tab|Друзья|Friends
+leaderboards|686|130|210|80|tab|0|c|30|0|tab|Клуб|Clan
+leaderboards|960|130|300|80|tab|1|c|30|0|tab|Рейтинг|Rating
+leaderboards|1272|130|300|80|tab|0|c|30|0|tab|Победы|Wins
+leaderboards|1584|130|300|80|tab|0|c|30|0|tab|Герой|Hero
+leaderboards|20|230|1880|60|text|0|l|28|0||#  ·  Игрок  ·  Лига  ·  Очки|#  ·  Player  ·  League  ·  Points
+leaderboards|20|300|1880|80|row|0|l|28|0||1.  Игрок_1  ·  Легенда  ·  3200|1.  Player_1  ·  Legend  ·  3200
+leaderboards|20|390|1880|80|row|0|l|28|0||2.  Игрок_2  ·  Легенда  ·  3163|2.  Player_2  ·  Legend  ·  3163
+leaderboards|20|480|1880|80|row|0|l|28|0||3.  Игрок_3  ·  Легенда  ·  3126|3.  Player_3  ·  Legend  ·  3126
+leaderboards|20|570|1880|80|row|0|l|28|0||4.  Игрок_4  ·  Легенда  ·  3089|4.  Player_4  ·  Legend  ·  3089
+leaderboards|20|660|1880|80|row|0|l|28|0||5.  Игрок_5  ·  Легенда  ·  3052|5.  Player_5  ·  Legend  ·  3052
+leaderboards|20|750|1880|80|row|0|l|28|0||6.  Игрок_6  ·  Легенда  ·  3015|6.  Player_6  ·  Legend  ·  3015
+leaderboards|20|840|1880|80|row|0|l|28|0||7.  Игрок_7  ·  Легенда  ·  2978|7.  Player_7  ·  Legend  ·  2978
+leaderboards|20|960|1880|100|tab|1|c|32|0|tab|Ты: 1 284 место  ·  Серебро II  ·  1 240|You: #1 284  ·  Silver II  ·  1 240
 friends|20|130|280|80|tab|1|c|30|0|tab|Друзья 5|Friends 5
 friends|313|130|280|80|tab|0|c|30|0|tab|Заявки 2|Requests 2
 friends|606|130|280|80|tab|0|c|30|0|tab|Недавние|Recent
@@ -114,7 +188,7 @@ friends|1240|220|640|120|row|0|c|30|0||{nick} (лидер)  готов|{nick} (l
 friends|1240|360|640|120|row|0|c|30|0||Аня  готова|Anya  ready
 friends|1240|500|640|120|btn|0|c|30|0||+ свободно|+ free slot
 friends|1240|640|640|120|btn|0|c|30|0||+ свободно|+ free slot
-friends|1240|790|640|80|row|0|c|28|0||Код пати: 7Q4K · копировать|Party code: 7Q4K · copy
+friends|1240|790|640|80|row|0|c|28|0|go:custom|Код пати: 7Q4K · копировать|Party code: 7Q4K · copy
 friends|1240|900|300|150|btn|0|c|30|0||Покинуть|Leave
 friends|1560|890|340|170|primary|0|c|34|0|mode3|ИГРАТЬ ВМЕСТЕ|PLAY TOGETHER
 club|20|130|900|220|panel|0|c|34|0||Герб · «Сакура-Бег» · 24/30\nРейтинг клуба 18 400|Crest · “Sakura Run” · 24/30\nClan rating 18 400
@@ -144,3 +218,16 @@ mail|760|560|1120|200|row|0|c|30|0||Вложения: 100 мон. · Сунду�
 mail|740|950|360|110|btn|0|c|28|0||Удалить прочит.|Delete read
 mail|1120|950|340|110|btn|0|c|30|0||ЗАБРАТЬ ВСЁ|CLAIM ALL
 mail|1480|940|420|130|primary|0|c|38|0||ЗАБРАТЬ|CLAIM
+custom|20|130|600|140|row|0|c|32|0||Код комнаты: 7Q4K\n[копировать]|Room code: 7Q4K\n[copy]
+custom|640|130|420|140|btn|0|c|30|0||Поделиться в Telegram|Share to Telegram
+custom|20|300|1040|610|panel|0|c|32|0|||
+custom|40|320|1000|100|row|0|l|30|0||Режим:  Выбывание / Быстрый / Событие|Mode:  Elimination / Quick / Event
+custom|40|435|1000|100|row|0|l|30|0||Карты:  По ротации / Выбрать вручную|Maps:  Rotation / Pick by hand
+custom|40|550|1000|100|row|0|l|30|0||Боты добивают до 32:  Вкл / Выкл|Bots fill up to 32:  On / Off
+custom|40|665|1000|100|row|0|l|30|0||Игроков:  8 / 16 / 32|Players:  8 / 16 / 32
+custom|40|780|1000|100|row|0|l|30|0||Раундов:  1 – 4|Rounds:  1 – 4
+custom|1100|130|800|780|panel|0|c|32|0||Игроки 6 / 32\n\n{nick} (хост)\nАня\nТимур\nЛиза …\n+ 2|Players 6 / 32\n\n{nick} (host)\nAnya\nTimur\nLiza …\n+ 2
+custom|20|940|300|120|btn|0|c|32|0|back|Покинуть|Leave
+custom|340|940|420|120|btn|0|c|32|0|friends|Пригласить друзей|Invite friends
+custom|1100|940|300|120|btn|0|c|32|0||Готов|Ready
+custom|1440|920|460|150|primary|0|c|40|0|mode1|СТАРТ (хост)|START (host)

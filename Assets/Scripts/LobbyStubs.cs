@@ -54,12 +54,23 @@ public partial class LobbyV2
             case "mail": return L("MAIL", "ПОЧТА");
             case "events": return L("EVENTS", "СОБЫТИЯ");
             case "ranked": return L("RANKED", "РЕЙТИНГ");
+            case "hero_detail": return ProfilePanel.HERO_NAMES[Mathf.Max(0, CharacterRunner.PlayerChoice) % ProfilePanel.HERO_NAMES.Length].ToUpperInvariant();
+            case "purchase": return L("PURCHASE", "ПОКУПКА");
+            case "topup": return L("GEMS", "САМОЦВЕТЫ");
+            case "leaderboards": return L("LEADERBOARD", "ТАБЛИЦА ЛИДЕРОВ");
+            case "custom": return L("CUSTOM MATCH", "СВОЙ МАТЧ");
+            case "reward": return L("REWARD", "НАГРАДА");
+            case "match_results": return L("MATCH RESULTS", "ИТОГИ МАТЧА");
         }
         return k.ToUpperInvariant();
     }
 
     // ── open / close ────────────────────────────────────────────────────────────────────────────
-    public void OpenStub(string key)
+    /// D4b: screens opened from inside a stub (shop → purchase → top-up) stack up; Back walks back down, ⌂ clears it.
+    readonly Stack<string> _stubStack = new Stack<string>();
+    public void OpenStub(string key) { _stubStack.Clear(); OpenStubRaw(key); }
+    void PushStub(string key) { if (_stubKey != null && _stubKey != key) _stubStack.Push(_stubKey); OpenStubRaw(key); }
+    void OpenStubRaw(string key)
     {
         if (!_built) return;
         LoadStubs();
@@ -74,12 +85,18 @@ public partial class LobbyV2
     /// home = also leave the mode select (⌂); plain Back returns to whatever was under the stub.
     public void CloseStub(bool home = false)
     {
-        if (_stub != null) Destroy(_stub.gameObject);
-        _stub = null; _stubKey = null;
+        if (!home && _stubStack.Count > 0) { OpenStubRaw(_stubStack.Pop()); return; }
+        _stubStack.Clear();
+        KillStub();
         if (home) CloseModes();
         _lastW = -1f; Refresh();
     }
-
+    /// destroy the stub without touching the back stack (language rebuild keeps where you were)
+    void KillStub()
+    {
+        if (_stub != null) Destroy(_stub.gameObject);
+        _stub = null; _stubKey = null;
+    }
     // ── build ───────────────────────────────────────────────────────────────────────────────────
     void BuildStub(string key)
     {
@@ -101,8 +118,8 @@ public partial class LobbyV2
         Click(home.GetComponent<Button>(), () => CloseStub(true));
         Icon(home.transform, "home", 44, Txt);
         float x = -48 - 88 - 16;
-        var gem = StubChip("Gems", "gem", Gem, out _stubGems, () => Soon(L("Gem shop", "Магазин самоцветов")));
-        var coin = StubChip("Coins", "UI/ic_coin", Color.white, out _stubCoins, () => { if (_stubKey != "shop") OpenStub("shop"); });
+        var gem = StubChip("Gems", "gem", Gem, out _stubGems, () => { if (_stubKey != "topup") PushStub("topup"); });
+        var coin = StubChip("Coins", "UI/ic_coin", Color.white, out _stubCoins, () => { if (_stubKey != "shop") PushStub("shop"); });
         _stubGems.text = Num(PlayerPrefs.GetInt("gems", 0)); _stubCoins.text = Num(CoinHud.Coins);
         float gw = 82 + _stubGems.preferredWidth + 16 + 56 + 10, cw = 82 + _stubCoins.preferredWidth + 16 + 56 + 10;
         gem.sizeDelta = new Vector2(gw, 88); gem.anchoredPosition = new Vector2(x, -96); x -= gw + 16;
@@ -110,6 +127,11 @@ public partial class LobbyV2
 
         // body: the wireframe's boxes, wf space x 20..1900, y 130..1070 → the area under the header
         var body = (RectTransform)Go("Body", _stubSafe).transform; Stretch(body, 48, 40, 48, 168);
+        if (key == "purchase" || key == "reward")
+        {   // window over a dimmed screen: dim the header too, the card sits on top
+            var dim = Go("dim", _stubSafe, typeof(Image)).GetComponent<Image>(); dim.color = new Color(0, 0, 0, 0.55f); dim.raycastTarget = false;
+            Stretch(dim.rectTransform, -400, -400, -400, -400); body.SetAsLastSibling();
+        }
         _stubTabs.Clear();
         var items = _stubData[key];
         foreach (var it in items) StubBox(body, key, it, items);
@@ -157,6 +179,7 @@ public partial class LobbyV2
             default: bg = sel ? Hex(0x2d3548) : In2; break;
         }
         if (hero || locked) { bg = sel ? Hex(0x2d3548) : Pan; fg = Txt; }
+        bool anchorTop = false;
         RectTransform r;
         Image img = null;
         if (it.kind == "text") r = (RectTransform)Go("txt", body).transform;
@@ -169,17 +192,21 @@ public partial class LobbyV2
         {
             // placeholder picture: a faint X across the box (the wireframe's "image goes here")
             var xr = Go("x", r, typeof(RawImage)).GetComponent<RawImage>(); xr.texture = Cross(); xr.color = new Color(1, 1, 1, 0.07f); xr.raycastTarget = false; Stretch(xr.rectTransform, 6, 6, 6, 6);
-            if (key == "heroes")
-            {   // live preview of the player's hero, front idle art, never mirrored
+            if (key == "heroes" || key == "hero_detail" || key == "purchase" || key == "match_results")
+            {   // live preview of the player's hero, front art, never mirrored
                 var set = CharacterRunner.SETS[Mathf.Max(0, CharacterRunner.PlayerChoice) % CharacterRunner.SETS.Length];
-                var tex = Resources.Load<Texture2D>("Characters/" + set + "_idle");
+                var tex = key == "match_results" ? Resources.Load<Texture2D>("Characters/" + set + "_victory") : null;
+                if (tex == null) tex = Resources.Load<Texture2D>("Characters/" + set + "_idle");
                 if (tex != null)
                 {
                     xr.color = new Color(1, 1, 1, 0.04f);
                     var hi = Go("hero", r, typeof(RawImage)).GetComponent<RawImage>(); hi.texture = tex; hi.raycastTarget = false;
                     var hr = hi.rectTransform; hr.anchorMin = new Vector2(0.5f, 0); hr.anchorMax = new Vector2(0.5f, 0); hr.pivot = new Vector2(0.5f, 0);
-                    hr.anchoredPosition = new Vector2(0, 70); hr.sizeDelta = new Vector2(270 * 1.45f, 220 * 1.45f);
-                    label = ProfilePanel.HERO_NAMES[Mathf.Max(0, CharacterRunner.PlayerChoice) % ProfilePanel.HERO_NAMES.Length];
+                    float hs = key == "match_results" ? 0.72f : key == "hero_detail" ? 1.8f : key == "purchase" ? 1.25f : 1.45f;
+                    float hy = key == "match_results" ? 8f : key == "purchase" ? 14f : 70f;
+                    hr.anchoredPosition = new Vector2(0, hy); hr.sizeDelta = new Vector2(270 * hs, 220 * hs);
+                    if (key == "heroes") label = ProfilePanel.HERO_NAMES[Mathf.Max(0, CharacterRunner.PlayerChoice) % ProfilePanel.HERO_NAMES.Length];
+                    else if (key == "match_results" || key == "purchase") anchorTop = true;   // caption above the art, never across it
                 }
             }
         }
@@ -202,13 +229,18 @@ public partial class LobbyV2
         else if (label.Length > 0)
         {
             var anchor = it.align == "l" ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
-            if (it.kind == "img") anchor = TextAnchor.LowerCenter;
+            if (it.kind == "img") anchor = anchorTop ? TextAnchor.UpperCenter : TextAnchor.LowerCenter;
             bool tall = it.kind == "panel" && it.h > 400;   // big panels (letter body, chat): text from the top, not under the attachments
             if (tall) anchor = TextAnchor.UpperCenter;
             var t = T(r, label, Mathf.RoundToInt(it.sz * 1.08f), fg, f, anchor);
             Stretch(t.rectTransform, it.align == "l" ? 26 : 14, it.kind == "img" ? 18 : 6, 14, tall ? 30 : 6);
             t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Truncate;
             t.resizeTextForBestFit = true; t.resizeTextMaxSize = t.fontSize; t.resizeTextMinSize = 16; t.lineSpacing = 1.05f;
+        }
+        if (it.kind == "bar" && img != null)
+        {   // XP bar placeholder: a 62 % yellow fill
+            var fill = Panel(r, "fill", Yel, 8); var fr2 = (RectTransform)fill.transform;
+            fr2.anchorMin = Vector2.zero; fr2.anchorMax = new Vector2(0.62f, 1); fr2.offsetMin = new Vector2(6, 6); fr2.offsetMax = new Vector2(0, -6);
         }
         if (it.dot && img != null)
         {
@@ -224,20 +256,23 @@ public partial class LobbyV2
 
     void StubAct(string act, string grp, Image me, string first, int heroIdx)
     {
-        if (act.StartsWith("go:")) { OpenStub(act.Substring(3)); return; }
-        if (act.StartsWith("mode")) { int m = act[4] - '0'; CloseStub(); OpenModes(m); return; }
+        if (act.StartsWith("go:")) { PushStub(act.Substring(3)); return; }
+        if (act.StartsWith("mode")) { int m = act[4] - '0'; _stubStack.Clear(); CloseStub(); OpenModes(m); return; }
         switch (act)
         {
             case "heroes": CloseStub(true); UIManager.Instance?.ShowCharSelect(); return;
             case "friends": CloseStub(true); FriendsPanel.Show(); return;
             case "lock": Soon(first); return;
+            case "back": CloseStub(); return;
+            case "home": CloseStub(true); return;
+            case "profile": CloseStub(true); ProfilePanel.Show(); return;
         }
         if (heroIdx >= 0)
         {   // pick a hero right here (same as onboarding), then redraw the cards
             CharacterRunner.PlayerChoice = heroIdx;
             var pl = GameObject.Find("Player");
             if (pl != null && pl.TryGetComponent<CharacterRunner>(out var cr)) cr.SetCharacter(heroIdx);
-            OpenStub(_stubKey); return;
+            OpenStubRaw(_stubKey); return;
         }
         if (grp != null)
         {
