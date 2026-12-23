@@ -338,7 +338,10 @@ public static class CoinHud
     /// End-of-game rewards (built-in maps only, so editor/community maps can't farm coins).
     /// Returns a short "+60 coins · +80 XP" line, or "" if nothing was granted.
     /// U31: breakdown of the last Grant for the results screen (place coins, round bonus, XP, level before/after).
-    public struct GrantInfo { public bool valid; public int place, rounds, placeCoins, roundCoins, xp, lv0, xp0, lv1, xp1, coins0; }
+    public struct GrantInfo { public bool valid; public int place, rounds, placeCoins, roundCoins, firstWin, xp, lv0, xp0, lv1, xp1, coins0; }
+    /// U15: the first WIN of each local day doubles the place + round coins.
+    static string Day => System.DateTime.Now.ToString("yyyy-MM-dd");
+    public static bool FirstWinDoneToday => PlayerPrefs.GetString("u15_firstwin_day", "") == Day;
     public static GrantInfo Last;
     public static string Grant(int place, int roundsSurvived, bool won)
     {
@@ -346,9 +349,10 @@ public static class CoinHud
         if (_profile == null) return "";
         Normalize();
         int placeCoins = place == 1 ? 60 : place == 2 ? 35 : place == 3 ? 20 : 10, roundCoins = 5 * Mathf.Max(0, roundsSurvived);
-        int coins = placeCoins + roundCoins;
+        int coins = placeCoins + roundCoins, firstWin = 0;
+        if (won && !FirstWinDoneToday) { firstWin = coins; coins += firstWin; PlayerPrefs.SetString("u15_firstwin_day", Day); PlayerPrefs.Save(); }
         int xpGain = 20 * Mathf.Max(1, roundsSurvived) + (won ? 50 : 0);
-        Last = new GrantInfo { valid = true, place = place, rounds = Mathf.Max(0, roundsSurvived), placeCoins = placeCoins, roundCoins = roundCoins,
+        Last = new GrantInfo { valid = true, place = place, rounds = Mathf.Max(0, roundsSurvived), placeCoins = placeCoins, roundCoins = roundCoins, firstWin = firstWin,
                                xp = xpGain, lv0 = _profile.level, xp0 = _profile.xp, coins0 = _profile.coins };
         _profile.coins += coins; _profile.xp += xpGain;
         bool up = false;

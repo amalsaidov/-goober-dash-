@@ -51,6 +51,9 @@ public class ButtonHover : MonoBehaviour,
     public void OnPointerDown (PointerEventData _) { isPressed = true;  Refresh(); }
     public void OnPointerUp   (PointerEventData _) { isPressed = false; Refresh(); }
 
+    /// Layout code moving a hovered button must move its rest point too (else Update pulls it back).
+    public void SetRest(Vector2 p) { restPos = p; if (rt) rt.anchoredPosition = p; Refresh(); }
+
     void Refresh()
     {
         if (isPressed)

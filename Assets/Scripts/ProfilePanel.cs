@@ -34,6 +34,7 @@ public class ProfilePanel : MonoBehaviour
             _inst.Frame();
         }
         if (Has("histdemo")) MatchLog.DemoIfEmpty();
+        { var all = MatchLog.All(); if (all.Count > 0) { PlayerPrefs.SetString("u16_prof_seen", all[0].t.ToString()); PlayerPrefs.Save(); } }   // U16: clears the lobby dot
         _inst._tab = tab;
         _inst.gameObject.SetActive(true);
         _inst.transform.SetAsLastSibling();

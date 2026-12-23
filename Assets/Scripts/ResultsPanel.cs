@@ -226,7 +226,8 @@ public class ResultsPanel : MonoBehaviour
         {
             list.Add((string.Format(L("res.r.place"), _g.place), _g.placeCoins, ""));
             if (_g.roundCoins > 0) list.Add((string.Format(L("res.r.rounds"), _g.rounds), _g.roundCoins, ""));
-            int onTrack = e.coins - _g.placeCoins - _g.roundCoins; if (onTrack > 0) list.Add((L("res.r.track"), onTrack, ""));
+            if (_g.firstWin > 0) list.Add((L("res.r.firstwin"), _g.firstWin, ""));
+            int onTrack = e.coins - _g.placeCoins - _g.roundCoins - _g.firstWin; if (onTrack > 0) list.Add((L("res.r.track"), onTrack, ""));
         }
         else if (e.coins > 0) list.Add((L("res.r.track"), e.coins, ""));
         _total = 0; foreach (var x in list) _total += x.Item2;

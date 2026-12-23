@@ -214,6 +214,12 @@ public class LocalizationManager : MonoBehaviour
         { "res.again",           new[] { "PLAY AGAIN", "ИГРАТЬ СНОВА" }},
         { "lobby.mode.fmt",      new[] { "MATCH  \u00b7  {0} PLAYERS", "МАТЧ  \u00b7  {0} ИГРОКА" }},
         { "lobby.change",        new[] { "CHANGE", "СМЕНИТЬ" }},
+        { "lh.profile",          new[] { "PROFILE", "ПРОФИЛЬ" }},
+        { "lh.shop",             new[] { "SHOP", "МАГАЗИН" }},
+        { "lh.friends",          new[] { "FRIENDS", "ДРУЗЬЯ" }},
+        { "lh.firstwin",         new[] { "First win of the day: x2 coins", "Первая победа дня: x2 монет" }},
+        { "lh.firstwin.done",    new[] { "First win done · x2 again tomorrow", "Победа дня есть · x2 снова завтра" }},
+        { "res.r.firstwin",      new[] { "First win of the day x2", "Первая победа дня x2" }},
         { "lobby.choose",        new[] { "Choose a map", "Выбери карту" }},
 
         // ── HUD ───────────────────────────────────────────────────────────

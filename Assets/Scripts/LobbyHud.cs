@@ -35,10 +35,12 @@ public class LobbyHud : MonoBehaviour
 
     void Start()
     {
-        // left column
-        Round("LH_Friends", "FRIENDS", "UI/ic_multi", new Vector2(40, -220), () => FriendsPanel.Show(), out var fb);
-        Round("LH_Shop", "SHOP", "UI/ic_shop", new Vector2(40, -340), () => UIManager.Instance?.ShowCharSelect(), out _);
+        // U12: left rail = Profile / Shop / Friends (Missions joins it with U14); top = currencies + gear; bottom = HEROES + MULTI
+        Round("LH_Profile", "lh.profile", "UI/ic_records", new Vector2(40, -262), () => ProfilePanel.Show(), out _profDot);
+        Round("LH_Shop", "lh.shop", "UI/ic_shop", new Vector2(40, -382), () => { MarkShopSeen(); UIManager.Instance?.ShowCharSelect(); }, out _shopDot);
+        Round("LH_Friends", "lh.friends", "UI/ic_multi", new Vector2(40, -502), () => FriendsPanel.Show(), out var fb);
         _badgeGo = fb;
+        FirstWinChip();
 
         // mode / map card above PLAY
         var card = UI("LH_Mode", transform, typeof(Image), typeof(Button));
@@ -72,7 +74,93 @@ public class LobbyHud : MonoBehaviour
 
     void OnEnable() { if (_modeMap != null) Refresh(); LocalizationManager.OnLanguageChanged += OnLang; }
     void OnDisable() { LocalizationManager.OnLanguageChanged -= OnLang; }
-    void OnLang() { if (_modeMap != null) Refresh(); }
+    void OnLang()
+    {
+        if (_modeMap != null) Refresh();
+        foreach (var kv in _railLbl) if (kv.Key != null) kv.Key.text = L(kv.Value);
+    }
+    static string L(string k) => LocalizationManager.Instance?.Get(k) ?? LocalizationManager.Default(k);
+    readonly Dictionary<Text, string> _railLbl = new Dictionary<Text, string>();
+    readonly Dictionary<GameObject, Text> _dotTxt = new Dictionary<GameObject, Text>();
+    GameObject _profDot, _shopDot;
+
+    // ── U15: "first win of the day x2 coins" chip under the profile pill (bonus is paid in CoinHud.Grant) ──
+    Text _fwText; GameObject _fwTick; RawImage _fwCoin;
+    void FirstWinChip()
+    {
+        var c = UI("LH_FirstWin", transform, typeof(Image));
+        var r = RT(c); r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 1); r.anchoredPosition = new Vector2(26, -148); r.sizeDelta = new Vector2(400, 44);
+        UIKit.Rounded(c.GetComponent<Image>(), new Color(0.07f, 0.04f, 0.13f, 0.78f)); c.GetComponent<Image>().raycastTarget = false;
+        var edge = UI("Edge", c.transform, typeof(Image)); var er = RT(edge); er.anchorMin = new Vector2(0, 0); er.anchorMax = new Vector2(0, 1); er.pivot = new Vector2(0, 0.5f); er.sizeDelta = new Vector2(5, -10); er.anchoredPosition = new Vector2(6, 0);
+        edge.GetComponent<Image>().color = new Color(1f, 0.82f, 0.25f); edge.GetComponent<Image>().raycastTarget = false;
+        var ic = UI("Coin", c.transform, typeof(RawImage)); var ir = RT(ic); ir.anchorMin = ir.anchorMax = new Vector2(0, 0.5f); ir.anchoredPosition = new Vector2(36, 0); ir.sizeDelta = new Vector2(30, 30);
+        _fwCoin = ic.GetComponent<RawImage>(); _fwCoin.texture = Resources.Load<Texture2D>("UI/ic_coin"); _fwCoin.raycastTarget = false;
+        // tick = two bars (no glyph dependency on the font)
+        _fwTick = UI("Tick", c.transform); var tr = RT(_fwTick); tr.anchorMin = tr.anchorMax = new Vector2(0, 0.5f); tr.anchoredPosition = new Vector2(36, 0); tr.sizeDelta = new Vector2(30, 30);
+        var green = new Color(0.45f, 1f, 0.55f);
+        var a = UI("a", _fwTick.transform, typeof(Image)); var ar = RT(a); ar.sizeDelta = new Vector2(6, 13); ar.anchoredPosition = new Vector2(-6, -3); ar.localRotation = Quaternion.Euler(0, 0, 45); a.GetComponent<Image>().color = green;
+        var b = UI("b", _fwTick.transform, typeof(Image)); var br = RT(b); br.sizeDelta = new Vector2(6, 24); br.anchoredPosition = new Vector2(4, 1); br.localRotation = Quaternion.Euler(0, 0, -40); b.GetComponent<Image>().color = green;
+        _fwText = Label(c.transform, "", 19, Color.white, TextAnchor.MiddleLeft); _fwText.fontStyle = FontStyle.Italic;
+        var tt = RT(_fwText.gameObject); tt.anchorMin = tt.anchorMax = new Vector2(0, 0.5f); tt.pivot = new Vector2(0, 0.5f); tt.anchoredPosition = new Vector2(60, 0); tt.sizeDelta = new Vector2(330, 30);
+    }
+    void RefreshFirstWin()
+    {
+        if (_fwText == null) return;
+        bool done = CoinHud.FirstWinDoneToday;
+        _fwText.text = L(done ? "lh.firstwin.done" : "lh.firstwin");
+        _fwText.color = done ? new Color(1, 1, 1, 0.6f) : Color.white;
+        _fwCoin.gameObject.SetActive(!done); _fwTick.SetActive(done);
+        var r = RT(_fwText.transform.parent.gameObject); r.sizeDelta = new Vector2(Mathf.Min(520f, 80f + _fwText.preferredWidth), 44);
+    }
+
+    // ── U16: red dots with a count — Profile (new matches in History), Shop (outfits you can now afford, unseen) ──
+    static string ShopSeenKey(int k) => "u16_shop_seen_" + k;
+    static void MarkShopSeen()
+    {
+        int coins = CoinHud.Coins;
+        for (int k = 1; k < Skins.PRICES.Length; k++) if (!Skins.Owned(k) && Skins.PRICES[k] <= coins) PlayerPrefs.SetInt(ShopSeenKey(k), 1);
+        PlayerPrefs.Save();
+    }
+    void RefreshDots()
+    {
+        int prof = 0; long seen = 0; long.TryParse(PlayerPrefs.GetString("u16_prof_seen", "0"), out seen);
+        foreach (var e in MatchLog.All()) if (e.t > seen) prof++;
+        SetDot(_profDot, prof);
+        int shop = 0, coins = CoinHud.Coins;
+        for (int k = 1; k < Skins.PRICES.Length; k++) if (!Skins.Owned(k) && Skins.PRICES[k] <= coins && PlayerPrefs.GetInt(ShopSeenKey(k), 0) == 0) shop++;
+        SetDot(_shopDot, shop);
+    }
+    void SetDot(GameObject d, int n)
+    {
+        if (d == null) return;
+        d.SetActive(n > 0);
+        if (n > 0 && _dotTxt.TryGetValue(d, out var t)) t.text = n > 9 ? "9+" : n.ToString();
+    }
+
+    // ── U12: nothing overlaps at 19.5:9 / 16:9 / 4:3 — squad slots tuck in next to the hero; on narrow screens the
+    // mode card rises above the right slot instead of covering it ──
+    float _lastW = -1f;
+    void Layout()
+    {
+        float w = ((RectTransform)transform).rect.width;
+        if (w <= 0f || Mathf.Abs(w - _lastW) < 1f) return;
+        _lastW = w;
+        var s0 = transform.Find("MM_PartySlot0") as RectTransform; var s1 = transform.Find("MM_PartySlot1") as RectTransform;
+        var card = transform.Find("LH_Mode") as RectTransform;
+        float cardLeft = w * 0.5f - 40f - (card ? card.sizeDelta.x : 500f);   // relative to the centre
+        float x = Mathf.Min(400f, cardLeft - 65f - 24f);
+        bool narrow = x < 262f;
+        if (narrow) x = 300f;
+        if (s1) Move(s1, new Vector2(x, s1.anchoredPosition.y));
+        if (s0) Move(s0, new Vector2(-(x - 40f), s0.anchoredPosition.y));
+        if (card) Move(card, new Vector2(-40f, narrow ? 452f : 138f));
+    }
+    static void Move(RectTransform r, Vector2 p)
+    {
+        var h = r.GetComponent<ButtonHover>();
+        if (h) h.SetRest(p); else r.anchoredPosition = p;
+    }
+
 
     /// "RACE · 16 PLAYERS" from the racers that actually exist in the scene (eliminated ones are only disabled).
     static string ModeTitle()
@@ -217,8 +305,9 @@ public class LobbyHud : MonoBehaviour
     float _lvT;
     void Update()
     {
+        Layout();
         for (int i = 0; i < 2; i++) ShowMember(i);
-        if ((_lvT -= Time.unscaledDeltaTime) <= 0f) { _lvT = 0.5f; RefreshLevel(); }
+        if ((_lvT -= Time.unscaledDeltaTime) <= 0f) { _lvT = 0.5f; RefreshLevel(); RefreshFirstWin(); RefreshDots(); }
         if (_shake > 0f) Shake();
     }
 
@@ -257,7 +346,7 @@ public class LobbyHud : MonoBehaviour
             var mb = slot.GetComponent<MenuButton>(); if (mb) DestroyImmediate(mb);
             var btn = slot.GetComponent<Button>(); btn.onClick.RemoveAllListeners();
             var rt = slot; var basePos = slot.anchoredPosition;
-            btn.onClick.AddListener(() => { Sfx.Play("click"); _shakeRt = rt; _shakeBase = basePos; _shake = 0.4f; });
+            btn.onClick.AddListener(() => { Sfx.Play("click"); if (_shake <= 0f) { _shakeRt = rt; _shakeBase = rt.anchoredPosition; } _shake = 0.4f; });
             // sweep: Outline draws offset COPIES of the fill → a see-through fill looked like a flat yellow box; near-opaque
             // dark card + thin gold edge reads as a locked slot (project is in LINEAR colour space: low-alpha tints blend much brighter)
             var img = slot.GetComponent<Image>(); if (img) img.color = new Color(1f, 0.78f, 0.25f, 0.85f);   // gold rim (the inset child is the dark fill)
@@ -378,7 +467,7 @@ public class LobbyHud : MonoBehaviour
         Skin(b.transform, "hud_round");
         var ic = UI("ic", b.transform, typeof(RawImage)); var ir = RT(ic); ir.sizeDelta = new Vector2(44, 44); ir.anchoredPosition = new Vector2(0, 2);
         ic.GetComponent<RawImage>().texture = Resources.Load<Texture2D>(icon); ic.GetComponent<RawImage>().raycastTarget = false;
-        var t = Label(b.transform, label, 19, Color.white, TextAnchor.MiddleCenter);
+        var t = Label(b.transform, L(label), 19, Color.white, TextAnchor.MiddleCenter); _railLbl[t] = label;
         var tr = RT(t.gameObject); tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0); tr.anchoredPosition = new Vector2(0, -16); tr.sizeDelta = new Vector2(200, 34);
         var sh = t.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.8f); sh.effectDistance = new Vector2(0, -2);
         b.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); onClick(); });
@@ -387,6 +476,6 @@ public class LobbyHud : MonoBehaviour
         badge = UI("Badge", b.transform, typeof(Image)); var br = RT(badge); br.anchorMin = br.anchorMax = new Vector2(1, 1); br.anchoredPosition = new Vector2(-8, -8); br.sizeDelta = new Vector2(30, 30);
         badge.GetComponent<Image>().sprite = UIKit.Round(); badge.GetComponent<Image>().color = new Color(233 / 255f, 30 / 255f, 99 / 255f);
         var bt = Label(badge.transform, "0", 22, Color.white, TextAnchor.MiddleCenter); var btr = RT(bt.gameObject); btr.anchorMin = Vector2.zero; btr.anchorMax = Vector2.one; btr.offsetMin = btr.offsetMax = Vector2.zero;
-        if (name == "LH_Friends") _friendsBadge = bt; else badge.SetActive(false);
+        if (name == "LH_Friends") _friendsBadge = bt; else { _dotTxt[badge] = bt; badge.SetActive(false); }
     }
 }
