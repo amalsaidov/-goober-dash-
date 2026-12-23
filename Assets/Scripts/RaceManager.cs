@@ -707,10 +707,10 @@ public class RaceManager : MonoBehaviour
             : ClimbFinal ? (ruR ? "Финал · кто первый наверх" : "Final · first to the top")
             : round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
             : Training ? (ruR ? "Тренировка" : "Training") : OneRound ? (ruR ? "Быстрый забег" : "Quick race")
-            : (LocalizationManager.Instance?.Get("hud.round") ?? "Round ") + round);
+            : (ruR ? $"Испытание {RoundPath.TrialNo(round, players.Count)} · {RoundPath.TrialType(RoundPath.TrialNo(round, players.Count)).ToLowerInvariant()}" : $"Trial {RoundPath.TrialNo(round, players.Count)} · {RoundPath.TrialType(RoundPath.TrialNo(round, players.Count)).ToLowerInvariant()}"));
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
-        FinishFeed.Clear();
+        FinishFeed.Clear(); ElimFeed.Clear();
         foreach (var p in players) p.ResetForRound();
         if (players.Count > 0 && players[0] != null) SpectateHud.OnRoundReset(players[0].transform.position);
         UIManager.Instance?.ResetPosition(players.Count);
@@ -739,11 +739,14 @@ public class RaceManager : MonoBehaviour
 
         // flyover only on the first round of a new map (not every round / rematch); skippable
         object mapKey = (object)(CustomMapRace.Current ?? LevelSession.LevelToPlay) ?? "classic";
+        // SH1 show: every race trial of the full match opens with its trial card (N of 4, map, type, funnel), after the path too
+        bool showCard = !OneRound && !BotSim.Active && !SurvivalOn && !ClimbFinal && !IsFinal;
+        if (showCard) yield return StartCoroutine(RoundPath.Trial(round, players.Count, ToKeep(players.Count), NextMapName()));
         if ((round <= 1 || _r2On) && !BotSim.Active && !ReferenceEquals(mapKey, _flownMap))
         {
             _flownMap = mapKey;
             // U23: round intro card (round + map + rule) right before the flyover; not after the U21 path overlay
-            if (!_pathShown && !SurvivalOn && !ClimbFinal)
+            if (!showCard && !_pathShown && !SurvivalOn && !ClimbFinal)
                 yield return StartCoroutine(RoundPath.Intro(round, players.Count, ToKeep(players.Count), NextMapName()));
             yield return StartCoroutine(Flyover());
         }
@@ -1032,6 +1035,7 @@ public class RaceManager : MonoBehaviour
             players.Remove(p);
             p.Eliminate();
         }
+        ElimFeed.Batch(didntFinish, players.Count);   // SH1 kill feed
 
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
@@ -1163,7 +1167,7 @@ public class RaceManager : MonoBehaviour
         title = playerWon ? (loc?.Get("msg.youwin") ?? "YOU WIN!") : (ru ? "ВЫБЫЛ" : "ELIMINATED");
         sub   = playerWon ? (loc?.Get("msg.wintext") ?? "You beat everyone!")
                           : (SurvivalOn || ClimbFinal ? (ru ? $"Финал  ·  место #{place}  ·  попробуй ещё!" : $"Final  ·  place #{place}  ·  try again!")
-                                        : (ru ? $"Раунд {round}  ·  место #{place}  ·  попробуй ещё!" : $"Round {round}  ·  place #{place}  ·  try again!"));
+                                        : (ru ? $"Испытание {round}  ·  место #{place}  ·  попробуй ещё!" : $"Trial {round}  ·  place #{place}  ·  try again!"));
         if (!playerWon && _nearPlaces > 0 && !(SurvivalOn || ClimbFinal))   // U30
         {
             int n = _nearPlaces;
@@ -1264,7 +1268,7 @@ public class RaceManager : MonoBehaviour
         _r2On = true;
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         UIManager.Instance?.ShowMessage(ClimbFinal ? (ru ? "Финал · «Сакура-шпиль»" : "Final · Sakura Spire")
-            : (ru ? $"Раунд {round} · карта «{lvl.name}»" : $"Round {round} · {lvl.name}"), new Color(1f, 0.86f, 0.45f), false);
+            : (ru ? $"Испытание {round} · карта «{lvl.name}»" : $"Trial {round} · {lvl.name}"), new Color(1f, 0.86f, 0.45f), false);
         Debug.Log($"[Round2] map in: {lvl.name}, round {round}, {players.Count} racers, home map={(_r2RaceMap != null ? _r2RaceMap.name : "classic")}");
     }
 
@@ -1393,8 +1397,7 @@ public class RaceManager : MonoBehaviour
         p.Eliminate();
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         Debug.Log($"[Survival] out {p.name} at y={p.transform.position.y:F1} lava={RisingHazard.SurvivalLevel:F1} t={Time.timeSinceLevelLoad:F1}, {players.Count} left");
-        if (!p.isHuman && players.Count > 1)
-            UIManager.Instance?.ShowMessage((ru ? $"{PlayerNameTag.NameOf(p.transform)} выбыл!  Осталось {players.Count}" : $"{PlayerNameTag.NameOf(p.transform)} is out!  {players.Count} left"), new Color(1f, 0.6f, 0.4f), false);
+        if (!p.isHuman && players.Count > 1) ElimFeed.Out(p, players.Count);   // SH1 kill feed (was a centre message)
         UIManager.Instance?.UpdatePlayerCount(players.Count);
         if (players.Count <= 1) StartCoroutine(SurvivalEnd());
         else if (p.isHuman) StartCoroutine(SurvivalHumanOut(p));

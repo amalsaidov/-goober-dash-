@@ -200,7 +200,7 @@ public partial class LobbyV2 : MonoBehaviour
             case 2: return L("Ranked", "Рейтинг");
             case 3: return L("With friends", "С друзьями");
             case 4: return L("Training", "Тренировка");
-            default: return L("Elimination race", "Гонка на выбывание");
+            default: return L("Elimination show", "Шоу на выбывание");
         }
     }
 

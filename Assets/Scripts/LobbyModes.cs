@@ -41,7 +41,7 @@ public partial class LobbyV2
             case 3: return L("Private match by code", "Свой матч по коду");
             case 4: return L("Solo · no timer · no score", "Соло · без таймера · без очков");
             case 5: return EventLeft();
-            default: return "32 → 16 → 8 → 4 → 1";
+            default: return L("Show · 32 → 16 → 8 → 4 → 1", "Шоу · 32 → 16 → 8 → 4 → 1");
         }
     }
     static string MDesc(int i)
@@ -53,7 +53,7 @@ public partial class LobbyV2
             case 3: return L("Make a room, share the code,\nrace only with your friends.", "Создай комнату, дай код друзьям\nи гоняй только своей компанией.");
             case 4: return L("Just you on the map — learn the routes and shortcuts.\nThe clock counts up; no places, no coins.", "Только ты на карте — учи маршруты и срезки.\nСекундомер вместо таймера, без мест и монет.");
             case 5: return L("Stay on top of the hill the longest.\nA weekend event.", "Продержись на вершине дольше всех.\nСобытие выходных.");
-            default: return L("Half the field drops out after every round,\nthe last 4 meet in the super round. One wins.", "После каждого раунда вылетает половина,\nчетверо — в супер-раунд. Победит один.");
+            default: return L("4 trials in a row — race, two more, the final.\nHalf the field drops out after each. One wins.", "4 испытания подряд — забег, ещё два и финал.\nПосле каждого вылетает половина. Победит один.");
         }
     }
     static string EventLeft()
@@ -175,7 +175,7 @@ public partial class LobbyV2
         _findT = T(_findImg.transform, "", 74, Ink, Heavy);
 
         var mc = Panel(_modes, "Rotation", Pan, 14, true); Place(mc.gameObject, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-48 - 560 - 16, 48), new Vector2(520, 140));
-        Click(mc.GetComponent<Button>(), () => Toast(L("Hanami → Lantern Tower → Oni Castle → super round", "Ханами → Фонарная башня → Замок Они → супер-раунд")));
+        Click(mc.GetComponent<Button>(), () => Toast(L("Trials: Hanami → Lantern Tower → Oni Castle → final", "Испытания: Ханами → Фонарная башня → Замок Они → финал")));
         var thb = Go("thumb", mc.transform, typeof(Image)); thb.GetComponent<Image>().color = In2; thb.GetComponent<Image>().raycastTarget = false;
         Place(thb, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(170, 112));
         var th = Go("img", thb.transform, typeof(RawImage)).GetComponent<RawImage>(); th.raycastTarget = false; Stretch(th.rectTransform, 3, 3, 3, 3);
@@ -224,7 +224,7 @@ public partial class LobbyV2
             case 3: ci = new[] { "friends", "users", "star" }; ct = new[] { L("room code", "код комнаты"), L("2–32 players", "2–32 игрока"), L("no rewards", "без наград") }; break;
             case 4: ci = new[] { "user", "clock", "map", "star" }; ct = new[] { L("solo", "соло"), L("stopwatch", "секундомер"), L("Hanami", "Ханами"), L("no rewards", "без наград") }; break;
             case 5: ci = new[] { "clock", "star" }; ct = new[] { EventLeft(), L("special prize", "особый приз") }; break;
-            default: ci = new[] { "users", "clock", "flag", "star" }; ct = new[] { L("32 players", "32 игрока"), L("~12 min", "~12 мин"), L("4 rounds", "4 раунда"), L("up to 80 coins", "до 80 монет") }; break;
+            default: ci = new[] { "users", "clock", "flag", "star" }; ct = new[] { L("32 players", "32 игрока"), L("~5 min", "~5 мин"), L("4 trials", "4 испытания"), L("up to 80 coins", "до 80 монет") }; break;
         }
         float cx = 0f;
         for (int c = 0; c < ci.Length; c++)

@@ -59,9 +59,9 @@ public class SuperSplash : MonoBehaviour
         band.color = new Color(0.55f, 0.06f, 0.12f, 0.55f); band.raycastTarget = false;
 
         _title = Label(transform, "title", new Vector2(0, 410), new Vector2(1600, 130), 104, new Color(1f, 0.84f, 0.3f));
-        _title.text = _ru ? "СУПЕР-РАУНД" : "SUPER ROUND";
+        _title.text = _ru ? "ФИНАЛ" : "FINAL";   // SH1: the show's 4th trial
         _sub = Label(transform, "sub", new Vector2(0, 320), new Vector2(1600, 70), 44, new Color(0.96f, 0.92f, 0.82f));
-        _sub.text = _ru ? "Финал четырёх · выбираем режим…" : "Final four · picking the mode…";
+        _sub.text = _ru ? "Испытание 4 из 4 · выбираем режим…" : "Trial 4 of 4 · picking the mode…";
 
         var thumbs = new Texture2D[3];
         for (int i = 0; i < 3; i++) thumbs[i] = Resources.Load<Texture2D>("UI/final_" + Keys[i]);
@@ -119,7 +119,7 @@ public class SuperSplash : MonoBehaviour
         // land
         Highlight(picked, true);
         Sfx.Play("go", 0.9f);
-        _sub.text = _ru ? "Финал четырёх · один победитель" : "Final four · one winner";
+        _sub.text = _ru ? "Испытание 4 из 4 · победит один" : "Trial 4 of 4 · one winner";
         _name.text = Name(picked, _ru); _name.color = Accent[picked];
         _rule.text = Rule(picked, _ru);
         bool skipped = _skip; _skip = false;
