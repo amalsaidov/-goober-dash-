@@ -32,7 +32,7 @@ public class MenuBack : MonoBehaviour
     void Update()
     {
         var kb = Keyboard.current;
-        if (kb != null)
+        if (kb != null && !Onboarding.Open)   // U54: first-launch card owns the keys
         {
             if (kb.escapeKey.wasPressedThisFrame) TryBack();
             else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) TryPlay();
