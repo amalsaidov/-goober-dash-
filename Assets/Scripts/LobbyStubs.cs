@@ -68,7 +68,8 @@ public partial class LobbyV2
     // ── open / close ────────────────────────────────────────────────────────────────────────────
     /// D4b: screens opened from inside a stub (shop → purchase → top-up) stack up; Back walks back down, ⌂ clears it.
     readonly Stack<string> _stubStack = new Stack<string>();
-    public void OpenStub(string key) { _stubStack.Clear(); OpenStubRaw(key, 1); }
+    public void OpenStub(string key) { _stubStack.Clear(); if (key == "shop") _shopTab = 0; OpenStubRaw(key, 1); }
+    public void OpenShop(int tab, int sheet = -1) { OpenStub("shop"); if (tab != 0) { _shopTab = tab; OpenStubRaw("shop"); } if (sheet >= 0) OpenSheet(sheet); }
     void PushStub(string key) { if (_stubKey != null && _stubKey != key) _stubStack.Push(_stubKey); OpenStubRaw(key, 1); }
     /// dir: 1 = forward (slides in from the right), -1 = back (from the left), 0 = same screen redrawn (no transition)
     void OpenStubRaw(string key, int dir = 0)
@@ -102,6 +103,8 @@ public partial class LobbyV2
     /// home = also leave the mode select (⌂); plain Back returns to whatever was under the stub.
     public void CloseStub(bool home = false)
     {
+        if (!home && SheetBack()) return;
+        if (home) CloseSheet();
         if (!home && _stubStack.Count > 0) { OpenStubRaw(_stubStack.Pop(), -1); return; }
         _stubStack.Clear();
         if (_stub != null && isActiveAndEnabled && !Opts.ReduceMotion)
@@ -134,7 +137,7 @@ public partial class LobbyV2
         var back = Panel(_stubSafe, "StubBack", Btn, 12, true); Place(back.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(48, -96), new Vector2(88, 88));
         Click(back.GetComponent<Button>(), () => CloseStub());
         Icon(back.transform, "back", 44, Txt);
-        var cap = T(_stubSafe, L("PREVIEW · COMING SOON", "МАКЕТ · СКОРО"), 22, Yel, Bold); Place(cap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(160, -62), new Vector2(500, 28));
+        var cap = T(_stubSafe, key == "shop" ? L("COSMETICS · FOR COINS", "КОСМЕТИКА · ЗА МОНЕТЫ") : L("PREVIEW · COMING SOON", "МАКЕТ · СКОРО"), 22, Yel, Bold); Place(cap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(160, -62), new Vector2(500, 28));
         var ttl = T(_stubSafe, StubTitle(key), 64, Txt, Heavy); Place(ttl.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(156, -110), new Vector2(900, 76));
 
         var home = Panel(_stubSafe, "Home", Btn, 12, true); Place(home.gameObject, new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-48, -96), new Vector2(88, 88));
@@ -156,6 +159,7 @@ public partial class LobbyV2
             Stretch(dim.rectTransform, -400, -400, -400, -400); body.SetAsLastSibling();
         }
         _stubTabs.Clear();
+        if (key == "shop") { BuildShop(body); _toast.SetAsLastSibling(); return; }   // U38–U40: the real shop
         var items = _stubData[key];
         foreach (var it in items) StubBox(body, key, it, items);
         _toast.SetAsLastSibling();
@@ -333,6 +337,6 @@ public partial class LobbyV2
     {
         if (_stub == null || _stubSafe == null) return;
         _stubSafe.anchorMin = _safe.anchorMin; _stubSafe.anchorMax = _safe.anchorMax;
-        if (_stubCoins != null) { var s = Num(CoinHud.Coins); if (_stubCoins.text != s) _stubCoins.text = s; }
+        if (!ShopTick() && _stubCoins != null) { var s = Num(CoinHud.Coins); if (_stubCoins.text != s) _stubCoins.text = s; }
     }
 }

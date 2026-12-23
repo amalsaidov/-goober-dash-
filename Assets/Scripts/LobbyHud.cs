@@ -208,6 +208,8 @@ public class LobbyHud : MonoBehaviour
             case "modes": LobbyV2.Instance?.OpenModes(1); break;                       // D3 review shot
             case "shop": case "quests": case "pass": case "club": case "mail": case "events": case "ranked":   // D4 stub screens
                 LobbyV2.Instance?.OpenStub(sc); break;
+            case "outfits": LobbyV2.Instance?.OpenShop(1); break;                     // U39 review shot
+            case "buy": LobbyV2.Instance?.OpenShop(1, 5); break;                      // U38 review shot
             case "stub_heroes": LobbyV2.Instance?.OpenStub("heroes"); break;
             case "stub_friends": LobbyV2.Instance?.OpenStub("friends"); break;
             case "hero_detail": case "purchase": case "topup": case "leaderboards": case "custom": case "reward":   // D4b

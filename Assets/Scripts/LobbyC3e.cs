@@ -235,7 +235,7 @@ public partial class LobbyV2
         // NEW = a skin in the shop not looked at yet
         bool shopNew = false;
         for (int k = 1; k < Skins.PRICES.Length; k++) if (!Skins.Owned(k) && PlayerPrefs.GetInt("u16_shop_seen_" + k, 0) == 0) { shopNew = true; break; }
-        _shopBadge.SetActive(shopNew);
+        _shopBadge.SetActive(shopNew || ShopGiftReady);   // U40: the free gift waits
         _mailBadge.SetActive(PlayerPrefs.GetInt("mail_welcome_read", 0) == 0);
         _passNavBadge.SetActive(lv > PlayerPrefs.GetInt("pass_seen_lv", 1));
         // event: ends next Monday 00:00 local; 100 points per match finished this week
