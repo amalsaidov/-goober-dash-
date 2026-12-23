@@ -65,6 +65,12 @@ public class CharacterRunner : MonoBehaviour
     float          _vy0 = 12f;      // take-off speed of the current jump (sets the rise phase -> frame mapping)
     int            _jumpIdx, _fallIdx;
     float          _landSeqT = -1f;  // start time of the landing sequence
+    // DASHANIM (Kris 24.12 03:28): wind-up -> dash (4 flutter frames, cloth/hair ripple) -> brake on the exit
+    Sprite[]       _dashSeq = new Sprite[0];
+    const float    DASH_WIND = 0.06f, DASH_EXIT = 0.13f, DASH_FPS = 15f;
+    bool           _wasDashing, _dashGround, _exitGround;
+    float          _dashT0 = -9f, _dashEndT = -9f, _streakT;
+    float          _dsx = 1f, _dsy = 1f, _drot = 0f;   // dash squash/stretch + lean applied in ApplyStyle
     readonly Dictionary<string, Sprite> _poses = new Dictionary<string, Sprite>();
     float          _anim;
 
@@ -168,6 +174,16 @@ public class CharacterRunner : MonoBehaviour
         _jumpSeq = LoadSeq(set + "_jump_", ppu);
         _fallSeq = LoadSeq(set + "_fall_", ppu);
         _landSeq = LoadSeq(set + "_land_", ppu);
+        // dash flutter frames are baked with a 4 px pad round the pose -> keep the feet where the plain pose had them
+        var ds = new List<Sprite>();
+        for (int i = 0; i < 8; i++)
+        {
+            var tex = Skins.Load(set + "_dash_" + i.ToString("00"), _skin);
+            if (tex == null) break;
+            tex.filterMode = FilterMode.Point;
+            ds.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 4f / tex.height), ppu));
+        }
+        _dashSeq = ds.Count >= 2 ? ds.ToArray() : new Sprite[0];
     }
 
     // frames baked at the run-frame pixel density (taller canvas where the pose needs it), pivot bottom-centre
@@ -195,6 +211,7 @@ public class CharacterRunner : MonoBehaviour
         _face = 1;
         _jumpIdx = _fallIdx = 0; _landSeqT = -1f;
         _hurtT = _airJumpT = _landT = 0f; _airT = 0f;
+        _wasDashing = false; _dashT0 = _dashEndT = -9f; _dsx = _dsy = 1f; _drot = 0f;
         _wasGrounded = true; _minAirVy = 0f; _prevVy = 0f; _anim = 0f;
         if (_t != null) ApplyScale();
     }
@@ -275,6 +292,43 @@ public class CharacterRunner : MonoBehaviour
         if (!grounded && !wall && v.y - _prevVy > 5f && _prevVy < 6f) _airJumpT = now + 0.35f; // mid-air jump
         _wasGrounded = grounded; _prevVy = v.y;
 
+        // ── DASHANIM phases ──────────────────────────────────────────────
+        if (dashing && !_wasDashing)
+        {
+            _dashT0 = now; _dashGround = grounded;
+            int dir = Mathf.Abs(v.x) > 0.5f ? (v.x > 0 ? 1 : -1) : _face;
+            DashFx.Start((Vector2)transform.position + Vector2.down * 0.5f, dir, grounded, _sr.sortingOrder);
+        }
+        if (!dashing && _wasDashing)
+        {
+            _dashEndT = now; _exitGround = grounded;
+            if (grounded) DashFx.Brake((Vector2)transform.position + Vector2.down * 0.5f, _face, _sr.sortingOrder);
+        }
+        _wasDashing = dashing;
+        if (dashing && Mathf.Abs(v.x) > 11f && now >= _streakT)
+        {
+            _streakT = now + 0.05f;
+            DashFx.Streak((Vector2)transform.position, v.x > 0 ? 1 : -1, _sr.sortingOrder);
+        }
+        float dT = now - _dashT0, eT = now - _dashEndT;
+        bool windup = dashing && dT < DASH_WIND && _dashGround;
+        bool exitBrake = !dashing && grounded && _exitGround && eT < DASH_EXIT && now >= _hurtT && !finished;
+        _dsx = 1f; _dsy = 1f; _drot = 0f;
+        if (dashing)
+        {
+            if (windup) { float k = dT / DASH_WIND; _dsx = 1f + 0.10f * k; _dsy = 1f - 0.14f * k; _drot = 5f * _face * k; }
+            else
+            {
+                float u = Mathf.Clamp01((dT - (_dashGround ? DASH_WIND : 0f)) / 0.34f), e = (1f - u) * (1f - u);
+                _dsx = 1f + 0.16f * e; _dsy = 1f - 0.09f * e; _drot = -3f * _face * (1f - u);
+            }
+        }
+        else if (exitBrake)
+        {
+            float k = Mathf.Sin(Mathf.PI * eT / DASH_EXIT);
+            _dsx = 1f + 0.05f * k; _dsy = 1f - 0.08f * k; _drot = 4f * _face * k;
+        }
+
         // ── facing ───────────────────────────────────────────────────────
         if (preStart) _face = 1;                                              // lined up for the start: everyone faces the course
         else if (wall && _pc != null && _pc.WallDir != 0) _face = -_pc.WallDir;   // back to the wall
@@ -284,7 +338,8 @@ public class CharacterRunner : MonoBehaviour
         Sprite pick = null;
         if (now < _hurtT)                              pick = Pose("hurt");
         else if (finished && grounded)                 pick = Pose("victory");
-        else if (dashing)                              pick = Pose("dash");
+        else if (dashing)                              pick = DashSprite(windup, dT);
+        else if (exitBrake)                            pick = BrakeSprite(eT);
         else if (wall)                                 pick = Pose("wall_slide");
         else if (airPose)
         {
@@ -337,6 +392,32 @@ public class CharacterRunner : MonoBehaviour
         _victory = finished && grounded;
     }
 
+    // DASHANIM: crouch on the push-off (ground), then the flutter frames; air dashes start straight in the stretch
+    Sprite DashSprite(bool windup, float dT)
+    {
+        if (windup)
+        {
+            if (_landSeq.Length > 0) return _landSeq[Mathf.Min(_landSeq.Length - 1, _landSeq.Length / 2)];
+            var l = Pose("land"); if (l != null) return l;
+        }
+        if (_dashSeq.Length > 0)
+        {
+            float t = Mathf.Max(0f, dT - (_dashGround ? DASH_WIND : 0f));
+            return _dashSeq[((int)(t * DASH_FPS)) % _dashSeq.Length];
+        }
+        return Pose("dash");
+    }
+    // exit: the feet catch the ground (second half of the landing absorb), then the run cycle takes over
+    Sprite BrakeSprite(float eT)
+    {
+        if (_landSeq.Length > 0)
+        {
+            int n = _landSeq.Length, i0 = n / 2;
+            return _landSeq[Mathf.Clamp(i0 + (int)(eT / DASH_EXIT * (n - i0)), i0, n - 1)];
+        }
+        return Pose("land") ?? (_frames.Length > 0 ? _frames[0] : null);
+    }
+
     // Root scale is squashed/stretched by PlayerController each frame; undo it on the art
     // (keeping a little for juice) so the drawn poses are never distorted.
     void LateUpdate()
@@ -375,9 +456,11 @@ public class CharacterRunner : MonoBehaviour
             sy = 1f + Mathf.Sin(t * 2.2f) * _style.breathe;
             rot = Mathf.Sin(t * 1.3f) * _style.sway;
         }
+        if (Opts.ReduceMotion) { _dsx = 1f + (_dsx - 1f) * 0.4f; _dsy = 1f + (_dsy - 1f) * 0.4f; _drot *= 0.4f; }
+        rot += _drot; sy *= _dsy;
         _t.localPosition = new Vector3(0f, y, 0f);
         _t.localRotation = Quaternion.Euler(0f, 0f, rot);
-        if (sy != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x, ls.y * sy, ls.z); }
+        if (sy != 1f || _dsx != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x * _dsx, ls.y * sy, ls.z); }
     }
 
     void ApplyScale()

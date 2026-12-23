@@ -1,0 +1,107 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// DASHANIM (Kris 24.12 03:28): push-off dust at the dash start, speed streaks while dashing, brake puffs on the exit.
+/// One shared pool (≤48 sprites) for all racers; off-screen racers spawn nothing.
+public class DashFx : MonoBehaviour
+{
+    struct P { public SpriteRenderer sr; public float t, life, s0x, s1x, s0y, s1y, a; public Vector2 v; public bool streak; }
+    static DashFx _inst;
+    readonly List<P> _ps = new List<P>();
+    const int MAX = 48;
+
+    static DashFx Inst
+    {
+        get
+        {
+            if (_inst == null) { var go = new GameObject("DashFx"); _inst = go.AddComponent<DashFx>(); }
+            return _inst;
+        }
+    }
+
+    static bool OnScreen(Vector2 at)
+    {
+        var cam = Camera.main; if (cam == null) return true;
+        var vp = cam.WorldToViewportPoint(at);
+        return vp.x > -0.1f && vp.x < 1.1f && vp.y > -0.1f && vp.y < 1.1f;
+    }
+
+    static readonly Color DUST = new Color(0.93f, 0.89f, 0.82f, 0.75f);
+
+    /// feet = bottom-centre of the racer, dir = dash direction (+1 right)
+    public static void Start(Vector2 feet, int dir, bool grounded, int sortOrder)
+    {
+        if (Opts.ReduceMotion || !OnScreen(feet)) return;
+        var fx = Inst;
+        if (grounded)
+            for (int i = 0; i < 6; i++)
+                fx.Spawn(feet + new Vector2(-dir * Random.Range(0.05f, 0.45f), Random.Range(0.02f, 0.18f)),
+                         new Vector2(-dir * Random.Range(2.2f, 5f), Random.Range(0.4f, 1.8f)), DUST,
+                         Random.Range(0.28f, 0.42f), Random.Range(0.8f, 1.2f), 0.38f, sortOrder - 1);
+        else   // air burst: a soft ring of puffs behind the body
+            for (int i = 0; i < 5; i++)
+            {
+                float a = (Random.Range(-70f, 70f) + (dir > 0 ? 180f : 0f)) * Mathf.Deg2Rad;
+                fx.Spawn(feet + new Vector2(-dir * 0.3f, 0.8f), new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(2f, 3.5f),
+                         new Color(1f, 1f, 1f, 0.55f), 0.25f, 0.75f, 0.3f, sortOrder - 1);
+            }
+    }
+
+    /// thin streaks left behind the body while the dash is fast
+    public static void Streak(Vector2 center, int dir, int sortOrder)
+    {
+        if (Opts.ReduceMotion || !OnScreen(center)) return;
+        var fx = Inst;
+        var at = center + new Vector2(-dir * Random.Range(0.5f, 1.0f), Random.Range(-0.55f, 0.55f));
+        fx.Spawn(at, new Vector2(-dir * 3f, 0f), new Color(1f, 1f, 1f, 0.6f), 0f, 0f, 0.18f, sortOrder - 1, true);
+    }
+
+    /// feet catch the ground after a dash: two small puffs forward
+    public static void Brake(Vector2 feet, int dir, int sortOrder)
+    {
+        if (Opts.ReduceMotion || !OnScreen(feet)) return;
+        var fx = Inst;
+        for (int i = 0; i < 3; i++)
+            fx.Spawn(feet + new Vector2(dir * Random.Range(0.1f, 0.35f), 0.06f),
+                     new Vector2(dir * Random.Range(0.8f, 2.2f), Random.Range(0.3f, 1.0f)), DUST,
+                     0.22f, 0.6f, 0.3f, sortOrder - 1);
+    }
+
+    void Spawn(Vector2 at, Vector2 v, Color col, float s0, float s1, float life, int order, bool streak = false)
+    {
+        int idx = -1;
+        for (int i = 0; i < _ps.Count; i++) if (!_ps[i].sr.enabled) { idx = i; break; }
+        if (idx < 0)
+        {
+            if (_ps.Count >= MAX) return;
+            var go = new GameObject("dfx"); go.transform.SetParent(transform, false);
+            var sr0 = go.AddComponent<SpriteRenderer>(); sr0.sprite = PowerUp.GlowSprite();
+            _ps.Add(new P { sr = sr0 }); idx = _ps.Count - 1;
+        }
+        var p = _ps[idx];
+        p.sr.enabled = true; p.sr.color = col; p.sr.sortingOrder = order;
+        p.sr.transform.position = new Vector3(at.x, at.y, -0.3f);
+        p.t = 0f; p.life = life; p.v = v; p.a = col.a; p.streak = streak;
+        if (streak) { p.s0x = 1.1f; p.s1x = 0.3f; p.s0y = p.s1y = 0.07f; }
+        else { p.s0x = p.s0y = s0; p.s1x = p.s1y = s1; }
+        p.sr.transform.localScale = new Vector3(p.s0x, p.s0y, 1f);
+        _ps[idx] = p;
+    }
+
+    void Update()
+    {
+        float dt = Time.deltaTime;
+        for (int i = 0; i < _ps.Count; i++)
+        {
+            var p = _ps[i]; if (!p.sr.enabled) continue;
+            p.t += dt;
+            if (p.t >= p.life) { p.sr.enabled = false; _ps[i] = p; continue; }
+            p.v *= 1f - 4f * dt;
+            p.sr.transform.position += (Vector3)(p.v * dt);
+            float k = p.t / p.life;
+            p.sr.transform.localScale = new Vector3(Mathf.Lerp(p.s0x, p.s1x, k), Mathf.Lerp(p.s0y, p.s1y, k), 1f);
+            var c = p.sr.color; c.a = p.a * (1f - k * k); p.sr.color = c;
+            _ps[i] = p;
+        }
+    }
+}
