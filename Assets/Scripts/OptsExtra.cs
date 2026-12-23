@@ -259,6 +259,8 @@ public static class TrapHints
         new Kind { type = typeof(Pusher),          key = "pusher",  en = "Pusher: time your pass",                        ru = "Толкатель: подгадай момент" },
         new Kind { type = typeof(BarrierBoom),     key = "barrier", en = "Barrier: go through while it is open",          ru = "Шлагбаум: проходи, пока открыт" },
         new Kind { type = typeof(Windmill),        key = "mill",    en = "Windmill: ride the blades up",                  ru = "Мельница: прокатись на лопастях" },
+        new Kind { type = typeof(BlinkPlatform),   key = "blink",   en = "Blink planks: hop on the beat, the dots count down", ru = "Мигающие доски: прыгай в такт, точки считают биты" },
+        new Kind { type = typeof(StepPlatform),    key = "steppl",  en = "Step plank: it moves one step per beat",        ru = "Шаговая доска: шаг на каждый бит" },
     };
     static readonly List<(Transform t, int k)> _objs = new List<(Transform, int)>();
     static float _scanT, _tickT, _quietT;

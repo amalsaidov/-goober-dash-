@@ -87,6 +87,19 @@ public abstract class MovingHazard : MonoBehaviour
         return false;
     }
 
+    /// U72: true when HitAt is an exact "is a blade there at time t" test (saws); false = HitAt is only a coarse window (crushers)
+    public virtual bool ExactHit => false;
+    public static bool AnyExactHitAt(Vector2 p, float rad, float t)
+    {
+        for (int i = 0; i < All.Count; i++) { var h = All[i]; if (h != null && h.ExactHit && h.isActiveAndEnabled && h.HitAt(p, rad, t)) return true; }
+        return false;
+    }
+    public static bool AnyCoarseDanger(Vector2 p, float rad, float horizon)
+    {
+        for (int i = 0; i < All.Count; i++) { var h = All[i]; if (h != null && !h.ExactHit && h.isActiveAndEnabled && h.Danger(p, rad, horizon)) return true; }
+        return false;
+    }
+
     public static bool AnyDanger(Vector2 p, float rad, float horizon)
     {
         for (int i = 0; i < All.Count; i++) if (All[i] != null && All[i].isActiveAndEnabled && All[i].Danger(p, rad, horizon)) return true;
@@ -296,6 +309,7 @@ public class SawArm : MovingHazard
         return false;
     }
 
+    public override bool ExactHit => true;
     public override bool HitAt(Vector2 p, float rad, float t)
     {
         float reach = blade * 0.5f + rad;
@@ -319,7 +333,9 @@ public class SawRail : MovingHazard
 {
     public Vector2 a, b;                       // rail ends (world)
     public float period = 2.4f, phase, blade = 1.3f;
+    public int steps;                          // U70: > 0 = steps one tile per beat instead of gliding
     Transform _saw;
+    float Slot(int bi) { int n = steps, cyc = 2 * n, p = ((bi % cyc) + cyc) % cyc; return p <= n ? p : cyc - p; }
 
     public void Init()
     {
@@ -328,6 +344,8 @@ public class SawRail : MovingHazard
         var rail = Contraption.Part(transform, "rail", RailSprite, Vector3.zero, new Vector3(len + 0.6f, 1f, 1f), 2).transform;
         rail.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
         foreach (var end in new[] { a, b }) Contraption.Part(transform, "cap", CapSprite, (Vector3)(end - (Vector2)transform.position), Vector3.one, 3);
+        for (int i = 1; i < steps; i++)   // U70: a stud at every stop
+            Contraption.Part(transform, "stop", CapSprite, (Vector3)(Vector2.Lerp(a, b, i / (float)steps) - (Vector2)transform.position), Vector3.one * 0.55f, 3);
         _saw = new GameObject("saw").transform; _saw.SetParent(transform, false);
         var rb = _saw.gameObject.AddComponent<Rigidbody2D>(); rb.bodyType = RigidbodyType2D.Kinematic;
         AddBlade(_saw, blade);
@@ -336,6 +354,12 @@ public class SawRail : MovingHazard
     /// 0..1 along the rail at t: travel half the period, eased, then back
     float U(float t)
     {
+        if (steps > 0)
+        {   // U70: one tile per beat, snappy ease on the beat, then it holds (ping-pong over `steps` tiles)
+            float bb = (t + phase) / Beat.LEN; int bi = Mathf.FloorToInt(bb); float f = bb - bi;
+            float kk = f < 0.25f ? f / 0.25f : 1f; kk = kk * kk * (3f - 2f * kk);
+            return Mathf.Lerp(Slot(bi - 1), Slot(bi), kk) / steps;
+        }
         float c = Mathf.Repeat(t + phase, period) / period;
         float k = c < 0.5f ? c * 2f : 2f - c * 2f;
         return k * k * (3f - 2f * k);
@@ -358,6 +382,7 @@ public class SawRail : MovingHazard
         return false;
     }
 
+    public override bool ExactHit => true;
     public override bool HitAt(Vector2 p, float rad, float t)
     {
         float reach = blade * 0.5f + rad;

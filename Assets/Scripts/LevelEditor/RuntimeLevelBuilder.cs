@@ -482,8 +482,44 @@ public static class RuntimeLevelBuilder
                 if (b.speed < 0f) { var t = sr2.a; sr2.a = sr2.b; sr2.b = t; }
                 sr2.period = Beat.QPeriod(Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f);
                 sr2.phase = Beat.QPhase(b.distance >= 0f && b.distance < 30f ? b.distance : 0f);
+                if (!string.IsNullOrEmpty(b.beat) && b.beat.StartsWith("step") && int.TryParse(b.beat.Substring(4), out int stp)) sr2.steps = Mathf.Clamp(stp, 1, 32);   // U70
                 sr2.Init();
                 if (!interactive) { sr2.enabled = false; foreach (var k in go.GetComponentsInChildren<KillZone>()) k.enabled = false; } else AccessFx.Hazard(go);
+                break;
+            }
+            case BlockType.Blink:   // U70: solid on alternating bars
+            {
+                go = Solid(parent, b, Col(b, new Color(0.50f, 0.20f, 0.18f)), true);
+                var vis = new System.Collections.Generic.List<SpriteRenderer> { go.GetComponent<SpriteRenderer>() };
+                if (interactive) { var tx = TexOverlay(parent, b, true, new Color(1f, 0.80f, 0.70f)); if (tx != null) vis.Add(tx.GetComponent<SpriteRenderer>()); }
+                var top = TopStrip(go, b, Contraption.Gold); if (top != null) vis.Add(top.GetComponent<SpriteRenderer>());
+                if (interactive)
+                {
+                    var bp = go.AddComponent<BlinkPlatform>();
+                    bp.group = Mathf.RoundToInt(b.distance) & 1;
+                    bp.bars = b.speed >= 1f && b.speed <= 4f ? Mathf.RoundToInt(b.speed) : 1;
+                    bp.Init(vis, parent, new Vector2(b.x, b.y + b.h * 0.5f), b.w);
+                }
+                break;
+            }
+            case BlockType.StepPlat:   // U70: one tile per beat
+            {
+                go = Solid(parent, b, Col(b, C_PLAT), true);
+                var stTex = interactive ? TexOverlay(parent, b, true, TEX_WOOD) : null;
+                var stTop = TopStrip(go, b, Contraption.Gold);
+                if (stTex != null) stTex.transform.SetParent(go.transform, true);
+                if (stTop != null) stTop.transform.SetParent(go.transform, true);
+                bool vert = b.beat == "v";
+                Vector2 dir = (vert ? Vector2.up : Vector2.right) * (b.speed < 0f ? -1f : 1f);
+                int steps = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(b.speed)), 1, 32);
+                float tile = b.distance >= 0.3f && b.distance <= 4f ? b.distance : 1f;
+                if (interactive)
+                {
+                    StepPlatform.Guide(parent, (Vector2)b.Pos, dir, tile, steps, b.y - b.h * 0.5f - 0.25f);
+                    var sp = go.AddComponent<StepPlatform>();
+                    sp.start = b.Pos; sp.dir = dir; sp.tile = tile; sp.steps = steps;
+                    sp.Init();
+                }
                 break;
             }
             case BlockType.Finish:

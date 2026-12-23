@@ -51,6 +51,11 @@ def crusher(x, floor, top, thick, period, phase): B(CRUSHER, x - thick / 2, x + 
 def saw_arm(x, y, r, omega, blades): ex.append(dict(type=SAWARM, x=x, y=y, w=2 * r, h=1.0, speed=omega, distance=blades, colorHex=""))
 def saw_rail_v(x, y0, y1, period, phase): B(SAWRAIL, x - 0.15, x + 0.15, y0, y1, speed=period, distance=phase)
 def saw_rail_h(x0, x1, y, period, phase): B(SAWRAIL, x0, x1, y - 0.15, y + 0.15, speed=period, distance=phase)
+# U70 beat objects: blink plank (solid on alternating bars, group 0/1), step plank (one tile per beat over `tiles`)
+BLINK, STEPPLAT = 27, 28
+def blink(x0, x1, top, group): B(BLINK, x0, x1, top - 0.42, top, speed=1, distance=group)
+def step_plat(x0, x1, top, tiles): B(STEPPLAT, x0, x1, top - 0.42, top, speed=tiles, distance=1.0)
+def beat(pattern): ex[-1]['beat'] = pattern            # U68/U70 beat field on the block just placed
 zones = []
 def zone(theme, x0, x1, y0, y1): zones.append(dict(theme=theme, x0=x0, y0=y0, x1=x1, y1=y1))
 decor = []
@@ -101,6 +106,7 @@ for i, x in enumerate(stones):
 spikes(128, 129, 2.5)
 for x in (142, 164.5, 186.5): coin(x, 5.6)
 saw_rail_h(174.5, 183.5, 5.3, 3.6, 0.0)       # M15c: a saw riding a rail over three stepping stones
+beat('step6')                                   # U70c: it steps 1.5 u on every beat (6 stops) instead of gliding
 # MID: broken stone bridge (floating 1-u slabs, top 10), 3-u gaps (fall = the stones below), a windmill
 mids = [(130, 136), (139, 146), (149, 156), (159, 166)]
 for a, b in mids: fill(a, b, 9, F)
@@ -110,7 +116,11 @@ fill(195, 205, 9, F)
 cp(152.5, F)
 # HIGH: lantern platforms (top 16) — fastest, coins; the middle stretch is a rope swing (humans), bots drop to the bridge
 highs = [130, 136.5, 143, 149.5, 165, 171.5, 178, 184.5, 191, 197.5]
-for x in highs: plat(x, x + 3, 16)
+BLINKS = {178: 0, 184.5: 1, 191: 0}             # U70a: three blink planks on alternating bars — hop on the beat
+for x in highs:
+    if x in BLINKS: blink(x, x + 3, 16, BLINKS[x])
+    else: plat(x, x + 3, 16)
+step_plat(153, 156, 16, 8)                      # U70b: a step plank crossing the rope gap, one tile per beat (153 → 161 → back)
 for x in (157, 162): rope(x, 24.5, 6)
 saw_rail_v(169.75, 14.2, 20.2, 2.4, 0.6)      # M15c: a saw rising/falling through the lantern gap 168..171.5
 for x in (134.7, 141.2, 147.7, 159.5, 169.2, 175.7, 182.2, 188.7, 195.2, 201.7): coin(x, 17.8)
@@ -158,7 +168,7 @@ B(BARRIER, 341, 346, F, F + 0.4, speed=1.0, distance=2.4)
 spikes(347, 351, F)
 for i, u in enumerate((358, 362.5, 367)): floor_piston(u, F, F + 3.4, 2.4, round(2.4 - 0.65 * i, 2))   # a wave: run right behind it
 spikes(372, 374, F)
-crusher(377.6, F, 17.0, 1.8, 2.4, 1.2)        # M15c: gantry press before the finish stairs (off-beat with the piston wave)
+crusher(377.6, F, 17.0, 1.8, 2.4, 0.0); beat('...x')   # M15c gantry press; U70d: it slams on beat 4 of every bar
 for k, x in enumerate((382, 385, 388)): fill(x, x + 3, F, 12 + 2 * k)
 fill(391, 426, F, 16)                                                # finish terrace (top 16)
 B(FIN, 414.75, 415.25, 16, 22)

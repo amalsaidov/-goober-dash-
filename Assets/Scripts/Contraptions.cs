@@ -111,10 +111,29 @@ public class BarrierBoom : MonoBehaviour
             if (d.x < -0.3f || d.x > length + 0.3f || d.y < -0.35f || d.y > 1.4f) continue;
             float ang = Mathf.Atan2(Mathf.Max(0f, d.y - 0.3f), Mathf.Max(0.01f, d.x)) * Mathf.Rad2Deg;
             if (ang > swept) continue;
-            float k = Mathf.Clamp01(d.x / length);
             _flung.Add(r);
-            Contraption.Fling(r, dir * (5f + 5.5f * k), 12f + 6f * k);
+            // U72: a catapult that always lands ~6 u past the free end (clears the spike strip after it on every map),
+            // instead of a fixed push that dropped riders from the middle of the boom right onto the spikes
+            float range = Mathf.Max(0f, length - d.x) + 6f;
+            Contraption.Fling(r, dir * Mathf.Clamp(range / 0.8f, 7f, 15f), 14f);
         }
+    }
+
+    /// U72 bots: walking `moveDir` at `speed` from feet, would I still be on this boom when it next snaps? (only asked
+    /// from the approach, so nobody freezes on the boom itself)
+    public static bool WillSnapOn(Vector2 feet, int moveDir, float speed)
+    {
+        foreach (var b in All)
+        {
+            if (b == null || b._boom == null || moveDir != b.dir) continue;
+            if (feet.y < b._floorY - 0.3f || feet.y > b._floorY + 1.6f) continue;
+            float rel = (feet.x - b._pivot.x) * b.dir;
+            if (rel < -1.6f || rel > -0.2f) continue;                       // only on the approach
+            Beat.Cycle(b.pattern, b.period, b.phase, Beat.T, out _, out float until, out _);
+            float cross = (b.length + 0.6f - rel) / Mathf.Max(3f, speed) + 0.15f;   // real seconds on the boom
+            if (until / Beat.K < cross) return true;
+        }
+        return false;
     }
 
     static Sprite _boomS, _postS, _lampS;

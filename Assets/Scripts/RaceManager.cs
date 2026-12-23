@@ -777,6 +777,7 @@ public class RaceManager : MonoBehaviour
 
     float _raceStart;
     bool _firstFinishCut;
+    float _botXAt;
     // SH2 boulder trial: racers it caught stay in `players` (so this trial's quota ToKeep(n) doesn't move) but are out
     readonly List<RacePlayer> _caught = new List<RacePlayer>();
     public bool IsCaught(RacePlayer p) => p != null && _caught.Contains(p);
@@ -904,6 +905,8 @@ public class RaceManager : MonoBehaviour
         if (h.TryGetComponent<Rigidbody2D>(out var rb)) { rb.position = new Vector2(x, y); rb.linearVelocity = Vector2.zero; }
         h.transform.position = new Vector3(x, y, 0f);
         Debug.Log($"[WarpTest] human -> {x:F1},{y:F1}");
+        yield return new WaitForSeconds(1.5f);
+        Debug.Log($"[WarpTest] human now {h.transform.position.x:F1},{h.transform.position.y:F1} map={(CustomMapRace.Current != null ? CustomMapRace.Current.name : "-")} blinks={BlinkPlatform.All.Count}");
     }
 
     /// Review aid ?finishtest=1: 3 s after GO the human is dropped onto the finish line (tests D1 spectating).
@@ -922,6 +925,12 @@ public class RaceManager : MonoBehaviour
 
     void Update()
     {
+        if (racing && BotLog && Time.time >= _botXAt)
+        {   // review aid: where the field is every 10 s (U72 bottlenecks)
+            _botXAt = Time.time + 10f; var xs = new List<string>();
+            foreach (var p in players) if (p != null && !p.hasFinished) xs.Add($"{p.transform.position.x:F0}/{p.transform.position.y:F0}");
+            Debug.Log($"[BotX] t={Time.time - _raceStart:F0} fin={finished.Count} " + string.Join(" ", xs));
+        }
         // ?hubtest=1 review aid: keys 1/2/3 drop the human next to secret 1/2/3
         if (_hubOn && HubTest && Keyboard.current != null)
             for (int i = 0; i < _secretPos.Count && i < 3; i++)

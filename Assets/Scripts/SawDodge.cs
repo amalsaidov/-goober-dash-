@@ -381,6 +381,7 @@ public class FlyingSaw : MovingHazard
         return false;
     }
 
+    public override bool ExactHit => true;
     public override bool HitAt(Vector2 p, float rad, float t)
     {
         float r = Reach(rad);

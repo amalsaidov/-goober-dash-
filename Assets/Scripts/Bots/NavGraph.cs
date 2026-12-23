@@ -101,9 +101,10 @@ public class NavGraph
 
         foreach (var c in Object.FindObjectsByType<BoxCollider2D>(FindObjectsSortMode.None))
         {
-            if (c.isTrigger || !c.enabled || !c.gameObject.activeInHierarchy) continue;
+            if (c.isTrigger || (!c.enabled && c.GetComponent<BlinkPlatform>() == null) || !c.gameObject.activeInHierarchy) continue;   // U72: blink planks stay in the graph while off
             if (((1 << c.gameObject.layer) & _groundMask) == 0) continue;
             if (c.GetComponentInParent<RacePlayer>() != null) continue;
+            if (c.GetComponent<StepPlatform>() != null) continue;   // U70: moves every beat → not a fixed surface
             if (c.GetComponent<StartGate>() != null) continue;
             var bb = c.bounds;
             if (bb.size.x < 0.6f) continue;                         // too thin to stand on

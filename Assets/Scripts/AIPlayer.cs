@@ -6,6 +6,57 @@ public class AIPlayer : MonoBehaviour
     // M15c hazard waits: never stand still for more than 3 s in a row (a sweep pattern the check can't find a gap in)
     float _hzWaitSince = -1f, _hzIgnoreUntil = -1f, _hzLast = -9f;
     bool HazardWaitOk(float now) => now >= _hzIgnoreUntil;
+    /// U72: beat-predicted path tests against the saws — where will I be at time t, and will a blade be there at that beat time?
+    bool ArcHit(NavGraph.Edge e, Vector2 feet)
+    {
+        var ng = NavGraph.Current;
+        float G = ng != null ? ng.gravity : 35f, v2 = ng != null ? ng.airJumpV : 12.3f;
+        float T = Mathf.Max(0.25f, e.time), y1 = e.to.y + 0.75f, dt = T / 14f, vx = (e.landX - feet.x) / T;
+        float x = feet.x, y = feet.y + 0.75f, vy = jumpForce; bool dj = e.kind == 2;
+        for (int i = 1; i <= 14; i++)
+        {   // the same ballistic flight the graph planned (jump, planned double jump at the apex)
+            vy -= G * dt; if (dj && vy < 1.5f) { vy = v2; dj = false; }
+            y += vy * dt; x += vx * dt;
+            if (i > 7) y = Mathf.Max(y, y1);
+            if (MovingHazard.AnyExactHitAt(new Vector2(x, y), 0.7f, i * dt)) return true;
+        }
+        for (float t = 0.08f; t <= 0.5f; t += 0.07f)   // and the first steps after landing
+            if (MovingHazard.AnyExactHitAt(new Vector2(e.landX + e.dir * speed * t, y1), 0.55f, T + t)) return true;
+        return false;
+    }
+    bool HopHitsSaw()
+    {
+        var ng = NavGraph.Current; float G = ng != null ? ng.gravity : 35f;
+        Vector2 p0 = transform.position; float vx = rb.linearVelocity.x;
+        for (float t = 0.08f; t <= 0.8f; t += 0.08f)
+            if (MovingHazard.AnyExactHitAt(new Vector2(p0.x + vx * t, p0.y + jumpForce * t - 0.5f * G * t * t), 0.7f, t)) return true;
+        return false;
+    }
+    static readonly Collider2D[] _onBuf = new Collider2D[6];
+    bool OnRacer(Vector2 feet)
+    {
+        int n = Physics2D.OverlapBoxNonAlloc(feet + Vector2.down * 0.1f, new Vector2(0.6f, 0.14f), 0f, _onBuf);
+        for (int i = 0; i < n; i++)
+        {
+            var c = _onBuf[i]; if (c == null || c == _col || c.isTrigger) continue;
+            if (c.attachedRigidbody != null && c.attachedRigidbody != rb && c.attachedRigidbody.GetComponent<RacerBody>() != null) return true;
+        }
+        return false;
+    }
+    bool StayHit(Vector2 feet)
+    {
+        for (float t = 0f; t <= 0.6f; t += 0.06f)
+            if (MovingHazard.AnyExactHitAt(new Vector2(feet.x, feet.y + 0.75f), 0.5f, t)) return true;
+        return false;
+    }
+    bool PathHit(int dir, Vector2 feet)
+    {
+        for (float t = 0.05f; t <= 0.85f; t += 0.05f)
+            if (MovingHazard.AnyExactHitAt(new Vector2(feet.x + dir * speed * t, feet.y + 0.75f), 0.5f, t)) return true;
+        return false;
+    }
+    /// walking on gets cut, and standing here is safe → wait
+    bool WalkHit(int dir, Vector2 feet) => PathHit(dir, feet) && !StayHit(feet);
     void HazardWait(float now)
     {
         if (now - _hzLast > 0.3f) _hzWaitSince = now;
@@ -174,6 +225,8 @@ public class AIPlayer : MonoBehaviour
             if (s == null)
             {
                 // off the graph (e.g. pushed into a corner): head back toward the nearest known surface, not blindly toward the finish
+                // U72: standing on another racer's head (a pile at a step) → hop off it, or the pile deadlocks
+                if (!jumpQueued && jumpCooldown <= 0f && OnRacer(feet)) { jumpQueued = true; jumpQueueTimer = 0f; }
                 var near = g.Nearest(feet);
                 _navDir = near != null ? (feet.x < near.x0 ? 1 : feet.x > near.x1 ? -1
                                           : (g.finishX >= feet.x ? 1 : -1)) : (g.finishX >= feet.x ? 1 : -1);
@@ -217,6 +270,16 @@ public class AIPlayer : MonoBehaviour
             // never aim the takeoff past the ledge: a jump queued in mid-air is a fall
             if (e.kind != 0) tx = Mathf.Clamp(tx, e.from.x0 + 0.3f, e.from.x1 - 0.3f);
             float d = tx - feet.x;
+            // U72: never park inside a saw's sweep (e.g. waiting for a piston right under a saw arm): a blade comes by
+            // within 0.6 s of beat time → move on, or step back if forward runs into it
+            if (!jumpQueued && MovingHazard.All.Count > 0 && StayHit(feet))
+            { _navDir = PathHit(e.dir, feet) && !PathHit(-e.dir, feet) ? -e.dir : e.dir; return; }
+            // U72: a blink plank as the target → only go when it will be solid at the landing (and a bit after)
+            if (!jumpQueued && Mathf.Abs(d) < 0.9f && HazardWaitOk(now) && BlinkPlatform.All.Count > 0 && e.to != null)
+            {
+                var bl = BlinkPlatform.Of(e.to.col);
+                if (bl != null && !bl.SafeLanding(e.kind == 0 ? 0.35f : Mathf.Max(0.2f, e.time))) { HazardWait(now); _navDir = 0; return; }
+            }
             if (e.kind == 0)
             {
                 _navDir = e.dir;            // walk / run off the edge
@@ -257,7 +320,8 @@ public class AIPlayer : MonoBehaviour
                 {
                     float topY = Mathf.Max(e.from.y, e.to.y);
                     var mid = new Vector2((feet.x + e.landX) * 0.5f, topY + 1.0f);
-                    if (MovingHazard.AnyDanger(mid, 0.9f, 0.55f) || MovingHazard.AnyDanger(new Vector2(e.landX, e.to.y + 0.7f), 0.8f, 0.75f))
+                    if (MovingHazard.AnyCoarseDanger(mid, 0.9f, 0.55f) || MovingHazard.AnyCoarseDanger(new Vector2(e.landX, e.to.y + 0.7f), 0.8f, 0.75f)
+                        || ArcHit(e, feet))   // U72: saws checked along the real flight, at the beat time I'd be at each point
                     { HazardWait(now); _navDir = 0; return; }
                 }
                 if (!jumpQueued && jumpCooldown <= 0f)
@@ -278,9 +342,12 @@ public class AIPlayer : MonoBehaviour
             if (!jumpQueued && _navDir != 0 && Pusher.All.Count > 0 && !Pusher.Inside(feet + Vector2.up * 0.7f)
                 && Pusher.Danger(new Vector2(feet.x + _navDir * 1.1f, feet.y + 0.7f), 0.6f, 0.5f))
             { _navDir = 0; return; }
+            // U72: don't step onto a barrier boom that will snap while I'm on it (it flings riders onto the spikes)
+            if (!jumpQueued && _navDir != 0 && BarrierBoom.All.Count > 0 && HazardWaitOk(now) && BarrierBoom.WillSnapOn(feet, _navDir, speed))
+            { HazardWait(now); _navDir = 0; return; }
             // M15c: don't walk under a crusher / into a saw that's about to come through
             if (!jumpQueued && _navDir != 0 && MovingHazard.All.Count > 0 && !MovingHazard.AnyInside(feet + Vector2.up * 0.7f) && HazardWaitOk(now)
-                && MovingHazard.AnyDanger(new Vector2(feet.x + _navDir * 1.2f, feet.y + 0.7f), 0.7f, 0.6f))
+                && (MovingHazard.AnyCoarseDanger(new Vector2(feet.x + _navDir * 1.2f, feet.y + 0.7f), 0.7f, 0.6f) || WalkHit(_navDir, feet)))
             { HazardWait(now); _navDir = 0; return; }
             if (!jumpQueued) { MaybeDash(e); MaybeJostle(e); }
         }
@@ -541,6 +608,7 @@ public class AIPlayer : MonoBehaviour
             if (jumpQueueTimer <= 0)
             {
                 jumpQueued = false;
+                if (_flight == null && isGrounded && MovingHazard.All.Count > 0 && HopHitsSaw()) return;   // U72: no fun/rage hop into a saw
                 if (jumpsRemaining > 0)
                 {
                     rb.linearVelocity = new Vector2(rb.linearVelocity.x,

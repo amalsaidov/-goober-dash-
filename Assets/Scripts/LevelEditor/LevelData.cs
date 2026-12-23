@@ -36,7 +36,9 @@ public enum BlockType
     Pusher = 23,      // M13 piston (block = stroke envelope, long side = axis; speed sign = direction (+ right/up), |speed| = period s, distance = phase s)
     Crusher = 24,     // M15c stone press slamming through the block column (long side = axis; speed sign = direction (+ right/up), |speed| = period s, distance = phase s); caught = respawn
     SawArm = 25,      // M15c saw blades on a rotating arm (centre = hub, w = diameter, speed = rad/s (+ CCW), distance = blades 1..3)
-    SawRail = 26      // M15c saw riding a rail (block = rail, long side = axis, |speed| = period s, distance = phase s)
+    SawRail = 26,     // M15c saw riding a rail (block = rail, long side = axis, |speed| = period s, distance = phase s); beat "stepN" = U70 steps N tiles, one per beat
+    Blink = 27,       // U70 blink platform: solid on alternating bars (distance = group 0/1, speed = bars per state, default 1), 1-beat flicker warning
+    StepPlat = 28     // U70 step platform: moves one tile per beat (block = platform at its start; speed = tiles, sign = direction (+ right/up); distance = tile length (default 1); beat "v" = vertical)
 }
 
 /// <summary>
