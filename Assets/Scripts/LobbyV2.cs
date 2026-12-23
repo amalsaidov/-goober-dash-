@@ -12,9 +12,9 @@ using UnityEngine.UI;
 /// The old lobby pieces (MM_*/LH_*) stay alive but hidden, so their logic keeps working. ?lobby=old shows the old one.
 public partial class LobbyV2 : MonoBehaviour
 {
-    static readonly Color Yel = Hex(0xffd23a), Ink = Hex(0x10131a), Txt = Hex(0xf3f5f9), Mut = Hex(0xa3abbd),
+    internal static readonly Color Yel = Hex(0xffd23a), Ink = Hex(0x10131a), Txt = Hex(0xf3f5f9), Mut = Hex(0xa3abbd),
         Pan = Hex(0x141924, 0.97f), Btn = Hex(0x1b2130, 0.97f), In2 = Hex(0x242b3c), Dark = Hex(0x0b0e15, 0.9f), Gem = Hex(0x7fd8ff);
-    static Color Hex(int h, float a = 1f) => new Color(((h >> 16) & 255) / 255f, ((h >> 8) & 255) / 255f, (h & 255) / 255f, a);
+    internal static Color Hex(int h, float a = 1f) => new Color(((h >> 16) & 255) / 255f, ((h >> 8) & 255) / 255f, (h & 255) / 255f, a);
 
     public static LobbyV2 Instance;
 
@@ -36,10 +36,10 @@ public partial class LobbyV2 : MonoBehaviour
         f = Resources.Load<Font>("Fonts/FiraSansCondensed-" + n); if (f == null) f = UIKit.Font();
         _fonts[n] = f; return f;
     }
-    static Font Heavy => F("BlackItalic");
-    static Font HeavyI => F("ExtraBoldItalic");
-    static Font Bold => F("Bold");
-    static Font Semi => F("SemiBold");
+    internal static Font Heavy => F("BlackItalic");
+    internal static Font HeavyI => F("ExtraBoldItalic");
+    internal static Font Bold => F("Bold");
+    internal static Font Semi => F("SemiBold");
 
     static readonly Dictionary<int, Sprite> _cut = new Dictionary<int, Sprite>();
     /// Panel with the top-left and bottom-right corners cut at 45°, k ref-units deep. Drawn at 2x, 4x4 supersampled.
@@ -77,20 +77,20 @@ public partial class LobbyV2 : MonoBehaviour
         _fade.SetPixels32(p); _fade.Apply(false, true); return _fade;
     }
 
-    static GameObject Go(string n, Transform p, params Type[] t)
+    internal static GameObject Go(string n, Transform p, params Type[] t)
     {
         var l = new List<Type> { typeof(RectTransform) }; l.AddRange(t);
         var g = new GameObject(n, l.ToArray()); g.layer = p.gameObject.layer; g.transform.SetParent(p, false); return g;
     }
-    static RectTransform Place(GameObject g, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
+    internal static RectTransform Place(GameObject g, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
     {
         var r = (RectTransform)g.transform; r.anchorMin = r.anchorMax = anchor; r.pivot = pivot; r.anchoredPosition = pos; r.sizeDelta = size; return r;
     }
-    static void Stretch(RectTransform r, float l = 0, float b = 0, float rr = 0, float t = 0)
+    internal static void Stretch(RectTransform r, float l = 0, float b = 0, float rr = 0, float t = 0)
     {
         r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = new Vector2(l, b); r.offsetMax = new Vector2(-rr, -t);
     }
-    static Image Panel(Transform p, string n, Color c, int k, bool button = false)
+    internal static Image Panel(Transform p, string n, Color c, int k, bool button = false)
     {
         var g = button ? Go(n, p, typeof(Image), typeof(Button)) : Go(n, p, typeof(Image));
         var img = g.GetComponent<Image>(); img.sprite = Cut(k); img.type = Image.Type.Sliced; img.pixelsPerUnitMultiplier = 2f; img.color = c;
@@ -98,22 +98,22 @@ public partial class LobbyV2 : MonoBehaviour
         if (button) { var b = g.GetComponent<Button>(); b.targetGraphic = img; b.transition = Selectable.Transition.None; }
         return img;
     }
-    static Text T(Transform p, string s, int size, Color c, Font f, TextAnchor a = TextAnchor.MiddleLeft)
+    internal static Text T(Transform p, string s, int size, Color c, Font f, TextAnchor a = TextAnchor.MiddleLeft)
     {
         var t = Go("T", p, typeof(Text)).GetComponent<Text>();
         t.font = f; t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.raycastTarget = false;
         t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow; t.supportRichText = false;
         return t;
     }
-    static RawImage Icon(Transform p, string n, float size, Color c)
+    internal static RawImage Icon(Transform p, string n, float size, Color c)
     {
         var g = Go("ic_" + n, p, typeof(RawImage)); var ri = g.GetComponent<RawImage>();
         ri.texture = Resources.Load<Texture2D>(n.Contains("/") ? n : "UI2/ic_" + n); ri.color = c; ri.raycastTarget = false;
         ((RectTransform)g.transform).sizeDelta = new Vector2(size, size); return ri;
     }
-    static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-    static string L(string en, string ru) => Ru ? ru : en;
-    static void Click(Button b, Action a) { b.onClick.AddListener(() => { Sfx.Play("click", 0.7f); a(); }); }
+    internal static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+    internal static string L(string en, string ru) => Ru ? ru : en;
+    internal static void Click(Button b, Action a) { b.onClick.AddListener(() => { Sfx.Play("click", 0.7f); a(); }); }
 
     // ── state ───────────────────────────────────────────────────────────────────────────────────
     RectTransform _root, _safe, _right, _toast; Text _toastT;   // D7: the C3e pieces live in LobbyC3e.cs

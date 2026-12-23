@@ -14,6 +14,8 @@ public class SettingsTabs : MonoBehaviour
     static readonly Color UNSEL = new Color(1f, 1f, 1f, 0f);
     static readonly Color CREAM = new Color(0.96f, 0.92f, 0.79f, 1f);
     static readonly Color MUTED = new Color(0.72f, 0.66f, 0.82f, 1f);
+    // D5: C3e kit palette (set by LobbyV2.KitSettings)
+    public static bool Kit; public static Color SelBg = SEL, UnselBg = UNSEL, SelFg = Color.white, UnselFg = MUTED;
 
     void Start()
     {
@@ -45,8 +47,9 @@ public class SettingsTabs : MonoBehaviour
         {
             bool on = t == i;
             if (pages[t]) pages[t].SetActive(on);
-            if (tabBgs[t]) tabBgs[t].color = on ? SEL : UNSEL;
-            if (tabLbls[t]) tabLbls[t].color = on ? Color.white : MUTED;
+            if (tabBgs[t]) tabBgs[t].color = on ? SelBg : UnselBg;
+            if (tabLbls[t]) tabLbls[t].color = on ? SelFg : UnselFg;
+            if (Kit && tabBgs[t]) { var ic = tabBgs[t].transform.Find("ic")?.GetComponent<RawImage>(); if (ic) ic.color = on ? SelFg : UnselFg; }
         }
         SettingButton.RefreshAll();
     }

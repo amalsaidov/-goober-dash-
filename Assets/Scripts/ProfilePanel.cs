@@ -65,6 +65,8 @@ public class ProfilePanel : MonoBehaviour
             float e = 1f - Mathf.Pow(1f - _anim, 3f);
             _cg.alpha = e; _content.anchoredPosition = new Vector2((1f - e) * 140f, 0f);
         }
+        if (_safe != null && Screen.safeArea != _lastSafe) { _lastSafe = Screen.safeArea; LobbyV2.FitSafe(_safe); _fitW = -1f; }
+        FitBody();
         var kb = Keyboard.current;
         if (kb != null && kb.escapeKey.wasPressedThisFrame && !_editing) { Sfx.Play("click"); Close(); }
     }
@@ -83,22 +85,33 @@ public class ProfilePanel : MonoBehaviour
     static Text Label(Transform p, string s, int size, Color c, TextAnchor a, Vector2 pos, Vector2 box, Vector2? anchor = null)
     {
         var g = UI("T", p, typeof(Text)); var t = g.GetComponent<Text>();
-        t.font = UIKit.Font(); t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.raycastTarget = false;
-        t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow; t.fontStyle = FontStyle.Italic;
+        t.font = size >= 34 ? LobbyV2.HeavyI : size >= 26 ? LobbyV2.Bold : LobbyV2.Semi; t.text = s; t.fontSize = size; t.color = KitCol(c); t.alignment = a; t.raycastTarget = false;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow; t.fontStyle = FontStyle.Normal;
         Place(g, anchor ?? new Vector2(0.5f, 0.5f), pos, box); return t;
     }
     static void Fill(RectTransform r) { r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero; }
     static Image Card(Transform p, string n, Vector2 pos, Vector2 size, Color c, Vector2? anchor = null)
     {
         var g = UI(n, p, typeof(Image)); Place(g, anchor ?? new Vector2(0.5f, 0.5f), pos, size);
-        var im = UIKit.Rounded(g.GetComponent<Image>(), c); im.raycastTarget = false; return im;
+        var im = g.GetComponent<Image>(); im.sprite = LobbyV2.Cut(10); im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 2f;
+        im.color = c == UIKit.Glass ? LobbyV2.Pan2 : KitCol(c); im.raycastTarget = false; return im;
+    }
+    /// D5: old sakura-kit colours → C3e kit (cream → white, muted lilac → grey, pink → yellow)
+    static Color KitCol(Color c)
+    {
+        if (c == UIKit.Cream) return LobbyV2.Txt;
+        if (c == UIKit.Muted) return LobbyV2.Mut;
+        if (c == UIKit.Pink) return LobbyV2.Yel;
+        return c;
     }
     static GameObject Btn(Transform p, string label, bool primary, Vector2 pos, Vector2 size, Action onClick, Vector2? anchor = null, int fs = 30)
     {
         var b = UI("Btn_" + label, p, typeof(Image), typeof(Button));
         Place(b, anchor ?? new Vector2(0.5f, 0.5f), pos, size);
-        var t = Label(b.transform, label, fs, UIKit.Cream, TextAnchor.MiddleCenter, Vector2.zero, size); Fill(RT(t.gameObject));
-        UIKit.StyleButton(b, primary); t.fontStyle = FontStyle.Italic;
+        var t = Label(b.transform, label, fs, primary ? LobbyV2.Ink : LobbyV2.Txt, TextAnchor.MiddleCenter, Vector2.zero, size); Fill(RT(t.gameObject));
+        t.font = LobbyV2.HeavyI;
+        var bi = b.GetComponent<Image>(); bi.sprite = LobbyV2.Cut(primary ? 14 : 10); bi.type = Image.Type.Sliced; bi.pixelsPerUnitMultiplier = 2f;
+        bi.color = primary ? LobbyV2.Yel : LobbyV2.In2; b.GetComponent<Button>().targetGraphic = bi;
         b.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); onClick(); });
         b.AddComponent<ButtonHover>();
         return b;
@@ -125,9 +138,21 @@ public class ProfilePanel : MonoBehaviour
     void Frame()
     {
         var rt = RT(gameObject); Fill(rt);
-        gameObject.AddComponent<Image>().color = new Color(0.03f, 0.02f, 0.08f, 0.88f);
+        gameObject.AddComponent<Image>().color = LobbyV2.Bg;   // D5: opaque kit backdrop like the stubs
         _cg = gameObject.AddComponent<CanvasGroup>();
-        var c = UI("Content", transform); _content = RT(c); Fill(_content);
+        var sf = UI("Safe", transform); _safe = RT(sf); LobbyV2.FitSafe(_safe);
+        var c = UI("Content", sf.transform); _content = RT(c); Fill(_content);
+    }
+    RectTransform _safe, _fit; LobbyV2.KitHead _head; Rect _lastSafe; float _fitW = -1f;
+    static void Home() { Close(); LobbyV2.HomeFromPanel(); }
+    /// the body (overview / history) is laid out for 1440x1080 and scales down to the space right of the tab column
+    void FitBody()
+    {
+        if (_fit == null) return;
+        var body = (RectTransform)_fit.parent; float w = body.rect.width, h = body.rect.height;
+        if (Mathf.Abs(w - _fitW) < 0.5f) return;
+        _fitW = w;
+        float k = Mathf.Min(1f, w / 1440f, h / 1080f); _fit.localScale = new Vector3(k, k, 1f);
     }
 
     void Rebuild()
@@ -137,20 +162,23 @@ public class ProfilePanel : MonoBehaviour
         var root = _content;
         _editing = false;
 
-        _title = Label(root, L("prof.title"), 64, UIKit.Cream, TextAnchor.MiddleCenter, new Vector2(0, -78), new Vector2(900, 90), new Vector2(0.5f, 1f));
-        UIKit.Title(_title); _title.fontStyle = FontStyle.Italic;
-        Btn(root, L("prof.back"), false, new Vector2(40, -36), new Vector2(200, 80), Close, new Vector2(0, 1)).GetComponent<RectTransform>().pivot = new Vector2(0, 1);
-
-        // tabs
+        // D5: kit header (← | caption + PROFILE | coins+ gems+ | ⌂) and the left tab column, like every stub screen
+        int lv0 = CoinHud.Level;
+        _head = LobbyV2.BuildHead(root, (RU ? "УР " : "LV ") + lv0 + " · " + Nick.ToUpperInvariant(), L("prof.title"), Close, Home,
+            () => { Close(); LobbyV2.StubFromPanel("shop"); }, () => { Close(); LobbyV2.StubFromPanel("topup"); });
+        _head.Refresh(!LobbyV2.InRace);
         string[] tabs = { L("prof.tab.overview"), L("prof.tab.history") };
+        string[] icons = { "UI2/ic_list", "UI2/ic_clock" };
         for (int i = 0; i < tabs.Length; i++)
         {
             int k = i;
-            Btn(root, tabs[i], i == _tab, new Vector2((i - 0.5f) * 300f, -172), new Vector2(280, 68), () => { if (_tab != k) { _tab = k; Rebuild(); } }, new Vector2(0.5f, 1f), 28);
+            LobbyV2.SideTab(root, i, icons[i], tabs[i], i == _tab, () => { if (_tab != k) { _tab = k; Rebuild(); } });
         }
-
-        if (_tab == 0) Overview(root); else History(root);
-        PanelSkinSafe();
+        var body = UI("Body", root); var br = RT(body); br.anchorMin = Vector2.zero; br.anchorMax = Vector2.one;
+        br.offsetMin = new Vector2(LobbyV2.SideX + LobbyV2.SideW + 20f, 0f); br.offsetMax = new Vector2(-48f, 0f);
+        var fit = UI("Fit", body.transform); _fit = RT(fit); _fit.anchorMin = _fit.anchorMax = _fit.pivot = new Vector2(0.5f, 0.5f);
+        _fit.sizeDelta = new Vector2(1440f, 1080f); _fitW = -1f;
+        if (_tab == 0) Overview(_fit); else History(_fit);
     }
     void PanelSkinSafe() { try { PanelSkin.Apply(gameObject); } catch { } }
 
@@ -163,9 +191,9 @@ public class ProfilePanel : MonoBehaviour
         // left: hero on a lacquer plinth (front idle clip, never mirrored)
         var left = Card(root, "HeroCard", new Vector2(-480, -104), new Vector2(440, 720), UIKit.Glass);
         var plinth = UI("Plinth", left.transform, typeof(Image)); Place(plinth, new Vector2(0.5f, 0f), new Vector2(0, 92), new Vector2(330, 60));
-        var pim = plinth.GetComponent<Image>(); pim.sprite = UIKit.Round(); pim.type = Image.Type.Sliced; pim.color = new Color(0.55f, 0.07f, 0.12f, 1f); pim.raycastTarget = false;
+        var pim = plinth.GetComponent<Image>(); pim.sprite = UIKit.Round(); pim.type = Image.Type.Sliced; pim.color = LobbyV2.In2; pim.raycastTarget = false;
         var plTop = UI("PlinthTop", plinth.transform, typeof(Image)); Place(plTop, new Vector2(0.5f, 1f), new Vector2(0, -6), new Vector2(310, 14));
-        var ptim = plTop.GetComponent<Image>(); ptim.sprite = UIKit.Round(); ptim.type = Image.Type.Sliced; ptim.color = new Color(1f, 0.78f, 0.3f, 0.9f); ptim.raycastTarget = false;
+        var ptim = plTop.GetComponent<Image>(); ptim.sprite = UIKit.Round(); ptim.type = Image.Type.Sliced; ptim.color = LobbyV2.Yel; ptim.raycastTarget = false;
         var hgo = new GameObject("Hero", typeof(RectTransform)); hgo.SetActive(false); hgo.transform.SetParent(left.transform, false);
         Place(hgo, new Vector2(0.5f, 0f), new Vector2(0, 112), new Vector2(330, 560), new Vector2(0.5f, 0f));
         hgo.AddComponent<RawImage>().raycastTarget = false;
@@ -178,7 +206,7 @@ public class ProfilePanel : MonoBehaviour
         // right column (x −220 … +700)
         const float X0 = -220f;
         _nameT = Label(root, Nick, 60, Color.white, TextAnchor.MiddleLeft, new Vector2(X0 + 380, 270), new Vector2(760, 76));
-        var nsh = _nameT.gameObject.AddComponent<Shadow>(); nsh.effectColor = new Color(UIKit.Pink.r, UIKit.Pink.g, UIKit.Pink.b, 0.9f); nsh.effectDistance = new Vector2(0, -4);
+        _nameT.font = LobbyV2.Heavy;
         float nameW = Mathf.Min(_nameT.preferredWidth, 640f);
         var edit = Btn(root, L("prof.edit"), false, new Vector2(X0 + nameW + 40 + 80, 270), new Vector2(160, 60), BeginEdit, null, 22);
         edit.name = "Btn_EditName";
@@ -193,7 +221,7 @@ public class ProfilePanel : MonoBehaviour
         Label(root, L("prof.level") + " " + lv, 26, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(X0 + 90 + 150, 206), new Vector2(300, 34));
         var track = Card(root, "XpTrack", new Vector2(X0 + 90 + 280, 174), new Vector2(560, 20), new Color(1, 1, 1, 0.16f));
         var fill = UI("XpFill", track.transform, typeof(Image)); var frt = RT(fill); frt.anchorMin = new Vector2(0, 0); frt.anchorMax = new Vector2(Mathf.Clamp01(xp / (float)need), 1); frt.offsetMin = frt.offsetMax = Vector2.zero;
-        var fim = UIKit.Rounded(fill.GetComponent<Image>(), UIKit.Pink); fim.raycastTarget = false;
+        var fim = fill.GetComponent<Image>(); fim.color = LobbyV2.Yel; fim.raycastTarget = false;
         Label(root, xp + " / " + need + " XP", 26, Color.white, TextAnchor.MiddleRight, new Vector2(X0 + 90 + 410, 206), new Vector2(300, 34));
         Label(root, TitleLine(lv), 28, new Color(1f, 0.82f, 0.25f), TextAnchor.MiddleLeft, new Vector2(X0 + 90 + 280, 128), new Vector2(560, 36));
 
@@ -203,9 +231,9 @@ public class ProfilePanel : MonoBehaviour
         string[] labs = { L("prof.matches"), L("prof.wins"), L("prof.winrate"), L("prof.best") };
         for (int i = 0; i < 4; i++)
         {
-            var tile = Card(root, "Tile" + i, new Vector2(X0 + 115 + i * 235, -6), new Vector2(215, 150), i == 1 ? new Color(0.30f, 0.06f, 0.18f, 0.95f) : UIKit.Glass);
+            var tile = Card(root, "Tile" + i, new Vector2(X0 + 115 + i * 235, -6), new Vector2(215, 150), i == 1 ? LobbyV2.Hex(0x2d3548, 0.97f) : UIKit.Glass);
             var v = Label(tile.transform, vals[i], 60, i == 1 ? UIKit.Pink : UIKit.Cream, TextAnchor.MiddleCenter, new Vector2(0, 16), new Vector2(205, 80));
-            var vs = v.gameObject.AddComponent<Shadow>(); vs.effectColor = new Color(UIKit.PinkD.r, UIKit.PinkD.g, UIKit.PinkD.b, 0.9f); vs.effectDistance = new Vector2(0, -3);
+            v.font = LobbyV2.Heavy;
             Label(tile.transform, labs[i], 22, UIKit.Muted, TextAnchor.MiddleCenter, new Vector2(0, -46), new Vector2(205, 30));
         }
 
@@ -218,8 +246,8 @@ public class ProfilePanel : MonoBehaviour
         for (int i = 0; i < Mathf.Min(3, order.Count); i++)
         {
             int h = order[i];
-            var hc = Card(root, "TopHero" + i, new Vector2(X0 + 150 + i * 310, -248), new Vector2(290, 150), i == 0 ? new Color(0.22f, 0.12f, 0.05f, 0.95f) : UIKit.Glass);
-            var disc = Card(hc.transform, "Disc", new Vector2(-72, 0), new Vector2(124, 124), new Color(UIKit.Pink.r, UIKit.Pink.g, UIKit.Pink.b, 0.22f));
+            var hc = Card(root, "TopHero" + i, new Vector2(X0 + 150 + i * 310, -248), new Vector2(290, 150), i == 0 ? LobbyV2.Hex(0x2d3548, 0.97f) : UIKit.Glass);
+            var disc = Card(hc.transform, "Disc", new Vector2(-72, 0), new Vector2(124, 124), LobbyV2.In2);
             PortraitImg(disc.transform, h, new Vector2(0, 4), 112);
             Label(hc.transform, "#" + (i + 1), 22, i == 0 ? new Color(1f, 0.82f, 0.25f) : UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(70, 46), new Vector2(130, 30));
             Label(hc.transform, HeroName(h), 34, Color.white, TextAnchor.MiddleLeft, new Vector2(70, 6), new Vector2(130, 44));
@@ -238,10 +266,10 @@ public class ProfilePanel : MonoBehaviour
     {
         if (_editing || _nameT == null) return;
         _editing = true;
-        var inGo = UI("NameInput", _content, typeof(Image), typeof(InputField));
+        var inGo = UI("NameInput", _nameT.transform.parent, typeof(Image), typeof(InputField));
         var r = RT(_nameT.gameObject);
         Place(inGo, new Vector2(0.5f, 0.5f), r.anchoredPosition, new Vector2(700, 84));
-        UIKit.Rounded(inGo.GetComponent<Image>(), UIKit.Raised);
+        { var ii = inGo.GetComponent<Image>(); ii.sprite = LobbyV2.Cut(10); ii.type = Image.Type.Sliced; ii.pixelsPerUnitMultiplier = 2f; ii.color = LobbyV2.Dark; }
         var it = Label(inGo.transform, "", 52, Color.white, TextAnchor.MiddleLeft, Vector2.zero, new Vector2(660, 80)); Fill(RT(it.gameObject)); RT(it.gameObject).offsetMin = new Vector2(20, 0);
         var ph = Label(inGo.transform, Nick, 52, new Color(1, 1, 1, 0.3f), TextAnchor.MiddleLeft, Vector2.zero, new Vector2(660, 80)); Fill(RT(ph.gameObject)); RT(ph.gameObject).offsetMin = new Vector2(20, 0);
         _nameIn = inGo.GetComponent<InputField>(); _nameIn.textComponent = it; _nameIn.placeholder = ph; _nameIn.characterLimit = 14;
@@ -310,7 +338,7 @@ public class ProfilePanel : MonoBehaviour
     static void Row(RectTransform list, MatchLog.Entry e, long now)
     {
         var row = UI("Row", list, typeof(Image)); RT(row).sizeDelta = new Vector2(0, 116);
-        var im = UIKit.Rounded(row.GetComponent<Image>(), UIKit.Glass); im.raycastTarget = true;   // drag-scroll anywhere
+        var im = row.GetComponent<Image>(); im.sprite = LobbyV2.Cut(10); im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 2f; im.color = LobbyV2.Pan2; im.raycastTarget = true;   // drag-scroll anywhere
         Badge(e.reached, e.left, out var btxt, out var bcol, out var bic);
         // result badge (icon + text, not colour-only)
         var b = Card(row.transform, "Badge", new Vector2(130, 0), new Vector2(230, 84), bcol, new Vector2(0, 0.5f));
@@ -319,7 +347,7 @@ public class ProfilePanel : MonoBehaviour
         var bt = Label(b.transform, btxt, 28, Color.white, TextAnchor.MiddleCenter, new Vector2(22, 0), new Vector2(170, 60));
         var bo = bt.gameObject.AddComponent<Outline>(); bo.effectColor = new Color(0, 0, 0, 0.55f); bo.effectDistance = new Vector2(2, -2);
         // hero portrait
-        var disc = Card(row.transform, "Disc", new Vector2(320, 0), new Vector2(96, 96), new Color(UIKit.Pink.r, UIKit.Pink.g, UIKit.Pink.b, 0.22f), new Vector2(0, 0.5f));
+        var disc = Card(row.transform, "Disc", new Vector2(320, 0), new Vector2(96, 96), LobbyV2.In2, new Vector2(0, 0.5f));
         PortraitImg(disc.transform, e.hero, new Vector2(0, 2), 84);
         // place + map, round path
         string map = e.rounds.Count > 0 ? e.rounds[e.rounds.Count - 1].map : "";

@@ -14,6 +14,9 @@ public class SettingsPreview : MonoBehaviour
         new Vector2(.93f,.40f), new Vector2(.15f,.30f), new Vector2(.36f,.20f), new Vector2(.55f,.36f), new Vector2(.72f,.14f),
         new Vector2(.88f,.62f), new Vector2(.04f,.52f), new Vector2(.42f,.48f), new Vector2(.67f,.86f) };
 
+    // D5: content insets (the C3e kit header is taller and respects the safe area); Ver bumps force a re-layout
+    public static float Left = 404f, Top = 140f, Right = 40f, ThumbX = 250f, ThumbY = -8f; public static int Ver;
+    int _ver = -1;
     RectTransform _panel, _content, _pane, _imgRt;
     RawImage _img; Text _title, _hint;
     Image[] _petals;
@@ -113,28 +116,28 @@ public class SettingsPreview : MonoBehaviour
         float W = _panel.rect.width, H = _panel.rect.height;
         int tab = _tabs != null ? _tabs.Current : 2;
         int mode = !PictureTab(tab) ? 3 : (W >= 1700f ? 0 : (W >= 1000f ? 1 : 2));
-        if (mode == _mode && Mathf.Abs(W - _lastW) < 1f && Mathf.Abs(H - _lastH) < 1f) return;
-        _mode = mode; _lastW = W; _lastH = H;
+        if (mode == _mode && Mathf.Abs(W - _lastW) < 1f && Mathf.Abs(H - _lastH) < 1f && _ver == Ver) return;
+        _ver = Ver; _mode = mode; _lastW = W; _lastH = H;
         bool show = mode == 0 || mode == 1;
         _pane.gameObject.SetActive(show);
         float imgW, imgH;
         if (mode == 0)
         {
-            float pw = Mathf.Clamp((W - 404f - 40f) * 0.36f, 440f, 660f);
-            if (_content) _content.offsetMax = new Vector2(-(40f + pw + 20f), -140f);
+            float pw = Mathf.Clamp((W - Left - Right) * 0.36f, 440f, 660f);
+            if (_content) _content.offsetMax = new Vector2(-(Right + pw + 20f), -Top);
             imgW = pw - 36f; imgH = imgW / ASPECT;
             _pane.anchorMin = _pane.anchorMax = _pane.pivot = new Vector2(1, 1);
-            _pane.sizeDelta = new Vector2(pw, 64f + imgH + 96f); _pane.anchoredPosition = new Vector2(-40f, -140f);
+            _pane.sizeDelta = new Vector2(pw, 64f + imgH + 96f); _pane.anchoredPosition = new Vector2(-Right, -Top);
             _imgRt.anchoredPosition = new Vector2(0, -64f);
             _title.enabled = _hint.enabled = true;
             var hrt = _hint.rectTransform; hrt.sizeDelta = new Vector2(imgW - 10f, 70f); hrt.anchoredPosition = new Vector2(0, -64f - imgH - 18f);
         }
         else
         {
-            if (_content) _content.offsetMax = new Vector2(-40f, -140f);
+            if (_content) _content.offsetMax = new Vector2(-Right, -Top);
             imgW = 222f; imgH = imgW / ASPECT;
             _pane.anchorMin = _pane.anchorMax = _pane.pivot = new Vector2(0, 1);
-            _pane.sizeDelta = new Vector2(imgW + 14f, imgH + 14f); _pane.anchoredPosition = new Vector2(250f, -8f);
+            _pane.sizeDelta = new Vector2(imgW + 14f, imgH + 14f); _pane.anchoredPosition = new Vector2(ThumbX, ThumbY);
             _imgRt.anchoredPosition = new Vector2(0, -7f);
             _title.enabled = _hint.enabled = false;
         }
