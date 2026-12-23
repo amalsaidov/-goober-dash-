@@ -336,7 +336,8 @@ public class RaceManager : MonoBehaviour
         if (SurvivalOn && racing)
         {
             foreach (var p in players)
-                if (p != null && !p.isHuman && p.isActiveAndEnabled && p.TryGetComponent<Rigidbody2D>(out var srb)) SurvivalBot(p, srb);
+                if (p != null && !p.isHuman && p.isActiveAndEnabled && p.TryGetComponent<Rigidbody2D>(out var srb))
+                { if (SawFinal) SawDodge.DriveBot(p, srb); else SurvivalBot(p, srb); }
             return;
         }
         if (!PreStart) return;
@@ -556,7 +557,7 @@ public class RaceManager : MonoBehaviour
         }
         UIManager.Instance?.SetRaceChips(true);
         bool ruR = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-        UIManager.Instance?.ShowRoundText(SurvivalOn ? (ruR ? "Финал · выживание" : "Final · survival")
+        UIManager.Instance?.ShowRoundText(SurvivalOn ? (SawFinal ? (ruR ? "Финал · пилорама" : "Final · saw dodge") : (ruR ? "Финал · выживание" : "Final · survival"))
             : round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
             : (LocalizationManager.Instance?.Get("hud.round") ?? "Round ") + round);
         UIManager.Instance?.UpdatePlayerCount(players.Count);
@@ -664,10 +665,13 @@ public class RaceManager : MonoBehaviour
         if (round <= 1 && (Application.absoluteURL ?? "").Contains("fintest=1")) StartCoroutine(FinTestWarp());
         if (SurvivalOn)
         {
-            timer = SURVIVAL_TIME;
+            timer = SawFinal ? 90f : SURVIVAL_TIME;
             _survOut.Clear(); _sb.Clear(); _survHumanOut = false;
             foreach (var p in players) if (p != null && p.TryGetComponent<AIPlayer>(out var ai)) ai.canMove = false;   // driven by SurvivalBot
             bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+            if (SawFinal)
+                UIManager.Instance?.ShowMessage(ru ? "ПИЛЫ УСКОРЯЮТСЯ!\nУВЕРНИСЬ — ПОСЛЕДНИЙ ЖИВОЙ ПОБЕЖДАЕТ" : "THE SAWS SPEED UP!\nDODGE — LAST ONE STANDING WINS", new Color(1f, 0.45f, 0.4f), true);
+            else
             UIManager.Instance?.ShowMessage(ru ? "ЛАВА ПОДНИМАЕТСЯ!\nПОСЛЕДНИЙ ВЫЖИВШИЙ ПОБЕЖДАЕТ" : "THE LAVA IS RISING!\nLAST ONE STANDING WINS", new Color(1f, 0.55f, 0.25f), true);
             if (PodiumTest) StartCoroutine(PodiumTestRoutine());
             Debug.Log($"[Survival] start, {players.Count} in the arena");
@@ -987,18 +991,38 @@ public class RaceManager : MonoBehaviour
     readonly Dictionary<RacePlayer, Vector2> _hop = new Dictionary<RacePlayer, Vector2>();   // hazard hop: vx, min until
     readonly Dictionary<RacePlayer, Vector3> _sbf = new Dictionary<RacePlayer, Vector3>();   // missed-jump memory
 
-    static LevelData ArenaLevel()
+    static LevelData _sawLevel;
+    /// M19: true while the final is the saw-dodge super round («Пилорама», Levels/final_saws) instead of the lava crater.
+    public static bool SawFinal;
+    static LevelData ArenaLevel(bool saw = false)
     {
+        if (saw)
+        {
+            if (_sawLevel != null) return _sawLevel;
+            var st = Resources.Load<TextAsset>("Levels/final_saws");
+            if (st == null) { Debug.LogWarning("[SawFinal] Levels/final_saws missing"); return ArenaLevel(false); }
+            return _sawLevel = JsonUtility.FromJson<LevelData>(st.text);
+        }
         if (_arenaLevel != null) return _arenaLevel;
         var ta = Resources.Load<TextAsset>("Levels/final_arena");
         if (ta == null) { Debug.LogWarning("[Survival] Levels/final_arena missing"); return null; }
         _arenaLevel = JsonUtility.FromJson<LevelData>(ta.text);
         return _arenaLevel;
     }
+    /// M19 super-mode pick: ?final=saw|lava review aid, else 50/50 (M21 adds the title splash).
+    static bool PickSawFinal()
+    {
+        var url = Application.absoluteURL ?? "";
+        if (url.Contains("final=saw")) return true;
+        if (url.Contains("final=lava")) return false;
+        return Random.value < 0.5f;
+    }
 
     void EnterArena()
     {
-        var lvl = ArenaLevel(); if (lvl == null) return;
+        bool saw = PickSawFinal();
+        var lvl = ArenaLevel(saw); if (lvl == null) return;
+        SawFinal = saw && ReferenceEquals(lvl, _sawLevel);
         _arenaRaceMap = _r2On ? _r2RaceMap : CustomMapRace.Current;   // after the final: the player's own map, not round 2's
         _r2On = false; _r2RaceMap = null;
         CustomMapRace.Apply(lvl);
@@ -1023,13 +1047,14 @@ public class RaceManager : MonoBehaviour
         foreach (var bc in _arenaSolids) if (bc != null && (bc.name == "Ground" || bc.name == "Platform")) topY = Mathf.Max(topY, bc.bounds.max.y);
         RisingHazard.SurvivalCap = float.IsInfinity(topY) ? float.PositiveInfinity : topY - 1.2f;
         Debug.Log($"[Survival] lava cap={RisingHazard.SurvivalCap:F2} (top solid {topY:F2})");
-        Debug.Log($"[Survival] arena in, {players.Count} racers, {_arenaSolids.Count} solids, race map={(_arenaRaceMap != null ? _arenaRaceMap.name : "classic")}");
+        if (SawFinal && root != null) new GameObject("SawDodge").AddComponent<SawDodge>().transform.SetParent(root.transform, false);
+        Debug.Log($"[Survival] arena in ({(SawFinal ? "saw dodge" : "lava")}), {players.Count} racers, {_arenaSolids.Count} solids, race map={(_arenaRaceMap != null ? _arenaRaceMap.name : "classic")}");
     }
 
     void LeaveArena()
     {
         if (!_arenaOn) return;
-        _arenaOn = false; SurvivalOn = false; RisingHazard.SurvivalCap = float.PositiveInfinity; _survStand.Clear();
+        _arenaOn = false; SurvivalOn = false; SawFinal = false; RisingHazard.SurvivalCap = float.PositiveInfinity; _survStand.Clear();
         CustomMapRace.Apply(_arenaRaceMap);
         _arenaRaceMap = null;
         _sb.Clear(); _sbx.Clear(); _hop.Clear(); _sbf.Clear(); _arenaSolids.Clear(); _arenaHazards.Clear();

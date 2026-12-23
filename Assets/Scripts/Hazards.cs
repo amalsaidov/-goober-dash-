@@ -15,7 +15,14 @@ using UnityEngine;
 public static class Beat
 {
     public const float LEN = 0.6f;            // 100 BPM: 1 beat = 0.6 s, a bar = 2.4 s
-    public static float T => Time.time;
+    /// M19: the saw final speeds every mover up. While warped, hazard time runs at Rate × real time.
+    public static float Rate = 1f;
+    static bool _warp; static float _wt;
+    public static float T => _warp ? _wt : Time.time;
+    /// hazard time `t` real seconds from now (bots' look-ahead)
+    public static float Ahead(float t) => T + t * (_warp ? Rate : 1f);
+    public static void Warp(bool on) { if (on && !_warp) _wt = Time.time; _warp = on; if (!on) Rate = 1f; }
+    public static void Tick(float dt) { if (_warp) _wt += dt * Rate; }
 }
 
 public abstract class MovingHazard : MonoBehaviour
@@ -25,6 +32,13 @@ public abstract class MovingHazard : MonoBehaviour
     protected virtual void OnDisable() { All.Remove(this); }
     public abstract bool Danger(Vector2 p, float rad, float horizon);
     public virtual bool Inside(Vector2 p) => false;
+    /// M19: would a body of radius `rad` at p be cut exactly `t` real seconds from now? (default: conservative window)
+    public virtual bool HitAt(Vector2 p, float rad, float t) => Danger(p, rad, t);
+    public static bool AnyHitAt(Vector2 p, float rad, float t)
+    {
+        for (int i = 0; i < All.Count; i++) if (All[i] != null && All[i].isActiveAndEnabled && All[i].HitAt(p, rad, t)) return true;
+        return false;
+    }
 
     public static bool AnyDanger(Vector2 p, float rad, float horizon)
     {
@@ -146,7 +160,7 @@ public class Crusher : MovingHazard
         if (p.x + rad < lo.x || p.x - rad > hi.x || p.y + rad < lo.y || p.y - rad > hi.y) return false;
         for (float t = 0f; t <= horizon; t += 0.05f)
         {
-            float tt = Beat.T + t;
+            float tt = Beat.Ahead(t);
             if (Telling(tt) || Deadly(tt)) return true;
             // rising but still low enough to be in the way
             if (Ext(tt) > 0.25f) { Rect(Ext(tt), out var l2, out var h2); if (!(p.x + rad < l2.x || p.x - rad > h2.x || p.y + rad < l2.y || p.y - rad > h2.y)) return true; }
@@ -228,7 +242,14 @@ public class SawArm : MovingHazard
         float reach = blade * 0.5f + rad;
         if ((p - _c).sqrMagnitude > (radius + reach) * (radius + reach)) return false;
         for (float t = 0f; t <= horizon; t += 0.05f)
-            for (int i = 0; i < blades; i++) if ((BladeAt(i, Beat.T + t) - p).sqrMagnitude < reach * reach) return true;
+            for (int i = 0; i < blades; i++) if ((BladeAt(i, Beat.Ahead(t)) - p).sqrMagnitude < reach * reach) return true;
+        return false;
+    }
+
+    public override bool HitAt(Vector2 p, float rad, float t)
+    {
+        float reach = blade * 0.5f + rad;
+        for (int i = 0; i < blades; i++) if ((BladeAt(i, Beat.Ahead(t)) - p).sqrMagnitude < reach * reach) return true;
         return false;
     }
 
@@ -283,8 +304,14 @@ public class SawRail : MovingHazard
         float reach = blade * 0.5f + rad;
         Vector2 lo = Vector2.Min(a, b) - Vector2.one * reach, hi = Vector2.Max(a, b) + Vector2.one * reach;
         if (p.x < lo.x || p.x > hi.x || p.y < lo.y || p.y > hi.y) return false;
-        for (float t = 0f; t <= horizon; t += 0.05f) if ((At(Beat.T + t) - p).sqrMagnitude < reach * reach) return true;
+        for (float t = 0f; t <= horizon; t += 0.05f) if ((At(Beat.Ahead(t)) - p).sqrMagnitude < reach * reach) return true;
         return false;
+    }
+
+    public override bool HitAt(Vector2 p, float rad, float t)
+    {
+        float reach = blade * 0.5f + rad;
+        return (At(Beat.Ahead(t)) - p).sqrMagnitude < reach * reach;
     }
 
     static Sprite _railS, _capS;
