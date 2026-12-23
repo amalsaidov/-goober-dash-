@@ -774,17 +774,16 @@ public class SceneSetup : Editor
         }
         hudRoot.SetActive(false);   // hidden until a race begins
 
-        // Countdown overlay — full-screen dim + soft glowing disc + giant number
-        var cdp = Pan(cgo.transform,"CDP", new Color(0f,0f,0.04f,0.72f), Vector2.zero, Vector2.one);
-        Glow(cdp.transform, 520f, new Color(K_PINK.r, K_PINK.g, K_PINK.b, 0.16f));
-        Glow(cdp.transform, 300f, new Color(K_PINK.r, K_PINK.g, K_PINK.b, 0.30f));
+                // M22 (Kris 13:26/13:37): compact 3-2-1 high up, NO full-screen dim — the racers on their pods stay visible
+        var cdp = Pan(cgo.transform,"CDP", new Color(0f,0f,0f,0f), Vector2.zero, Vector2.one);
+        cdp.GetComponent<Image>().raycastTarget = false;
+        var cdT = T(cdp.transform,"CDT","3", new Vector2(.5f,.76f), Vector2.zero, new Vector2(360,240), 84, TextAnchor.MiddleCenter);
         ui.countdownPanel = cdp;
-        var cdT = T(cdp.transform,"CDT","3", new Vector2(.5f,.5f), Vector2.zero, new Vector2(360,240), 190, TextAnchor.MiddleCenter);
         cdT.color = UI_TEXT_PRI;
         var cdOl = cdT.gameObject.AddComponent<Outline>();
-        cdOl.effectColor = K_INK; cdOl.effectDistance = new Vector2(5,-5);
+        cdOl.effectColor = K_INK; cdOl.effectDistance = new Vector2(4,-4);
         var cdSh = cdT.gameObject.AddComponent<Shadow>();
-        cdSh.effectColor = K_PINK; cdSh.effectDistance = new Vector2(0,-12);
+        cdSh.effectColor = K_PINK; cdSh.effectDistance = new Vector2(0,-7);
         ui.countdownText = cdT;
         cdp.SetActive(false);
 

@@ -154,8 +154,8 @@ public class UIManager : MonoBehaviour
         {
             if (_cdBaseSize == 0)
             {
-                _cdBaseSize = Mathf.Max(countdownText.fontSize, 190);
-                var rt = countdownText.rectTransform; rt.sizeDelta = new Vector2(1600f, 420f);
+                _cdBaseSize = Mathf.Clamp(countdownText.fontSize, 60, 190);   // M22: compact (scene sets 84)
+                var rt = countdownText.rectTransform; rt.sizeDelta = new Vector2(1600f, 260f);
                 countdownText.horizontalOverflow = HorizontalWrapMode.Overflow;
                 countdownText.verticalOverflow   = VerticalWrapMode.Overflow;
             }
@@ -165,7 +165,7 @@ public class UIManager : MonoBehaviour
             countdownText.fontSize = go ? Mathf.RoundToInt(_cdBaseSize * 1.75f) : word ? Mathf.RoundToInt(_cdBaseSize * 0.62f) : Mathf.RoundToInt(_cdBaseSize * 1.4f);
             countdownText.color    = go ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
             if (_cdPunch != null) StopCoroutine(_cdPunch);
-            _cdPunch = StartCoroutine(Punch(countdownText.transform, word ? 1.25f : 1.6f, 0.25f));
+            _cdPunch = StartCoroutine(Punch(countdownText.transform, word ? 1.15f : 1.35f, 0.22f));
         }
     }
 

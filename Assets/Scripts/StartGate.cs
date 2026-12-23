@@ -29,7 +29,7 @@ public class StartGate : MonoBehaviour
 
     void Update()
     {
-        if (RaceManager.PreStart)
+        if (RaceManager.GateClosed)
         {
             if (_open || _t >= 0f) { _open = false; _t = -1f; transform.position = _closed; if (_col) _col.enabled = true; }
             return;

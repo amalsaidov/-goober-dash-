@@ -106,6 +106,15 @@ public class PlayerController : MonoBehaviour
         if (!canControl) return;
         if (PauseManager.Instance != null && PauseManager.Instance.IsPaused) return;   // no input while paused
 
+        // M22 (Kris 13:26): on the start pod during 3-2-1 the feet are fixed — left / right only turns, no walk / jump / dash
+        if (RaceManager.FeetLocked)
+        {
+            float fm = ReadMoveX();
+            if (fm != 0f) { _facing = fm; sr.flipX = fm < 0f; }
+            moveInput = 0f; isDashing = false;
+            if (rb != null) rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y));
+            return;
+        }
         var keyboard = Keyboard.current; // null on iPad — touch fills in below
 
         // ── Dash ────────────────────────────────────────────────────────────

@@ -170,6 +170,9 @@ public class RacePlayer : MonoBehaviour
 
     /// Move a rigidbody racer instantly. With interpolation on, writing only transform.position gets
     /// overwritten by the interpolated pose → the racer stays where it died (respawn loop).
+    /// M22: stand on a start pod without moving the spawn point.
+    public void PlaceAt(Vector3 p) => Teleport(p);
+
     void Teleport(Vector3 p)
     {
         var body = GetComponent<Rigidbody2D>();

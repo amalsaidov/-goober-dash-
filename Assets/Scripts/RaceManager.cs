@@ -316,6 +316,11 @@ public class RaceManager : MonoBehaviour
 
     /// True from the round reset until GO: racers stand on their start spots, facing right, frozen.
     public static bool PreStart;
+    /// M22: on the start pods during 3-2-1 — the human may only turn (PlayerController).
+    public static bool FeetLocked;
+    /// M22: the start gate is shut during 3-2-1 and for GATE_HOLD seconds after GO (the race clock already runs).
+    public static bool GateClosed => PreStart || _gateHoldS;
+    static bool _gateHoldS;
     object _flownMap;   // map the start flyover was last shown for (rematch / later rounds skip it)
 
     void FixedUpdate()
@@ -352,6 +357,16 @@ public class RaceManager : MonoBehaviour
                 { if (SawFinal) SawDodge.DriveBot(p, srb); else SurvivalBot(p, srb); }
             return;
         }
+        if (_gateHold)
+        {
+            if (!racing || Time.time >= _gateOpenAt) EndGateHold();
+            else
+            {
+                foreach (var p in players)
+                    if (p != null && !p.isHuman && p.isActiveAndEnabled && p.TryGetComponent<Rigidbody2D>(out var hrb)) GateRun(p, hrb);
+                return;
+            }
+        }
         if (!PreStart) return;
         // frozen until GO: no sliding, no shove carried over, no hitch (gravity still settles them on the floor)
         foreach (var p in players)
@@ -377,6 +392,13 @@ public class RaceManager : MonoBehaviour
     {
         _gateRun = false; _gateGo.Clear();
         if (SurvivalOn || BotSim.Active || !StartGate.Any) return;
+        if (_pods)
+        {   // M22: stand on the pods, feet fixed until GO (turning only); nobody walks during 3-2-1
+            var hh = players.Find(p => p != null && p.isHuman && p.isActiveAndEnabled);
+            if (hh != null && hh.TryGetComponent<PlayerController>(out var hpc)) { hpc.ResetMotion(); hpc.canControl = true; }
+            FeetLocked = true;
+            return;
+        }
         // M8/M9: any number of gates (twin-gate zones have one each side, some maps run left). Each bot takes the
         // nearest gate; its pen is on the deck's side of that gate; bots line up nearest-first from the gate.
         var gates = StartGate.All.FindAll(g => g != null);
@@ -455,6 +477,65 @@ public class RaceManager : MonoBehaviour
         Physics2D.IgnoreLayerCollision(pl, RacerBody.BotLayer, on || solo);
     }
 
+    // ── M22: pods → GO → jump down into the pen → gate holds GATE_HOLD s (the crush) → opens ──
+    const float GATE_HOLD = 5.5f;
+    bool _pods, _gateHold; float _gateOpenAt, _podCx;
+    readonly Dictionary<RacePlayer, Vector2> _gateFall = new Dictionary<RacePlayer, Vector2>();   // pen floor y, gate dir
+    readonly Dictionary<RacePlayer, float> _stepOff = new Dictionary<RacePlayer, float>();
+
+    void BeginGateHold()
+    {
+        _gateGo.Clear(); _gateFall.Clear(); _stepOff.Clear();
+        var gates = StartGate.All.FindAll(g => g != null);
+        if (gates.Count == 0) return;
+        var bots = players.FindAll(p => p != null && p.isActiveAndEnabled && !p.isHuman);
+        var human = players.Find(p => p != null && p.isHuman && p.isActiveAndEnabled);
+        float deckX = 0f; int n = 0;
+        foreach (var p in players) if (p != null && p.isActiveAndEnabled) { deckX += p.transform.position.x; n++; }
+        deckX = n > 0 ? deckX / n : 0f; _podCx = deckX;
+        var queue = new Dictionary<StartGate, List<RacePlayer>>();
+        foreach (var g in gates) queue[g] = new List<RacePlayer>();
+        foreach (var b in bots)
+        {
+            StartGate best = gates[0]; float bd = float.MaxValue;
+            foreach (var g in gates) { float d = Mathf.Abs(g.transform.position.x - b.transform.position.x); if (d < bd) { bd = d; best = g; } }
+            queue[best].Add(b);
+        }
+        foreach (var g in gates)
+        {
+            var q = queue[g]; float gxc = g.MinX * 0.5f + g.MaxX * 0.5f;
+            int side = deckX >= gxc ? 1 : -1;
+            float edge = side > 0 ? g.MaxX : g.MinX;
+            q.Sort((a, b) => Mathf.Abs(a.transform.position.x - gxc).CompareTo(Mathf.Abs(b.transform.position.x - gxc)));
+            for (int i = 0; i < q.Count; i++)
+            {
+                float px = edge + side * (0.55f + 0.36f * i + Random.Range(0f, 0.1f));
+                _gateGo[q[i]] = new Vector2(px, Random.Range(5.6f, 7.4f));
+                _gateFall[q[i]] = new Vector2(g.FloorY, -side);
+                if (q[i].TryGetComponent<AIPlayer>(out var ai)) ai.canMove = false;   // driven to the gate until it opens
+            }
+            if (human != null)
+            {
+                StartGate hg = gates[0]; float hd = float.MaxValue;
+                foreach (var gg in gates) { float d = Mathf.Abs(gg.transform.position.x - human.transform.position.x); if (d < hd) { hd = d; hg = gg; } }
+                if (hg == g && human.TryGetComponent<PlayerController>(out var hpc)) hpc.UpdateSpawnPoint(new Vector2(edge + side * 1.2f, g.FloorY + 1.2f));
+            }
+        }
+        _gateHold = true; _gateHoldS = true; _gateOpenAt = Time.time + GATE_HOLD;
+        Debug.Log($"[StartZone] M22 pods: GO, {bots.Count} bots head for {gates.Count} gate(s), gate opens in {GATE_HOLD}s");
+    }
+
+    void EndGateHold()
+    {
+        _gateHold = false; _gateHoldS = false;
+        if (!racing) return;
+        foreach (var p in players)
+            if (p != null && !p.isHuman && p.isActiveAndEnabled && !p.hasFinished && p.TryGetComponent<AIPlayer>(out var ai)) ai.canMove = true;
+        int high = 0, tot = 0;
+        foreach (var kv in _gateFall) if (kv.Key != null && kv.Key.isActiveAndEnabled) { tot++; if (kv.Key.transform.position.y > kv.Value.x + 2.4f) high++; }
+        Debug.Log($"[StartZone] M22 gate open: {tot - high}/{tot} bots down in the pens");
+    }
+
     void GateRun(RacePlayer p, Rigidbody2D rb)
     {
         float vx = 0f;
@@ -462,6 +543,18 @@ public class RaceManager : MonoBehaviour
         {
             float dx = g.x - rb.position.x;
             if (Mathf.Abs(dx) > 0.12f) vx = Mathf.Sign(dx) * Mathf.Min(g.y, Mathf.Abs(dx) * 6f + 0.5f);
+            // M22: still up on a pod right above the spot → step off toward the gate
+            // (hysteresis: once stepping off, keep walking inward until it has dropped a level; the inner edge is always open)
+            if (_gateHold && _gateFall.TryGetValue(p, out var f))
+            {
+                float y = rb.position.y;
+                if (!_stepOff.TryGetValue(p, out var sy) && Mathf.Abs(dx) <= 0.9f && y > f.x + 2.4f) { _stepOff[p] = y; sy = y; }
+                if (_stepOff.TryGetValue(p, out sy))
+                {
+                    if (y < sy - 1.2f || y <= f.x + 2.4f) _stepOff.Remove(p);
+                    else vx = (rb.position.x < _podCx ? 1f : -1f) * g.y * 0.7f;
+                }
+            }
         }
         rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
         if (p.TryGetComponent<RacerBody>(out var b)) { b.ExtVx = 0f; b.IntentVx = vx; }
@@ -607,6 +700,16 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.UpdateTimer(RoundTime());   // GET READY shows this round's real time (was last round's 1:15 / 0:00)
         SakuraCoin.ResetAll();
         CoinHud.ResetRace();
+        // M22 (Kris 13:26): everybody on their own checkered pod over the start deck (maps with a start gate)
+        _pods = false;
+        if (!SurvivalOn && !ClimbFinal && !BotSim.Active && StartGate.Any)
+        {
+            var act = players.FindAll(q => q != null && q.gameObject.activeInHierarchy);
+            var hp = act.Find(q => q.isHuman);
+            Vector2 st = hp != null ? (Vector2)hp.transform.position : act.Count > 0 ? (Vector2)act[0].transform.position : Vector2.zero;
+            _pods = StartPods.Place(act, st);
+        }
+        else StartPods.Clear();
 
         // Build the bots' route map during the countdown, a few ms per frame (no freeze on phones).
         var anyBot = SurvivalOn ? null : FindAnyObjectByType<AIPlayer>();
@@ -632,6 +735,7 @@ public class RaceManager : MonoBehaviour
         BeginGateRun();   // M7: gather in the pen while GET READY 3-2-1 runs (a bit longer GET READY so the back of the pack arrives)
         UIManager.Instance?.ShowCountdown(LocalizationManager.Instance?.Get("hud.getready") ?? "GET READY!");
         yield return new WaitForSeconds(_gateRun ? 1.5f : 0.8f);
+        if (_pods) yield return new WaitForSeconds(0.2f);
 
         for (int i = 3; i >= 1; i--)
         {
@@ -639,8 +743,9 @@ public class RaceManager : MonoBehaviour
             yield return new WaitForSeconds(1f);
         }
         UIManager.Instance?.ShowCountdown("GO!"); Sfx.Countdown("go");
-        PreStart = false; if (_gateRun) SetPenPassThrough(false); _gateRun = false; _dropping.Clear();
+        PreStart = false; FeetLocked = false; if (_gateRun) SetPenPassThrough(false); _gateRun = false; _dropping.Clear();
         StartRace();                                   // move on GO, not 0.6 s after it
+        if (_pods) BeginGateHold();                    // M22: jump down to the gate; it opens GATE_HOLD s later
         yield return new WaitForSeconds(0.6f);
         UIManager.Instance?.HideCountdown();
     }
@@ -1543,6 +1648,7 @@ public class RaceManager : MonoBehaviour
         racing = false;
         FinishFeed.Clear();
         StopAllCoroutines();
+        FeetLocked = false; _gateHold = false; _gateHoldS = false; _pods = false;
         PreStart = false; if (_gateRun) SetPenPassThrough(false); _gateRun = false; _dropping.Clear();
         if (Gathering) EndGathering();
         if (_hubOn) LeaveHub();   // quit / restart mid-hub: race map + theme back
