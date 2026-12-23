@@ -337,15 +337,23 @@ public static class CoinHud
 
     /// End-of-game rewards (built-in maps only, so editor/community maps can't farm coins).
     /// Returns a short "+60 coins · +80 XP" line, or "" if nothing was granted.
+    /// U31: breakdown of the last Grant for the results screen (place coins, round bonus, XP, level before/after).
+    public struct GrantInfo { public bool valid; public int place, rounds, placeCoins, roundCoins, xp, lv0, xp0, lv1, xp1, coins0; }
+    public static GrantInfo Last;
     public static string Grant(int place, int roundsSurvived, bool won)
     {
         LoadProfile();
         if (_profile == null) return "";
-        int coins = (place == 1 ? 60 : place == 2 ? 35 : place == 3 ? 20 : 10) + 5 * Mathf.Max(0, roundsSurvived);
+        Normalize();
+        int placeCoins = place == 1 ? 60 : place == 2 ? 35 : place == 3 ? 20 : 10, roundCoins = 5 * Mathf.Max(0, roundsSurvived);
+        int coins = placeCoins + roundCoins;
         int xpGain = 20 * Mathf.Max(1, roundsSurvived) + (won ? 50 : 0);
+        Last = new GrantInfo { valid = true, place = place, rounds = Mathf.Max(0, roundsSurvived), placeCoins = placeCoins, roundCoins = roundCoins,
+                               xp = xpGain, lv0 = _profile.level, xp0 = _profile.xp, coins0 = _profile.coins };
         _profile.coins += coins; _profile.xp += xpGain;
         bool up = false;
         while (_profile.xp >= XpToNext(_profile.level)) { _profile.xp -= XpToNext(_profile.level); _profile.level++; up = true; }
+        Last.lv1 = _profile.level; Last.xp1 = _profile.xp;
         Repos.Profile.Save(_profile, _ => { }); RefreshMenu();
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         return ru ? $"+{coins} монет  ·  +{xpGain} XP" + (up ? $"  ·  УРОВЕНЬ {_profile.level}!" : "")

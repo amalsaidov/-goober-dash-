@@ -1,0 +1,363 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+/// UI 2.0 U31: match results screen (after a win or an elimination), replaces the plain end card for real matches.
+/// Big place + round reached, the 32→16→8→4→1 round timeline (shared widget, U5 reuses it), rewards counting up
+/// line by line, an XP bar that fills (level-up stamp), match stats; PLAY AGAIN (pink) / PROFILE / HOME.
+/// Tap anywhere on empty space skips the animation. ?screen=results shows a sample (nothing saved).
+public class ResultsPanel : MonoBehaviour
+{
+    static ResultsPanel _inst;
+    public static bool IsOpen => _inst != null && _inst.gameObject.activeSelf;
+
+    RectTransform _content; CanvasGroup _cg;
+    MatchLog.Entry _e; CoinHud.GrantInfo _g; string _title, _winner; Color _col;
+    float _t; bool _done;
+
+    static bool RU => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+    static string L(string k) => LocalizationManager.Instance != null ? LocalizationManager.Instance.Get(k) : LocalizationManager.Default(k);
+
+    /// Called by UIManager.ShowEndScreen. Returns false when there is no fresh match entry (bot sim, community maps)
+    /// → the old end card is used.
+    public static bool TryShow(string title, string sub, Color col)
+    {
+        var e = MatchLog.Pending;
+        if (e == null) return false;
+        MatchLog.Pending = null;
+        string win = "";
+        foreach (var line in (sub ?? "").Split('\n'))
+            if (line.StartsWith("Winner:") || line.StartsWith("Победитель:")) win = line.Substring(line.IndexOf(':') + 1).Trim();
+        return Open(e, CoinHud.Last, title, win, col);
+    }
+
+    public static void ShowDemo()
+    {
+        var e = new MatchLog.Entry { hero = Mathf.Max(0, CharacterRunner.PlayerChoice), reached = "R3", place = 6, field = 32, time = 214f, jumps = 71, dashes = 23, falls = 2, coins = 46, xp = 60, t = DateTimeOffset.UtcNow.ToUnixTimeSeconds() };
+        e.rounds.Add(new MatchLog.RoundRec { r = 1, map = "Hanami Festival", place = 9, field = 32 });
+        e.rounds.Add(new MatchLog.RoundRec { r = 2, map = "Hanami Festival", place = 5, field = 16 });
+        e.rounds.Add(new MatchLog.RoundRec { r = 3, map = "Hanami Festival", place = 6, field = 8 });
+        int lv = CoinHud.Level, xp = CoinHud.Xp;
+        var g = new CoinHud.GrantInfo { valid = true, place = 6, rounds = 2, placeCoins = 10, roundCoins = 10, xp = 60, lv0 = lv, xp0 = Mathf.Max(0, xp - 60), lv1 = lv, xp1 = xp, coins0 = CoinHud.Coins };
+        Open(e, g, RU ? "ВЫБЫЛ" : "ELIMINATED", "Sakura", UIKit.Cream);
+    }
+
+    static bool Open(MatchLog.Entry e, CoinHud.GrantInfo g, string title, string winner, Color col)
+    {
+        if (_inst == null)
+        {
+            var canvas = GameObject.Find("GameCanvas");
+            if (canvas == null) return false;
+            _inst = new GameObject("ResultsPanel", typeof(RectTransform)).AddComponent<ResultsPanel>();
+            _inst.transform.SetParent(canvas.transform, false);
+            _inst.Frame();
+        }
+        _inst._e = e; _inst._g = g; _inst._title = title; _inst._winner = winner; _inst._col = col;
+        _inst.gameObject.SetActive(true);
+        _inst.transform.SetAsLastSibling();
+        _inst.Rebuild();
+        return true;
+    }
+
+    public static void Hide() { if (_inst != null) _inst.gameObject.SetActive(false); }
+
+    void OnEnable() { LocalizationManager.OnLanguageChanged += OnLang; }
+    void OnDisable() { LocalizationManager.OnLanguageChanged -= OnLang; }
+    void OnLang() { if (_e != null) { float t = _t; Rebuild(); _t = Mathf.Max(t, 99f); _done = false; } }
+
+    // ── builders (same look as ProfilePanel) ───────────────────────────────
+    static RectTransform RT(GameObject g) => g.GetComponent<RectTransform>();
+    static GameObject UI(string n, Transform p, params Type[] t)
+    {
+        var l = new List<Type> { typeof(RectTransform) }; l.AddRange(t);
+        var g = new GameObject(n, l.ToArray()); g.transform.SetParent(p, false); return g;
+    }
+    static RectTransform Place(GameObject g, Vector2 anchor, Vector2 pos, Vector2 size, Vector2? pivot = null)
+    {
+        var r = RT(g); r.anchorMin = r.anchorMax = anchor; r.pivot = pivot ?? new Vector2(0.5f, 0.5f); r.anchoredPosition = pos; r.sizeDelta = size; return r;
+    }
+    static Text Label(Transform p, string s, int size, Color c, TextAnchor a, Vector2 pos, Vector2 box)
+    {
+        var g = UI("T", p, typeof(Text)); var t = g.GetComponent<Text>();
+        t.font = UIKit.Font(); t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.raycastTarget = false;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow; t.fontStyle = FontStyle.Italic;
+        Place(g, new Vector2(0.5f, 0.5f), pos, box); return t;
+    }
+    static void Fill(RectTransform r) { r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero; }
+    static Image Card(Transform p, string n, Vector2 pos, Vector2 size, Color c)
+    {
+        var g = UI(n, p, typeof(Image)); Place(g, new Vector2(0.5f, 0.5f), pos, size);
+        var im = UIKit.Rounded(g.GetComponent<Image>(), c); im.raycastTarget = false; return im;
+    }
+    static Image Disc(Transform p, string n, Vector2 pos, float d, Color c)
+    {
+        var g = UI(n, p, typeof(Image)); Place(g, new Vector2(0.5f, 0.5f), pos, new Vector2(d, d));
+        var im = g.GetComponent<Image>(); im.color = c; im.raycastTarget = false;
+        var tex = Resources.Load<Texture2D>("UI/circle_mask");
+        if (tex != null) im.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+        return im;
+    }
+    static GameObject Btn(Transform p, string label, bool primary, Vector2 pos, Vector2 size, Action onClick, int fs)
+    {
+        var b = UI("Btn_" + label, p, typeof(Image), typeof(Button));
+        Place(b, new Vector2(0.5f, 0.5f), pos, size);
+        var t = Label(b.transform, label, fs, UIKit.Cream, TextAnchor.MiddleCenter, Vector2.zero, size); Fill(RT(t.gameObject));
+        UIKit.StyleButton(b, primary);
+        b.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); onClick(); });
+        b.AddComponent<ButtonHover>();
+        return b;
+    }
+    /// Shape-drawn ✓ / ✕ (the title font has no such glyphs) — results never rely on colour alone (U61).
+    static void Mark(Transform p, bool tick, Vector2 pos, float s, Color c)
+    {
+        var root = UI(tick ? "Tick" : "Cross", p); Place(root, new Vector2(0.5f, 0.5f), pos, new Vector2(s, s));
+        if (tick)
+        {
+            Bar(root.transform, new Vector2(-s * 0.2f, -s * 0.1f), new Vector2(s * 0.42f, s * 0.14f), -45f + 90f, c);
+            Bar(root.transform, new Vector2(s * 0.12f, s * 0.02f), new Vector2(s * 0.8f, s * 0.14f), 50f, c);
+        }
+        else
+        {
+            Bar(root.transform, Vector2.zero, new Vector2(s * 0.86f, s * 0.15f), 45f, c);
+            Bar(root.transform, Vector2.zero, new Vector2(s * 0.86f, s * 0.15f), -45f, c);
+        }
+    }
+    static void Bar(Transform p, Vector2 pos, Vector2 size, float rot, Color c)
+    {
+        var g = UI("b", p, typeof(Image)); Place(g, new Vector2(0.5f, 0.5f), pos, size);
+        g.GetComponent<Image>().color = c; g.GetComponent<Image>().raycastTarget = false; g.transform.localRotation = Quaternion.Euler(0, 0, rot);
+    }
+
+    // ── shared round timeline (U31 + U5) ───────────────────────────────────
+    public static int ReachedIndex(MatchLog.Entry e, int nodes)
+    {
+        if (e.won) return nodes - 1;
+        if (e.reached == "FINAL") return Mathf.Max(0, nodes - 2);
+        int r = e.reached != null && e.reached.Length == 2 ? e.reached[1] - '0' : 1;
+        return Mathf.Clamp(r - 1, 0, nodes - 2);
+    }
+    public static List<int> Fields(MatchLog.Entry e)
+    {
+        var f = new List<int>(); int n = Mathf.Max(4, e.field);
+        while (n > 4) { f.Add(n); n /= 2; }
+        f.Add(4); f.Add(1);
+        return f;
+    }
+    /// Lights up to `lit` nodes (animation: pass a growing value; ≥ nodes = all done). Returns the node centres.
+    public static void Timeline(Transform parent, MatchLog.Entry e, Vector2 pos, float width, float lit)
+    {
+        var fields = Fields(e); int n = fields.Count, reach = ReachedIndex(e, n);
+        var root = UI("Timeline", parent); Place(root, new Vector2(0.5f, 0.5f), pos, new Vector2(width, 200));
+        float step = width / (n - 1), x0 = -width / 2f;
+        var gold = new Color(1f, 0.82f, 0.25f); var dim = new Color(1, 1, 1, 0.16f);
+        for (int i = 0; i < n - 1; i++)   // connectors
+        {
+            bool on = i < reach && lit > i + 1;
+            var c = Card(root.transform, "Link" + i, new Vector2(x0 + step * (i + 0.5f), 0), new Vector2(step - 70, 10), on ? UIKit.Pink : dim);
+            c.raycastTarget = false;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            float x = x0 + step * i;
+            bool passed = i <= reach, shown = lit > i, me = i == reach, lost = !e.won && i == reach + 1;
+            bool on = passed && shown;
+            if (me && shown) Disc(root.transform, "Ring", new Vector2(x, 0), 104, gold);
+            var d = Disc(root.transform, "Node" + i, new Vector2(x, 0), me && shown ? 88 : 74, on ? (i == n - 1 ? gold : UIKit.Pink) : new Color(0.20f, 0.16f, 0.28f, 1f));
+            var num = Label(d.transform, fields[i].ToString(), me ? 34 : 28, on && i == n - 1 ? UIKit.Ink : Color.white, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(90, 50));
+            num.fontStyle = FontStyle.Bold;
+            if (lost && lit > reach + 0.5f) Mark(root.transform, false, new Vector2(x + 30, 30), 34, new Color(1f, 0.35f, 0.35f));
+            // stage name + your place in that round
+            string stage = fields[i] == 1 ? L("res.stage.win") : fields[i] <= 4 ? L("prof.round.final") : (RU ? "Раунд " : "Round ") + (i + 1);
+            Label(root.transform, stage, 22, on ? UIKit.Cream : UIKit.Muted, TextAnchor.MiddleCenter, new Vector2(x, -62), new Vector2(step, 30));
+            MatchLog.RoundRec rr = null;
+            foreach (var r in e.rounds) if (r.field == fields[i] || (fields[i] > 4 && r.r == i + 1 && r.field > 4)) { rr = r; break; }
+            if (fields[i] == 1 && e.won) rr = null;
+            string pl = rr != null ? "#" + rr.place + (rr.field > 0 ? " / " + rr.field : "") : "";
+            if (pl.Length > 0 && shown) Label(root.transform, pl, 24, me ? gold : Color.white, TextAnchor.MiddleCenter, new Vector2(x, -92), new Vector2(step, 30));
+            if (me && shown) Label(root.transform, L("res.you"), 22, gold, TextAnchor.MiddleCenter, new Vector2(x, 70), new Vector2(step, 30)).fontStyle = FontStyle.Bold;
+        }
+    }
+
+    // ── frame + content ────────────────────────────────────────────────────
+    void Frame()
+    {
+        Fill(RT(gameObject));
+        var bg = gameObject.AddComponent<Image>(); bg.color = new Color(0.03f, 0.02f, 0.08f, 0.9f);
+        gameObject.AddComponent<Button>().onClick.AddListener(Skip);   // tap empty space = skip the animation
+        var b = GetComponent<Button>(); b.transition = Selectable.Transition.None;
+        _cg = gameObject.AddComponent<CanvasGroup>();
+        var c = UI("Content", transform); _content = RT(c); Fill(_content);
+    }
+
+    void Skip() { if (_t < 99f) { _t = 99f; _done = false; } }
+
+    // animated parts
+    Transform _tlHost; float _tlLit = -1f;
+    readonly List<(Text val, int amount, string suffix, float t0, RectTransform row)> _rows = new List<(Text, int, string, float, RectTransform)>();
+    Text _totalT; int _total; float _rowsEnd;
+    RectTransform _xpFill; Text _xpCap, _lvT; GameObject _lvUp; float _xpT0;
+
+    void Rebuild()
+    {
+        for (int i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
+        _rows.Clear(); _t = 0f; _done = false; _tlLit = -1f;
+        var root = _content; var e = _e; var gold = new Color(1f, 0.82f, 0.25f);
+        int nodes = Fields(e).Count;
+
+        // ── header: medallion with the place + title + what you reached ──
+        var med = Disc(root, "Medal", new Vector2(-560, 392), 156, e.won ? gold : UIKit.PinkD);
+        Disc(med.transform, "In", Vector2.zero, 132, e.won ? new Color(0.95f, 0.70f, 0.15f) : new Color(0.38f, 0.05f, 0.14f));
+        var pt = Label(med.transform, "#" + e.place, e.place >= 10 ? 50 : 60, e.won ? UIKit.Ink : Color.white, TextAnchor.MiddleCenter, new Vector2(0, 4), new Vector2(150, 80)); pt.fontStyle = FontStyle.Bold;
+        var title = Label(root, _title, 96, _col, TextAnchor.MiddleLeft, new Vector2(-460 + 420, 418), new Vector2(840, 120));
+        UIKit.Title(title); title.fontStyle = FontStyle.Italic; title.color = _col;
+        string reach = e.won ? L("res.reached.win") : e.reached == "FINAL" ? L("res.reached.final") : string.Format(L("res.reached.r"), ReachedIndex(e, nodes) + 1);
+        Label(root, string.Format(L("prof.place.fmt"), e.place, e.field) + "  ·  " + reach, 34, UIKit.Cream, TextAnchor.MiddleLeft, new Vector2(-460 + 420, 338), new Vector2(840, 44));
+
+        // ── timeline ──
+        _tlHost = UI("TlHost", root).transform; Place(_tlHost.gameObject, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 10));
+
+        // ── rewards (left card) ──
+        var rc = Card(root, "Rewards", new Vector2(-330, -128), new Vector2(660, 330), UIKit.Glass);
+        Label(rc.transform, L("res.rewards"), 26, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(-10, 136), new Vector2(600, 34));
+        var list = new List<(string, int, string)>();
+        if (_g.valid)
+        {
+            list.Add((string.Format(L("res.r.place"), _g.place), _g.placeCoins, ""));
+            if (_g.roundCoins > 0) list.Add((string.Format(L("res.r.rounds"), _g.rounds), _g.roundCoins, ""));
+            int onTrack = e.coins - _g.placeCoins - _g.roundCoins; if (onTrack > 0) list.Add((L("res.r.track"), onTrack, ""));
+        }
+        else if (e.coins > 0) list.Add((L("res.r.track"), e.coins, ""));
+        _total = 0; foreach (var x in list) _total += x.Item2;
+        float y = 84f, t0 = 0.9f;
+        foreach (var x in list)
+        {
+            var row = UI("Row", rc.transform); var rr = Place(row, new Vector2(0.5f, 0.5f), new Vector2(0, y), new Vector2(600, 54));
+            Label(row.transform, x.Item1, 30, Color.white, TextAnchor.MiddleLeft, new Vector2(-40, 0), new Vector2(520, 50));
+            var coin = UI("Coin", row.transform, typeof(RawImage)); Place(coin, new Vector2(0.5f, 0.5f), new Vector2(272, 0), new Vector2(38, 38));
+            coin.GetComponent<RawImage>().texture = Resources.Load<Texture2D>("UI/ic_coin"); coin.GetComponent<RawImage>().raycastTarget = false;
+            var v = Label(row.transform, "+0", 34, gold, TextAnchor.MiddleRight, new Vector2(150, 0), new Vector2(200, 50));
+            _rows.Add((v, x.Item2, "", t0, rr)); t0 += 0.45f; y -= 62f;
+        }
+        UIHLine(rc.transform, new Vector2(0, -88), 600);
+        Label(rc.transform, L("res.total"), 32, UIKit.Cream, TextAnchor.MiddleLeft, new Vector2(-40, -124), new Vector2(520, 50));
+        var tc = UI("Coin", rc.transform, typeof(RawImage)); Place(tc, new Vector2(0.5f, 0.5f), new Vector2(272, -124), new Vector2(44, 44));
+        tc.GetComponent<RawImage>().texture = Resources.Load<Texture2D>("UI/ic_coin"); tc.GetComponent<RawImage>().raycastTarget = false;
+        _totalT = Label(rc.transform, "0", 44, gold, TextAnchor.MiddleRight, new Vector2(150, -124), new Vector2(200, 56)); _totalT.fontStyle = FontStyle.Bold;
+        _rowsEnd = t0;
+
+        // ── match stats (right card) ──
+        var sc = Card(root, "Stats", new Vector2(360, -128), new Vector2(620, 330), UIKit.Glass);
+        Label(sc.transform, L("res.stats"), 26, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(-10, 136), new Vector2(560, 34));
+        int mm = Mathf.FloorToInt(e.time / 60f), ss = Mathf.FloorToInt(e.time % 60f);
+        string[] sv = { mm + ":" + ss.ToString("00"), e.jumps.ToString(), e.dashes.ToString(), e.falls.ToString() };
+        string[] sl = { L("res.s.time"), L("res.s.jumps"), L("res.s.dashes"), L("res.s.falls") };
+        string[] si = { "UI/ic_play", "UI/ic_jump", "UI/ic_dash", "UI/ic_left" };
+        for (int i = 0; i < 4; i++)
+        {
+            var tile = Card(sc.transform, "S" + i, new Vector2(-148 + (i % 2) * 296, 50 - (i / 2) * 116), new Vector2(280, 104), new Color(1, 1, 1, 0.06f));
+            var ic = UI("Ic", tile.transform, typeof(RawImage)); Place(ic, new Vector2(0.5f, 0.5f), new Vector2(-100, 0), new Vector2(44, 44));
+            ic.GetComponent<RawImage>().texture = Resources.Load<Texture2D>(si[i]); ic.GetComponent<RawImage>().raycastTarget = false;
+            Label(tile.transform, sv[i], 40, Color.white, TextAnchor.MiddleLeft, new Vector2(40, 14), new Vector2(180, 50)).fontStyle = FontStyle.Bold;
+            Label(tile.transform, sl[i], 20, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(40, -28), new Vector2(180, 28));
+        }
+        if (!string.IsNullOrEmpty(_winner))
+            Label(sc.transform, string.Format(L("res.winner"), _winner), 26, gold, TextAnchor.MiddleCenter, new Vector2(0, -142), new Vector2(580, 34));
+
+        // ── XP bar ──
+        var xb = UI("Xp", root); Place(xb, new Vector2(0.5f, 0.5f), new Vector2(15, -340), new Vector2(1300, 60));
+        var lvd = Disc(xb.transform, "Lv", new Vector2(-610, 0), 64, gold);
+        _lvT = Label(lvd.transform, "", 30, UIKit.Ink, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(64, 64)); _lvT.fontStyle = FontStyle.Bold;
+        var track = Card(xb.transform, "Track", new Vector2(-40, 0), new Vector2(1040, 22), new Color(1, 1, 1, 0.16f));
+        var f = UI("Fill", track.transform, typeof(Image)); _xpFill = RT(f); _xpFill.anchorMin = Vector2.zero; _xpFill.anchorMax = new Vector2(0, 1); _xpFill.offsetMin = _xpFill.offsetMax = Vector2.zero;
+        UIKit.Rounded(f.GetComponent<Image>(), UIKit.Pink).raycastTarget = false;
+        _xpCap = Label(xb.transform, "", 26, Color.white, TextAnchor.MiddleRight, new Vector2(530, 0), new Vector2(300, 40));
+        _lvUp = Label(xb.transform, L("res.levelup"), 40, gold, TextAnchor.MiddleCenter, new Vector2(-40, 46), new Vector2(600, 50)).gameObject;
+        UIKit.Title(_lvUp.GetComponent<Text>()); _lvUp.GetComponent<Text>().color = gold; _lvUp.SetActive(false);
+        _xpT0 = _rowsEnd + 0.2f;
+        SetXp(0f);
+
+        // ── buttons ──
+        Btn(root, L("res.profile"), false, new Vector2(-470, -452), new Vector2(300, 96), () => { Hide(); RaceManager.Instance?.ReturnToMainMenu(); ProfilePanel.Show(1); }, 30);
+        Btn(root, L("res.home"), false, new Vector2(-140, -452), new Vector2(300, 96), () => { Hide(); RaceManager.Instance?.ReturnToMainMenu(); }, 30);
+        Btn(root, L("res.again"), true, new Vector2(400, -452), new Vector2(520, 110), () => { Hide(); RaceManager.Instance?.PlayAgain(); }, 40);
+
+        Tick(0f);
+    }
+
+    static void UIHLine(Transform p, Vector2 pos, float w)
+    {
+        var g = UI("Line", p, typeof(Image)); Place(g, new Vector2(0.5f, 0.5f), pos, new Vector2(w, 2));
+        g.GetComponent<Image>().color = new Color(1, 1, 1, 0.12f); g.GetComponent<Image>().raycastTarget = false;
+    }
+
+    void SetXp(float k)
+    {
+        if (!_g.valid)
+        {
+            int lv = CoinHud.Level, xp = CoinHud.Xp, need = CoinHud.XpToNext(lv);
+            _lvT.text = lv.ToString(); _xpFill.anchorMax = new Vector2(Mathf.Clamp01(xp / (float)need), 1);
+            _xpCap.text = xp + " / " + need + " XP"; return;
+        }
+        // from (lv0, xp0) to (lv1, xp1) through any level-ups, as one 0..1 progress
+        int gained = Mathf.RoundToInt(_g.xp * Mathf.Clamp01(k));
+        int l = Mathf.Max(1, _g.lv0), x = _g.xp0 + gained;
+        while (x >= CoinHud.XpToNext(l) && l < _g.lv1) { x -= CoinHud.XpToNext(l); l++; }
+        if (k >= 1f) { l = _g.lv1; x = _g.xp1; }
+        int nd = CoinHud.XpToNext(l);
+        _lvT.text = l.ToString();
+        _xpFill.anchorMax = new Vector2(Mathf.Clamp01(x / (float)nd), 1);
+        _xpCap.text = "+" + gained + " XP   " + x + " / " + nd;
+        bool up = l > _g.lv0;
+        if (up && !_lvUp.activeSelf) { _lvUp.SetActive(true); _lvUp.GetComponent<Text>().text = string.Format(L("res.levelup"), l); Sfx.Play("finish"); }
+    }
+
+    void Update()
+    {
+        if (_e == null || _done) { EscCheck(); return; }
+        _t += Time.unscaledDeltaTime;
+        Tick(_t);
+        EscCheck();
+    }
+
+    void EscCheck()
+    {
+        var kb = Keyboard.current;
+        if (kb == null) return;
+        if (kb.enterKey.wasPressedThisFrame) { Hide(); RaceManager.Instance?.PlayAgain(); }
+        else if (kb.escapeKey.wasPressedThisFrame) { Hide(); RaceManager.Instance?.ReturnToMainMenu(); }
+    }
+
+    void Tick(float t)
+    {
+        // fade/slide in
+        float a = Mathf.Clamp01(t / 0.25f), ea = 1f - Mathf.Pow(1f - a, 3f);
+        _cg.alpha = ea; _content.anchoredPosition = new Vector2(0, (1f - ea) * -40f);
+        // timeline nodes light one by one
+        int nodes = Fields(_e).Count;
+        float lit = Mathf.Clamp((t - 0.2f) / 0.14f, 0f, nodes + 1f);
+        if (t >= 99f) lit = nodes + 1f;
+        if (Mathf.Floor(lit) != Mathf.Floor(_tlLit) || (t >= 99f && _tlLit < nodes + 1f))
+        {
+            for (int i = _tlHost.childCount - 1; i >= 0; i--) Destroy(_tlHost.GetChild(i).gameObject);
+            Timeline(_tlHost, _e, new Vector2(0, 186), 1200, Mathf.Floor(lit) + 0.6f);
+            if (_tlLit >= 0f && Mathf.Floor(lit) <= ReachedIndex(_e, nodes) + 1 && t < 99f) Sfx.Play("beep", 0.5f);
+            _tlLit = lit;
+        }
+        // reward rows count up one after another
+        int shown = 0;
+        foreach (var r in _rows)
+        {
+            float k = Mathf.Clamp01((t - r.t0) / 0.4f);
+            r.row.gameObject.SetActive(t >= r.t0 - 0.05f);
+            r.row.anchoredPosition = new Vector2((1f - Mathf.Min(1f, (t - r.t0 + 0.05f) / 0.15f)) * -30f, r.row.anchoredPosition.y);
+            int v = Mathf.RoundToInt(r.amount * k);
+            r.val.text = "+" + v; shown += v;
+            if (k > 0f && k < 1f && Mathf.FloorToInt((t - r.t0) * 20f) != Mathf.FloorToInt((t - Time.unscaledDeltaTime - r.t0) * 20f)) Sfx.Play("coin", 0.35f, 0.04f);
+        }
+        _totalT.text = shown.ToString();
+        SetXp(Mathf.Clamp01((t - _xpT0) / 0.9f));
+        if (t >= 99f || t > _xpT0 + 1.0f) { _done = true; foreach (var r in _rows) { r.row.gameObject.SetActive(true); r.val.text = "+" + r.amount; } _totalT.text = _total.ToString(); SetXp(1f); }
+    }
+}

@@ -32,6 +32,8 @@ public static class MatchLog
     static float _t0, _roundT0;
     static int _coins0, _xp0;
     public static bool Live => _cur != null;
+    /// U31: the match that just ended, waiting for the results screen (cleared when shown or when a new match begins).
+    public static Entry Pending;
 
     public static void Jump()  { if (_cur != null) _cur.jumps++; }
     public static void Dash()  { if (_cur != null) _cur.dashes++; }
@@ -44,6 +46,7 @@ public static class MatchLog
         try
         {
             _cur = new Entry { hero = Mathf.Max(0, hero), field = Mathf.Max(1, field) };
+            Pending = null; CoinHud.Last = default;
             _t0 = _roundT0 = Time.time; _coins0 = CoinHud.Coins; _xp0 = TotalXp();
         }
         catch (Exception e) { Debug.LogWarning("[MatchLog] begin " + e.Message); _cur = null; }
@@ -77,6 +80,7 @@ public static class MatchLog
             e.xp = Mathf.Max(0, TotalXp() - _xp0);
             e.t = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             Add(e);
+            Pending = e;
             Debug.Log($"[MatchLog] {e.reached} place {e.place} rounds {e.rounds.Count} +{e.coins}c +{e.xp}xp j{e.jumps} d{e.dashes} f{e.falls}");
         }
         catch (Exception ex) { Debug.LogWarning("[MatchLog] end " + ex.Message); }

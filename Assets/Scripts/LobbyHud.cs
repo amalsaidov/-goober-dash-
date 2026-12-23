@@ -8,7 +8,7 @@ using UnityEngine.UI;
 /// Built at runtime onto the existing MainMenuPanel so SceneSetup's layout stays the single source of the base menu.
 public class LobbyHud : MonoBehaviour
 {
-    Text _friendsBadge, _modeMap, _modeTitle; GameObject _badgeGo;
+    Text _friendsBadge, _modeMap, _modeTitle, _chg; GameObject _badgeGo; RawImage _thumb; Transform _pipe;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -42,15 +42,24 @@ public class LobbyHud : MonoBehaviour
 
         // mode / map card above PLAY
         var card = UI("LH_Mode", transform, typeof(Image), typeof(Button));
-        var crt = RT(card); crt.anchorMin = crt.anchorMax = new Vector2(1, 0); crt.pivot = new Vector2(1, 0); crt.anchoredPosition = new Vector2(-40, 138); crt.sizeDelta = new Vector2(360, 86);
+        var crt = RT(card); crt.anchorMin = crt.anchorMax = new Vector2(1, 0); crt.pivot = new Vector2(1, 0); crt.anchoredPosition = new Vector2(-40, 138); crt.sizeDelta = new Vector2(440, 118);
         card.GetComponent<Image>().color = new Color(1, 1, 1, 0);
-        Skin(card.transform, "hud_card", new Vector2(420, 92));
+        Skin(card.transform, "hud_card", new Vector2(500, 124));
+        // U13: R1 map thumbnail on the left of the card
+        var th = UI("LH_Thumb", card.transform, typeof(Image), typeof(Mask));
+        var thr = RT(th); thr.anchorMin = thr.anchorMax = new Vector2(0, 0.5f); thr.pivot = new Vector2(0, 0.5f); thr.anchoredPosition = new Vector2(34, 0); thr.sizeDelta = new Vector2(132, 84);
+        UIKit.Rounded(th.GetComponent<Image>(), Color.white); th.GetComponent<Mask>().showMaskGraphic = false;
+        var thi = UI("img", th.transform, typeof(RawImage)); var thir = RT(thi); thir.anchorMin = Vector2.zero; thir.anchorMax = Vector2.one; thir.offsetMin = thir.offsetMax = Vector2.zero;
+        _thumb = thi.GetComponent<RawImage>(); _thumb.raycastTarget = false;
         var m1 = _modeTitle = Label(card.transform, ModeTitle(), 20, new Color(1f, 0.82f, 0.25f), TextAnchor.MiddleLeft);
-        var m1r = RT(m1.gameObject); m1r.anchorMin = m1r.anchorMax = new Vector2(0, 0.5f); m1r.pivot = new Vector2(0, 0.5f); m1r.anchoredPosition = new Vector2(44, 18); m1r.sizeDelta = new Vector2(320, 28);
-        _modeMap = Label(card.transform, "", 26, UIKit.Cream, TextAnchor.MiddleLeft);
-        var m2r = RT(_modeMap.gameObject); m2r.anchorMin = m2r.anchorMax = new Vector2(0, 0.5f); m2r.pivot = new Vector2(0, 0.5f); m2r.anchoredPosition = new Vector2(40, -16); m2r.sizeDelta = new Vector2(320, 34);
-        var chg = Label(card.transform, "CHANGE", 18, new Color(233 / 255f, 30 / 255f, 99 / 255f), TextAnchor.MiddleRight);
-        var chr = RT(chg.gameObject); chr.anchorMin = chr.anchorMax = new Vector2(1, 0.5f); chr.pivot = new Vector2(1, 0.5f); chr.anchoredPosition = new Vector2(-86, 18); chr.sizeDelta = new Vector2(140, 30);
+        var m1r = RT(m1.gameObject); m1r.anchorMin = m1r.anchorMax = new Vector2(0, 0.5f); m1r.pivot = new Vector2(0, 0.5f); m1r.anchoredPosition = new Vector2(182, 32); m1r.sizeDelta = new Vector2(250, 28);
+        _modeMap = Label(card.transform, "", 24, UIKit.Cream, TextAnchor.MiddleLeft);
+        var m2r = RT(_modeMap.gameObject); m2r.anchorMin = m2r.anchorMax = new Vector2(0, 0.5f); m2r.pivot = new Vector2(0, 0.5f); m2r.anchoredPosition = new Vector2(180, 2); m2r.sizeDelta = new Vector2(250, 32);
+        // U13: mini pipeline 32 > 16 > 8 > 4 > 1 (dots + numbers)
+        _pipe = UI("LH_Pipe", card.transform).transform;
+        var ppr = RT(_pipe.gameObject); ppr.anchorMin = ppr.anchorMax = new Vector2(0, 0.5f); ppr.pivot = new Vector2(0, 0.5f); ppr.anchoredPosition = new Vector2(180, -32); ppr.sizeDelta = new Vector2(250, 30);
+        _chg = Label(card.transform, "", 18, new Color(233 / 255f, 30 / 255f, 99 / 255f), TextAnchor.MiddleRight);
+        var chr = RT(_chg.gameObject); chr.anchorMin = chr.anchorMax = new Vector2(1, 0.5f); chr.pivot = new Vector2(1, 0.5f); chr.anchoredPosition = new Vector2(-30, 32); chr.sizeDelta = new Vector2(140, 30);
         card.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); MapSelectPanel.Show(); });
         card.AddComponent<ButtonHover>(); Italic(card.transform);
         SkinMenu();
@@ -107,6 +116,7 @@ public class LobbyHud : MonoBehaviour
             case "maps": MapSelectPanel.Show(); break;
             case "records": case "profile": ProfilePanel.Show(); break;
             case "history": ProfilePanel.Show(1); break;
+            case "results": ui?.HideMainMenu(); ResultsPanel.ShowDemo(); break;
             case "multi": ui?.HideMainMenu(); ui?.ShowLobbyPanel(); break;
             case "race":   // straight into a Normal race on the first map (HUD review screenshots)
                 MainMenuManager.QuickRace();                       // exactly what the PLAY button does
@@ -322,10 +332,42 @@ public class LobbyHud : MonoBehaviour
         try { CoinHud.RefreshMenu(); } catch { }
         if (_modeTitle != null) _modeTitle.text = ModeTitle();
         var cur = CustomMapRace.Current;
-        _modeMap.text = (cur != null ? cur.name : "Choose a map").ToUpperInvariant();
+        if (cur == null && DefaultLevels.OneMap) foreach (var m in DefaultLevels.Visible()) if (m.level != null) { cur = m.level; break; }   // M16b: the one R1 map
+        _modeMap.text = (cur != null ? cur.name : (LocalizationManager.Instance?.Get("lobby.choose") ?? LocalizationManager.Default("lobby.choose"))).ToUpperInvariant();
+        if (_chg != null) { _chg.text = LocalizationManager.Instance?.Get("lobby.change") ?? LocalizationManager.Default("lobby.change"); _chg.gameObject.SetActive(!DefaultLevels.OneMap); }
+        if (_thumb != null)
+        {
+            var tex = cur != null ? Resources.Load<Texture2D>("UI/mapthumb_" + (cur.name ?? "").ToLowerInvariant().Replace(" ", "")) : null;
+            _thumb.texture = tex; _thumb.color = tex != null ? Color.white : new Color(0.3f, 0.2f, 0.4f, 1f);
+        }
+        Pipeline();
         int n = FriendsPanel.Friends().Count;
         if (_badgeGo != null) _badgeGo.SetActive(n > 0);
         if (_friendsBadge != null) _friendsBadge.text = n.ToString();
+    }
+
+    /// U13: "32 > 16 > 8 > 4 > 1" — the match funnel, numbers with small pink dots between them.
+    void Pipeline()
+    {
+        if (_pipe == null) return;
+        for (int i = _pipe.childCount - 1; i >= 0; i--) Destroy(_pipe.GetChild(i).gameObject);
+        int n = FindObjectsByType<RacePlayer>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length; if (n < 8) n = 32;
+        var f = new List<int>(); while (n > 4) { f.Add(n); n /= 2; } f.Add(4); f.Add(1);
+        float x = 0f;
+        for (int i = 0; i < f.Count; i++)
+        {
+            var t = Label(_pipe, f[i].ToString(), 22, i == f.Count - 1 ? new Color(1f, 0.82f, 0.25f) : Color.white, TextAnchor.MiddleLeft);
+            t.fontStyle = FontStyle.BoldAndItalic;
+            var r = RT(t.gameObject); r.anchorMin = r.anchorMax = new Vector2(0, 0.5f); r.pivot = new Vector2(0, 0.5f); r.anchoredPosition = new Vector2(x, 0); r.sizeDelta = new Vector2(40, 28);
+            x += t.preferredWidth + 8f;
+            if (i == f.Count - 1) break;
+            for (int d = 0; d < 2; d++)
+            {
+                var dot = UI("d", _pipe, typeof(Image)); var dr = RT(dot); dr.anchorMin = dr.anchorMax = new Vector2(0, 0.5f); dr.anchoredPosition = new Vector2(x + 3 + d * 9, 0); dr.sizeDelta = new Vector2(5, 5);
+                dot.GetComponent<Image>().color = new Color(233 / 255f, 30 / 255f, 99 / 255f, 0.6f + 0.4f * d); dot.GetComponent<Image>().raycastTarget = false;
+            }
+            x += 26f;
+        }
     }
 
     void Round(string name, string label, string icon, Vector2 pos, Action onClick, out GameObject badge)

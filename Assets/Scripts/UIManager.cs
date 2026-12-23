@@ -268,6 +268,7 @@ public class UIManager : MonoBehaviour
         // the 3 s "YOU'RE OUT!" banner used to overlap the results subtitle
         if (_msgCo != null) { StopCoroutine(_msgCo); _msgCo = null; }
         _msgLockUntil = 0f; HideMessage();
+        if (ResultsPanel.TryShow(title, sub, color)) { endPanel?.SetActive(false); return; }   // U31: real match → results screen
         if (endTitleText) { endTitleText.text = title; endTitleText.color = color; }
         if (endSubText)   endSubText.text = sub;
         LayoutEndCard(sub);
@@ -296,6 +297,7 @@ public class UIManager : MonoBehaviour
 
     public void HideEndScreen()
     {
+        ResultsPanel.Hide();
         if (MenuAnimator.Instance) MenuAnimator.Instance.PanelOut(endPanel);
         else endPanel?.SetActive(false);
     }
