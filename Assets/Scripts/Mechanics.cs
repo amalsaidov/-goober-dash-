@@ -276,6 +276,9 @@ public static class CoinHud
         try { Repos.Profile?.Get(p => { _profile = p; RefreshMenu(); }); } catch (System.Exception e) { Debug.LogWarning("[Coins] " + e.Message); }
     }
 
+    /// U78: drop the cached profile (progress reset) so nothing stale is written back.
+    public static void Forget() { _profile = null; _dirty = false; }
+
     public static void ResetRace() { _race = 0; if (_label) _label.text = "0"; }
 
     public static int Coins { get { LoadProfile(); return _profile != null ? _profile.coins : 0; } }

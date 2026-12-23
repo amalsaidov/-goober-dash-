@@ -466,7 +466,7 @@ public class UIManager : MonoBehaviour
         var go = Instantiate(src.gameObject, src.parent, false); go.name = "Lobby_HBg"; StripMark(go);
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
-        rt.anchoredPosition = new Vector2(0f, -168f); rt.sizeDelta = new Vector2(440, 76);   // under the coin chip
+        rt.anchoredPosition = new Vector2(0f, -168f); rt.sizeDelta = new Vector2(560, 76);   // under the coin chip
         go.transform.localScale = Vector3.one; go.SetActive(true);
         _lobbyText = go.GetComponentInChildren<Text>(true); _lobbyText.gameObject.name = "LobbyCount";
         _lobbyText.fontSize = 38; _lobbyText.text = ""; _lobbyText.supportRichText = true;
@@ -479,7 +479,8 @@ public class UIManager : MonoBehaviour
         var t = LobbyChip(); if (t == null) return;
         t.transform.parent.gameObject.SetActive(true);
         var L = LocalizationManager.Instance;
-        t.text = string.Format(L != null ? L.Get("lobby.count.fmt") : "PLAYERS  {0} / {1}", n, total);
+        string fk = RaceManager.InHub && n < total ? "lobby.search.fmt" : "lobby.count.fmt";   // U22 «SEARCHING 27/32»
+        t.text = string.Format(L != null ? L.Get(fk) : "PLAYERS  {0} / {1}", n, total);
         t.color = n >= total ? new Color(0.45f, 0.95f, 0.5f) : new Color(0.96f, 0.92f, 0.79f);
         if (pulse && isActiveAndEnabled) { if (_lobbyPulse != null) StopCoroutine(_lobbyPulse); _lobbyPulse = StartCoroutine(PulseLobby(t.transform.parent)); }
     }

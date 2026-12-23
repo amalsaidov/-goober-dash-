@@ -280,7 +280,7 @@ public static class Captions
 /// (delete local data asks twice).
 public class SettingAction : MonoBehaviour
 {
-    public enum Kind { ShowTutorial, ResetSettings, DeleteData, TryControls, EditLayout }
+    public enum Kind { ShowTutorial, ResetSettings, DeleteData, TryControls, EditLayout, ResetProgress }
     public Kind kind;
     public string labelKey;
     Text _lbl; int _armed; float _armT;
@@ -335,6 +335,16 @@ public class SettingAction : MonoBehaviour
                 Opts.ResetAll(); Keybinds.ResetAll();
                 SettingButton.RefreshAll();
                 _armed = 3; _undoLeft = 5f; _undoShown = -1; SavedTick.Ping();
+                break;
+            case Kind.ResetProgress:   // U78: progress only (settings stay), double confirm
+                if (_armed == 0) { Say(OptsText.L("SURE? TAP AGAIN", "ТОЧНО? ЕЩЁ РАЗ"), 3f); _armed = 1; return; }
+                if (_armed == 1) { Say(OptsText.L("LEVEL, COINS, HISTORY GO. TAP", "УРОВЕНЬ, МОНЕТЫ, ИСТОРИЯ — ВСЁ. ЖМИ"), 3f); _armed = 2; return; }
+                SaveData.ResetProgress();
+#if UNITY_WEBGL && !UNITY_EDITOR
+                SD_Reload();
+#else
+                UnityEngine.SceneManagement.SceneManager.LoadScene(0);
+#endif
                 break;
             case Kind.DeleteData:
                 if (_armed == 0) { Say(OptsText.L("SURE? TAP AGAIN", "ТОЧНО? ЕЩЁ РАЗ"), 3f); _armed = 1; return; }

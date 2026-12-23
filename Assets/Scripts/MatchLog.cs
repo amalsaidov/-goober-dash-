@@ -20,6 +20,7 @@ public static class MatchLog
         public float time;             // seconds raced (sum of rounds)
         public int coins, xp;
         public int dashes, jumps, falls;
+        public string pb = "";       // U33 personal bests set in this match: p place, t win time, s win streak, d dashes
     }
     [Serializable] class Store { public int v = 1; public List<string> items = new List<string>(); }
 
@@ -81,11 +82,41 @@ public static class MatchLog
             e.coins = Mathf.Max(0, CoinHud.Coins - _coins0);
             e.xp = Mathf.Max(0, TotalXp() - _xp0);
             e.t = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            e.pb = Bests(e);
             Add(e);
             Pending = e;
             Debug.Log($"[MatchLog] {e.reached} place {e.place} rounds {e.rounds.Count} +{e.coins}c +{e.xp}xp j{e.jumps} d{e.dashes} f{e.falls}");
         }
         catch (Exception ex) { Debug.LogWarning("[MatchLog] end " + ex.Message); }
+    }
+
+    /// U33: which personal bests this match beats (needs at least one earlier finished match; "left" entries don't count).
+    public static string Bests(Entry e)
+    {
+        int n = 0, bestPlace = int.MaxValue, maxDash = 0, maxStreak = 0, run = 0; float bestWin = float.MaxValue;
+        var l = All();
+        for (int i = l.Count - 1; i >= 0; i--)   // oldest → newest for streaks
+        {
+            var x = l[i]; if (x == null || x.left) continue;
+            n++;
+            bestPlace = Mathf.Min(bestPlace, x.place); maxDash = Mathf.Max(maxDash, x.dashes);
+            if (x.won) { run++; if (x.time > 1f) bestWin = Mathf.Min(bestWin, x.time); } else run = 0;
+            maxStreak = Mathf.Max(maxStreak, run);
+        }
+        if (n == 0) return "";
+        var sb = new System.Text.StringBuilder();
+        if (e.place < bestPlace) sb.Append('p');
+        if (e.won && e.time > 1f && e.time < bestWin) sb.Append('t');
+        if (e.won && run + 1 > maxStreak && run + 1 >= 2) sb.Append('s');
+        if (e.dashes > maxDash && e.dashes > 0) sb.Append('d');
+        return sb.ToString();
+    }
+    /// Current win streak including e (for the stamp text).
+    public static int StreakWith(Entry e)
+    {
+        if (e == null || !e.won) return 0;
+        int run = 1; foreach (var x in All()) { if (x == e) continue; if (x == null || x.left) continue; if (x.won) run++; else break; }
+        return run;
     }
 
     /// Leaving mid-match (pause → exit) logs a "left" entry.
@@ -99,6 +130,9 @@ public static class MatchLog
         Add(e);
         Debug.Log($"[MatchLog] LEFT at {e.reached} place {e.place}");
     }
+
+    /// U78: forget the cache after a progress reset.
+    public static void Forget() { _cache = null; _cur = null; Pending = null; }
 
     // ── storage ────────────────────────────────────────────────────────────
     public static List<Entry> All()
@@ -149,6 +183,7 @@ public static class MatchLog
                 e.rounds.Add(new RoundRec { r = r, map = r == 4 ? "Sakura Spire" : maps[0], place = Mathf.Min(pl, field[r - 1]), field = field[r - 1] });
             }
             e.place = e.won ? 1 : e.rounds[e.rounds.Count - 1].place;
+            e.pb = e.won ? "pt" : i == 4 ? "d" : "";   // U33 review: some rows flagged
             e.coins = 20 + rnd.Next(80); e.xp = 40 + rnd.Next(120); e.time = 70 + rnd.Next(200);
             e.jumps = 40 + rnd.Next(60); e.dashes = 10 + rnd.Next(30); e.falls = rnd.Next(6);
             l_add(e);

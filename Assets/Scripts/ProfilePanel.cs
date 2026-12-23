@@ -342,5 +342,10 @@ public class ProfilePanel : MonoBehaviour
         ct.rectTransform.pivot = new Vector2(1, 0.5f);
         var xt = Label(row.transform, "+" + e.xp + " XP", 24, new Color(0.55f, 0.85f, 1f), TextAnchor.MiddleRight, new Vector2(-200, -22), new Vector2(200, 36), new Vector2(1, 0.5f));
         xt.rectTransform.pivot = new Vector2(1, 0.5f);
+        if (!string.IsNullOrEmpty(e.pb))
+        {   // U33: personal best set in this match
+            var st = ResultsPanel.Stamp(row.transform, L("prof.pb"), Vector2.zero, 124, 16, -6f).GetComponent<RectTransform>();
+            st.anchorMin = st.anchorMax = new Vector2(0, 0.5f); st.anchoredPosition = new Vector2(338, 42);
+        }
     }
 }

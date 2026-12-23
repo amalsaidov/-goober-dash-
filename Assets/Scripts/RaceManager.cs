@@ -238,15 +238,25 @@ public class RaceManager : MonoBehaviour
         Debug.Log($"[Lobby] gathering {total} racers, floor x=[{_gMinX:F1},{_gMaxX:F1}]");
         _forceStart = false;
         if (_hubOn) HubHud.ShowForceStart(ForceStart);   // TEMP (Kris 00:37): FORCE START button
-        yield return new WaitForSeconds(0.6f);
+        float gap = bots.Count > 20 ? 0.22f : 0.3f;
+        float stay = HubTest ? 60f : 10f;
+        if (_hubOn)
+        {   // U22 matchmaking header: ETA + avatars + LEAVE
+            HubHud.HeaderBegin(() => { Debug.Log("[Lobby] left the hub"); ReturnToMainMenu(); });
+            if (human != null && human.TryGetComponent<CharacterRunner>(out var hcr)) HubHud.HeaderJoined(hcr.setIndex);
+        }
+        int left = bots.Count;
+        System.Func<float> eta = () => Mathf.Max(stay - (Time.time - _gatherT0), left * gap * 0.95f + 0.4f) + 3f;
+        if (_hubOn) HubHud.HeaderEta(eta());
+        { float w0 = Time.time; while (Time.time - w0 < 0.6f) { if (_hubOn) HubHud.HeaderEta(eta()); yield return null; } }
 
         // random join order
         for (int i = bots.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (bots[i], bots[j]) = (bots[j], bots[i]); }
         // M2: tighter wait (Kris: feel the hub, ~15-20 s total): joins every 0.12-0.32 s, then a short stay + 3-2-1
-        float gap = bots.Count > 20 ? 0.22f : 0.3f;
         foreach (var b in bots)
         {
-            if (!_forceStart) { float w = Random.Range(gap * 0.5f, gap * 1.4f); float t0 = Time.time; while (Time.time - t0 < w && !_forceStart) yield return null; }
+            if (!_forceStart) { float w = Random.Range(gap * 0.5f, gap * 1.4f); float t0 = Time.time; while (Time.time - t0 < w && !_forceStart) { if (_hubOn) HubHud.HeaderEta(eta()); yield return null; } }
+            left--;
             if (b == null) continue;
             b.gameObject.SetActive(true);
             b.ResetForRound();
@@ -257,6 +267,7 @@ public class RaceManager : MonoBehaviour
             Sfx.Play("coin", 0.25f);
             n++;
             ui?.LobbyJoined(PlayerNameTag.NameOf(b.transform));
+            if (_hubOn && b.TryGetComponent<CharacterRunner>(out var bcr)) HubHud.HeaderJoined(bcr.setIndex);
             ui?.ShowLobbyCount(n, total, true);
             ui?.UpdatePlayerCount(n);
         }
@@ -264,11 +275,8 @@ public class RaceManager : MonoBehaviour
         if (!_forceStart) yield return new WaitForSeconds(0.4f);
         // the hub is a place to play, not only a queue: M2 stay ~10 s before the 3-2-1 (?hubtest=1: ~60 s for reviews)
         if (_hubOn)
-        {
-            float stay = HubTest ? 60f : 10f;
-            while (Time.time - _gatherT0 < stay && !_forceStart) yield return null;
-        }
-        HubHud.HideForceStart();
+            while (Time.time - _gatherT0 < stay && !_forceStart) { HubHud.HeaderEta(eta()); yield return null; }
+        HubHud.HideForceStart(); HubHud.HeaderHide();
         for (int i = 3; i >= 1; i--)
         {
             ui?.ShowCountdown(string.Format(L != null ? L.Get("lobby.startin.fmt") : "STARTING IN {0}", i));
@@ -299,7 +307,7 @@ public class RaceManager : MonoBehaviour
     void EndGathering()
     {
         Gathering = false;
-        HubHud.HideForceStart();
+        HubHud.HideForceStart(); HubHud.HeaderHide();
         foreach (var p in players) if (p != null && p.isHuman && p.TryGetComponent<PlayerController>(out var pc)) pc.canControl = false;
         UIManager.Instance?.HideCountdown();
         UIManager.Instance?.HideLobby();

@@ -77,7 +77,8 @@ public class LocalProfileRepository : IProfileRepository
     public void Get(Action<PlayerProfile> done)
     {
         var j = PlayerPrefs.GetString(KEY, "");
-        var p = string.IsNullOrEmpty(j) ? new PlayerProfile() : JsonUtility.FromJson<PlayerProfile>(j);
+        PlayerProfile p = null;
+        try { p = string.IsNullOrEmpty(j) ? new PlayerProfile() : JsonUtility.FromJson<PlayerProfile>(j); } catch { p = null; }   // U78: corrupt save never crashes
         done?.Invoke(p ?? new PlayerProfile());
     }
     public void Save(PlayerProfile p, Action<bool> done) { PlayerPrefs.SetString(KEY, JsonUtility.ToJson(p)); PlayerPrefs.Save(); done?.Invoke(true); }

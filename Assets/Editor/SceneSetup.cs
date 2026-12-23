@@ -1833,6 +1833,7 @@ public class SceneSetup : Editor
             vt.gameObject.AddComponent<SettingVersion>();
             y -= 108;
         }
+        KitActionK(pg, "st.r.prog", "st.d.prog", "st.b.prog", SettingAction.Kind.ResetProgress, ref y);   // U78
         KitActionK(pg, "st.r.wipe", "st.d.wipe", "st.b.wipe", SettingAction.Kind.DeleteData, ref y);
         FitPage(inner[5], y);
         panel.AddComponent<SettingsPreview>();   // U42: live preview pane + responsive layout
@@ -1908,7 +1909,7 @@ public class SceneSetup : Editor
         ob.transform.SetParent(page, false);
         var obRt = ob.GetComponent<RectTransform>(); obRt.anchorMin = obRt.anchorMax = new Vector2(1,1); obRt.pivot = new Vector2(1,0.5f);
         obRt.anchoredPosition = new Vector2(-12, y - 54); obRt.sizeDelta = new Vector2(440, 66);
-        UIKitRoundImg(ob.GetComponent<Image>(), kind == SettingAction.Kind.DeleteData ? new Color(0.85f, 0.22f, 0.25f) : K_PINK);
+        UIKitRoundImg(ob.GetComponent<Image>(), (kind == SettingAction.Kind.DeleteData || kind == SettingAction.Kind.ResetProgress) ? new Color(0.85f, 0.22f, 0.25f) : K_PINK);
         KitRound(ob.transform, "Fill", K_GLASS, new Vector2(4,4));
         var obL = T(ob.transform, "ST_Act_Lbl", LocalizationManager.Default(btnKey), new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(420,60), 24, TextAnchor.MiddleCenter);
         obL.color = K_CREAM; obL.raycastTarget = false; obL.fontStyle = FontStyle.Normal;

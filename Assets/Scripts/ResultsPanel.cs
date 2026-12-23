@@ -35,7 +35,7 @@ public class ResultsPanel : MonoBehaviour
 
     public static void ShowDemo()
     {
-        var e = new MatchLog.Entry { hero = Mathf.Max(0, CharacterRunner.PlayerChoice), reached = "R3", place = 6, field = 32, time = 214f, jumps = 71, dashes = 23, falls = 2, coins = 46, xp = 60, t = DateTimeOffset.UtcNow.ToUnixTimeSeconds() };
+        var e = new MatchLog.Entry { hero = Mathf.Max(0, CharacterRunner.PlayerChoice), reached = "R3", place = 6, field = 32, time = 214f, jumps = 71, dashes = 23, falls = 2, coins = 46, xp = 60, pb = "pd", t = DateTimeOffset.UtcNow.ToUnixTimeSeconds() };
         e.rounds.Add(new MatchLog.RoundRec { r = 1, map = "Hanami Festival", place = 9, field = 32 });
         e.rounds.Add(new MatchLog.RoundRec { r = 2, map = "Hanami Festival", place = 5, field = 16 });
         e.rounds.Add(new MatchLog.RoundRec { r = 3, map = "Hanami Festival", place = 6, field = 8 });
@@ -211,6 +211,8 @@ public class ResultsPanel : MonoBehaviour
         var med = Disc(root, "Medal", new Vector2(-560, 392), 156, e.won ? gold : UIKit.PinkD);
         Disc(med.transform, "In", Vector2.zero, 132, e.won ? new Color(0.95f, 0.70f, 0.15f) : new Color(0.38f, 0.05f, 0.14f));
         var pt = Label(med.transform, "#" + e.place, e.place >= 10 ? 50 : 60, e.won ? UIKit.Ink : Color.white, TextAnchor.MiddleCenter, new Vector2(0, 4), new Vector2(150, 80)); pt.fontStyle = FontStyle.Bold;
+        string pb = e.pb ?? "";
+        if (pb.IndexOf('p') >= 0) Stamp(root, L("res.pb"), new Vector2(-560, 306), 230, 22);
         var title = Label(root, _title, 96, _col, TextAnchor.MiddleLeft, new Vector2(-460 + 420, 418), new Vector2(840, 120));
         UIKit.Title(title); title.fontStyle = FontStyle.Italic; title.color = _col;
         string reach = e.won ? L("res.reached.win") : e.reached == "FINAL" ? L("res.reached.final") : string.Format(L("res.reached.r"), ReachedIndex(e, nodes) + 1);
@@ -262,9 +264,13 @@ public class ResultsPanel : MonoBehaviour
             var ic = UI("Ic", tile.transform, typeof(RawImage)); Place(ic, new Vector2(0.5f, 0.5f), new Vector2(-100, 0), new Vector2(44, 44));
             ic.GetComponent<RawImage>().texture = Resources.Load<Texture2D>(si[i]); ic.GetComponent<RawImage>().raycastTarget = false;
             Label(tile.transform, sv[i], 40, Color.white, TextAnchor.MiddleLeft, new Vector2(40, 14), new Vector2(180, 50)).fontStyle = FontStyle.Bold;
-            Label(tile.transform, sl[i], 20, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(40, -28), new Vector2(180, 28));
+            bool rec = (i == 0 && pb.IndexOf('t') >= 0) || (i == 2 && pb.IndexOf('d') >= 0);   // U33 personal best on this tile
+            Label(tile.transform, rec ? sl[i] + "  ·  " + L("prof.pb") : sl[i], 20, rec ? gold : UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(40, -28), new Vector2(180, 28));
+            if (rec) { var tol = tile.gameObject.AddComponent<Outline>(); tol.effectColor = gold; tol.effectDistance = new Vector2(2, -2); }
         }
-        if (!string.IsNullOrEmpty(_winner))
+        if (pb.IndexOf('s') >= 0)
+            Stamp(sc.transform, string.Format(L("res.pb.streak"), MatchLog.StreakWith(e)), new Vector2(0, -142), 470, 20, 0f);
+        else if (!string.IsNullOrEmpty(_winner))
             Label(sc.transform, string.Format(L("res.winner"), _winner), 26, gold, TextAnchor.MiddleCenter, new Vector2(0, -142), new Vector2(580, 34));
 
         // ── XP bar ──
@@ -286,6 +292,18 @@ public class ResultsPanel : MonoBehaviour
         Btn(root, L("res.again"), true, new Vector2(400, -452), new Vector2(520, 110), () => { Hide(); RaceManager.Instance?.PlayAgain(); }, 40);
 
         Tick(0f);
+    }
+
+    /// U33 «NEW RECORD» stamp: tilted gold plate with dark text (text, not colour-only).
+    public static GameObject Stamp(Transform p, string text, Vector2 pos, float w, int fs, float rot = -7f)
+    {
+        var g = UI("PB", p, typeof(Image)); Place(g, new Vector2(0.5f, 0.5f), pos, new Vector2(w, fs + 18));
+        var im = UIKit.Rounded(g.GetComponent<Image>(), new Color(1f, 0.82f, 0.25f)); im.raycastTarget = false;
+        var ol = g.AddComponent<Outline>(); ol.effectColor = UIKit.PinkD; ol.effectDistance = new Vector2(3, -3);
+        var t = Label(g.transform, text, fs, UIKit.Ink, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(w, fs + 18)); Fill(RT(t.gameObject));
+        t.fontStyle = FontStyle.Bold;
+        g.transform.localRotation = Quaternion.Euler(0, 0, rot);
+        return g;
     }
 
     static void UIHLine(Transform p, Vector2 pos, float w)
