@@ -63,6 +63,7 @@ public class GameSettings : MonoBehaviour
 
         if (CameraFollow.Instance != null)
             CameraFollow.Instance.shakeEnabled = cameraShake;
+        Opts.ApplyAll();   // S1 graphics / sound options (render scale, AA, grading, fps cap, volumes …)
 
         foreach (var t in Object.FindObjectsByType<PlayerTrail>(FindObjectsSortMode.None))
             t.enabled = playerTrails;

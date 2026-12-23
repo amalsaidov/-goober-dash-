@@ -145,6 +145,8 @@ public class CameraFollow : MonoBehaviour
     public void Shake(float intensity = 0.3f, float duration = 0.2f)
     {
         if (!shakeEnabled) return;
+        intensity *= Opts.ShakeMul;   // S1: camera shake 0..100 %
+        if (intensity <= 0f) return;
         shakeIntensity = Mathf.Max(shakeIntensity, intensity);
     }
 }

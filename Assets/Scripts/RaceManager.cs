@@ -604,10 +604,10 @@ public class RaceManager : MonoBehaviour
 
         for (int i = 3; i >= 1; i--)
         {
-            UIManager.Instance?.ShowCountdown(i.ToString()); Sfx.Play("beep");
+            UIManager.Instance?.ShowCountdown(i.ToString()); Sfx.Countdown("beep");
             yield return new WaitForSeconds(1f);
         }
-        UIManager.Instance?.ShowCountdown("GO!"); Sfx.Play("go");
+        UIManager.Instance?.ShowCountdown("GO!"); Sfx.Countdown("go");
         PreStart = false; if (_gateRun) SetPenPassThrough(false); _gateRun = false; _dropping.Clear();
         StartRace();                                   // move on GO, not 0.6 s after it
         yield return new WaitForSeconds(0.6f);

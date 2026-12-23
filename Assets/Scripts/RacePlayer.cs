@@ -15,6 +15,7 @@ public class RacePlayer : MonoBehaviour
         spawnPoint    = transform.position;
         var sr        = GetComponent<SpriteRenderer>();
         if (sr) originalColor = sr.color;
+        if (GetComponent<ContactShadow>() == null) gameObject.AddComponent<ContactShadow>();   // S1 graphics ▸ shadows
     }
 
     /// Move the racer's start (used when a community map replaces the built-in track).

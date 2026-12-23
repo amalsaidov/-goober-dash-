@@ -157,32 +157,38 @@ public class SettingsPreview : MonoBehaviour
         var gs = GameSettings.Instance;
         int theme = gs != null ? gs.worldTheme : 0, q = gs != null ? gs.qualityLevel : 2, pet = gs != null ? gs.petals : 1;
         int lang = LocalizationManager.Instance != null ? (int)LocalizationManager.Instance.Current : 0;
+        int st = Opts.Get("g_style"), br = Opts.Get("g_bright"), sa = Opts.Get("g_sat"), co = Opts.Get("g_con"), res = Opts.Get("g_res"), bl = Opts.Get("g_bloom");
         int h = theme | q << 2 | pet << 5 | lang << 8 | _mode << 10;
         h = h * 31 + AccessFx.Mode * 8 + Mathf.RoundToInt(AccessFx.Strength * 4f) + (AccessFx.HighContrast ? 100 : 0);
+        h = h * 31 + st + br * 4 + sa * 64 + co * 1024 + res * 16384 + bl * 131072;
         if (h == _hash) return;
         _hash = h;
 
         bool bw = theme == 1, hc = AccessFx.HighContrast;
+        // S1 picture options: style + brightness / saturation / contrast (same numbers the race grading uses)
+        Opts.StyleParams(st, out float ss, out float sc, out float sb, out Color tint);
+        float bright = (0.5f + 0.1f * br) * sb * (hc ? 0.9f : 1f) * (bl == 1 ? 1.05f : 1f);
+        float sat = 0.1f * sa * ss, con = (0.5f + 0.1f * co) * sc * (hc ? 1.22f : 1f);
         var m = AccessFx.Mode != 0 ? AccessFx.Matrix : Matrix4x4.identity;
         foreach (var mat in new[] { _mat, _petalMat })
         {
             if (mat == null) continue;
-            mat.SetVector("_MR", new Vector4(m.m00, m.m01, m.m02, 0));
-            mat.SetVector("_MG", new Vector4(m.m10, m.m11, m.m12, 0));
-            mat.SetVector("_MB", new Vector4(m.m20, m.m21, m.m22, 0));
+            mat.SetVector("_MR", new Vector4(m.m00, m.m01, m.m02, 0) * tint.r);
+            mat.SetVector("_MG", new Vector4(m.m10, m.m11, m.m12, 0) * tint.g);
+            mat.SetVector("_MB", new Vector4(m.m20, m.m21, m.m22, 0) * tint.b);
             mat.SetFloat("_Gray", bw ? 1f : 0f);
-            mat.SetFloat("_Contrast", hc ? 1.22f : 1f);
-            mat.SetFloat("_Bright", hc ? 0.9f : 1f);
-            mat.SetFloat("_Sat", q >= 3 ? 1.06f : 1f);
+            mat.SetFloat("_Contrast", con);
+            mat.SetFloat("_Bright", bright);
+            mat.SetFloat("_Sat", sat);
             mat.SetVector("_Pix", Vector4.zero);
         }
-        // quality: Low / Medium render at a lower resolution in the game → bigger pixels here
+        // render resolution below 100 % → bigger pixels here
         if (_mat != null && _img.texture != null)
         {
-            float k = q == 0 ? 0.36f : (q == 1 ? 0.62f : 0f);
+            float k = res >= 5 ? 0f : (0.5f + 0.1f * res) * 0.62f;
             _mat.SetVector("_Pix", k > 0f ? new Vector4(_img.texture.width * k, _img.texture.height * k, 0, 0) : Vector4.zero);
         }
-        if (_img.texture != null) _img.texture.filterMode = q == 0 ? FilterMode.Point : FilterMode.Bilinear;
+        if (_img.texture != null) _img.texture.filterMode = res <= 1 ? FilterMode.Point : FilterMode.Bilinear;
 
         // petals Off / Light / Full
         int np = pet == 0 ? 0 : (pet == 1 ? 5 : _petals.Length);

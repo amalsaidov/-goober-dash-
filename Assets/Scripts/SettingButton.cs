@@ -14,6 +14,10 @@ public class SettingButton : MonoBehaviour
 
     public SettingId setting;
     public int       valueIndex;
+    /// S1: when set, this button drives an Opts key instead of the enum (onOff rows show ON first → value = 1 - index)
+    public string    key = "";
+    public bool      onOff;
+    int OptValue => onOff ? 1 - valueIndex : valueIndex;
 
     // ── Colors ──────────────────────────────────────────────────
     static readonly Color SEL_BG    = new Color(233/255f, 30/255f, 99/255f, 1f);  // kit sakura pink
@@ -31,6 +35,7 @@ public class SettingButton : MonoBehaviour
 
     void OnClick()
     {
+        if (!string.IsNullOrEmpty(key)) { Opts.Set(key, OptValue); Sfx.Play("click"); RefreshAll(); return; }
         if (setting == SettingId.Language)
         {
             LocalizationManager.Instance?.SetLanguage((LocalizationManager.Lang)valueIndex);
@@ -38,8 +43,6 @@ public class SettingButton : MonoBehaviour
             return;
         }
 
-        if (setting == SettingId.Sound) { Sfx.SfxLevel = 3 - valueIndex; Sfx.Play("click"); RefreshAll(); return; }
-        if (setting == SettingId.Music) { Sfx.MusicLevel = 3 - valueIndex; RefreshAll(); return; }
 
         var gs = GameSettings.Instance;
         if (gs == null) return;
@@ -67,6 +70,7 @@ public class SettingButton : MonoBehaviour
 
     public void Refresh()
     {
+        if (!string.IsNullOrEmpty(key)) { ApplyVisual(Opts.Get(key) == OptValue); return; }
         // Language buttons work even without GameSettings
         if (setting == SettingId.Language)
         {
@@ -75,8 +79,6 @@ public class SettingButton : MonoBehaviour
             ApplyVisual(langSel);
             return;
         }
-        if (setting == SettingId.Sound) { ApplyVisual(3 - valueIndex == Sfx.SfxLevel); return; }
-        if (setting == SettingId.Music) { ApplyVisual(3 - valueIndex == Sfx.MusicLevel); return; }
 
         var gs = GameSettings.Instance;
         if (gs == null) return;
@@ -130,5 +132,7 @@ public class SettingButton : MonoBehaviour
     {
         foreach (var sb in Object.FindObjectsByType<SettingButton>(FindObjectsSortMode.None))
             sb.Refresh();
+        foreach (var st in Object.FindObjectsByType<SettingStepper>(FindObjectsSortMode.None))
+            st.Refresh();
     }
 }

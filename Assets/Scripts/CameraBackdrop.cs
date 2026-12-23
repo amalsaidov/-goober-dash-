@@ -258,7 +258,8 @@ public class CameraBackdrop : MonoBehaviour
             _skyR.transform.localScale = Dawn ? new Vector3(w / b.x * 1.02f, h / b.y * 1.02f, 1f) : new Vector3(s, s, 1f);   // dawn gradient: stretch to the view
         }
         // gentle vertical parallax for the far layers (climbing = mountains sink a little)
-        float oy = Mathf.Clamp(-(p.y - _origin.y) * 0.06f, -hh * 0.28f, hh * 0.18f);
+        int par = Opts.Parallax;   // S1: 0 off (static backdrop), 1 simple (no vertical sway / cloud drift), 2 full
+        float oy = par < 2 ? 0f : Mathf.Clamp(-(p.y - _origin.y) * 0.06f, -hh * 0.28f, hh * 0.18f);
 
         // moon: one, upper right, barely moves
         if (_moon != null)
@@ -277,7 +278,7 @@ public class CameraBackdrop : MonoBehaviour
             var c = _clouds[i]; if (c.sprite == null) continue;
             float sc = CLOUD_S[i] * h / 13f;
             c.transform.localScale = new Vector3(sc, sc, 1f);
-            float u = CLOUD_U[i] * band - p.x * 0.04f + t * CLOUD_V[i];
+            float u = CLOUD_U[i] * band - (par > 0 ? p.x * 0.04f : 0f) + (par > 1 ? t * CLOUD_V[i] : 0f);
             u = Mathf.Repeat(u, band) - band * 0.5f;
             c.transform.position = new Vector3(p.x + u, p.y + hh * CLOUD_Y[i] + oy * 0.5f, Z + 0.3f);
         }
@@ -288,7 +289,7 @@ public class CameraBackdrop : MonoBehaviour
             Vector2 mb = _mount[0].sprite.bounds.size;
             float ms = Mathf.Max(h * 0.46f / mb.y, 0.01f), tw = mb.x * ms;
             float baseY = p.y - hh + h * 0.26f + oy;
-            float off = Mathf.Repeat(-(p.x - _origin.x) * 0.08f, tw);
+            float off = Mathf.Repeat(par > 0 ? -(p.x - _origin.x) * 0.08f : 0f, tw);
             float x0 = p.x - w * 0.5f - tw + off + tw * 0.5f;
             int need = Mathf.Min(_mount.Length, Mathf.CeilToInt(w / tw) + 2);
             for (int i = 0; i < _mount.Length; i++)
@@ -311,7 +312,8 @@ public class CameraBackdrop : MonoBehaviour
         for (int i = 0; i < _decor.Count; i++)
         {
             var d = _decor[i];
-            d.t.position = new Vector3(d.x + (p.x - d.x) * d.d, d.y + (p.y - LIFT - d.y) * d.d, Z - 0.5f + d.d);
+            float dd = par > 0 ? d.d : 0f;
+            d.t.position = new Vector3(d.x + (p.x - d.x) * dd, d.y + (p.y - LIFT - d.y) * dd, Z - 0.5f + d.d);
         }
 
         // zone mood (cave / mine darker) × map tint, only when it changes

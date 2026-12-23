@@ -1630,6 +1630,7 @@ public class SceneSetup : Editor
 
         var tabs = panel.AddComponent<SettingsTabs>();
         tabs.tabBgs = new Image[tabKeys.Length]; tabs.tabLbls = new Text[tabKeys.Length]; tabs.pages = new GameObject[tabKeys.Length];
+        var inner = new Transform[tabKeys.Length];
         for (int i = 0; i < tabKeys.Length; i++)
         {
             var tab = new GameObject("ST_Tab_" + i, typeof(RectTransform), typeof(Image), typeof(Button));
@@ -1647,11 +1648,31 @@ public class SceneSetup : Editor
             Loc(tl, tabKeys[i]);
             tabs.tabBgs[i] = tImg; tabs.tabLbls[i] = tl;
 
+            // S1: every page scrolls (Graphics has 14 rows) — view (mask + ScrollRect) → inner page sized to its rows
+            var view = new GameObject("ST_View_" + i, typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
+            view.transform.SetParent(content.transform, false);
+            var vRt = view.GetComponent<RectTransform>(); vRt.anchorMin = Vector2.zero; vRt.anchorMax = Vector2.one;
+            vRt.offsetMin = new Vector2(32, 20); vRt.offsetMax = new Vector2(-32, -20);
+            view.GetComponent<Image>().color = new Color(0, 0, 0, 0);
             var page = new GameObject("ST_Page_" + i, typeof(RectTransform));
-            page.transform.SetParent(content.transform, false);
-            var pRt = page.GetComponent<RectTransform>(); pRt.anchorMin = Vector2.zero; pRt.anchorMax = Vector2.one;
-            pRt.offsetMin = new Vector2(32, 20); pRt.offsetMax = new Vector2(-32, -20);
-            tabs.pages[i] = page;
+            page.transform.SetParent(view.transform, false);
+            var pRt = page.GetComponent<RectTransform>(); pRt.anchorMin = new Vector2(0, 1); pRt.anchorMax = new Vector2(1, 1);
+            pRt.pivot = new Vector2(0.5f, 1); pRt.offsetMin = new Vector2(0, -800); pRt.offsetMax = new Vector2(-18, 0);
+            var sr = view.GetComponent<ScrollRect>(); sr.content = pRt; sr.horizontal = false; sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Elastic; sr.elasticity = 0.08f; sr.inertia = true; sr.decelerationRate = 0.12f; sr.scrollSensitivity = 36f;
+            // slim pink scrollbar on the right (auto-hides when the page fits)
+            var sbGo = new GameObject("ST_Scroll_" + i, typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            sbGo.transform.SetParent(view.transform, false);
+            var sbRt = sbGo.GetComponent<RectTransform>(); sbRt.anchorMin = new Vector2(1, 0); sbRt.anchorMax = new Vector2(1, 1); sbRt.pivot = new Vector2(1, 0.5f);
+            sbRt.sizeDelta = new Vector2(8, -8); sbRt.anchoredPosition = Vector2.zero;
+            UIKitRoundImg(sbGo.GetComponent<Image>(), new Color(1, 1, 1, 0.06f));
+            var hd = new GameObject("Handle", typeof(RectTransform), typeof(Image)); hd.transform.SetParent(sbGo.transform, false);
+            var hdRt = hd.GetComponent<RectTransform>(); hdRt.offsetMin = hdRt.offsetMax = Vector2.zero;
+            UIKitRoundImg(hd.GetComponent<Image>(), new Color(K_PINK.r, K_PINK.g, K_PINK.b, 0.7f));
+            var sb = sbGo.GetComponent<Scrollbar>(); sb.handleRect = hdRt; sb.targetGraphic = hd.GetComponent<Image>(); sb.direction = Scrollbar.Direction.BottomToTop;
+            sr.verticalScrollbar = sb; sr.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            tabs.pages[i] = view;
+            inner[i] = page.transform;
         }
 
         string[] onOff = { "opt.on", "opt.off" };
@@ -1659,16 +1680,16 @@ public class SceneSetup : Editor
         // ── Pages ──
         float y;
         // 0 · GAME
-        var pg = tabs.pages[0].transform; y = 0;
+        var pg = inner[0]; y = 0;
         KitSectionK(pg, "st.sec.lang", ref y);
         KitRowK(pg, "st.r.lang", "st.d.lang", new[]{"EN","RU"}, SettingButton.SettingId.Language, ref y);
         KitSectionK(pg, "st.sec.feel", ref y);
-        KitRowK(pg, "st.r.shake",  "st.d.shake",  onOff, SettingButton.SettingId.CameraShake,  ref y);
         KitRowK(pg, "st.r.trails", "st.d.trails", onOff, SettingButton.SettingId.PlayerTrails, ref y);
         // U41: "Round Time" / "Bots Out / Round" are gone — the 32→16→8→4→1 quotas decide every round now
 
+        FitPage(pg, y);
         // 1 · CONTROLS
-        pg = tabs.pages[1].transform; y = 0;
+        pg = inner[1]; y = 0;
         KitSectionK(pg, "st.sec.touch", ref y);
         KitRowK(pg, "st.r.opacity", "st.d.opacity", new[]{"opt.low","opt.med","opt.high"}, SettingButton.SettingId.ButtonOpacity, ref y);
         {
@@ -1690,12 +1711,28 @@ public class SceneSetup : Editor
             y -= 72;
         }
 
-        // 2 · GRAPHICS
-        pg = tabs.pages[2].transform; y = 0;
+        FitPage(inner[1], y);
+        // 2 · GRAPHICS (S1: 14 options; picture ones are graded live in the static preview)
+        pg = inner[2]; y = 0;
         KitSectionK(pg, "st.sec.display", ref y);
-        KitRowK(pg, "st.r.quality", "st.d.quality", new[]{"opt.low","opt.med","opt.high","opt.ultra"}, SettingButton.SettingId.Quality, ref y);
+        KitRowO(pg, "st.r.preset", "st.d.preset", new[]{"opt.auto","opt.low","opt.med","opt.high","opt.ultra"}, "g_preset", false, ref y);
+        KitRowO(pg, "st.r.fps", "st.d.fps", new[]{"30","60","opt.max"}, "g_fps", false, ref y);
+        KitStepO(pg, "st.r.res", "st.d.res", "g_res", 50, 10, ref y);
+        KitSectionK(pg, "st.sec.picture", ref y);
+        KitRowO(pg, "st.r.style", "st.d.style", new[]{"opt.classic","opt.vivid","opt.soft","opt.cinema"}, "g_style", false, ref y);
+        KitStepO(pg, "st.r.bright", "st.d.bright", "g_bright", 50, 10, ref y);
+        KitStepO(pg, "st.r.sat", "st.d.sat", "g_sat", 0, 10, ref y);
+        KitStepO(pg, "st.r.con", "st.d.con", "g_con", 50, 10, ref y);
         KitSectionK(pg, "st.sec.effects", ref y);
+        KitRowO(pg, "st.r.shadow", "st.d.shadow", onOff, "g_shadow", true, ref y);
+        KitRowO(pg, "st.r.aa", "st.d.aa", onOff, "g_aa", true, ref y);
         KitRowK(pg, "st.r.petals", "st.d.petals", new[]{"opt.off","opt.light","opt.full"}, SettingButton.SettingId.Petals, ref y);
+        KitRowO(pg, "st.r.par", "st.d.par", new[]{"opt.off","opt.simple","opt.full"}, "g_par", false, ref y);
+        KitRowO(pg, "st.r.bloom", "st.d.bloom", onOff, "g_bloom", true, ref y);
+        KitStepO(pg, "st.r.shake", "st.d.shake", "g_shake", 0, 25, ref y);
+        KitSectionK(pg, "st.sec.info", ref y);
+        KitRowO(pg, "st.r.fpsshow", "st.d.fpsshow", onOff, "g_fpsshow", true, ref y);
+        FitPage(pg, y);
         {
             // Debug Overlay only exists with ?debug=1 (U41) — players never see it
             var gate = new GameObject("ST_DebugGate", typeof(RectTransform));
@@ -1707,22 +1744,31 @@ public class SceneSetup : Editor
             KitRowK(gate.transform, "st.r.debug", "st.d.debug", onOff, SettingButton.SettingId.DebugOverlay, ref gy);
         }
 
-        // 3 · SOUND
-        pg = tabs.pages[3].transform; y = 0;
+        // 3 · SOUND (S1: 8 options, 0..100 % sliders; the click you hear is the test sound)
+        pg = inner[3]; y = 0;
         KitSectionK(pg, "st.sec.volume", ref y);
-        KitRowK(pg, "st.r.music", "st.d.music", hml, SettingButton.SettingId.Music, ref y);
-        KitRowK(pg, "st.r.sfx",   "st.d.sfx",   hml, SettingButton.SettingId.Sound, ref y);
+        KitStepO(pg, "st.r.master", "st.d.master", "s_master", 0, 10, ref y);
+        KitStepO(pg, "st.r.music", "st.d.music", "s_music", 0, 10, ref y);
+        KitStepO(pg, "st.r.sfx", "st.d.sfx", "s_sfx", 0, 10, ref y);
+        KitStepO(pg, "st.r.uivol", "st.d.uivol", "s_ui", 0, 10, ref y);
+        KitStepO(pg, "st.r.voice", "st.d.voice", "s_voice", 0, 10, ref y);
+        KitSectionK(pg, "st.sec.behav", ref y);
+        KitRowO(pg, "st.r.count", "st.d.count", onOff, "s_count", true, ref y);
+        KitRowO(pg, "st.r.bgsnd", "st.d.bgsnd", onOff, "s_bg", true, ref y);
+        KitRowO(pg, "st.r.mute", "st.d.mute", onOff, "s_mute", true, ref y);
+        FitPage(pg, y);
 
         // 4 · ACCESSIBILITY
-        pg = tabs.pages[4].transform; y = 0;
+        pg = inner[4]; y = 0;
         KitSectionK(pg, "st.sec.vision", ref y);
         KitRowK(pg, "st.r.theme", "st.d.theme", new[]{"opt.standard","opt.bw"}, SettingButton.SettingId.Theme, ref y);
         KitRowK(pg, "st.r.cb", "st.d.cb", new[]{"opt.off","opt.protan","opt.deutan","opt.tritan"}, SettingButton.SettingId.ColorBlind, ref y);
         KitRowK(pg, "st.r.cbstr", "st.d.cbstr", new[]{"25%","50%","75%","100%"}, SettingButton.SettingId.ColorBlindStrength, ref y);
         KitRowK(pg, "st.r.hc", "st.d.hc", onOff, SettingButton.SettingId.HighContrast, ref y);
+        FitPage(pg, y);
 
         // 5 · PROFILE
-        pg = tabs.pages[5].transform; y = 0;
+        pg = inner[5]; y = 0;
         KitSectionK(pg, "st.sec.you", ref y);
         {
             KitRowTextK(pg, "st.r.nick", "st.d.nick", 500, y);
@@ -1762,6 +1808,7 @@ public class SceneSetup : Editor
             y -= 108;
         }
 
+        FitPage(inner[5], y);
         panel.AddComponent<SettingsPreview>();   // U42: live preview pane + responsive layout
         return panel;
     }
@@ -1794,6 +1841,73 @@ public class SceneSetup : Editor
         var dRt = d.GetComponent<RectTransform>(); dRt.anchorMin = new Vector2(0,1); dRt.anchorMax = new Vector2(1,1); dRt.pivot = new Vector2(0,1);
         dRt.offsetMin = new Vector2(24, y - 98); dRt.offsetMax = new Vector2(-rightReserve, y - 60);
         Loc(d, descKey);
+    }
+
+    // S1: inner page height = its rows (so the ScrollRect knows how far to scroll)
+    static void FitPage(Transform page, float y)
+    {
+        var rt = (RectTransform)page; rt.sizeDelta = new Vector2(rt.sizeDelta.x, -y + 24f);
+    }
+
+    // S1: segmented row driving an Opts key (onOff: options are ON | OFF → stored 1 / 0)
+    static void KitRowO(Transform page, string labelKey, string descKey, string[] opts, string key, bool onOff, ref float y)
+    {
+        float btnH = 60f, gap = 10f;
+        float btnW = opts.Length >= 5 ? 112f : (opts.Length == 4 ? 132f : (opts.Length == 3 ? 156f : 180f));
+        KitRowTextK(page, labelKey, descKey, opts.Length * (btnW + gap) + 30, y);
+        for (int i = 0; i < opts.Length; i++)
+        {
+            var go = new GameObject($"SB_{labelKey}_{i}");
+            go.transform.SetParent(page, false);
+            var imgC = go.AddComponent<Image>(); imgC.sprite = RoundSprite(); imgC.type = Image.Type.Sliced;
+            var btnC = go.AddComponent<Button>(); btnC.targetGraphic = imgC;
+            var rt = go.GetComponent<RectTransform>(); rt.anchorMin = rt.anchorMax = new Vector2(1,1); rt.pivot = new Vector2(1,0.5f);
+            rt.anchoredPosition = new Vector2(-12 - (opts.Length - 1 - i) * (btnW + gap), y - 54); rt.sizeDelta = new Vector2(btnW, btnH);
+            var sb = go.AddComponent<SettingButton>(); sb.key = key; sb.onOff = onOff; sb.valueIndex = i;
+            bool isKey = opts[i].StartsWith("opt.");
+            var lT = T(go.transform, "L", isKey ? LocalizationManager.Default(opts[i]) : opts[i], new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(btnW - 10, btnH), 24, TextAnchor.MiddleCenter);
+            lT.fontStyle = FontStyle.Normal; lT.color = K_MUTED;
+            lT.resizeTextForBestFit = true; lT.resizeTextMinSize = 15; lT.resizeTextMaxSize = 24;
+            if (isKey) Loc(lT, opts[i]);
+            imgC.color = new Color(0.16f, 0.11f, 0.26f);
+        }
+        y -= 108;
+    }
+
+    // S1: slider row — [-] value [+] with a fill bar under the value (tap the value box to jump there)
+    static void KitStepO(Transform page, string labelKey, string descKey, string key, int min, int step, ref float y)
+    {
+        const float BW = 64f, VW = 176f, H = 60f, G = 8f;
+        KitRowTextK(page, labelKey, descKey, BW * 2 + VW + G * 2 + 30, y);
+        var root = new GameObject("SS_" + key, typeof(RectTransform)); root.transform.SetParent(page, false);
+        var rRt = root.GetComponent<RectTransform>(); rRt.anchorMin = rRt.anchorMax = new Vector2(1,1); rRt.pivot = new Vector2(1,0.5f);
+        rRt.anchoredPosition = new Vector2(-12, y - 54); rRt.sizeDelta = new Vector2(BW * 2 + VW + G * 2, H);
+        Button Btn(string n, string lbl, float x, float w)
+        {
+            var g = new GameObject(n, typeof(RectTransform), typeof(Image), typeof(Button)); g.transform.SetParent(root.transform, false);
+            var r = g.GetComponent<RectTransform>(); r.anchorMin = r.anchorMax = new Vector2(0, 0.5f); r.pivot = new Vector2(0, 0.5f);
+            r.anchoredPosition = new Vector2(x, 0); r.sizeDelta = new Vector2(w, H);
+            var im = UIKitRoundImg(g.GetComponent<Image>(), new Color(0.16f, 0.11f, 0.26f));
+            var b = g.GetComponent<Button>(); b.targetGraphic = im;
+            var bc = b.colors; bc.normalColor = Color.white; bc.highlightedColor = new Color(1.1f,1.1f,1.1f,1f); bc.pressedColor = new Color(0.75f,0.75f,0.75f,1f);
+            bc.disabledColor = new Color(1f,1f,1f,0.35f); bc.fadeDuration = 0.06f; b.colors = bc;
+            if (lbl != null) { var t = T(g.transform, "L", lbl, new Vector2(0.5f,0.5f), new Vector2(0, 2), new Vector2(w, H), 34, TextAnchor.MiddleCenter); t.color = K_CREAM; t.raycastTarget = false; }
+            return b;
+        }
+        var st = root.AddComponent<SettingStepper>(); st.key = key; st.min = min; st.step = step;
+        st.minus = Btn("Minus", "-", 0, BW);
+        st.bar = Btn("Value", null, BW + G, VW);
+        st.plus = Btn("Plus", "+", BW + G + VW + G, BW);
+        var vt = T(st.bar.transform, "V", "100 %", new Vector2(0.5f,0.5f), new Vector2(0, 5), new Vector2(VW, 40), 26, TextAnchor.MiddleCenter);
+        vt.color = Color.white; vt.fontStyle = FontStyle.Normal; vt.raycastTarget = false; st.value = vt;
+        var track = new GameObject("Track", typeof(RectTransform), typeof(Image)); track.transform.SetParent(st.bar.transform, false);
+        var tRt = track.GetComponent<RectTransform>(); tRt.anchorMin = new Vector2(0, 0); tRt.anchorMax = new Vector2(1, 0); tRt.pivot = new Vector2(0.5f, 0);
+        tRt.offsetMin = new Vector2(16, 9); tRt.offsetMax = new Vector2(-16, 15);
+        var tIm = UIKitRoundImg(track.GetComponent<Image>(), new Color(1, 1, 1, 0.12f)); tIm.raycastTarget = false;
+        var fl = new GameObject("Fill", typeof(RectTransform), typeof(Image)); fl.transform.SetParent(track.transform, false);
+        var fRt = fl.GetComponent<RectTransform>(); fRt.anchorMin = Vector2.zero; fRt.anchorMax = Vector2.one; fRt.offsetMin = fRt.offsetMax = Vector2.zero;
+        var fIm = UIKitRoundImg(fl.GetComponent<Image>(), K_PINK); fIm.raycastTarget = false; st.fill = fRt;
+        y -= 108;
     }
 
     // One settings row with keys: label + description left, segmented options right-aligned.

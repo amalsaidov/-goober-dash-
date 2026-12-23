@@ -26,6 +26,25 @@ public class AccessFx : MonoBehaviour
 
     static AccessFx _i;
     static Volume _vol; static ChannelMixer _mix;
+    static ColorAdjustments _adj; static Bloom _bloom; static bool _gradeOn;
+    static bool PostOn => Mode != 0 || _gradeOn;
+
+    /// S1: picture style / brightness / saturation / contrast / bloom (Graphics tab) — same global volume.
+    public static void Grade(int style, float bright, float sat, float con, bool bloom)
+    {
+        Ensure();
+        Opts.StyleParams(style, out float ss, out float sc, out float sb, out Color tint);
+        float b = bright * sb, s = sat * ss, c = con * sc;
+        _adj.postExposure.value = Mathf.Log(Mathf.Max(0.05f, b), 2f);
+        _adj.saturation.value = Mathf.Clamp((s - 1f) * 100f, -100f, 100f);
+        _adj.contrast.value = Mathf.Clamp((c - 1f) * 100f, -100f, 100f);
+        _adj.colorFilter.value = tint;
+        _adj.active = Mathf.Abs(b - 1f) > 0.001f || Mathf.Abs(s - 1f) > 0.001f || Mathf.Abs(c - 1f) > 0.001f || tint != Color.white;
+        _bloom.active = bloom;
+        _gradeOn = _adj.active || bloom;
+        _vol.enabled = PostOn;
+        SyncCameras();
+    }
     static Matrix4x4 _m = Matrix4x4.identity;
     /// Current colour-correction matrix (identity when Off) — the settings preview grades its still frame with it.
     public static Matrix4x4 Matrix => _m;
@@ -61,7 +80,8 @@ public class AccessFx : MonoBehaviour
             _mix.redOutRedIn.value = _m.m00 * 100f; _mix.redOutGreenIn.value = _m.m01 * 100f; _mix.redOutBlueIn.value = _m.m02 * 100f;
             _mix.greenOutRedIn.value = _m.m10 * 100f; _mix.greenOutGreenIn.value = _m.m11 * 100f; _mix.greenOutBlueIn.value = _m.m12 * 100f;
             _mix.blueOutRedIn.value = _m.m20 * 100f; _mix.blueOutGreenIn.value = _m.m21 * 100f; _mix.blueOutBlueIn.value = _m.m22 * 100f;
-            _vol.enabled = Mode != 0;
+            _mix.active = Mode != 0;
+            _vol.enabled = PostOn;
         }
         SyncCameras();
 
@@ -80,6 +100,9 @@ public class AccessFx : MonoBehaviour
         _vol.isGlobal = true; _vol.priority = 100f; _vol.weight = 1f;
         var prof = ScriptableObject.CreateInstance<VolumeProfile>();
         _mix = prof.Add<ChannelMixer>(true);
+        _adj = prof.Add<ColorAdjustments>(true); _adj.active = false;
+        _bloom = prof.Add<Bloom>(true); _bloom.active = false;
+        _bloom.threshold.value = 0.82f; _bloom.intensity.value = 0.7f; _bloom.scatter.value = 0.6f;
         _vol.sharedProfile = prof;
         _vol.enabled = false;
     }
@@ -111,7 +134,7 @@ public class AccessFx : MonoBehaviour
 
     static void SyncCameras()
     {
-        bool on = Mode != 0;
+        bool on = PostOn;
         foreach (var cam in Camera.allCameras)
         {
             if (cam == null) continue;
@@ -123,8 +146,8 @@ public class AccessFx : MonoBehaviour
     void LateUpdate()
     {
         // cameras come and go (settings preview, capture cams) — re-check twice a second, only while a filter is on
-        if (Mode == 0 && !_wasOn) return;
-        _wasOn = Mode != 0;
+        if (!PostOn && !_wasOn) return;
+        _wasOn = PostOn;
         if (Time.unscaledTime - _camT < 0.5f) return;
         _camT = Time.unscaledTime;
         SyncCameras();
