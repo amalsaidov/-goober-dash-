@@ -89,6 +89,7 @@ public class Sfx : MonoBehaviour
         Captions.Sound(name);   // S1 sound captions (also when muted)
         float g = GainFor(name); if (g <= 0f) return;
         float now = Time.unscaledTime;
+        if (name == "click") minGap = Mathf.Max(minGap, 0.35f);   // U63: the press tick (ButtonFeel) covers the onClick click
         if (_i._last.TryGetValue(name, out var l) && now - l < minGap) return;
         _i._last[name] = now;
         var c = _i.Clip(name); if (c == null) return;

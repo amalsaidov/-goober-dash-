@@ -75,6 +75,10 @@ public class CharacterRunner : MonoBehaviour
     int              _face = 1;
     float            _cycleK = 1f;   // anim-rate multiplier for the run frames
     bool             _smoothCycle;   // painted 16-24 frame cycle (vs old 4-frame pixel art)
+    // M23 (Kris 13:47 "legs too fast, body slow"): the run cycle advances with DISTANCE, not time —
+    // frames per world unit travelled, so the planted foot never skates at any speed (accel, pens, boosts).
+    float            _framesPerUnit = 4f;
+    float            _speedNow;      // |vx| this frame (speed lean)
 
     // transient poses
     bool    _wasGrounded = true;
@@ -135,6 +139,11 @@ public class CharacterRunner : MonoBehaviour
         // then 0.82 for a calmer stride (Kris: legs "much too fast") → Ren ≈4.5 steps/s, Hana ≈4.1
         if (_smoothCycle) { int steps = set == "hoodie" ? 3 : 2; _cycleK = names.Count / 4f * (2f / steps) * 0.82f; }
         else _cycleK = names.Count / 4f;
+        // M23: measured planted-foot travel in the painted cycles (bottom row of the 270x220 frames, contact frames only):
+        // Ren 32.4 px/frame, Hana 25.1 px/frame at 220 px = worldHeight -> frames per unit = 220 / (px * worldHeight).
+        // Old 4-frame art: keep its tuned look at the base run speed (8 u/s).
+        if (_smoothCycle) _framesPerUnit = 220f / ((set == "hoodie" ? 32.4f : 25.1f) * worldHeight);
+        else _framesPerUnit = fps * _style.fps * _cycleK / 8f;
         foreach (var name in names)
         {
             var tex = Skins.Load(name, _skin);
@@ -315,13 +324,14 @@ public class CharacterRunner : MonoBehaviour
             int frame;
             if (Mathf.Abs(v.x) > 0.3f)                 // animate while running
             {
-                _anim += Time.deltaTime * fps * _style.fps * _cycleK;   // same strides/sec whatever the frame count
+                _anim += Time.deltaTime * Mathf.Abs(v.x) * _framesPerUnit;   // M23: cadence ∝ speed, no foot slide
                 frame = ((int)_anim) % _frames.Length;
             }
             else frame = 0;
             pick = _frames[frame];
         }
         _sr.sprite = pick;
+        _speedNow = Mathf.Abs(v.x);
         _running = pick != null && System.Array.IndexOf(_frames, pick) >= 0 && Mathf.Abs(v.x) > 0.3f;
         _idle    = grounded && Mathf.Abs(v.x) <= 0.3f && !finished && now >= _hurtT && now >= _landT;
         _victory = finished && grounded;
@@ -352,6 +362,9 @@ public class CharacterRunner : MonoBehaviour
                 y += Mathf.Abs(Mathf.Sin(_anim * Mathf.PI * 0.5f)) * _style.bob;
                 rot = -_style.lean * 0.5f * _face;
             }
+            // M23: extra forward lean above the base run speed (speed pads / boost orbs), up to ~5 deg at 13.5 u/s
+            float over = Mathf.Clamp01((_speedNow - 8.2f) / 5.3f);
+            if (over > 0f && !Opts.ReduceMotion) rot -= over * 5f * _face;
         }
         else if (_victory)
         {
