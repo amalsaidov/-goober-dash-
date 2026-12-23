@@ -68,26 +68,49 @@ public partial class LobbyV2
     // ── open / close ────────────────────────────────────────────────────────────────────────────
     /// D4b: screens opened from inside a stub (shop → purchase → top-up) stack up; Back walks back down, ⌂ clears it.
     readonly Stack<string> _stubStack = new Stack<string>();
-    public void OpenStub(string key) { _stubStack.Clear(); OpenStubRaw(key); }
-    void PushStub(string key) { if (_stubKey != null && _stubKey != key) _stubStack.Push(_stubKey); OpenStubRaw(key); }
-    void OpenStubRaw(string key)
+    public void OpenStub(string key) { _stubStack.Clear(); OpenStubRaw(key, 1); }
+    void PushStub(string key) { if (_stubKey != null && _stubKey != key) _stubStack.Push(_stubKey); OpenStubRaw(key, 1); }
+    /// dir: 1 = forward (slides in from the right), -1 = back (from the left), 0 = same screen redrawn (no transition)
+    void OpenStubRaw(string key, int dir = 0)
     {
         if (!_built) return;
         LoadStubs();
         if (!_stubData.ContainsKey(key)) { Soon(StubTitle(key)); return; }
         if (key == "mail" && PlayerPrefs.GetInt("mail_welcome_read", 0) == 0) { PlayerPrefs.SetInt("mail_welcome_read", 1); PlayerPrefs.Save(); }
         if (key == "pass") { PlayerPrefs.SetInt("pass_seen_lv", CoinHud.Level); PlayerPrefs.Save(); }
+        bool swap = _stub != null;
         if (_stub != null) Destroy(_stub.gameObject);
         _stub = null; _stubKey = key;
         BuildStub(key);
+        StubIn(key, swap, dir);
         Refresh();
+    }
+    /// D6: from the lobby the whole screen fades in with the content sliding from the right; between stubs the backdrop
+    /// stays opaque (no lobby flash) and only the content slides from the side you go to; windows pop from 0.94.
+    void StubIn(string key, bool swap, int dir)
+    {
+        _stubCg.alpha = 1f;
+        if (dir == 0) return;
+        bool window = key == "purchase" || key == "reward";
+        if (!swap) Fx(_stubCg, null, 0f, 1f, Vector2.zero, Vector2.zero, FxIn);
+        var target = window ? _stubSafe.Find("Body") as RectTransform : _stubSafe;
+        if (target == null) return;
+        var cg = Cg(target.gameObject);
+        if (window) Fx(cg, target, 0f, 1f, Vector2.zero, Vector2.zero, FxIn, null, 0.94f, 1f);
+        else Fx(cg, target, swap ? 0f : 1f, 1f, new Vector2(FxSlide * dir, 0), Vector2.zero, FxIn);
     }
     /// home = also leave the mode select (⌂); plain Back returns to whatever was under the stub.
     public void CloseStub(bool home = false)
     {
-        if (!home && _stubStack.Count > 0) { OpenStubRaw(_stubStack.Pop()); return; }
+        if (!home && _stubStack.Count > 0) { OpenStubRaw(_stubStack.Pop(), -1); return; }
         _stubStack.Clear();
-        KillStub();
+        if (_stub != null && isActiveAndEnabled && !Opts.ReduceMotion)
+        {   // D6: fade out (130 ms) sliding a little to the right, then destroy; the screen under it is live at once
+            var old = _stub; var cg = _stubCg; cg.blocksRaycasts = false; old.name = "L2_StubOut";
+            Fx(cg, _stubSafe, cg.alpha, 0f, Vector2.zero, new Vector2(FxSlide * 0.6f, 0), FxOut, () => { if (old != null) Destroy(old.gameObject); }, 1f, 1f, true);
+            _stub = null; _stubKey = null;
+        }
+        else KillStub();
         if (home) CloseModes();
         _lastW = -1f; Refresh();
     }
@@ -308,9 +331,8 @@ public partial class LobbyV2
     /// fade-in of the stub, keeps its safe rect in step with the lobby's
     void StubAnim()
     {
-        if (_stub == null) return;
+        if (_stub == null || _stubSafe == null) return;
         _stubSafe.anchorMin = _safe.anchorMin; _stubSafe.anchorMax = _safe.anchorMax;
-        _stubCg.alpha = Mathf.Clamp01((Time.unscaledTime - _stubT0) / 0.16f);
         if (_stubCoins != null) { var s = Num(CoinHud.Coins); if (_stubCoins.text != s) _stubCoins.text = s; }
     }
 }

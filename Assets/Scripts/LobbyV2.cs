@@ -125,7 +125,7 @@ public partial class LobbyV2 : MonoBehaviour
 
     void Awake() { Instance = this; }
     void OnEnable() { LocalizationManager.OnLanguageChanged += Rebuild; _poll = 0f; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(true); LobbyVideo.Instance?.SetShown(true); }
-    void OnDisable() { CloseStub(true); CloseModes(); LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); LobbyVideo.Instance?.SetShown(false); }
+    void OnDisable() { CloseStub(true); CloseModes(); FxFlush(); LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); LobbyVideo.Instance?.SetShown(false); }
     static bool SceneOn => LobbyScene.Instance != null || LobbyVideo.Instance != null;
 
     /// D7: the festival street is the mockup's own pre-rendered loop (C3e.mp4 without UI, StreamingAssets/lobby) right above the
@@ -141,7 +141,7 @@ public partial class LobbyV2 : MonoBehaviour
         LobbyVideo.Create(root, at).SetShown(gameObject.activeInHierarchy);
     }
     void Start() { Build(); }
-    void Rebuild() { var sk = _stubKey; KillStub(); CloseModes(); if (_modes != null) Destroy(_modes.gameObject); _modes = null; if (_root != null) Destroy(_root.gameObject); _root = null; _lastW = -1f; Build(); if (sk != null) OpenStubRaw(sk); }
+    void Rebuild() { FxFlush(); var sk = _stubKey; KillStub(); CloseModes(); FxFlush(); if (_modes != null) Destroy(_modes.gameObject); _modes = null; if (_root != null) Destroy(_root.gameObject); _root = null; _lastW = -1f; Build(); if (sk != null) OpenStubRaw(sk); }
 
     void LateUpdate()
     {
@@ -158,7 +158,7 @@ public partial class LobbyV2 : MonoBehaviour
         float w = _safe.rect.width;
         if (Mathf.Abs(w - _lastW) > 0.5f) { _lastW = w; Layout(); }
         if ((_poll -= Time.unscaledDeltaTime) <= 0f) { _poll = 0.5f; Refresh(); }
-        ModesAnim(); StubAnim();
+        ModesAnim(); StubAnim(); FxTick();
         if (_toast != null)
         {
             float a = Time.unscaledTime - _toastT0;

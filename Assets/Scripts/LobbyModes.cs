@@ -11,12 +11,12 @@ using UnityEngine.UI;
 /// Esc / phone Back closes it (MenuBack), Enter = FIND MATCH. ?screen=modes opens it.
 public partial class LobbyV2
 {
-    public static bool ModesOpen => Instance != null && Instance._modes != null && Instance._modes.gameObject.activeInHierarchy;
+    public static bool ModesOpen => Instance != null && Instance._modes != null && Instance._modes.gameObject.activeInHierarchy && !Instance._modesClosing;
 
     RectTransform _modes, _modeList, _findBtn; Text _findT, _partyT; Image _findImg; RawImage _findIc;
     readonly List<RectTransform> _rows = new List<RectTransform>();
     readonly List<GameObject> _hiddenForModes = new List<GameObject>();
-    int _modeSel = 1; float _modesT0;
+    int _modeSel = 1; float _modesT0; bool _modesClosing;
 
     // order on screen: quick, elimination, ranked, friends, training, event
     static readonly string[] MIc = { "bolt", "crown", "trophy", "friends", "target", "party" };
@@ -76,24 +76,41 @@ public partial class LobbyV2
         if (!_built) return;
         _modeSel = sel >= 0 ? sel : LobbyMode;
         if (_modes == null) BuildModes();
-        if (!_modes.gameObject.activeSelf)
+        if (!_modes.gameObject.activeSelf || _modesClosing)
         {
+            // D6: the lobby chrome fades away (130 ms) while the list fades/slides in (180 ms)
+            if (_modesClosing) { _modesClosing = false; foreach (var g in _hiddenForModes) if (g != null) g.SetActive(true); }
             _hiddenForModes.Clear();
             for (int i = 0; i < _safe.childCount; i++)
             {
                 var c = _safe.GetChild(i).gameObject;
                 if (c == _modes.gameObject || c == _right.gameObject || !c.activeSelf) continue;
-                c.SetActive(false); _hiddenForModes.Add(c);
+                _hiddenForModes.Add(c);
+                var cg = Cg(c); cg.blocksRaycasts = false; var go = c;
+                Fx(cg, null, cg.alpha, 0f, Vector2.zero, Vector2.zero, FxOut, () => { go.SetActive(false); var k = go.GetComponent<CanvasGroup>(); k.alpha = 1f; k.blocksRaycasts = true; }, 1f, 1f, true);
             }
+            var mcg = Cg(_modes.gameObject); Fx(mcg, null, mcg.alpha, mcg.alpha, Vector2.zero, Vector2.zero, 0f);   // drop a running fade-out
+            mcg.blocksRaycasts = true;
             _modes.gameObject.SetActive(true); _modesT0 = Time.unscaledTime;
         }
         SelectMode(_modeSel, false);
     }
     public void CloseModes()
     {
-        if (_modes == null || !_modes.gameObject.activeSelf) return;
-        _modes.gameObject.SetActive(false);
-        foreach (var g in _hiddenForModes) if (g != null) g.SetActive(true);
+        if (_modes == null || !_modes.gameObject.activeSelf || _modesClosing) return;
+        // D6: list fades out sliding back left (130 ms), the lobby chrome fades back in (180 ms)
+        _modesClosing = true;
+        var mcg = Cg(_modes.gameObject); mcg.blocksRaycasts = false;
+        Fx(mcg, _modeList, mcg.alpha, 0f, Vector2.zero, new Vector2(-FxSlide, 0), FxOut, () =>
+        {
+            _modesClosing = false; _modes.gameObject.SetActive(false); mcg.alpha = 1f; mcg.blocksRaycasts = true;
+        }, 1f, 1f, true);
+        foreach (var g in _hiddenForModes)
+        {
+            if (g == null) continue;
+            var cg = Cg(g); bool wasOn = g.activeSelf; g.SetActive(true);
+            cg.blocksRaycasts = true; Fx(cg, null, wasOn ? cg.alpha : 0f, 1f, Vector2.zero, Vector2.zero, FxIn);
+        }
         _hiddenForModes.Clear(); _lastW = -1f;
     }
     /// Enter on the lobby: first press opens the modes, second finds a match.
@@ -264,7 +281,7 @@ public partial class LobbyV2
     /// small slide-in of the list (D6 will unify transitions)
     void ModesAnim()
     {
-        if (_modes == null || !_modes.gameObject.activeSelf) return;
+        if (_modes == null || !_modes.gameObject.activeSelf || _modesClosing) return;
         float a = Mathf.Clamp01((Time.unscaledTime - _modesT0) / 0.18f), e = 1f - (1f - a) * (1f - a);
         _modes.GetComponent<CanvasGroup>().alpha = e;
         _modeList.anchoredPosition = new Vector2(48 - 40f * (1f - e), -176);
