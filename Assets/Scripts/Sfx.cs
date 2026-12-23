@@ -22,6 +22,8 @@ public class Sfx : MonoBehaviour
     const float MusicBase = 0.6f;   // 100 % = 0.6 (old HIGH)
     static float MusicVol => MusicBase * Opts.Pct("s_music");
     public static void RefreshMusic() => I?.ApplyMusic();
+    /// U67: the music source (BeatClock locks the hazard beat grid onto it); null in headless runs
+    public static AudioSource Music => _i != null ? _i._music : null;
 
     /// Countdown beeps + GO: announcement volume, can be switched off on its own (Settings > Sound).
     public static void Countdown(string name)

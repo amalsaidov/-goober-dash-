@@ -10,19 +10,66 @@ using UnityEngine;
 ///                           distance = blade count 1..3).
 ///   SawRail (BlockType 26): a saw riding a rail back and forth (block = rail, long side = axis, |speed| = period s,
 ///                           distance = phase s); eased at the ends so the timing is readable.
-/// All run on Beat time (Time.time; periods in the maps are beat multiples of Beat.LEN, U67 will sync it to music).
+/// All run on Beat time (U67 BeatClock: hazard time locked to the music's beat grid; periods in the maps are beat multiples of Beat.LEN).
 /// No colliders that block (NavGraph never sees them); bots ask MovingHazard.AnyDanger / AnyInside before going.
+///
+/// U67 — Beat time ("beat-seconds"): 1 beat = LEN = 0.6 beat-seconds whatever the real tempo, so map periods stay in the old
+/// 100-BPM units. Beat-time = game time (Time.time: pauses, hit-stop) × k, k = BPM/100 (× Rate in the saw final), plus a
+/// gentle phase lock (≤ ±5 % tempo) that pulls the beat grid onto the music track (BeatClock reads the AudioSource clock).
+/// No music / muted / locked audio → the fixed BPM free-runs (same feel, no lock).
 public static class Beat
 {
-    public const float LEN = 0.6f;            // 100 BPM: 1 beat = 0.6 s, a bar = 2.4 s
-    /// M19: the saw final speeds every mover up. While warped, hazard time runs at Rate × real time.
+    public const float LEN = 0.6f;            // 1 beat in beat-seconds (a bar = 4 beats = 2.4)
+    public const float BPM = 104f;            // Audio/music.wav (measured onset comb: 103.96 BPM, first beat at 0.453 s)
+    public const float MUSIC_OFFSET = 0.453f; // s into the track of a downbeat
+    public const float BASE_K = BPM / 100f;   // beat-seconds per real second
+    /// M19: the saw final speeds every mover up. While warped, hazard time runs at Rate × the normal speed.
     public static float Rate = 1f;
-    static bool _warp; static float _wt;
-    public static float T => _warp ? _wt : Time.time;
+    static bool _warp;
+    static double _aReal, _aT; static float _k = BASE_K, _lock = 1f;   // T = _aT + (Time.time - _aReal) × _k
+    public static float T => (float)(_aT + (Time.time - _aReal) * _k);
     /// hazard time `t` real seconds from now (bots' look-ahead)
-    public static float Ahead(float t) => T + t * (_warp ? Rate : 1f);
-    public static void Warp(bool on) { if (on && !_warp) _wt = Time.time; _warp = on; if (!on) Rate = 1f; }
-    public static void Tick(float dt) { if (_warp) _wt += dt * Rate; }
+    public static float Ahead(float t) => T + t * _k;
+    public static float K => _k;
+    public static void Warp(bool on) { _warp = on; if (!on) Rate = 1f; Retune(); }
+    public static void Tick(float dt) { Retune(); }   // SawDodge: Rate changed this frame
+    /// BeatClock: lock factor (1 ± 0.05) from the music phase error
+    public static void SetLock(float l) { _lock = l; Retune(); }
+    /// BeatClock: jump the grid by d beat-seconds (only while nothing on the map moves)
+    public static void Shift(float d) { _aT += d; }
+    static void Retune()
+    {
+        float k = BASE_K * _lock * (_warp ? Rate : 1f);
+        if (Mathf.Abs(k - _k) < 1e-6f) return;
+        _aT = T; _aReal = Time.time; _k = k;   // re-anchor: T is continuous, only its speed changes
+    }
+    /// whole beats since the clock started / bar (4 beats) / 0..1 phase inside the beat
+    public static int Index => Mathf.FloorToInt(T / LEN);
+    public static int Bar => Mathf.FloorToInt(T / (LEN * 4f));
+    public static float Phase => Mathf.Repeat(T / LEN, 1f);
+    /// U68: a map period snapped to whole beats (≥ 2) and a phase to half beats, so every action starts on the grid
+    public static float QPeriod(float p) => Mathf.Max(2, Mathf.Round(p / LEN)) * LEN;
+    public static float QPhase(float p) => Mathf.Round(p / (LEN * 0.5f)) * LEN * 0.5f;
+    /// U68: a turning speed (rad per beat-second) snapped so the next arm reaches the same angle every whole number of beats
+    public static float QOmega(float w, int arms)
+    {
+        arms = Mathf.Max(1, arms); float beats = Mathf.Max(1f, Mathf.Round(2f * Mathf.PI / (arms * Mathf.Abs(w)) / LEN));
+        return Mathf.Sign(w) * 2f * Mathf.PI / (arms * beats * LEN);
+    }
+    /// U68 beat pattern ("x..x...." = fire on beats 1 and 4 of 8; '.' = rest), or a plain period when empty.
+    /// Returns the time since the last onset `c` (beat-seconds), the time until the next one `until`, and an onset id.
+    public static void Cycle(string pat, float period, float phase, float t, out float c, out float until, out int id)
+    {
+        if (string.IsNullOrEmpty(pat) || pat.IndexOf('x') < 0)
+        {
+            float tt = t + phase; id = Mathf.FloorToInt(tt / period); c = tt - id * period; until = period - c; return;
+        }
+        int n = pat.Length; float b = (t + phase) / LEN;
+        int bi = Mathf.FloorToInt(b), loop = Mathf.FloorToInt((float)bi / n), pos = bi - loop * n;
+        int back = 0; while (back < n && pat[(pos - back + n) % n] != 'x') back++;
+        int fwd = 1; while (fwd <= n && pat[(pos + fwd) % n] != 'x') fwd++;
+        c = (b - (bi - back)) * LEN; until = ((bi + fwd) - b) * LEN; id = bi - back;
+    }
 }
 
 public abstract class MovingHazard : MonoBehaviour
@@ -65,7 +112,8 @@ public class Crusher : MovingHazard
 {
     public Vector2 dir = Vector2.down;        // slam direction
     public float stroke = 4f, thick = 1.6f, period = 2.4f, phase;
-    public const float HOUSING = 0.8f, DEPTH = 0.9f, TELL = 0.55f, SLAM = 0.14f, HOLD = 0.5f, RISE = 0.8f;
+    public string pattern = "";               // U68 beat pattern, empty = every `period`
+    public const float HOUSING = 0.8f, DEPTH = 0.9f, TELL = Beat.LEN, SLAM = 0.14f, HOLD = 0.5f, RISE = 0.8f;
     Transform _slab, _rodA, _rodB; SpriteRenderer _lamp, _mark; Vector2 _base;
     int _slamCycle = -1;
 
@@ -85,7 +133,8 @@ public class Crusher : MovingHazard
         _lamp = Contraption.Part(transform, "lamp", LampSprite, Vector3.zero, Vector3.one, 6);
     }
 
-    float Cyc(float t) => Mathf.Repeat(t + phase, period);
+    float Cyc(float t) { Beat.Cycle(pattern, period, phase, t, out float c, out _, out _); return c; }
+    float Until(float t) { Beat.Cycle(pattern, period, phase, t, out _, out float u, out _); return u; }
     /// slab travel 0..1 at time t
     public float Ext(float t)
     {
@@ -96,7 +145,7 @@ public class Crusher : MovingHazard
         return 0f;
     }
     bool Deadly(float t) => Cyc(t) < SLAM + HOLD;
-    bool Telling(float t) => Cyc(t) > period - TELL;
+    bool Telling(float t) => Until(t) < TELL && Cyc(t) > SLAM + HOLD;
 
     void Rect(float e, out Vector2 lo, out Vector2 hi)
     {
@@ -124,7 +173,7 @@ public class Crusher : MovingHazard
         _lamp.color = tell ? (Mathf.Repeat(t * 10f, 1f) < 0.5f ? new Color(1f, 0.2f, 0.15f) : Color.white) : (e > 0.02f ? new Color(1f, 0.55f, 0.2f) : new Color(0.45f, 0.45f, 0.5f));
         float ma = tell ? 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(t * 18f)) : (e > 0.5f ? 0.9f : 0.28f);
         _mark.color = new Color(1f, 1f, 1f, ma);
-        int cyc = Mathf.FloorToInt((t + phase) / period);
+        Beat.Cycle(pattern, period, phase, t, out _, out _, out int cyc);
         if (Cyc(t) < SLAM + 0.1f && Cyc(t) >= SLAM && cyc != _slamCycle)
         {   // the thud
             _slamCycle = cyc;

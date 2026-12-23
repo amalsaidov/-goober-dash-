@@ -404,7 +404,7 @@ public static class RuntimeLevelBuilder
                 if (interactive)
                 {
                     var bb = go.AddComponent<BarrierBoom>();
-                    bb.length = b.w; bb.dir = bd; bb.period = b.distance >= 1.2f ? b.distance : 2.6f; bb.phase = Mathf.Abs(b.x * 0.37f) % bb.period;
+                    bb.length = b.w; bb.dir = bd; bb.period = Beat.QPeriod(b.distance >= 1.2f ? b.distance : 2.4f); bb.phase = Mathf.Round((Mathf.Abs(b.x * 0.37f) % bb.period) / Beat.LEN) * Beat.LEN; bb.pattern = b.beat;
                     bb.Init(new Vector2(bd > 0 ? b.x - b.w / 2f : b.x + b.w / 2f, floorY + 0.15f), floorY);
                 }
                 else { go.transform.position = b.Pos; var bsr = go.AddComponent<SpriteRenderer>(); bsr.sprite = White; bsr.color = new Color(0.9f, 0.3f, 0.3f, 0.5f); go.transform.localScale = new Vector3(b.w, 0.3f, 1f); }
@@ -423,6 +423,7 @@ public static class RuntimeLevelBuilder
                 wm.radius = b.w / 2f; wm.thick = Mathf.Clamp(b.h, 0.3f, 0.8f);
                 wm.omega = Mathf.Abs(b.speed) > 0.2f ? b.speed : 2f;
                 wm.arms = b.distance >= 2f && b.distance <= 4.5f ? Mathf.RoundToInt(b.distance) : 2;
+                wm.omega = Beat.QOmega(wm.omega, wm.arms);
                 wm.Init();
                 if (!interactive) wm.enabled = false;
                 break;
@@ -436,8 +437,8 @@ public static class RuntimeLevelBuilder
                 float len = horiz ? b.w : b.h;
                 pu.thick = Mathf.Clamp(horiz ? b.h : b.w, 0.5f, 2.5f);
                 pu.stroke = Mathf.Max(0.6f, len - Pusher.HOUSING - 0.35f);
-                pu.period = Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f;
-                pu.phase = b.distance >= 0f && b.distance < 30f ? b.distance : 0f;
+                pu.period = Beat.QPeriod(Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f);
+                pu.phase = Beat.QPhase(b.distance >= 0f && b.distance < 30f ? b.distance : 0f); pu.pattern = b.beat;
                 pu.Init(b.Pos - (Vector3)(pu.dir * (len * 0.5f - Pusher.HOUSING * 0.5f)));
                 if (!interactive) pu.enabled = false; else AccessFx.Hazard(go);
                 break;
@@ -451,8 +452,8 @@ public static class RuntimeLevelBuilder
                 float len = horiz ? b.w : b.h;
                 cr.thick = Mathf.Clamp(horiz ? b.h : b.w, 0.8f, 4f);
                 cr.stroke = Mathf.Max(0.6f, len - Crusher.HOUSING - Crusher.DEPTH);
-                cr.period = Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f;
-                cr.phase = b.distance >= 0f && b.distance < 30f ? b.distance : 0f;
+                cr.period = Beat.QPeriod(Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f);
+                cr.phase = Beat.QPhase(b.distance >= 0f && b.distance < 30f ? b.distance : 0f); cr.pattern = b.beat;
                 cr.Init(b.Pos - (Vector3)(cr.dir * (len * 0.5f - Crusher.HOUSING * 0.5f)));
                 if (!interactive) cr.enabled = false; else AccessFx.Hazard(go);
                 break;
@@ -465,6 +466,7 @@ public static class RuntimeLevelBuilder
                 sa.radius = Mathf.Max(0.8f, b.w / 2f);
                 sa.omega = Mathf.Abs(b.speed) > 0.2f ? b.speed : 1.6f;
                 sa.blades = b.distance >= 1f && b.distance <= 3.5f ? Mathf.RoundToInt(b.distance) : 2;
+                sa.omega = Beat.QOmega(sa.omega, sa.blades);
                 sa.Init();
                 if (!interactive) { sa.enabled = false; foreach (var k in go.GetComponentsInChildren<KillZone>()) k.enabled = false; } else AccessFx.Hazard(go);
                 break;
@@ -478,8 +480,8 @@ public static class RuntimeLevelBuilder
                 sr2.a = horiz ? c0 + Vector2.left * half : c0 + Vector2.down * half;
                 sr2.b = horiz ? c0 + Vector2.right * half : c0 + Vector2.up * half;
                 if (b.speed < 0f) { var t = sr2.a; sr2.a = sr2.b; sr2.b = t; }
-                sr2.period = Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f;
-                sr2.phase = b.distance >= 0f && b.distance < 30f ? b.distance : 0f;
+                sr2.period = Beat.QPeriod(Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f);
+                sr2.phase = Beat.QPhase(b.distance >= 0f && b.distance < 30f ? b.distance : 0f);
                 sr2.Init();
                 if (!interactive) { sr2.enabled = false; foreach (var k in go.GetComponentsInChildren<KillZone>()) k.enabled = false; } else AccessFx.Hazard(go);
                 break;

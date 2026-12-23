@@ -62,9 +62,13 @@ public static class Contraption
 // ───────────────────────────────── M10 BARRIER ─────────────────────────────────
 public class BarrierBoom : MonoBehaviour
 {
-    public float length = 4.5f, period = 2.6f, phase;
+    public float length = 4.5f, period = 2.4f, phase;
+    public string pattern = "";          // U68 beat pattern ("x...x.x."), empty = every `period`
     public int dir = 1;                  // +1: pivot on the left, flings to the right
-    const float SNAP = 0.2f, HOLD = 0.55f, LOWER = 0.8f, TELL = 0.4f, UP_DEG = 72f;
+    public static readonly List<BarrierBoom> All = new List<BarrierBoom>();
+    void OnEnable() { All.Add(this); }
+    void OnDisable() { All.Remove(this); }
+    const float SNAP = 0.2f, HOLD = 0.55f, LOWER = 0.8f, TELL = Beat.LEN, UP_DEG = 72f;   // U69: tells exactly one beat ahead
     Transform _boom; SpriteRenderer _lamp; Vector2 _pivot; float _floorY;
     readonly HashSet<RacerBody> _flung = new HashSet<RacerBody>();
     int _cycle = -1;
@@ -89,13 +93,12 @@ public class BarrierBoom : MonoBehaviour
     void FixedUpdate()
     {
         if (_boom == null) return;
-        float tt = Time.time + phase;
-        int cyc = Mathf.FloorToInt(tt / period); float c = tt - cyc * period;
+        Beat.Cycle(pattern, period, phase, Beat.T, out float c, out float until, out int cyc);
         if (cyc != _cycle) { _cycle = cyc; _flung.Clear(); }
         float a = Angle(c);
         _boom.localRotation = Quaternion.Euler(0, 0, a * dir);
-        bool tell = c > period - TELL;
-        _lamp.color = tell ? (Mathf.Repeat(c * 10f, 1f) < 0.5f ? new Color(1f, 0.25f, 0.2f) : Color.white) : (a > 1f ? new Color(1f, 0.85f, 0.3f) : new Color(0.5f, 0.5f, 0.5f));
+        bool tell = until < TELL && c > SNAP + HOLD;
+        _lamp.color = tell ? (Mathf.Repeat(until * 10f, 1f) < 0.5f ? new Color(1f, 0.25f, 0.2f) : Color.white) : (a > 1f ? new Color(1f, 0.85f, 0.3f) : new Color(0.5f, 0.5f, 0.5f));
         if (tell) _boom.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(c * 70f) * 1.2f * dir);   // rattles before it fires
         if (c >= SNAP + 0.04f) return;
         // snapping up: everyone on / over the swept sector gets flung (stronger near the free end)
@@ -263,12 +266,12 @@ public class Windmill : MonoBehaviour
 
     float AngleAt(float t) => t * omega * Mathf.Rad2Deg;
 
-    void Update() { if (_rotor != null) _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(Time.time)); }
+    void Update() { if (_rotor != null) _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(Beat.T)); }
 
     void FixedUpdate()
     {
         if (_rotor == null) return;
-        float a0 = AngleAt(Time.time), reach = thick * 0.5f + 0.45f;
+        float a0 = AngleAt(Beat.T), reach = thick * 0.5f + 0.45f;
         foreach (var r in RacerBody.All)
         {
             if (r == null) continue;
@@ -312,7 +315,7 @@ public class Windmill : MonoBehaviour
             float win = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp01((rad + w.thick * 0.5f) / Mathf.Max(dist, rad + 0.01f)));
             for (float t = 0f; t <= horizon; t += 0.05f)
             {
-                float a0 = w.AngleAt(Time.time + t);
+                float a0 = w.AngleAt(Beat.Ahead(t));
                 for (int i = 0; i < w.arms; i++)
                     if (Mathf.Abs(Mathf.DeltaAngle(a0 + 360f / w.arms * i, pa)) < win) return true;
             }
@@ -350,10 +353,11 @@ public class Pusher : MonoBehaviour
 {
     public Vector2 dir = Vector2.right;   // punch direction (unit axis)
     public float stroke = 3f, thick = 1f, period = 2.4f, phase;
+    public string pattern = "";          // U68 beat pattern, empty = every `period`
     public static readonly List<Pusher> All = new List<Pusher>();
     void OnEnable() { All.Add(this); }
     void OnDisable() { All.Remove(this); }
-    public const float HOUSING = 0.8f, TELL = 0.45f, OUT = 0.13f, HOLD = 0.45f, BACK = 0.5f;
+    public const float HOUSING = 0.8f, TELL = Beat.LEN, OUT = 0.13f, HOLD = 0.45f, BACK = 0.5f;
     Transform _head, _rod; SpriteRenderer _lamp; Vector2 _base;   // _base = the housing's face (rod root)
     readonly Dictionary<RacerBody, float> _cd = new Dictionary<RacerBody, float>();
 
@@ -373,13 +377,13 @@ public class Pusher : MonoBehaviour
     /// head extension 0..1 at absolute time t
     public float Ext(float t)
     {
-        float c = Mathf.Repeat(t + phase, period);
+        Beat.Cycle(pattern, period, phase, t, out float c, out _, out _);
         if (c < OUT) { float k = c / OUT; return 1f - (1f - k) * (1f - k); }
         if (c < OUT + HOLD) return 1f;
         if (c < OUT + HOLD + BACK) { float k = (c - OUT - HOLD) / BACK; return 1f - k * k * (3f - 2f * k); }
         return 0f;
     }
-    bool Telling(float t) => Mathf.Repeat(t + phase, period) > period - TELL;
+    bool Telling(float t) { Beat.Cycle(pattern, period, phase, t, out float c, out float until, out _); return until < TELL && c > OUT + HOLD; }
 
     /// world rectangle covered by rod + head at extension e (min/max corners)
     void Rect(float e, out Vector2 lo, out Vector2 hi)
@@ -392,7 +396,7 @@ public class Pusher : MonoBehaviour
     void Update()
     {
         if (_head == null) return;
-        float t = Time.time, e = Ext(t);
+        float t = Beat.T, e = Ext(t);
         bool tell = Telling(t);
         float jit = tell ? Mathf.Sin(t * 80f) * 0.04f : 0f;
         _head.localPosition = new Vector3(HOUSING * 0.5f + stroke * e + jit, 0, 0);
@@ -403,7 +407,7 @@ public class Pusher : MonoBehaviour
     void FixedUpdate()
     {
         if (_head == null) return;
-        float t = Time.time, e = Ext(t), e0 = Ext(t - Time.fixedDeltaTime);
+        float t = Beat.T, e = Ext(t), e0 = Ext(t - Time.fixedDeltaTime * Beat.K);
         if (e < 0.02f && e0 < 0.02f) return;
         bool punching = e > e0 + 0.001f;
         Rect(Mathf.Max(e, e0), out var lo, out var hi);
@@ -437,8 +441,8 @@ public class Pusher : MonoBehaviour
             if (p.x + rad < lo.x || p.x - rad > hi.x || p.y + rad < lo.y || p.y - rad > hi.y) continue;   // outside the full stroke
             for (float t = 0f; t <= horizon; t += 0.05f)
             {
-                float e = w.Ext(Time.time + t);
-                if (w.Telling(Time.time + t)) e = Mathf.Max(e, 0.15f);
+                float e = w.Ext(Beat.Ahead(t));
+                if (w.Telling(Beat.Ahead(t))) e = Mathf.Max(e, 0.15f);
                 if (e < 0.05f) continue;   // M16: a resting head hurts nobody (a floor piston's head sits right in the walking lane)
                 w.Rect(e, out lo, out hi);
                 if (!(p.x + rad < lo.x || p.x - rad > hi.x || p.y + rad < lo.y || p.y - rad > hi.y)) return true;

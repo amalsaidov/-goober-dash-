@@ -387,7 +387,11 @@ public class UIManager : MonoBehaviour
     int _qDone, _qKeep = -1; bool _qFinal;
     void OnEnable()  { LocalizationManager.OnLanguageChanged += RefreshQualified; }
     void OnDisable() { LocalizationManager.OnLanguageChanged -= RefreshQualified; }
-    void RefreshQualified() { if (_qKeep >= 0) { _qualLast = null; ShowQualified(_qDone, _qKeep, _qFinal); } }   // review-8 nit 2
+    void RefreshQualified()
+    {
+        if (_qKeep >= 0) { _qualLast = null; ShowQualified(_qDone, _qKeep, _qFinal); }   // review-8 nit 2
+        if (_lastPos > 0) _lastPos = -1;   // U29: the place chip re-renders too ("3rd / 16" ↔ "3 / 16")
+    }
     public void ShowQualified(int done, int keep, bool final)
     {
         var t = QualChip(); if (t == null) return;

@@ -331,6 +331,7 @@ public static class ZoneDressing
         var sr = Put(parent, "glow", pos, -4);
         if (sr == null) return;
         sr.color = c; sr.transform.localScale = Vector3.one * (size / 2f);   // glow sprite is 2 units wide
+        BeatClock.PulseGlow(sr);   // U69 downbeat pulse
     }
 
     /// One texture over the whole map: rock darkens with depth (dithered steps) and gets a dark rim

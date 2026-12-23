@@ -54,6 +54,7 @@ public class BlockData
     public float speed = 2f;      // moving platforms: oscillation speed
     public float distance = 3.2f; // moving platforms: travel distance
     public string colorHex = "";  // optional override "RRGGBB"; empty = default per type
+    public string beat = "";      // U68: beat pattern for barrier/pusher/crusher ("x...x.x.", 1 char = 1 beat); empty = speed/period
 
     public BlockType Type
     {

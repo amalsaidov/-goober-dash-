@@ -479,12 +479,31 @@ public class RaceManager : MonoBehaviour
         _wander[p] = w;
     }
 
+    /// U27: a click / tap that lands on a real button (WATCH / GHOST / HOME / PAUSE …) goes to that button and does NOT
+    /// skip the flyover; only taps on empty space (or any key) skip.
     static bool SkipPressed()
     {
         var kb = Keyboard.current; var ms = Mouse.current; var ts = Touchscreen.current;
-        return (kb != null && kb.anyKey.wasPressedThisFrame)
-            || (ms != null && ms.leftButton.wasPressedThisFrame)
-            || (ts != null && ts.primaryTouch.press.wasPressedThisFrame);
+        if (kb != null && kb.anyKey.wasPressedThisFrame) return true;
+        if (ms != null && ms.leftButton.wasPressedThisFrame && !OverButton(ms.position.ReadValue())) return true;
+        if (ts != null)
+            foreach (var tc in ts.touches)
+                if (tc.press.wasPressedThisFrame && !OverButton(tc.position.ReadValue())) return true;
+        return false;
+    }
+    static readonly List<UnityEngine.EventSystems.RaycastResult> _uiHits = new List<UnityEngine.EventSystems.RaycastResult>();
+    static bool OverButton(Vector2 screen)
+    {
+        var es = UnityEngine.EventSystems.EventSystem.current; if (es == null) return false;
+        var ped = new UnityEngine.EventSystems.PointerEventData(es) { position = screen };
+        _uiHits.Clear(); es.RaycastAll(ped, _uiHits);
+        foreach (var h in _uiHits)
+        {
+            if (h.gameObject == null) continue;
+            var sel = h.gameObject.GetComponentInParent<UnityEngine.UI.Selectable>();
+            if (sel != null && sel.interactable && sel.isActiveAndEnabled) return true;
+        }
+        return false;
     }
 
     /// Kris #3: a short camera pass finish → start before the first countdown, so you see where you're going.
