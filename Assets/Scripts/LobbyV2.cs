@@ -131,7 +131,7 @@ public partial class LobbyV2 : MonoBehaviour
 
     void Awake() { Instance = this; }
     void OnEnable() { LocalizationManager.OnLanguageChanged += Rebuild; _poll = 0f; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(true); }
-    void OnDisable() { CloseModes(); LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); }
+    void OnDisable() { CloseStub(); CloseModes(); LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); }
 
     /// D2: the live festival-street scene sits right above the static menu backdrop (below the scrim and every panel).
     /// ?scene=0 keeps the old static hero over the shrine picture.
@@ -144,7 +144,7 @@ public partial class LobbyV2 : MonoBehaviour
         sc.gameObject.SetActive(gameObject.activeInHierarchy);
     }
     void Start() { Build(); }
-    void Rebuild() { CloseModes(); if (_modes != null) Destroy(_modes.gameObject); _modes = null; if (_root != null) Destroy(_root.gameObject); _root = null; _lastW = -1f; Build(); }
+    void Rebuild() { var sk = _stubKey; CloseStub(); CloseModes(); if (_modes != null) Destroy(_modes.gameObject); _modes = null; if (_root != null) Destroy(_root.gameObject); _root = null; _lastW = -1f; Build(); if (sk != null) OpenStub(sk); }
 
     void LateUpdate()
     {
@@ -161,7 +161,7 @@ public partial class LobbyV2 : MonoBehaviour
         float w = _safe.rect.width;
         if (Mathf.Abs(w - _lastW) > 0.5f) { _lastW = w; Layout(); }
         if ((_poll -= Time.unscaledDeltaTime) <= 0f) { _poll = 0.5f; Refresh(); }
-        ModesAnim();
+        ModesAnim(); StubAnim();
         if (_toast != null)
         {
             float a = Time.unscaledTime - _toastT0;
@@ -245,11 +245,11 @@ public partial class LobbyV2 : MonoBehaviour
         Click(gear.GetComponent<Button>(), () => MainMenuManager.Instance?.OnSettings());
         Icon(gear.transform, "gear", 44, Txt); x -= 88 + 16;
         var mail = Panel(_right, "Mail", Btn, 12, true); Place(mail.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(x, 0), new Vector2(88, 88));
-        Click(mail.GetComponent<Button>(), OpenMail);
+        Click(mail.GetComponent<Button>(), () => OpenStub("mail"));   // D4
         Icon(mail.transform, "mail", 44, Txt); x -= 88 + 16;
         _mailBadge = Badge(mail.transform, out _mailBadgeT); ((RectTransform)_mailBadge.transform).anchoredPosition = new Vector2(8, 10);
         _gemChip = Chip("Gems", "gem", Gem, out _gems, () => Soon(L("Gem shop", "Магазин самоцветов")));
-        _coinChip = Chip("Coins", "UI/ic_coin", Color.white, out _coins, () => { LobbyHud.MarkShopSeen(); UIManager.Instance?.ShowCharSelect(); });
+        _coinChip = Chip("Coins", "UI/ic_coin", Color.white, out _coins, () => { LobbyHud.MarkShopSeen(); OpenStub("shop"); });   // D4: coins + → shop
     }
     RectTransform Chip(string n, string icon, Color ic, out Text num, Action plus)
     {
@@ -267,7 +267,7 @@ public partial class LobbyV2 : MonoBehaviour
         // event
         var e = Panel(_safe, "L2_Event", Pan, 20, true); e.gameObject.AddComponent<Mask>().showMaskGraphic = true;
         Place(e.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -164), new Vector2(600, 126));
-        Click(e.GetComponent<Button>(), () => Soon(L("Events", "События")));
+        Click(e.GetComponent<Button>(), () => OpenStub("events"));
         var art = Go("art", e.transform, typeof(RawImage)).GetComponent<RawImage>(); art.raycastTarget = false;
         art.texture = Resources.Load<Texture2D>("Backgrounds/sunset_town"); art.uvRect = new Rect(0.35f, 0.3f, 0.5f, 0.45f); Place(art.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), Vector2.zero, new Vector2(380, 190));
         var fd = Go("fade", e.transform, typeof(RawImage)).GetComponent<RawImage>(); fd.texture = Fade(); fd.color = Pan; fd.raycastTarget = false; Stretch(fd.rectTransform);
@@ -278,7 +278,7 @@ public partial class LobbyV2 : MonoBehaviour
         // pass
         var p = Panel(_safe, "L2_Pass", Pan, 20, true);
         Place(p.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -302), new Vector2(600, 126));
-        Click(p.GetComponent<Button>(), PassSeen);
+        Click(p.GetComponent<Button>(), () => OpenStub("pass"));
         _passBadge = Badge(p.transform, out _passBadgeT);
         var si = Icon(p.transform, "star", 22, Yel); Place(si.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(24, -30), new Vector2(22, 22));
         var pc = T(p.transform, L("PASS · SEASON 1", "ПРОПУСК · СЕЗОН 1"), 19, Yel, Bold); Place(pc.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(54, -30), new Vector2(360, 26));
@@ -359,12 +359,12 @@ public partial class LobbyV2 : MonoBehaviour
         _nav = (RectTransform)Go("L2_Nav", _safe).transform;
         _nav.anchorMin = Vector2.zero; _nav.anchorMax = new Vector2(1, 0); _nav.pivot = new Vector2(0.5f, 0); _nav.offsetMin = new Vector2(48, 36); _nav.offsetMax = new Vector2(-48, 160);
         var defs = new[] {
-            new NavDef { icon = "bag", en = "SHOP", ru = "МАГАЗИН", a = () => { LobbyHud.MarkShopSeen(); UIManager.Instance?.ShowCharSelect(); } },
+            new NavDef { icon = "bag", en = "SHOP", ru = "МАГАЗИН", a = () => { LobbyHud.MarkShopSeen(); OpenStub("shop"); } },
             new NavDef { icon = "user", en = "HEROES", ru = "ГЕРОИ", a = () => UIManager.Instance?.ShowCharSelect() },
-            new NavDef { icon = "list", en = "MISSIONS", ru = "ЗАДАНИЯ", a = () => Soon(L("Missions", "Задания")) },
-            new NavDef { icon = "star", en = "PASS", ru = "ПРОПУСК", a = PassSeen },
+            new NavDef { icon = "list", en = "MISSIONS", ru = "ЗАДАНИЯ", a = () => OpenStub("quests") },
+            new NavDef { icon = "star", en = "PASS", ru = "ПРОПУСК", a = () => OpenStub("pass") },
             new NavDef { icon = "friends", en = "FRIENDS", ru = "ДРУЗЬЯ", a = () => FriendsPanel.Show() },
-            new NavDef { icon = "shield", en = "CLAN", ru = "КЛАН", a = () => Soon(L("Clans", "Кланы")) },
+            new NavDef { icon = "shield", en = "CLAN", ru = "КЛАН", a = () => OpenStub("club") },
         };
         foreach (var d in defs)
         {

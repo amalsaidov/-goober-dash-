@@ -94,6 +94,8 @@ public partial class LobbyV2
     void FindMatch()
     {
         var lk = MLock(_modeSel);
+        if (lk != null && _modeSel == 2) { OpenStub("ranked"); return; }   // D4: locked modes lead to their preview screen
+        if (lk != null && _modeSel == 5) { OpenStub("events"); return; }
         if (lk != null) { Toast(MName(_modeSel) + " · " + (_modeSel == 2 && CoinHud.Level < RankedLevel ? L("from level " + RankedLevel, "с " + RankedLevel + " уровня") : L("coming soon", "скоро"))); return; }
         CloseModes();
         MainMenuManager.Instance?.OnPlay();
@@ -225,7 +227,7 @@ public partial class LobbyV2
     void SelectMode(int k, bool tap)
     {
         if (_modes == null) return;
-        if (tap && k == _modeSel && MLock(k) == null) { FindMatch(); return; }   // second tap on the open card = go
+        if (tap && k == _modeSel && (MLock(k) == null || k == 2 || k == 5)) { FindMatch(); return; }   // second tap on the open card = go
         _modeSel = k;
         float y = 0f;
         for (int i = 0; i < _rows.Count; i++)

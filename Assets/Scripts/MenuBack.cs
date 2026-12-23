@@ -101,7 +101,7 @@ public class MenuBack : MonoBehaviour
         if (Busy) return false;
         if ((Live || Paused) && !SettingsOpen) return false;   // race: Esc = pause (PauseManager)
         var b = TopBack();
-        if (b == null) { if (LobbyV2.ModesOpen) { Sfx.Play("click"); LobbyV2.Instance.CloseModes(); return true; } return false; }   // D3
+        if (b == null) { if (LobbyV2.StubOpen) { Sfx.Play("click"); LobbyV2.Instance.CloseStub(); return true; } if (LobbyV2.ModesOpen) { Sfx.Play("click"); LobbyV2.Instance.CloseModes(); return true; } return false; }   // D3
         b.onClick.Invoke();
         return true;
     }
@@ -110,7 +110,7 @@ public class MenuBack : MonoBehaviour
     {
         var ui = UIManager.Instance;
         if (ui == null || ui.mainMenuPanel == null || !ui.mainMenuPanel.activeInHierarchy) return;
-        if (Busy || Live || Paused || TypingInField() || TopBack() != null) return;
+        if (Busy || Live || Paused || TypingInField() || TopBack() != null || LobbyV2.StubOpen) return;
         var ob = GameObject.Find("OnboardingPanel"); if (ob != null && ob.activeInHierarchy) return;
         Sfx.Play("click");
         if (LobbyV2.Instance != null && LobbyV2.Instance.isActiveAndEnabled) LobbyV2.Instance.PlayPressed();   // D3: Enter = PLAY → modes, again = FIND MATCH
@@ -120,7 +120,7 @@ public class MenuBack : MonoBehaviour
     bool BrowserBackUseful()
     {
         if (Live || Paused || ProfilePanel.IsOpen || ResultsPanel.IsOpen) return true;
-        return TopBack() != null || LobbyV2.ModesOpen;
+        return TopBack() != null || LobbyV2.ModesOpen || LobbyV2.StubOpen;
     }
 
     /// Called from SakuraBack.jslib when the extra history entry is popped (phone Back / browser Back).

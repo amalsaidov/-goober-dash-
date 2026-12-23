@@ -1,0 +1,146 @@
+heroes|20|130|200|80|tab|1|c|28|0|tab|Все|All
+heroes|232|130|200|80|tab|0|c|28|0|tab|Мои|Mine
+heroes|444|130|200|80|tab|0|c|28|0|tab|Скорость|Speed
+heroes|656|130|200|80|tab|0|c|28|0|tab|Сила|Power
+heroes|868|130|200|80|tab|0|c|28|0|tab|Ловкость|Agility
+heroes|1080|130|200|80|tab|0|c|28|0|tab|Хитрость|Trickery
+heroes|20|230|300|390|btn|1|c|30|0|hero0|REN\n\n\n\nвыбран|REN\n\n\n\nselected
+heroes|340|230|300|390|btn|0|c|30|0|hero1|ХАНА\n\n\n\nоткрыт|HANA\n\n\n\nunlocked
+heroes|660|230|300|390|btn|0|c|30|0|hero2|ГОРО\n\n\n\nоткрыт|GORO\n\n\n\nunlocked
+heroes|980|230|300|390|btn|0|c|30|0|hero3|ЮКИ\n\n\n\nоткрыт|YUKI\n\n\n\nunlocked
+heroes|20|640|300|390|btn|0|c|30|0|hero4|КЭНДЗИ\n\n\n\nоткрыт|KENJI\n\n\n\nunlocked
+heroes|340|640|300|390|btn|0|c|30|0|lock|МИКА\n\n\n\nскоро|MIKA\n\n\n\nsoon
+heroes|660|640|300|390|btn|0|c|30|0|lock|ТЭЦУ\n\n\n\nскоро|TETSU\n\n\n\nsoon
+heroes|980|640|300|390|btn|0|c|30|0|lock|СОРА\n\n\n\nскоро|SORA\n\n\n\nsoon
+heroes|1310|230|590|560|img|0|c|32|0|heroes|Превью: Хана\n(idle, не зеркалить)|Preview: selected hero\n(idle)
+heroes|1310|820|285|130|btn|0|c|32|0|heroes|Подробнее|Details
+heroes|1615|820|285|130|primary|0|c|36|0|heroes|ВЫБРАТЬ|SELECT
+shop|20|130|290|118|tab|1|c|30|0|tab|Рекомендуем|Featured
+shop|20|262|290|118|tab|0|c|30|0|heroes|Скины|Skins
+shop|20|394|290|118|tab|0|c|30|0|heroes|Герои|Heroes
+shop|20|526|290|118|tab|0|c|30|0|tab|Эффекты|Effects
+shop|20|658|290|118|tab|0|c|30|0|tab|Наборы|Bundles
+shop|20|790|290|118|tab|0|c|30|0|tab|Валюта|Currency
+shop|20|922|290|118|tab|0|c|30|0|tab|Бесплатно|Free
+shop|340|130|760|560|img|0|c|36|0||ГЛАВНОЕ ПРЕДЛОЖЕНИЕ\nНабор «Сакура» −40%\n299 сам. · ост. 2 д|FEATURED OFFER\n“Sakura” bundle −40%\n299 gems · 2 d left
+shop|1120|130|380|270|btn|0|c|30|0||Скин «Ночная Хана»\n150 сам.|“Night Hana” skin\n150 gems
+shop|1520|130|380|270|btn|0|c|30|0||След рывка\n900 мон.|Dash trail\n900 coins
+shop|1120|420|380|270|btn|0|c|30|0||Эмоция\n300 мон.|Emote\n300 coins
+shop|1520|420|380|270|btn|0|c|30|0||Рамка\n80 сам.|Frame\n80 gems
+shop|1120|710|780|50|text|0|c|28|0||Обновится через 5 ч|Refreshes in 5 h
+shop|340|720|760|330|btn|0|c|36|1||БЕСПЛАТНЫЙ ПОДАРОК ДНЯ\n[ Забрать ]|FREE DAILY GIFT\n[ Claim ]
+shop|1120|780|780|120|btn|0|c|30|0||Реклама → +20 монет (3/3)|Watch ad → +20 coins (3/3)
+shop|1120|920|780|130|btn|0|c|30|0||Первая покупка: x2 самоцветов|First purchase: x2 gems
+pass|20|130|900|190|panel|0|c|34|0||Уровень 7 ·  340/500 очков\nконец сезона через 24 дн|Level 7 · 340/500 points\nseason ends in 24 d
+pass|1440|130|460|190|btn|0|c|34|0||КУПИТЬ ПРЕМИУМ\n499 сам.|BUY PREMIUM\n499 gems
+pass|20|350|180|270|row|0|c|30|0||БЕСПЛ.|FREE
+pass|20|650|180|270|row|0|c|30|0||ПРЕМИУМ|PREMIUM
+pass|220|350|260|270|btn|0|c|30|0||Ур.5\n100 мон.|Lv 5\n100 coins
+pass|220|650|260|270|btn|0|c|28|0||Ур.5\n30 сам.\n(замок)|Lv 5\n30 gems\n(locked)
+pass|500|350|260|270|btn|0|c|30|0||Ур.6\nЭмоция|Lv 6\nEmote
+pass|500|650|260|270|btn|0|c|28|0||Ур.6\nСлед\n(замок)|Lv 6\nTrail\n(locked)
+pass|780|350|260|270|btn|1|c|30|0||Ур.7\nСундук\n[ЗАБРАТЬ]|Lv 7\nChest\n[CLAIM]
+pass|780|650|260|270|btn|0|c|28|0||Ур.7\nСкин\n(замок)|Lv 7\nSkin\n(locked)
+pass|1060|350|260|270|btn|0|c|30|0||Ур.8\n200 мон.|Lv 8\n200 coins
+pass|1060|650|260|270|btn|0|c|28|0||Ур.8\nЭмоция\n(замок)|Lv 8\nEmote\n(locked)
+pass|1340|350|260|270|btn|0|c|30|0||Ур.9\nРамка|Lv 9\nFrame
+pass|1340|650|260|270|btn|0|c|28|0||Ур.9\n50 сам.\n(замок)|Lv 9\n50 gems\n(locked)
+pass|1620|350|260|270|btn|0|c|30|0||Ур.10\nГерой Мика|Lv 10\nHero Mika
+pass|1620|650|260|270|btn|0|c|28|0||Ур.10\nСкин+\n(замок)|Lv 10\nSkin+\n(locked)
+pass|20|960|420|100|btn|0|c|32|0|go:quests|Задания пропуска →|Pass missions →
+pass|460|970|900|80|text|0|c|30|0||← листай уровни →|← swipe levels →
+pass|1440|950|460|120|primary|0|c|38|0||ЗАБРАТЬ ВСЁ|CLAIM ALL
+quests|20|130|290|80|tab|1|c|30|0|tab|Ежедневные|Daily
+quests|324|130|290|80|tab|0|c|30|0|tab|Недельные|Weekly
+quests|628|130|290|80|tab|0|c|30|0|tab|Сезон|Season
+quests|1300|130|600|80|text|0|c|30|0||Обновятся через 6 ч|Refresh in 6 h
+quests|20|230|1880|150|panel|0|c|34|0||Недельные очки 45 / 100  ·  сундуки на 30  / 60 / 100|Weekly points 45 / 100  ·  chests at 30  / 60 / 100
+quests|20|400|1100|140|row|0|l|30|0||Пройди 2 раунда в Выбывании  2/2|Clear 2 rounds in Elimination  2/2
+quests|1140|400|300|140|row|0|c|30|0||+20 оч.|+20 pts
+quests|1460|400|200|140|btn|0|c|28|0||Заменить|Swap
+quests|1680|400|220|140|primary|0|c|30|0||ЗАБРАТЬ|CLAIM
+quests|20|560|1100|140|row|0|l|30|0||Сделай 20 рывков  14/20|Dash 20 times  14/20
+quests|1140|560|300|140|row|0|c|30|0||+15 оч.|+15 pts
+quests|1460|560|200|140|btn|0|c|28|0||Заменить|Swap
+quests|1680|560|220|140|btn|0|c|30|0||—|—
+quests|20|720|1100|140|row|0|l|30|0||Найди секрет в хабе  0/1|Find a secret in the hub  0/1
+quests|1140|720|300|140|row|0|c|30|0||+10 оч.|+10 pts
+quests|1460|720|200|140|btn|0|c|28|0||Заменить|Swap
+quests|1680|720|220|140|btn|0|c|30|0||—|—
+quests|20|880|1100|140|row|0|l|30|0||Сыграй с другом  0/1|Play with a friend  0/1
+quests|1140|880|300|140|row|0|c|30|0||+25 оч.|+25 pts
+quests|1460|880|200|140|btn|0|c|28|0||Заменить|Swap
+quests|1680|880|220|140|btn|0|c|30|0||—|—
+events|20|130|440|180|tab|1|c|30|0|tab|Царь горы\nост. 1 д|King of the hill\n1 d left
+events|20|330|440|180|tab|0|c|30|0|tab|Выходные: x2 монет|Weekend: x2 coins
+events|20|530|440|180|tab|0|c|30|0|tab|Турнир клубов\nс пятницы|Clan cup\nfrom Friday
+events|20|730|440|180|tab|0|c|30|0|tab|Новогодний забег\nскоро|New Year run\nsoon
+events|500|130|1400|360|img|0|c|40|0||БАННЕР события|EVENT BANNER
+events|500|510|880|280|panel|0|c|30|0||Правила: удержись на вершине 30 с. 3 раунда, в каждом выбывает треть.|Rules: hold the top for 30 s. 3 rounds, a third drops out each round.
+events|1400|510|500|120|btn|0|c|32|0||Подробные правила|Full rules
+events|500|810|880|120|row|0|c|28|0||Награды: 3 / 6 / 10 побед — сундук / скин / рамка|Rewards: 3 / 6 / 10 wins — chest / skin / frame
+events|1400|820|500|230|primary|0|c|40|0|mode5|ИГРАТЬ В СОБЫТИИ|PLAY EVENT
+ranked|20|130|560|540|img|0|c|40|0||ЭМБЛЕМА ЛИГИ\nСеребро II|LEAGUE EMBLEM\nSilver II
+ranked|20|690|560|130|row|0|c|32|0||1 240 очков\nдо Золота: 260|1 240 points\n260 to Gold
+ranked|20|840|560|110|row|0|c|28|0||Защита от понижения: 2 матча|Demotion shield: 2 matches
+ranked|620|130|700|136|tab|0|c|32|0|tab|Легенда · топ-100|Legend · top 100
+ranked|620|282|700|136|tab|0|c|32|0|tab|Сакура|Sakura
+ranked|620|434|700|136|tab|0|c|32|0|tab|Платина|Platinum
+ranked|620|586|700|136|tab|0|c|32|0|tab|Золото|Gold
+ranked|620|738|700|136|tab|1|c|32|0|tab|Серебро  ← ты|Silver  ← you
+ranked|620|890|700|136|tab|0|c|32|0|tab|Бронза|Bronze
+ranked|1360|130|540|300|panel|0|c|30|0||Сезон 1 · ост. 24 дн\nНаграда за итог: рамка лиги + самоцветы|Season 1 · 24 d left\nEnd reward: league frame + gems
+ranked|1360|450|540|110|btn|0|c|32|0||Таблица лидеров →|Leaderboard →
+ranked|1360|580|540|110|btn|0|c|32|0||История рейтинга|Rating history
+ranked|1360|710|540|110|btn|0|c|32|0||Как считаются очки|How points work
+ranked|1360|880|540|180|primary|0|c|40|0|mode2|ИГРАТЬ РЕЙТИНГ|PLAY RANKED
+friends|20|130|280|80|tab|1|c|30|0|tab|Друзья 5|Friends 5
+friends|313|130|280|80|tab|0|c|30|0|tab|Заявки 2|Requests 2
+friends|606|130|280|80|tab|0|c|30|0|tab|Недавние|Recent
+friends|899|130|280|80|tab|0|c|30|0|tab|Найти|Find
+friends|20|230|760|90|input|0|l|30|0||Ник или ID…|Nickname or ID…
+friends|800|230|380|90|btn|0|c|28|0||Добавить по коду|Add by code
+friends|20|335|1160|90|btn|0|c|30|0|friends|Позвать из Telegram (ссылка-приглашение)|Invite from Telegram (invite link)
+friends|20|445|800|130|row|0|l|30|0||Аня · ур.18 · в лобби •|Anya · lv 18 · in lobby •
+friends|840|445|340|130|btn|0|c|30|0||ПРИГЛАСИТЬ|INVITE
+friends|20|595|800|130|row|0|l|30|0||Тимур · ур.9 · в матче|Timur · lv 9 · in a match
+friends|840|595|340|130|btn|0|c|30|0||Наблюдать|Spectate
+friends|20|745|800|130|row|0|l|30|0||Лиза · ур.22 · в лобби •|Liza · lv 22 · in lobby •
+friends|840|745|340|130|btn|0|c|30|0||ПРИГЛАСИТЬ|INVITE
+friends|20|895|800|130|row|0|l|30|0||Олег · ур.5 · не в сети|Oleg · lv 5 · offline
+friends|840|895|340|130|btn|0|c|30|0||—|—
+friends|1220|130|680|80|text|0|c|36|0||Твоя пати  2 / 4|Your party  2 / 4
+friends|1240|220|640|120|row|0|c|30|0||{nick} (лидер)  готов|{nick} (leader)  ready
+friends|1240|360|640|120|row|0|c|30|0||Аня  готова|Anya  ready
+friends|1240|500|640|120|btn|0|c|30|0||+ свободно|+ free slot
+friends|1240|640|640|120|btn|0|c|30|0||+ свободно|+ free slot
+friends|1240|790|640|80|row|0|c|28|0||Код пати: 7Q4K · копировать|Party code: 7Q4K · copy
+friends|1240|900|300|150|btn|0|c|30|0||Покинуть|Leave
+friends|1560|890|340|170|primary|0|c|34|0|mode3|ИГРАТЬ ВМЕСТЕ|PLAY TOGETHER
+club|20|130|900|220|panel|0|c|34|0||Герб · «Сакура-Бег» · 24/30\nРейтинг клуба 18 400|Crest · “Sakura Run” · 24/30\nClan rating 18 400
+club|20|370|290|80|tab|1|c|30|0|tab|Участники|Members
+club|325|370|290|80|tab|0|c|30|0|tab|Задания|Missions
+club|630|370|290|80|tab|0|c|30|0|tab|Лига|League
+club|20|470|900|100|row|0|l|30|0||Аня · глава · 3 400|Anya · leader · 3 400
+club|20|582|900|100|row|0|l|30|0||{nick} (ты) · 1 240|{nick} (you) · 1 240
+club|20|694|900|100|row|0|l|30|0||Тимур · старейшина · 2 100|Timur · elder · 2 100
+club|20|806|900|100|row|0|l|30|0||Лиза · 1 800|Liza · 1 800
+club|20|940|440|120|btn|0|c|32|0||Пригласить в клуб|Invite to clan
+club|480|940|440|120|btn|0|c|32|0||Настройки / выйти|Settings / leave
+club|960|130|940|800|panel|0|c|30|0||Чат клуба\n\nАня: кто в забег?\nТимур: я|Clan chat\n\nAnya: who’s racing?\nTimur: me
+club|960|950|720|110|input|0|l|30|0||Сообщение…|Message…
+club|1700|950|200|110|btn|0|c|32|0||Отпр.|Send
+mail|20|130|220|80|tab|1|c|30|0|tab|Все|All
+mail|252|130|220|80|tab|0|c|30|0|tab|Награды|Rewards
+mail|484|130|220|80|tab|0|c|30|0|tab|Система|System
+mail|20|230|700|120|tab|1|l|28|0|tab|• Награда за сезон · 2 дн|• Season reward · 2 d
+mail|20|365|700|120|tab|0|l|28|0|tab|• Компенсация · 1 дн|• Compensation · 1 d
+mail|20|500|700|120|tab|0|l|28|0|tab|Обновление 0.9.3|Update 0.9.3
+mail|20|635|700|120|tab|0|l|28|0|tab|Аня зовёт в клуб|Anya invites you to a clan
+mail|20|770|700|120|tab|0|l|28|0|tab|Добро пожаловать!|Welcome!
+mail|20|905|700|120|tab|0|l|28|0|tab|Итоги недели|Week summary
+mail|740|130|1160|800|panel|0|c|32|0||Награда за сезон\n\nСпасибо за сезон 1! Твоя лучшая лига — Серебро.|Season reward\n\nThanks for season 1! Your best league — Silver.
+mail|760|560|1120|200|row|0|c|30|0||Вложения: 100 мон. · Сундук · Рамка «Серебро»|Attached: 100 coins · Chest · “Silver” frame
+mail|740|950|360|110|btn|0|c|28|0||Удалить прочит.|Delete read
+mail|1120|950|340|110|btn|0|c|30|0||ЗАБРАТЬ ВСЁ|CLAIM ALL
+mail|1480|940|420|130|primary|0|c|38|0||ЗАБРАТЬ|CLAIM

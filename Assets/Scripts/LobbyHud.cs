@@ -206,6 +206,10 @@ public class LobbyHud : MonoBehaviour
             case "friends": FriendsPanel.Show(); break;
             case "maps": MapSelectPanel.Show(); break;
             case "modes": LobbyV2.Instance?.OpenModes(1); break;                       // D3 review shot
+            case "shop": case "quests": case "pass": case "club": case "mail": case "events": case "ranked":   // D4 stub screens
+                LobbyV2.Instance?.OpenStub(sc); break;
+            case "stub_heroes": LobbyV2.Instance?.OpenStub("heroes"); break;
+            case "stub_friends": LobbyV2.Instance?.OpenStub("friends"); break;
             case "records": case "profile": ProfilePanel.Show(); break;
             case "history": ProfilePanel.Show(1); break;
             case "results": ui?.HideMainMenu(); ResultsPanel.ShowDemo(); break;
