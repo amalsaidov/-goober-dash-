@@ -27,6 +27,8 @@ public class AccessFx : MonoBehaviour
     static AccessFx _i;
     static Volume _vol; static ChannelMixer _mix;
     static Matrix4x4 _m = Matrix4x4.identity;
+    /// Current colour-correction matrix (identity when Off) — the settings preview grades its still frame with it.
+    public static Matrix4x4 Matrix => _m;
     static readonly List<GameObject> _haz = new List<GameObject>();
     static Material _sil;
     float _camT;

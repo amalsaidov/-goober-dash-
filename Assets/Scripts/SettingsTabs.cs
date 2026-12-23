@@ -8,6 +8,7 @@ public class SettingsTabs : MonoBehaviour
     public Text[] tabLbls;
     public GameObject[] pages;
     int _cur;
+    public int Current => _cur;
 
     static readonly Color SEL   = new Color(233/255f, 30/255f, 99/255f, 1f);
     static readonly Color UNSEL = new Color(1f, 1f, 1f, 0f);

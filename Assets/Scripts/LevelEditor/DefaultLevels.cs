@@ -250,7 +250,7 @@ public static class DefaultLevels
     }
 
     public struct ParkourMap { public LevelData level; public MapGen.Diff diff; }
-    /// M16b (Kris 05:15): for now ONE map — every round runs on the round-1 map and the menus list only it.
+    /// M16b: the menus list only the round-1 map. M16c (Kris 09:53): rounds still rotate — R2/R3 use their own maps (RaceManager.MatchMap).
     /// The other hand maps stay in Parkour() (files kept; review aids ?map=… / ?allmaps=1 still reach them).
     public static bool OneMap => !(Application.absoluteURL ?? "").Contains("allmaps=1");
     public static List<ParkourMap> Visible()

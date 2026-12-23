@@ -534,7 +534,7 @@ public class RaceManager : MonoBehaviour
         players.RemoveAll(p => p == null);
         // M6: every round of a match has its own map (R1 = the player's pick, R2 = vertical pool, R3 = a race map not yet
         // raced in this match, final = arena). MatchMap() picks once per round from the pool, no repeats within a match.
-        if (round >= 2 && !IsFinal && !_arenaOn && !BotSim.Active && LevelSession.LevelToPlay == null && !(DefaultLevels.OneMap && !R2Test))
+        if (round >= 2 && !IsFinal && !_arenaOn && !BotSim.Active && LevelSession.LevelToPlay == null)
         {
             var want = MatchMap(round);
             if (want != null && !ReferenceEquals(want, CustomMapRace.Current))
@@ -973,6 +973,8 @@ public class RaceManager : MonoBehaviour
 
     /// M16: the wide round-1 map (32 → 16), built for the full pack — not reused for the smaller rounds.
     public const string R1MapName = "Hanami Festival";
+    /// M16c (Kris 09:53): every round on its OWN map — R1 Hanami, R2 Lantern Tower, R3 Oni Castle, then the super round.
+    public const string R3MapName = "Oni Castle";
 
     static string MapKey(LevelData l) => l == null ? "classic" : l.name;
 
@@ -986,6 +988,7 @@ public class RaceManager : MonoBehaviour
         LevelData pick = null;
         if (fresh.Count > 0)
             pick = r == 2 && ReferenceEquals(fresh[0], Round2Level()) ? fresh[0]   // the vertical map heads the R2 pool
+                 : r == 3 && fresh.Exists(l => l.name == R3MapName) ? fresh.Find(l => l.name == R3MapName)   // M16c: R3 = Oni Castle (start zone, 3 tiers)
                  : fresh[Random.Range(0, fresh.Count)];
         else if (pool.Count > 0) pick = pool[Random.Range(0, pool.Count)];
         _matchMaps[r] = pick; if (pick != null) _matchUsed.Add(pick);
@@ -1000,7 +1003,7 @@ public class RaceManager : MonoBehaviour
     string NextMapName()
     {
         LevelData l = null;
-        if (round >= 2 && !_arenaOn && LevelSession.LevelToPlay == null && !(DefaultLevels.OneMap && !R2Test)) l = MatchMap(round);
+        if (round >= 2 && !_arenaOn && LevelSession.LevelToPlay == null) l = MatchMap(round);
         if (l == null) l = CustomMapRace.Current ?? LevelSession.LevelToPlay;
         return l != null ? l.name : "";
     }

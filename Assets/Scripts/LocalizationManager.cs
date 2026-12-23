@@ -325,6 +325,6 @@ public class LocalizationManager : MonoBehaviour
         { "prev.live", new[] { "LIVE", "ВЖИВУЮ" }},
         { "prev.chip", new[] { "QUALIFIED", "ПРОХОДИШЬ" }},
         { "prev.you", new[] { "YOU", "ТЫ" }},
-        { "prev.hint", new[] { "Visual options show up here at once", "Визуальные настройки видны здесь сразу" }},
+        { "prev.hint", new[] { "How a race looks with these picture settings", "Так будет выглядеть гонка с этими настройками" }},
     };
 }
