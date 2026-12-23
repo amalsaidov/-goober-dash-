@@ -62,7 +62,7 @@ public class GameSettings : MonoBehaviour
             t.enabled = playerTrails;
 
         var dbg = Object.FindFirstObjectByType<DebugOverlay>();
-        if (dbg != null) dbg.SetEnabledBySettings(debugOverlay);
+        if (dbg != null) dbg.SetEnabledBySettings(debugOverlay && UrlFlagGate.Allowed("debug=1"));   // U41: testers only
 
         WorldThemeManager.Instance?.Apply(worldTheme);
 

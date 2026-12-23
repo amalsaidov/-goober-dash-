@@ -24,7 +24,10 @@ public class SettingsTabs : MonoBehaviour
         }
         var reset = transform.Find("ST_Reset");
         if (reset) reset.GetComponent<Button>().onClick.AddListener(ResetDefaults);
-        Select(0);
+        int start = 0;
+        var u = Application.absoluteURL ?? ""; int ti = u.IndexOf("sttab=");   // review deep link ?screen=settings&sttab=N
+        if (ti >= 0 && ti + 6 < u.Length && char.IsDigit(u[ti + 6])) start = Mathf.Clamp(u[ti + 6] - '0', 0, pages.Length - 1);
+        Select(start);
     }
 
     void OnEnable() { if (pages != null && pages.Length > 0) Select(_cur); }

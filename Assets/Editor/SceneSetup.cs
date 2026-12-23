@@ -1614,94 +1614,130 @@ public class SceneSetup : Editor
         rsL.color = K_CREAM; rsL.raycastTarget = false;
         reset.AddComponent<ButtonHover>();
 
-        // ── Left sidebar (category tabs) ──
-        string[] tabNames = { "GAMEPLAY", "CONTROLS", "GRAPHICS", "PLAYER" };
-        string[] tabIcons = { "UI/ic_play", "UI/ic_jump", "UI/ic_maps", "UI/ic_heroes" };
+        // ── Left sidebar (category tabs) — U41: Игра / Управление / Графика / Звук / Доступность / Профиль ──
+        string[] tabKeys  = { "st.tab.game", "st.tab.controls", "st.tab.graphics", "st.tab.sound", "st.tab.access", "st.tab.profile" };
+        string[] tabIcons = { "UI/ic_play", "UI/ic_jump", "UI/ic_maps", "UI/ic_sound", "UI/ic_access", "UI/ic_heroes" };
         var side = new GameObject("ST_Side", typeof(RectTransform), typeof(Image));
         side.transform.SetParent(panel.transform, false);
         var sdRt = side.GetComponent<RectTransform>(); sdRt.anchorMin = new Vector2(0,0); sdRt.anchorMax = new Vector2(0,1);
-        sdRt.pivot = new Vector2(0,1); sdRt.offsetMin = new Vector2(40,40); sdRt.offsetMax = new Vector2(420,-140);
+        sdRt.pivot = new Vector2(0,1); sdRt.offsetMin = new Vector2(40,40); sdRt.offsetMax = new Vector2(380,-140);
         UIKitRoundImg(side.GetComponent<Image>(), new Color(K_GLASS.r,K_GLASS.g,K_GLASS.b,0.85f));
 
-        // ── Content area ──
+        // ── Content area (its right edge is moved at runtime by SettingsPreview to make room for the live preview) ──
         var content = KitPanel(panel.transform, "ST_Content", new Vector2(0,0), Vector2.zero, Vector2.zero, 0.85f);
         var ctRt = content.GetComponent<RectTransform>(); ctRt.anchorMin = new Vector2(0,0); ctRt.anchorMax = new Vector2(1,1);
-        ctRt.pivot = new Vector2(0.5f,0.5f); ctRt.offsetMin = new Vector2(450,40); ctRt.offsetMax = new Vector2(-40,-140);
+        ctRt.pivot = new Vector2(0.5f,0.5f); ctRt.offsetMin = new Vector2(404,40); ctRt.offsetMax = new Vector2(-40,-140);
 
         var tabs = panel.AddComponent<SettingsTabs>();
-        tabs.tabBgs = new Image[tabNames.Length]; tabs.tabLbls = new Text[tabNames.Length]; tabs.pages = new GameObject[tabNames.Length];
-        for (int i = 0; i < tabNames.Length; i++)
+        tabs.tabBgs = new Image[tabKeys.Length]; tabs.tabLbls = new Text[tabKeys.Length]; tabs.pages = new GameObject[tabKeys.Length];
+        for (int i = 0; i < tabKeys.Length; i++)
         {
-            var tab = new GameObject("ST_Tab_" + tabNames[i], typeof(RectTransform), typeof(Image), typeof(Button));
+            var tab = new GameObject("ST_Tab_" + i, typeof(RectTransform), typeof(Image), typeof(Button));
             tab.transform.SetParent(side.transform, false);
             var tRt = tab.GetComponent<RectTransform>(); tRt.anchorMin = new Vector2(0,1); tRt.anchorMax = new Vector2(1,1);
-            tRt.pivot = new Vector2(0.5f,1); tRt.offsetMin = new Vector2(14, -24 - (i+1)*104 + 8); tRt.offsetMax = new Vector2(-14, -24 - i*104);
+            tRt.pivot = new Vector2(0.5f,1); tRt.offsetMin = new Vector2(12, -20 - (i+1)*100 + 8); tRt.offsetMax = new Vector2(-12, -20 - i*100);
             var tImg = UIKitRoundImg(tab.GetComponent<Image>(), K_PINK);
             var ic = new GameObject("ic", typeof(RectTransform), typeof(RawImage)); ic.transform.SetParent(tab.transform,false);
             var icRt = ic.GetComponent<RectTransform>(); icRt.anchorMin = icRt.anchorMax = new Vector2(0,0.5f); icRt.pivot = new Vector2(0,0.5f);
-            icRt.anchoredPosition = new Vector2(22,0); icRt.sizeDelta = new Vector2(44,44);
+            icRt.anchoredPosition = new Vector2(20,0); icRt.sizeDelta = new Vector2(42,42);
             var icR = ic.GetComponent<RawImage>(); icR.texture = Resources.Load<Texture2D>(tabIcons[i]); icR.raycastTarget = false;
-            var tl = T(tab.transform, "ST_Tab_" + tabNames[i] + "_Lbl", tabNames[i], new Vector2(0,0.5f), new Vector2(84,0), new Vector2(260,60), 30, TextAnchor.MiddleLeft);
+            var tl = T(tab.transform, "ST_TabL_" + i, LocalizationManager.Default(tabKeys[i]), new Vector2(0,0.5f), new Vector2(76,0), new Vector2(236,60), 28, TextAnchor.MiddleLeft);
             tl.raycastTarget = false; tl.fontStyle = FontStyle.Normal;
-            tab.GetComponent<RectTransform>().pivot = new Vector2(0.5f,1);
+            tl.resizeTextForBestFit = true; tl.resizeTextMinSize = 16; tl.resizeTextMaxSize = 28; tl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            Loc(tl, tabKeys[i]);
             tabs.tabBgs[i] = tImg; tabs.tabLbls[i] = tl;
 
-            var page = new GameObject("ST_Page_" + tabNames[i], typeof(RectTransform));
+            var page = new GameObject("ST_Page_" + i, typeof(RectTransform));
             page.transform.SetParent(content.transform, false);
             var pRt = page.GetComponent<RectTransform>(); pRt.anchorMin = Vector2.zero; pRt.anchorMax = Vector2.one;
-            pRt.offsetMin = new Vector2(36, 20); pRt.offsetMax = new Vector2(-36, -20);
+            pRt.offsetMin = new Vector2(32, 20); pRt.offsetMax = new Vector2(-32, -20);
             tabs.pages[i] = page;
         }
 
+        string[] onOff = { "opt.on", "opt.off" };
+        string[] hml   = { "opt.high", "opt.mid", "opt.low", "opt.off" };
         // ── Pages ──
         float y;
-        // GAMEPLAY
+        // 0 · GAME
         var pg = tabs.pages[0].transform; y = 0;
-        KitSection(pg, "RACE", ref y);
-        KitRow(pg, "Round Time",       new[]{"45 s","60 s","75 s"}, SettingButton.SettingId.RoundTime,    ref y);
-        // E1: rounds now halve the field (16→8→4→1), so the old "Bots Out / Round" row is gone
-        KitSection(pg, "FEEL", ref y);
-        KitRow(pg, "Camera Shake",     new[]{"ON","OFF"},           SettingButton.SettingId.CameraShake,  ref y);
-        KitRow(pg, "Player Trails",    new[]{"ON","OFF"},           SettingButton.SettingId.PlayerTrails, ref y);
-        KitSection(pg, "AUDIO", ref y);
-        KitRow(pg, "Sound",            new[]{"HIGH","MID","LOW","OFF"}, SettingButton.SettingId.Sound,        ref y);
-        KitRow(pg, "Music",            new[]{"HIGH","MID","LOW","OFF"}, SettingButton.SettingId.Music,        ref y);
+        KitSectionK(pg, "st.sec.lang", ref y);
+        KitRowK(pg, "st.r.lang", "st.d.lang", new[]{"EN","RU"}, SettingButton.SettingId.Language, ref y);
+        KitSectionK(pg, "st.sec.feel", ref y);
+        KitRowK(pg, "st.r.shake",  "st.d.shake",  onOff, SettingButton.SettingId.CameraShake,  ref y);
+        KitRowK(pg, "st.r.trails", "st.d.trails", onOff, SettingButton.SettingId.PlayerTrails, ref y);
+        // U41: "Round Time" / "Bots Out / Round" are gone — the 32→16→8→4→1 quotas decide every round now
 
-        // CONTROLS
+        // 1 · CONTROLS
         pg = tabs.pages[1].transform; y = 0;
-        KitSection(pg, "TOUCH BUTTONS", ref y);
-        KitRow(pg, "Button Opacity",   new[]{"LOW","MED","HIGH"},   SettingButton.SettingId.ButtonOpacity, ref y);
+        KitSectionK(pg, "st.sec.touch", ref y);
+        KitRowK(pg, "st.r.opacity", "st.d.opacity", new[]{"opt.low","opt.med","opt.high"}, SettingButton.SettingId.ButtonOpacity, ref y);
         {
-            var lbl = KitRowLabel(pg, "Button Layout", y);
-            MakeAccentBtn(pg, "ST_TouchLayout", "CONTROLS LAYOUT", MenuButton.Action.CustomizeControls, UI_GREEN, Vector2.zero, new Vector2(400, 66));
+            KitRowTextK(pg, "st.r.layout", "st.d.layout", 470, y);
+            MakeAccentBtn(pg, "ST_TouchLayout", "CONTROLS LAYOUT", MenuButton.Action.CustomizeControls, UI_GREEN, Vector2.zero, new Vector2(440, 66));
             var b = pg.Find("ST_TouchLayout").GetComponent<RectTransform>();
-            b.anchorMin = b.anchorMax = new Vector2(1,1); b.pivot = new Vector2(1,0.5f); b.anchoredPosition = new Vector2(-8, y - 46);
-            y -= 92;
+            b.anchorMin = b.anchorMax = new Vector2(1,1); b.pivot = new Vector2(1,0.5f); b.anchoredPosition = new Vector2(-12, y - 54);
+            y -= 108;
         }
-        KitSection(pg, "KEYBOARD", ref y);
-        var keys = new (string k, string d)[] { ("A / D","Move"), ("Space","Jump  (x2 in air)"), ("Space + Wall","Wall jump"), ("Shift","Dash") };
-        foreach (var kd in keys)
+        KitSectionK(pg, "st.sec.keys", ref y);
+        var keys = new (string k, string d)[] { ("A / D","st.k.move"), ("st.k.space","st.k.jump"), ("st.k.space","st.k.wall"), ("Shift","st.k.dash") };
+        for (int ki = 0; ki < keys.Length; ki++)
         {
-            KitRowLabel(pg, kd.d, y);
-            var kt = T(pg, "Key_" + kd.k, kd.k, new Vector2(1,1), new Vector2(-174, y - 46), new Vector2(280, 56), 28, TextAnchor.MiddleRight);
+            var kd = keys[ki];
+            var lab = KitRowLabel(pg, "Key" + ki, y); lab.text = LocalizationManager.Default(kd.d); Loc(lab, kd.d);
+            var kt = T(pg, "Key_" + ki, kd.k.StartsWith("st.") ? LocalizationManager.Default(kd.k) : kd.k, new Vector2(1,1), new Vector2(-174, y - 46), new Vector2(300, 56), 28, TextAnchor.MiddleRight);
             kt.color = K_CREAM; kt.GetComponent<RectTransform>().pivot = new Vector2(0.5f,0.5f);
+            if (kd.k.StartsWith("st.")) Loc(kt, kd.k);
             y -= 72;
         }
 
-        // GRAPHICS
+        // 2 · GRAPHICS
         pg = tabs.pages[2].transform; y = 0;
-        KitSection(pg, "DISPLAY", ref y);
-        KitRow(pg, "Quality",          new[]{"LOW","MED","HIGH","ULTRA"}, SettingButton.SettingId.Quality, ref y);
-        KitRow(pg, "Theme",            new[]{"STANDARD","B & W"},   SettingButton.SettingId.Theme,        ref y);
-        KitSection(pg, "EFFECTS", ref y);
-        KitRow(pg, "Debug Overlay",    new[]{"ON","OFF"},           SettingButton.SettingId.DebugOverlay, ref y);
-
-        // PLAYER
-        pg = tabs.pages[3].transform; y = 0;
-        KitSection(pg, "PROFILE", ref y);
-        KitRow(pg, "Language",         new[]{"EN","RU"},            SettingButton.SettingId.Language,     ref y);
+        KitSectionK(pg, "st.sec.display", ref y);
+        KitRowK(pg, "st.r.quality", "st.d.quality", new[]{"opt.low","opt.med","opt.high","opt.ultra"}, SettingButton.SettingId.Quality, ref y);
+        KitSectionK(pg, "st.sec.effects", ref y);
+        KitRowK(pg, "st.r.petals", "st.d.petals", new[]{"opt.off","opt.light","opt.full"}, SettingButton.SettingId.Petals, ref y);
         {
-            KitRowLabel(pg, "Your Color", y);
+            // Debug Overlay only exists with ?debug=1 (U41) — players never see it
+            var gate = new GameObject("ST_DebugGate", typeof(RectTransform));
+            gate.transform.SetParent(pg, false);
+            var gRt = gate.GetComponent<RectTransform>(); gRt.anchorMin = Vector2.zero; gRt.anchorMax = Vector2.one; gRt.offsetMin = gRt.offsetMax = Vector2.zero;
+            gate.AddComponent<UrlFlagGate>().flag = "debug=1";
+            float gy = y;
+            KitSectionK(gate.transform, "st.sec.debug", ref gy);
+            KitRowK(gate.transform, "st.r.debug", "st.d.debug", onOff, SettingButton.SettingId.DebugOverlay, ref gy);
+        }
+
+        // 3 · SOUND
+        pg = tabs.pages[3].transform; y = 0;
+        KitSectionK(pg, "st.sec.volume", ref y);
+        KitRowK(pg, "st.r.music", "st.d.music", hml, SettingButton.SettingId.Music, ref y);
+        KitRowK(pg, "st.r.sfx",   "st.d.sfx",   hml, SettingButton.SettingId.Sound, ref y);
+
+        // 4 · ACCESSIBILITY
+        pg = tabs.pages[4].transform; y = 0;
+        KitSectionK(pg, "st.sec.vision", ref y);
+        KitRowK(pg, "st.r.theme", "st.d.theme", new[]{"opt.standard","opt.bw"}, SettingButton.SettingId.Theme, ref y);
+
+        // 5 · PROFILE
+        pg = tabs.pages[5].transform; y = 0;
+        KitSectionK(pg, "st.sec.you", ref y);
+        {
+            KitRowTextK(pg, "st.r.nick", "st.d.nick", 500, y);
+            var nick = T(pg, "ST_NickVal", "PLAYER", new Vector2(1,1), new Vector2(-480, y - 54), new Vector2(360, 56), 30, TextAnchor.MiddleRight);
+            nick.color = K_PINK; nick.fontStyle = FontStyle.Normal; nick.GetComponent<RectTransform>().pivot = new Vector2(1,0.5f);
+            var ob = new GameObject("ST_OpenProfile", typeof(RectTransform), typeof(Image), typeof(Button));
+            ob.transform.SetParent(pg, false);
+            var obRt = ob.GetComponent<RectTransform>(); obRt.anchorMin = obRt.anchorMax = new Vector2(1,1); obRt.pivot = new Vector2(1,0.5f);
+            obRt.anchoredPosition = new Vector2(-12, y - 54); obRt.sizeDelta = new Vector2(440, 66);
+            UIKitRoundImg(ob.GetComponent<Image>(), K_PINK);
+            KitRound(ob.transform, "Fill", K_GLASS, new Vector2(4,4));
+            var obL = T(ob.transform, "ST_OpenProfile_Lbl", LocalizationManager.Default("st.b.profile"), new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(440,60), 26, TextAnchor.MiddleCenter);
+            obL.color = K_CREAM; obL.raycastTarget = false; obL.fontStyle = FontStyle.Normal; Loc(obL, "st.b.profile");
+            ob.AddComponent<ButtonHover>();
+            y -= 108;
+        }
+        {
+            KitRowTextK(pg, "st.r.color", "st.d.color", 620, y);
             Color[] swatchColors = {
                 new Color(.20f,.55f,1f), new Color(.95f,.22f,.22f), new Color(.22f,.85f,.22f), new Color(1.0f,.60f,.10f),
                 new Color(.72f,.18f,.88f), new Color(.15f,.85f,.85f), new Color(1.0f,.35f,.70f), new Color(1.0f,.90f,.18f),
@@ -1716,13 +1752,69 @@ public class SceneSetup : Editor
                 swBc.highlightedColor = Color.Lerp(swatchColors[i], Color.white, 0.2f);
                 swBc.pressedColor = Color.Lerp(swatchColors[i], Color.black, 0.3f); swBc.fadeDuration = 0.06f; swBtn.colors = swBc;
                 var swRt = sw.GetComponent<RectTransform>(); swRt.anchorMin = swRt.anchorMax = new Vector2(1,1); swRt.pivot = new Vector2(0.5f,0.5f);
-                swRt.anchoredPosition = new Vector2(-40 - (swatchColors.Length - 1 - i) * 58, y - 46); swRt.sizeDelta = new Vector2(48,48);
+                swRt.anchoredPosition = new Vector2(-40 - (swatchColors.Length - 1 - i) * 58, y - 54); swRt.sizeDelta = new Vector2(48,48);
                 var swOl = sw.AddComponent<Outline>(); swOl.effectColor = new Color(1,1,1,0.12f); swOl.effectDistance = new Vector2(1,-1);
                 sw.AddComponent<ColorSwatchButton>().colorIndex = i;
             }
-            y -= 92;
+            y -= 108;
         }
+
+        panel.AddComponent<SettingsPreview>();   // U42: live preview pane + responsive layout
         return panel;
+    }
+
+    static void Loc(Text t, string key)
+    {
+        var lt = t.gameObject.AddComponent<LocalizedText>(); lt.key = key;
+    }
+
+    static void KitSectionK(Transform page, string key, ref float y)
+    {
+        float y0 = y;
+        KitSection(page, LocalizationManager.Default(key), ref y);
+        var t = page.Find("SH_" + LocalizationManager.Default(key));
+        if (t) Loc(t.GetComponent<Text>(), key);
+    }
+
+    // label (top line) + one-line description (U41: every row says what it does). rightReserve = px kept free for the controls.
+    static void KitRowTextK(Transform page, string labelKey, string descKey, float rightReserve, float y)
+    {
+        var band = new GameObject("RowBand_" + labelKey, typeof(RectTransform), typeof(Image)); band.transform.SetParent(page, false);
+        UIKitRoundImg(band.GetComponent<Image>(), new Color(1,1,1,0.035f)).raycastTarget = false;
+        var bRt = band.GetComponent<RectTransform>(); bRt.anchorMin = new Vector2(0,1); bRt.anchorMax = new Vector2(1,1);
+        bRt.offsetMin = new Vector2(0, y - 100); bRt.offsetMax = new Vector2(0, y - 8);
+        var t = T(page, "SR_k_" + labelKey, LocalizationManager.Default(labelKey), new Vector2(0,1), new Vector2(24, y - 36), new Vector2(560, 44), 30, TextAnchor.MiddleLeft);
+        t.color = K_CREAM; t.fontStyle = FontStyle.Normal; t.GetComponent<RectTransform>().pivot = new Vector2(0,0.5f);
+        Loc(t, labelKey);
+        var d = T(page, "SD_k_" + descKey, LocalizationManager.Default(descKey), new Vector2(0,1), Vector2.zero, Vector2.zero, 21, TextAnchor.UpperLeft);
+        d.color = K_MUTED; d.fontStyle = FontStyle.Normal; d.horizontalOverflow = HorizontalWrapMode.Wrap; d.raycastTarget = false;
+        var dRt = d.GetComponent<RectTransform>(); dRt.anchorMin = new Vector2(0,1); dRt.anchorMax = new Vector2(1,1); dRt.pivot = new Vector2(0,1);
+        dRt.offsetMin = new Vector2(24, y - 98); dRt.offsetMax = new Vector2(-rightReserve, y - 60);
+        Loc(d, descKey);
+    }
+
+    // One settings row with keys: label + description left, segmented options right-aligned.
+    static void KitRowK(Transform page, string labelKey, string descKey, string[] opts, SettingButton.SettingId type, ref float y)
+    {
+        float btnH = 60f, gap = 10f;
+        float btnW = opts.Length >= 4 ? 132f : (opts.Length == 3 ? 156f : 180f);
+        KitRowTextK(page, labelKey, descKey, opts.Length * (btnW + gap) + 30, y);
+        for (int i = 0; i < opts.Length; i++)
+        {
+            var go = new GameObject($"SB_{labelKey}_{i}");
+            go.transform.SetParent(page, false);
+            var imgC = go.AddComponent<Image>(); imgC.sprite = RoundSprite(); imgC.type = Image.Type.Sliced;
+            var btnC = go.AddComponent<Button>(); btnC.targetGraphic = imgC;
+            var rt = go.GetComponent<RectTransform>(); rt.anchorMin = rt.anchorMax = new Vector2(1,1); rt.pivot = new Vector2(1,0.5f);
+            rt.anchoredPosition = new Vector2(-12 - (opts.Length - 1 - i) * (btnW + gap), y - 54); rt.sizeDelta = new Vector2(btnW, btnH);
+            var sb = go.AddComponent<SettingButton>(); sb.setting = type; sb.valueIndex = i;
+            bool isKey = opts[i].StartsWith("opt.");
+            var lT = T(go.transform, "L", isKey ? LocalizationManager.Default(opts[i]) : opts[i], new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(btnW, btnH), 24, TextAnchor.MiddleCenter);
+            lT.fontStyle = FontStyle.Normal; lT.color = K_MUTED;
+            if (isKey) Loc(lT, opts[i]);
+            imgC.color = new Color(0.16f, 0.11f, 0.26f);
+        }
+        y -= 108;
     }
 
     // Section header inside a settings page: pink bar + cream caps (like the reference's red-bar headers)

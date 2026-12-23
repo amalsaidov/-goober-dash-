@@ -558,7 +558,9 @@ public static class RuntimeLevelBuilder
     /// A row of steel needles on a red base covering a small kill block. Review 2026-12-19: the old 1×1 tile was
     /// drawn 0.6 tall → tips and base cropped into pink "gumdrops"; ceiling spikes pointed UP. Now the tile is
     /// 1 × 0.625 (two needles per unit, nothing cropped) and a kill strip hanging under solid rock is flipped.
-    static void Spikes(Transform parent, BlockData b)
+    /// the spike tile (used by the settings preview too)
+    public static Sprite SpikeSprite { get { EnsureSpike(); return _spike; } }
+    static void EnsureSpike()
     {
         if (_spike == null)
         {
@@ -582,6 +584,10 @@ public static class RuntimeLevelBuilder
             tex.SetPixels(px); tex.Apply();
             _spike = Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(.5f, .5f), W, 0, SpriteMeshType.FullRect);
         }
+    }
+    static void Spikes(Transform parent, BlockData b)
+    {
+        EnsureSpike();
         // hanging from a ceiling? (a solid block's bottom touches the kill box's top, nothing solid under it)
         bool ceiling = false;
         if (_blocks != null)
