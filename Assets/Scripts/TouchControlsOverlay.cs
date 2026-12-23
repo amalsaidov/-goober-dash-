@@ -28,6 +28,13 @@ public class TouchControlsOverlay : MonoBehaviour
     readonly Dictionary<string, RectTransform> _btns = new Dictionary<string, RectTransform>();
     readonly Dictionary<string, Vector2> _defPos = new Dictionary<string, Vector2>();
     readonly Dictionary<string, Vector2> _defSize = new Dictionary<string, Vector2>();
+    readonly Dictionary<string, Vector2> _defAnchor = new Dictionary<string, Vector2>();
+    // S1 part 3: the saved layout is kept right-handed at 100 % size; size %, left-hand mirror are applied on top
+    readonly Dictionary<string, Vector2> _basePos = new Dictionary<string, Vector2>();
+    readonly Dictionary<string, float> _baseScale = new Dictionary<string, float>();
+    bool _moveVisible = true, _trying;
+    RectTransform _stick, _knob; int _stickId = -1;
+    GameObject _tryDim; Text[] _tryChips; float[] _tryLit = new float[4];
     bool _editing, _wasVisible;
     RectTransform _sel;
     GameObject _editDim, _editBar;
@@ -54,9 +61,102 @@ public class TouchControlsOverlay : MonoBehaviour
     public void SetMoveButtonsVisible(bool v)
     {
         if (!v) ResetState();
-        foreach (var k in new[] { "Left", "Right", "Jump", "Dash" })
-            if (_btns.TryGetValue(k, out var rt) && rt != null) rt.gameObject.SetActive(v);
+        _moveVisible = v;
+        ApplyMoveScheme();
     }
+
+    // ── S1 part 3: Settings ▸ Controls ──────────────────────────────────────
+    /// size %, opacity, arrows/joystick, left-hand mirror, dash pips — called whenever one of them changes
+    public void ApplyOptions()
+    {
+        ApplyLayout();
+        SetOpacity(Opts.CtlAlpha);
+        ApplyMoveScheme();
+        if (_pipFill != null) for (int i = 0; i < _pipFill.Length; i++) if (_pipFill[i] != null) _pipFill[i].transform.parent.gameObject.SetActive(Opts.On("c_pips"));
+    }
+
+    void ApplyMoveScheme()
+    {
+        bool joy = Opts.Joystick && !_editing;
+        foreach (var k in new[] { "Left", "Right", "Jump", "Dash" })
+            if (_btns.TryGetValue(k, out var rt) && rt != null) rt.gameObject.SetActive(_moveVisible && !(joy && (k == "Left" || k == "Right")));
+        if (_stick != null) _stick.gameObject.SetActive(_moveVisible && joy);
+        if (!joy) { _stickId = -1; if (_knob) _knob.anchoredPosition = Vector2.zero; }
+    }
+
+    float SizeMul(string n) => n == "Pause" ? 1f : Opts.CtlSize;
+    bool Mirrored(string n) => n != "Pause" && Opts.LeftHanded;
+    /// mirrored: ◀ takes ▶'s mirrored spot and vice versa, so the arrows keep their order (◀ left of ▶)
+    string Src(string n) => !Opts.LeftHanded ? n : n == "Left" ? "Right" : n == "Right" ? "Left" : n;
+
+    void ApplyLayout()
+    {
+        foreach (var kv in _btns)
+        {
+            string n = kv.Key; var rt = kv.Value; if (rt == null) continue;
+            var a = _defAnchor[n]; bool m = Mirrored(n);
+            rt.anchorMin = rt.anchorMax = new Vector2(m ? 1f - a.x : a.x, a.y);
+            string sn = Src(n);
+            var p = _basePos[sn]; if (m) p.x = -p.x;
+            rt.anchoredPosition = p;
+            rt.sizeDelta = _defSize[n] * _baseScale[sn] * SizeMul(n);
+            ClampOnScreen(rt);
+        }
+        PlaceStick();
+    }
+
+    /// the joystick sits where the ◀ ▶ pair is (same anchors, centred between them)
+    void PlaceStick()
+    {
+        if (_stick == null || !_btns.TryGetValue("Left", out var L) || !_btns.TryGetValue("Right", out var R)) return;
+        _stick.anchorMin = _stick.anchorMax = L.anchorMin;
+        _stick.anchoredPosition = (L.anchoredPosition + R.anchoredPosition) * 0.5f;
+        float d = Mathf.Max(L.sizeDelta.x * 1.9f, Mathf.Abs(R.anchoredPosition.x - L.anchoredPosition.x) + L.sizeDelta.x * 0.9f);
+        _stick.sizeDelta = new Vector2(d, d);
+        if (_knob) _knob.sizeDelta = new Vector2(d * 0.42f, d * 0.42f);
+    }
+
+    void BuildStick()
+    {
+        var go = new GameObject("TC_Stick", typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(_controls.transform, false);
+        _stick = (RectTransform)go.transform; _stick.pivot = new Vector2(0.5f, 0.5f);
+        var img = go.GetComponent<Image>(); img.raycastTarget = false;
+        var btnTex = Resources.Load<Texture2D>("UI/tc_btn");
+        if (btnTex != null) img.sprite = Sprite.Create(btnTex, new Rect(0, 0, btnTex.width, btnTex.height), new Vector2(.5f, .5f), 100f);
+        img.color = new Color(1f, 1f, 1f, 0.6f);
+        // ◀ ▶ hints inside the ring
+        foreach (var (res, x) in new[] { ("UI/ic_left", 0.17f), ("UI/ic_right", 0.83f) })
+        {
+            var t = Resources.Load<Texture2D>(res); if (t == null) continue;
+            var ic = new GameObject("Hint", typeof(RectTransform), typeof(RawImage)); ic.transform.SetParent(_stick, false);
+            var r = (RectTransform)ic.transform; r.anchorMin = new Vector2(x - 0.09f, 0.41f); r.anchorMax = new Vector2(x + 0.09f, 0.59f); r.offsetMin = r.offsetMax = Vector2.zero;
+            var raw = ic.GetComponent<RawImage>(); raw.texture = t; raw.color = new Color(1f, 1f, 1f, 0.55f); raw.raycastTarget = false;
+        }
+        var k = new GameObject("Knob", typeof(RectTransform), typeof(Image)); k.transform.SetParent(_stick, false);
+        _knob = (RectTransform)k.transform; _knob.anchorMin = _knob.anchorMax = _knob.pivot = new Vector2(0.5f, 0.5f);
+        var ki = k.GetComponent<Image>(); ki.sprite = Dot(); ki.color = new Color(1f, 0.82f, 0.9f, 0.85f); ki.raycastTarget = false;
+        var ol = k.AddComponent<Outline>(); ol.effectColor = new Color(0.35f, 0.08f, 0.22f, 0.6f); ol.effectDistance = new Vector2(3, -3);
+    }
+
+    /// joystick: a touch that starts on the ring owns it until lifted; x beyond the dead zone = run
+    void StickInput(int id, Vector2 p, bool began, ref bool l, ref bool r)
+    {
+        if (_stick == null || !_stick.gameObject.activeInHierarchy) return;
+        var c = new Vector3[4]; _stick.GetWorldCorners(c);
+        Vector2 ctr = (c[0] + c[2]) * 0.5f; float rad = (c[2].x - c[0].x) * 0.5f;
+        if (_stickId != id)
+        {
+            if (!(began || _stickId < 0) || Vector2.Distance(p, ctr) > rad * 1.25f) return;
+            _stickId = id;
+        }
+        Vector2 d = (p - ctr) / Mathf.Max(1f, rad * 0.62f);
+        if (d.magnitude > 1f) d.Normalize();
+        float dz = Mathf.Max(0.06f, Opts.DeadZone);
+        if (d.x < -dz) l = true; else if (d.x > dz) r = true;
+        if (_knob) _knob.anchoredPosition = d * (_stick.sizeDelta.x * 0.29f);
+    }
+    void StickRelease() { _stickId = -1; if (_knob) _knob.anchoredPosition = Vector2.zero; }
 
     /// Make sure an overlay exists (scenes other than SampleScene, e.g. the map editor).
     public static TouchControlsOverlay Ensure()
@@ -69,7 +169,7 @@ public class TouchControlsOverlay : MonoBehaviour
     /// Show/hide the on-screen control buttons (follows the HUD).
     public void SetVisible(bool v)
     {
-        if (_editing) { _wasVisible = v; return; }
+        if (_editing || _trying) { _wasVisible = v; return; }
         if (!v) ResetState();   // never carry a held button into the menu / next countdown
         if (_controls != null) _controls.SetActive(v);
     }
@@ -117,11 +217,12 @@ public class TouchControlsOverlay : MonoBehaviour
     {
         var ts = UnityEngine.InputSystem.Touchscreen.current;
         if (ts == null || _controls == null || !_controls.activeInHierarchy || _editing) return;
-        if (PauseManager.Instance != null && PauseManager.Instance.IsPaused) { if (_moveLeft || _moveRight || _jumpHeld) ResetState(); return; }
+        if (!_trying && PauseManager.Instance != null && PauseManager.Instance.IsPaused) { if (_moveLeft || _moveRight || _jumpHeld) ResetState(); return; }
         _btns.TryGetValue("Left", out var L); _btns.TryGetValue("Right", out var R);
         _btns.TryGetValue("Jump", out var J); _btns.TryGetValue("Dash", out var D);
         bool l = false, r = false, j = false, d = false;
         _seen.Clear();
+        bool stickHeld = false;
         foreach (var t in ts.touches)
         {
             if (!t.press.isPressed) continue;
@@ -132,15 +233,17 @@ public class TouchControlsOverlay : MonoBehaviour
             int now = Which(J, D, p);
             _touchOn[id] = now;
             bool down = t.press.wasPressedThisFrame || (now != 0 && now != was);
+            if (now == 0) { StickInput(id, p, t.press.wasPressedThisFrame, ref l, ref r); if (_stickId == id) stickHeld = true; }
             bool inL = Hit(L, p, 40f, out float lx), inR = Hit(R, p, 40f, out float rx);
             if (inL || inR)
             {
                 float mid = (lx + rx) * 0.5f, band = 8f * (L != null ? L.lossyScale.x : 1f);
                 if (p.x < mid - band) l = true; else if (p.x > mid + band) r = true;
             }
-            if (now == 1) { j = true; if (down) _jumpDownBuf = true; }
-            else if (now == 2) { d = true; if (down) _dashDownBuf = true; }
+            if (now == 1) { j = true; if (down) { _jumpDownBuf = true; Haptics.Buzz(0); } }
+            else if (now == 2) { d = true; if (down) { _dashDownBuf = true; Haptics.Buzz(1); } }
         }
+        if (!stickHeld && _stickId >= 0) StickRelease();
         if (_touchOn.Count > _seen.Count) { _gone.Clear(); foreach (var k in _touchOn.Keys) if (!_seen.Contains(k)) _gone.Add(k); foreach (var k in _gone) _touchOn.Remove(k); }
         _moveLeft = l; _moveRight = r; _jumpHeld = j; _dashHeld = d;
         Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j);
@@ -180,20 +283,23 @@ public class TouchControlsOverlay : MonoBehaviour
     }
     // dash v3: two charge pips above the dash icon (full = bright pink, refilling = radial fill)
     Image[] _pipFill; static Sprite _dot;
+    static Sprite Dot()
+    {
+        if (_dot != null) return _dot;
+        const int N = 48; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false); tex.wrapMode = TextureWrapMode.Clamp;
+        for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+        {
+            float dd = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(N / 2f, N / 2f));
+            tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(N / 2f - 1f - dd)));
+        }
+        tex.Apply(); _dot = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(.5f, .5f), 100f);
+        return _dot;
+    }
     void DashPips(RectTransform d, float charges)
     {
         if (_pipFill == null || _pipFill[0] == null)
         {
-            if (_dot == null)
-            {
-                const int N = 48; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false); tex.wrapMode = TextureWrapMode.Clamp;
-                for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
-                {
-                    float dd = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(N / 2f, N / 2f));
-                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(N / 2f - 1f - dd)));
-                }
-                tex.Apply(); _dot = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(.5f, .5f), 100f);
-            }
+            Dot();
             _pipFill = new Image[2];
             for (int i = 0; i < 2; i++)
             {
@@ -208,6 +314,7 @@ public class TouchControlsOverlay : MonoBehaviour
                 var fi = fg.GetComponent<Image>(); fi.sprite = _dot; fi.raycastTarget = false;
                 fi.type = Image.Type.Filled; fi.fillMethod = Image.FillMethod.Radial360; fi.fillOrigin = (int)Image.Origin360.Top; fi.fillClockwise = true;
                 _pipFill[i] = fi; bg.name = "PipBg" + i;
+                bg.SetActive(Opts.On("c_pips"));
             }
         }
         for (int i = 0; i < 2; i++)
@@ -227,20 +334,25 @@ public class TouchControlsOverlay : MonoBehaviour
     void Update()
     {
         PollTouches();
+        MouseStick();
         DashCooldownVisual();
+        // S1 part 3: extra keyboard keys from Settings ▸ Controls ▸ Keyboard (the default keys keep working too)
+        bool kL = Keybinds.Held("left"), kR = Keybinds.Held("right"), kJ = Keybinds.Held("jump"), kD = Keybinds.Held("dash");
+        bool jumpHeld = _jumpHeld || kJ;
         // Detect jump-release transition for short-hop support
-        if (_prevJumpHeld && !_jumpHeld)
+        if (_prevJumpHeld && !jumpHeld)
             _jumpUpBuf = true;
-        _prevJumpHeld = _jumpHeld;
+        _prevJumpHeld = jumpHeld;
 
         // Publish to static state so PlayerController can read it
-        TouchInput.moveLeft  = _moveLeft;
-        TouchInput.moveRight = _moveRight;
-        TouchInput.jumpHeld  = _jumpHeld;
-        TouchInput.jumpDown  = _jumpDownBuf;
+        TouchInput.moveLeft  = _moveLeft || kL;
+        TouchInput.moveRight = _moveRight || kR;
+        TouchInput.jumpHeld  = jumpHeld;
+        TouchInput.jumpDown  = _jumpDownBuf || Keybinds.Down("jump");
         TouchInput.jumpUp    = _jumpUpBuf;
-        TouchInput.dashDown  = _dashDownBuf;
-        TouchInput.dashHeld  = TouchPoll ? _dashHeld : _dashHeldPtr;
+        TouchInput.dashDown  = _dashDownBuf || Keybinds.Down("dash");
+        TouchInput.dashHeld  = (TouchPoll ? _dashHeld : _dashHeldPtr) || kD;
+        if (_trying) TryTick();
 
         // Clear one-frame signals (PlayerController already read them above)
         _jumpDownBuf = false;
@@ -319,6 +431,9 @@ public class TouchControlsOverlay : MonoBehaviour
             bg: new Color(0f, 0f, 0f, 0.35f),
             onDown: () => PauseManager.Instance?.TogglePause(),
             onUp:   () => { });
+
+        BuildStick();
+        ApplyOptions();
     }
 
     void MakeBtn(Transform parent, string iconRes, string objName,
@@ -336,7 +451,7 @@ public class TouchControlsOverlay : MonoBehaviour
         rt.pivot     = new Vector2(0.5f, 0.5f);
         rt.sizeDelta = size;
         rt.anchoredPosition = pos;
-        _btns[objName] = rt; _defPos[objName] = pos; _defSize[objName] = size;
+        _btns[objName] = rt; _defPos[objName] = pos; _defSize[objName] = size; _defAnchor[objName] = anchorMin;
         LoadLayout(objName, rt);
 
         // Round sakura-rim button (Resources/UI/tc_btn) — falls back to a tinted box if missing.
@@ -353,7 +468,7 @@ public class TouchControlsOverlay : MonoBehaviour
         var trigger = go.AddComponent<EventTrigger>();
 
         var downE = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-        downE.callback.AddListener(_ => { if (_editing) { Select(rt); return; } onDown(); if (!(TouchPoll && Polled(rt))) Press(rt, img, true); });
+        downE.callback.AddListener(_ => { if (_editing) { Select(rt); return; } onDown(); if (!TouchPoll && objName != "Pause") Haptics.Buzz(0); if (!(TouchPoll && Polled(rt))) Press(rt, img, true); });
         trigger.triggers.Add(downE);
 
         var upE = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
@@ -412,22 +527,27 @@ public class TouchControlsOverlay : MonoBehaviour
 
     void LoadLayout(string n, RectTransform rt)
     {
+        _basePos[n] = _defPos[n]; _baseScale[n] = 1f;
         if (!PlayerPrefs.HasKey(Key(n) + "_x")) return;
-        rt.anchoredPosition = new Vector2(PlayerPrefs.GetFloat(Key(n) + "_x"), PlayerPrefs.GetFloat(Key(n) + "_y"));
-        float sc = Mathf.Clamp(PlayerPrefs.GetFloat(Key(n) + "_s", 1f), 0.6f, 1.8f);
-        rt.sizeDelta = _defSize[n] * sc;
+        _basePos[n] = new Vector2(PlayerPrefs.GetFloat(Key(n) + "_x"), PlayerPrefs.GetFloat(Key(n) + "_y"));
+        _baseScale[n] = Mathf.Clamp(PlayerPrefs.GetFloat(Key(n) + "_s", 1f), 0.6f, 1.8f);
     }
 
+    /// stores the layout right-handed at 100 % (the size option and the left-hand mirror are applied on top)
     void SaveLayout()
     {
         foreach (var kv in _btns)
         {
-            var rt = kv.Value;
-            PlayerPrefs.SetFloat(Key(kv.Key) + "_x", rt.anchoredPosition.x);
-            PlayerPrefs.SetFloat(Key(kv.Key) + "_y", rt.anchoredPosition.y);
-            PlayerPrefs.SetFloat(Key(kv.Key) + "_s", rt.sizeDelta.x / Mathf.Max(1f, _defSize[kv.Key].x));
+            var rt = kv.Value; string n = kv.Key, sn = Src(n);
+            var p = rt.anchoredPosition; if (Mirrored(n)) p.x = -p.x;
+            _basePos[sn] = p;
+            _baseScale[sn] = Mathf.Clamp(rt.sizeDelta.x / Mathf.Max(1f, _defSize[n].x * SizeMul(n)), 0.6f, 1.8f);
+            PlayerPrefs.SetFloat(Key(sn) + "_x", p.x);
+            PlayerPrefs.SetFloat(Key(sn) + "_y", p.y);
+            PlayerPrefs.SetFloat(Key(sn) + "_s", _baseScale[sn]);
         }
         PlayerPrefs.Save();
+        PlaceStick();
     }
 
     void ClampOnScreen(RectTransform rt)
@@ -435,6 +555,7 @@ public class TouchControlsOverlay : MonoBehaviour
         var parent = rt.parent as RectTransform;
         if (parent == null) return;
         Vector2 ps = parent.rect.size, a = rt.anchorMin, half = rt.sizeDelta * 0.5f;
+        if (ps.x < 10f || ps.y < 10f) return;   // not laid out yet
         // anchoredPosition is relative to the anchor point; convert to parent-local bounds
         float minX = -a.x * ps.x + half.x, maxX = (1 - a.x) * ps.x - half.x;
         float minY = -a.y * ps.y + half.y, maxY = (1 - a.y) * ps.y - half.y;
@@ -448,7 +569,7 @@ public class TouchControlsOverlay : MonoBehaviour
         foreach (var b in _btns.Values)
         {
             var im = b.GetComponent<Image>();
-            if (im) im.color = b == rt ? new Color(1f, 0.55f, 0.75f, 1f) : new Color(1f, 1f, 1f, 0.82f);
+            if (im) im.color = b == rt ? new Color(1f, 0.55f, 0.75f, 1f) : new Color(1f, 1f, 1f, Mathf.Max(0.82f, _opacity));
         }
     }
 
@@ -457,16 +578,17 @@ public class TouchControlsOverlay : MonoBehaviour
         if (_sel == null) return;
         string n = _sel.name.StartsWith("TC_") ? _sel.name.Substring(3) : _sel.name;
         if (!_defSize.TryGetValue(n, out var d)) return;
-        float cur = _sel.sizeDelta.x / d.x;
+        float g = SizeMul(n), cur = _sel.sizeDelta.x / (d.x * g);
         float next = Mathf.Clamp(cur * f, 0.6f, 1.8f);
-        _sel.sizeDelta = d * next;
+        _sel.sizeDelta = d * next * g;
         ClampOnScreen(_sel);
         SaveLayout();
     }
 
     void ResetLayout()
     {
-        foreach (var kv in _btns) { kv.Value.anchoredPosition = _defPos[kv.Key]; kv.Value.sizeDelta = _defSize[kv.Key]; }
+        foreach (var kv in _btns) { _basePos[kv.Key] = _defPos[kv.Key]; _baseScale[kv.Key] = 1f; }
+        ApplyLayout();
         SaveLayout();
     }
 
@@ -482,16 +604,105 @@ public class TouchControlsOverlay : MonoBehaviour
             var ic = b.GetComponentInChildren<RawImage>();
             if (ic) { var c = ic.color; c.a = Mathf.Min(1f, a + 0.13f); ic.color = c; }
         }
+        if (_stick != null) { var im = _stick.GetComponent<Image>(); var c = im.color; c.a = Mathf.Clamp01(a * 0.75f); im.color = c; }
     }
 
     public void ResetLayoutPublic() => ResetLayout();
+
+    // ── S1 part 3: «Try it» — the real buttons over a dark sheet, chips light up for each input ──
+    public bool IsTrying => _trying;
+    public void BeginTry()
+    {
+        if (_trying || _editing) return;
+        _trying = true;
+        _wasVisible = _controls != null && _controls.activeSelf;
+        ResetState();
+        if (_tryDim != null) Destroy(_tryDim);   // rebuilt each time so the language is current
+        BuildTryUI();
+        _tryDim.SetActive(true);
+        if (_controls) _controls.SetActive(true);
+        _moveVisible = true; ApplyMoveScheme();
+        for (int i = 0; i < 4; i++) _tryLit[i] = 0f;
+    }
+
+    public void EndTry()
+    {
+        if (!_trying) return;
+        _trying = false;
+        ResetState();
+        if (_tryDim) _tryDim.SetActive(false);
+        if (_controls) _controls.SetActive(_wasVisible);
+    }
+
+    void MouseStick()
+    {
+        if (TouchPoll || _stick == null || !_stick.gameObject.activeInHierarchy) return;
+        var m = UnityEngine.InputSystem.Mouse.current; if (m == null) return;
+        if (m.leftButton.isPressed)
+        {
+            bool l = false, r = false;
+            StickInput(0, m.position.ReadValue(), m.leftButton.wasPressedThisFrame, ref l, ref r);
+            if (_stickId == 0) { _moveLeft = l; _moveRight = r; }
+        }
+        else if (_stickId == 0) { StickRelease(); _moveLeft = _moveRight = false; }
+    }
+
+    void TryTick()
+    {
+        bool[] on = { TouchInput.moveLeft, TouchInput.moveRight, TouchInput.jumpHeld || TouchInput.jumpDown, TouchInput.dashHeld || TouchInput.dashDown };
+        for (int i = 0; i < 4; i++)
+        {
+            if (on[i]) _tryLit[i] = 0.3f; else _tryLit[i] -= Time.unscaledDeltaTime;
+            bool lit = _tryLit[i] > 0f;
+            var bg = _tryChips[i].transform.parent.GetComponent<Image>();
+            bg.color = lit ? new Color(1f, 0.55f, 0.78f, 1f) : new Color(1f, 1f, 1f, 0.08f);
+            _tryChips[i].color = lit ? new Color(0.16f, 0.05f, 0.12f) : UIKit.Cream;
+        }
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null && kb.escapeKey.wasPressedThisFrame) EndTry();
+    }
+
+    void BuildTryUI()
+    {
+        var root = _controls.transform.parent;
+        bool ru = OptsText.Ru;
+        _tryDim = new GameObject("TC_TryDim", typeof(RectTransform), typeof(Image));
+        _tryDim.transform.SetParent(root, false);
+        _tryDim.transform.SetSiblingIndex(0);
+        _tryDim.GetComponent<Image>().color = new Color(0.04f, 0.03f, 0.10f, 1f);
+        var drt = (RectTransform)_tryDim.transform; drt.anchorMin = Vector2.zero; drt.anchorMax = Vector2.one; drt.offsetMin = drt.offsetMax = Vector2.zero;
+        UIKit.Title(MakeLabel(_tryDim.transform, ru ? "ПОПРОБУЙ УПРАВЛЕНИЕ" : "TRY THE CONTROLS", 60, new Vector2(0, -40), new Vector2(1400, 90)));
+        var hint = MakeLabel(_tryDim.transform, ru ? "Жми кнопки — плашки загораются. Размер и прозрачность — в настройках" : "Press the buttons — the chips light up. Size and opacity are in Settings", 28, new Vector2(0, -132), new Vector2(1600, 44));
+        hint.color = UIKit.Muted;
+        string[] names = ru ? new[] { "ВЛЕВО", "ВПРАВО", "ПРЫЖОК", "РЫВОК" } : new[] { "LEFT", "RIGHT", "JUMP", "DASH" };
+        _tryChips = new Text[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var c = new GameObject("Chip" + i, typeof(RectTransform), typeof(Image)); c.transform.SetParent(_tryDim.transform, false);
+            var crt = (RectTransform)c.transform; crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 0.5f);
+            crt.sizeDelta = new Vector2(250, 84); crt.anchoredPosition = new Vector2((i - 1.5f) * 275f, 40f);
+            var im = c.GetComponent<Image>(); im.sprite = UIKit.Round(); im.type = Image.Type.Sliced; im.raycastTarget = false;
+            var t = MakeLabel(c.transform, names[i], 32, Vector2.zero, new Vector2(250, 84));
+            var trt = (RectTransform)t.transform; trt.anchorMin = trt.anchorMax = trt.pivot = new Vector2(0.5f, 0.5f); trt.anchoredPosition = Vector2.zero;
+            t.alignment = TextAnchor.MiddleCenter;
+            _tryChips[i] = t;
+        }
+        var bar = new GameObject("TC_TryBar", typeof(RectTransform)); bar.transform.SetParent(_tryDim.transform, false);
+        var brt = (RectTransform)bar.transform; brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 1f); brt.pivot = new Vector2(0.5f, 1f);
+        brt.anchoredPosition = new Vector2(0, -200); brt.sizeDelta = new Vector2(900, 90);
+        var prev = _editBar; _editBar = bar;
+        MakeBarBtn(ru ? "ГОТОВО" : "DONE", Vector2.zero, new Vector2(300, 84), true, EndTry);
+        _editBar = prev;
+    }
 
     /// Opens the layout editor over everything (called from Settings).
     public void BeginEdit()
     {
         if (_editing) return;
+        if (_trying) EndTry();
         _editing = true;
         _wasVisible = _controls != null && _controls.activeSelf;
+        ApplyMoveScheme();   // the editor always shows ◀ ▶ (the joystick takes their place)
         if (_controls) _controls.SetActive(true);
         if (_editDim == null) BuildEditUI();
         _editDim.SetActive(true); _editBar.SetActive(true);
@@ -508,6 +719,8 @@ public class TouchControlsOverlay : MonoBehaviour
         if (_editDim) _editDim.SetActive(false);
         if (_editBar) _editBar.SetActive(false);
         if (_controls) _controls.SetActive(_wasVisible);
+        SetOpacity(_opacity);
+        ApplyMoveScheme();
     }
 
     void BuildEditUI()
@@ -517,7 +730,7 @@ public class TouchControlsOverlay : MonoBehaviour
         _editDim = new GameObject("TC_EditDim", typeof(RectTransform), typeof(Image));
         _editDim.transform.SetParent(root, false);
         _editDim.transform.SetSiblingIndex(0);
-        var dim = _editDim.GetComponent<Image>(); dim.color = new Color(0.04f, 0.03f, 0.10f, 0.985f);
+        var dim = _editDim.GetComponent<Image>(); dim.color = new Color(0.04f, 0.03f, 0.10f, 1f);
         var drt = _editDim.GetComponent<RectTransform>(); drt.anchorMin = Vector2.zero; drt.anchorMax = Vector2.one; drt.offsetMin = drt.offsetMax = Vector2.zero;
 
         var title = MakeLabel(_editDim.transform, "CONTROLS LAYOUT", 60, new Vector2(0, -40), new Vector2(1400, 90));

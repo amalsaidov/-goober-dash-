@@ -158,7 +158,7 @@ public class PlayerController : MonoBehaviour
             else if (jp && isGrounded && TouchingWall(_dashDir)) { EndDash(); _dashEndTimer = 0f; _comboUsed = true; }
             else if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
             if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) { isDashing = false; _superVx = rb.linearVelocity.x; _superT = CARRY_MAX_T; _carryTau = SUPER_TAU; }
-            else if (isDashing) { if (jp) jumpBufferTimer = jumpBufferTime;   // can't fire now → runs on the first frame after the dash
+            else if (isDashing) { if (jp) jumpBufferTimer = jumpBufferTime * Opts.JumpBufMul;   // can't fire now → runs on the first frame after the dash
                                   if (_bigDash ? _bigT >= BIG_ACC + BIG_CRUISE + BIG_EASE : _dashElapsed >= dashDuration) EndDash(); return; }
         }
 
@@ -204,7 +204,7 @@ public class PlayerController : MonoBehaviour
         bool jumpReleased = (keyboard != null && keyboard.spaceKey.wasReleasedThisFrame) || TouchInput.jumpUp;
 
         // ── Jump buffer ──────────────────────────────────────────────────────
-        if (jumpPressed) jumpBufferTimer = jumpBufferTime;
+        if (jumpPressed) jumpBufferTimer = jumpBufferTime * Opts.JumpBufMul;
         else jumpBufferTimer -= Time.deltaTime;
 
         // ── Wall jump ────────────────────────────────────────────────────────
@@ -440,6 +440,7 @@ public class PlayerController : MonoBehaviour
         var kb = Keyboard.current; float m = 0f;
         if ((kb != null && (kb.aKey.isPressed || kb.leftArrowKey.isPressed)) || TouchInput.moveLeft)  m = -1f;
         if ((kb != null && (kb.dKey.isPressed || kb.rightArrowKey.isPressed)) || TouchInput.moveRight) m =  1f;
+        if (m == 0f && RaceManager.InHub && Opts.AutoRun) m = _facing < 0f ? -1f : 1f;   // S1: auto-run in the lobby hub (turn with ◀ / ▶)
         return m;
     }
 

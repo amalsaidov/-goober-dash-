@@ -49,6 +49,16 @@ public static class Opts
         { "a_ui",     new Def(1, 5) },   // interface scale 90..130 % step 10
         { "a_font",   new Def(0, 2) },   // large font
         { "a_subs",   new Def(0, 2) },   // sound captions
+        // ── controls (S1 part 3) ──
+        { "c_size",   new Def(3, 8) },   // touch button size 70..140 % step 10
+        { "c_alpha",  new Def(6, 9) },   // touch button opacity 20..100 % step 10
+        { "c_move",   new Def(0, 2) },   // movement: Arrows / Joystick
+        { "c_dead",   new Def(2, 7) },   // joystick dead zone 0..30 % step 5
+        { "c_left",   new Def(0, 2) },   // left-handed: mirror the button layout (never the hero)
+        { "c_vib",    new Def(1, 3) },   // vibration: Off / Light / Strong
+        { "c_buf",    new Def(1, 3) },   // jump buffer: Short / Normal / Long
+        { "c_pips",   new Def(1, 2) },   // dash charge pips over the dash button
+        { "c_auto",   new Def(0, 2) },   // auto-run in the lobby hub
     };
 
     static readonly Dictionary<string, int> _cache = new Dictionary<string, int>();
@@ -65,6 +75,7 @@ public static class Opts
         if (k == "g_preset") def = Mathf.Clamp(PlayerPrefs.GetInt("GS_quality", 2), 0, 3) + 1;
         if (k == "g_shake")  def = PlayerPrefs.GetInt("GS_camShake", 1) == 1 ? 4 : 0;
         if (k == "s_music" && PlayerPrefs.HasKey("music_vol")) def = new[] { 0, 4, 7, 10 }[Mathf.Clamp(PlayerPrefs.GetInt("music_vol"), 0, 3)];
+        if (k == "c_alpha" && PlayerPrefs.HasKey("GS_btnOpacity")) def = new[] { 2, 6, 8 }[Mathf.Clamp(PlayerPrefs.GetInt("GS_btnOpacity"), 0, 2)];
         if (k == "s_sfx"   && PlayerPrefs.HasKey("sfx_vol"))   def = new[] { 0, 4, 7, 10 }[Mathf.Clamp(PlayerPrefs.GetInt("sfx_vol"), 0, 3)];
         v = Mathf.Clamp(PlayerPrefs.GetInt("O_" + k, def), 0, d.n - 1);
         _cache[k] = v;
@@ -137,6 +148,14 @@ public static class Opts
     /// background brightness 0.4..1
     public static float DimMul => 0.4f + 0.1f * Get("a_dim");
     public static float UiScale => 0.9f + 0.1f * Get("a_ui");
+    // controls
+    public static float CtlSize => 0.7f + 0.1f * Get("c_size");
+    public static float CtlAlpha => 0.2f + 0.1f * Get("c_alpha");
+    public static bool Joystick => On("c_move");
+    public static float DeadZone => 0.05f * Get("c_dead");
+    public static bool LeftHanded => On("c_left");
+    public static float JumpBufMul => new[] { 0.6f, 1f, 1.7f }[Get("c_buf")];
+    public static bool AutoRun => On("c_auto");
 
     static readonly Dictionary<UniversalRenderPipelineAsset, float> _baseScale = new Dictionary<UniversalRenderPipelineAsset, float>();
 
@@ -171,6 +190,12 @@ public static class Opts
             case "a_motion":
                 var pet = Object.FindAnyObjectByType<SakuraPetals>();
                 if (pet != null && GameSettings.Instance != null) pet.SetLevel(GameSettings.Instance.petals);
+                break;
+            case "c_size": case "c_alpha": case "c_move": case "c_left": case "c_pips":
+                TouchControlsOverlay.Instance?.ApplyOptions();
+                break;
+            case "c_vib":
+                Haptics.Buzz(1);   // feel the new strength right away
                 break;
             case "a_ui": case "a_font": case "a_subs": case "g_bar":
                 EnsureRunner();

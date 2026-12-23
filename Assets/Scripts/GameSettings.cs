@@ -74,7 +74,7 @@ public class GameSettings : MonoBehaviour
         WorldThemeManager.Instance?.Apply(worldTheme);
         AccessFx.Apply(colorBlind, cbStrength, highContrast);
 
-        TouchControlsOverlay.Instance?.SetOpacity(new[] { 0.45f, 0.82f, 1f }[Mathf.Clamp(buttonOpacity, 0, 2)]);
+        TouchControlsOverlay.Instance?.ApplyOptions();   // S1: size / opacity / joystick / left-hand from Opts
         foreach (var sp in Object.FindObjectsByType<SakuraPetals>(FindObjectsSortMode.None))
             sp.SetLevel(petals);
 

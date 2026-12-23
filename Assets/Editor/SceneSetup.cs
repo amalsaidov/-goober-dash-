@@ -1699,28 +1699,26 @@ public class SceneSetup : Editor
         // U41: "Round Time" / "Bots Out / Round" are gone — the 32→16→8→4→1 quotas decide every round now
 
         FitPage(pg, y);
-        // 1 · CONTROLS
+        // 1 · CONTROLS (S1 part 3: 12 options)
         pg = inner[1]; y = 0;
         KitSectionK(pg, "st.sec.touch", ref y);
-        KitRowK(pg, "st.r.opacity", "st.d.opacity", new[]{"opt.low","opt.med","opt.high"}, SettingButton.SettingId.ButtonOpacity, ref y);
-        {
-            KitRowTextK(pg, "st.r.layout", "st.d.layout", 470, y);
-            MakeAccentBtn(pg, "ST_TouchLayout", "CONTROLS LAYOUT", MenuButton.Action.CustomizeControls, UI_GREEN, Vector2.zero, new Vector2(440, 66));
-            var b = pg.Find("ST_TouchLayout").GetComponent<RectTransform>();
-            b.anchorMin = b.anchorMax = new Vector2(1,1); b.pivot = new Vector2(1,0.5f); b.anchoredPosition = new Vector2(-12, y - 54);
-            y -= 108;
-        }
+        KitActionK(pg, "st.r.layout", "st.d.layout", "st.b.layout", SettingAction.Kind.EditLayout, ref y);
+        KitStepO(pg, "st.r.btnsize", "st.d.btnsize", "c_size", 70, 10, ref y);
+        KitStepO(pg, "st.r.btnalpha", "st.d.btnalpha", "c_alpha", 20, 10, ref y);
+        KitRowO(pg, "st.r.move", "st.d.move", new[]{"opt.arrows","opt.joystick"}, "c_move", false, ref y);
+        KitStepO(pg, "st.r.dead", "st.d.dead", "c_dead", 0, 5, ref y);
+        KitRowO(pg, "st.r.lefty", "st.d.lefty", onOff, "c_left", true, ref y);
+        KitRowO(pg, "st.r.pips", "st.d.pips", onOff, "c_pips", true, ref y);
+        KitActionK(pg, "st.r.try", "st.d.try", "st.b.try", SettingAction.Kind.TryControls, ref y);
+        KitSectionK(pg, "st.sec.feel", ref y);
+        KitRowO(pg, "st.r.vib", "st.d.vib", new[]{"opt.off","opt.weak","opt.strong"}, "c_vib", false, ref y);
+        KitRowO(pg, "st.r.buf", "st.d.buf", new[]{"opt.short","opt.normal","opt.long"}, "c_buf", false, ref y);
+        KitRowO(pg, "st.r.autorun", "st.d.autorun", onOff, "c_auto", true, ref y);
         KitSectionK(pg, "st.sec.keys", ref y);
-        var keys = new (string k, string d)[] { ("A / D","st.k.move"), ("st.k.space","st.k.jump"), ("st.k.space","st.k.wall"), ("Shift","st.k.dash") };
-        for (int ki = 0; ki < keys.Length; ki++)
-        {
-            var kd = keys[ki];
-            var lab = KitRowLabel(pg, "Key" + ki, y); lab.text = LocalizationManager.Default(kd.d); Loc(lab, kd.d);
-            var kt = T(pg, "Key_" + ki, kd.k.StartsWith("st.") ? LocalizationManager.Default(kd.k) : kd.k, new Vector2(1,1), new Vector2(-174, y - 46), new Vector2(300, 56), 28, TextAnchor.MiddleRight);
-            kt.color = K_CREAM; kt.GetComponent<RectTransform>().pivot = new Vector2(0.5f,0.5f);
-            if (kd.k.StartsWith("st.")) Loc(kt, kd.k);
-            y -= 72;
-        }
+        KitKeyBind(pg, "st.r.kleft", "left", ref y);
+        KitKeyBind(pg, "st.r.kright", "right", ref y);
+        KitKeyBind(pg, "st.r.kjump", "jump", ref y);
+        KitKeyBind(pg, "st.r.kdash", "dash", ref y);
 
         FitPage(inner[1], y);
         // 2 · GRAPHICS (S1: 14 options; picture ones are graded live in the static preview)
@@ -1918,6 +1916,23 @@ public class SceneSetup : Editor
         Loc(obL, btnKey);
         ob.AddComponent<ButtonHover>();
         var sa = ob.AddComponent<SettingAction>(); sa.kind = kind; sa.labelKey = btnKey;
+        y -= 108;
+    }
+
+    // S1 part 3: keyboard row — label + "tap then press a key", key button on the right
+    static void KitKeyBind(Transform page, string labelKey, string action, ref float y)
+    {
+        KitRowTextK(page, labelKey, "st.d.key", 480, y);
+        var ob = new GameObject("ST_Key_" + action, typeof(RectTransform), typeof(Image), typeof(Button));
+        ob.transform.SetParent(page, false);
+        var obRt = ob.GetComponent<RectTransform>(); obRt.anchorMin = obRt.anchorMax = new Vector2(1,1); obRt.pivot = new Vector2(1,0.5f);
+        obRt.anchoredPosition = new Vector2(-12, y - 54); obRt.sizeDelta = new Vector2(440, 66);
+        UIKitRoundImg(ob.GetComponent<Image>(), new Color(0.16f, 0.11f, 0.26f));
+        var obL = T(ob.transform, "ST_Key_Lbl", Keybinds.DefaultName(action), new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(420,60), 24, TextAnchor.MiddleCenter);
+        obL.color = K_CREAM; obL.raycastTarget = false; obL.fontStyle = FontStyle.Normal;
+        obL.resizeTextForBestFit = true; obL.resizeTextMinSize = 15; obL.resizeTextMaxSize = 24;
+        ob.AddComponent<ButtonHover>();
+        ob.AddComponent<KeyBindButton>().action = action;
         y -= 108;
     }
 

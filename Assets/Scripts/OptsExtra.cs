@@ -280,7 +280,7 @@ public static class Captions
 /// (delete local data asks twice).
 public class SettingAction : MonoBehaviour
 {
-    public enum Kind { ShowTutorial, ResetSettings, DeleteData }
+    public enum Kind { ShowTutorial, ResetSettings, DeleteData, TryControls, EditLayout }
     public Kind kind;
     public string labelKey;
     Text _lbl; int _armed; float _armT;
@@ -288,6 +288,14 @@ public class SettingAction : MonoBehaviour
 #if UNITY_WEBGL && !UNITY_EDITOR
     [System.Runtime.InteropServices.DllImport("__Internal")] static extern void SD_Reload();
 #endif
+
+    void Awake()
+    {
+        // kind from the object name (ST_Act_<Kind>) — newer rows came through the scene with the serialized enum reset
+        if (name.StartsWith("ST_Act_") && System.Enum.TryParse(name.Substring(7), out Kind k)) kind = k;
+        if (kind == Kind.TryControls) labelKey = "st.b.try";
+        else if (kind == Kind.EditLayout) labelKey = "st.b.layout";
+    }
 
     void Start()
     {
@@ -301,6 +309,12 @@ public class SettingAction : MonoBehaviour
         Sfx.Play("click");
         switch (kind)
         {
+            case Kind.TryControls:
+                TouchControlsOverlay.Ensure().BeginTry();
+                break;
+            case Kind.EditLayout:
+                TouchControlsOverlay.Ensure().BeginEdit();
+                break;
             case Kind.ShowTutorial:
                 TrapHints.ResetSeen();
                 PlayerPrefs.DeleteKey("u54_onboarded"); PlayerPrefs.DeleteKey("u55_tutorial"); PlayerPrefs.DeleteKey("u57_touchhints");
@@ -311,7 +325,7 @@ public class SettingAction : MonoBehaviour
                 if (_armed == 0) { Say(OptsText.L("SURE? TAP AGAIN", "ТОЧНО? ЕЩЁ РАЗ"), 3f); _armed = 1; return; }
                 GameSettings.Instance?.ResetDefaults();
                 TouchControlsOverlay.Instance?.ResetLayoutPublic();
-                Opts.ResetAll();
+                Opts.ResetAll(); Keybinds.ResetAll();
                 SettingButton.RefreshAll();
                 _armed = 0; Say(OptsText.L("RESET ✓", "СБРОШЕНО ✓"), 2f);
                 break;
