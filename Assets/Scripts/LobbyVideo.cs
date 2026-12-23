@@ -44,8 +44,41 @@ public class LobbyVideo : MonoBehaviour
         var arf = fit.GetComponent<AspectRatioFitter>(); arf.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; arf.aspectRatio = 16f / 9f;
         _still = Img("still", fit.transform); _still.color = new Color(1, 1, 1, 0);
         _vid = Img("video", fit.transform); _vid.enabled = false;
+        { var acc = UnityEngine.InputSystem.Accelerometer.current; if (acc != null && !acc.enabled) UnityEngine.InputSystem.InputSystem.EnableDevice(acc); }   // U18 tilt parallax on phones
         StartCoroutine(LoadStill());
         if (!Opts.ReduceMotion) StartVideo();
+    }
+    /// U18: ±8 px parallax on mouse / tilt (frame scaled 1.016 so no edge shows) + a faint warm lantern-light flicker.
+    /// Reduce motion or Settings › Parallax Off = still.
+    void Ambient()
+    {
+        Vector2 want = Vector2.zero;
+        if (!Opts.ReduceMotion && Opts.Parallax > 0)
+        {
+            var acc = UnityEngine.InputSystem.Accelerometer.current;
+            var m = UnityEngine.InputSystem.Mouse.current;
+            if (acc != null && acc.enabled) { var a = acc.acceleration.ReadValue(); want = new Vector2(Mathf.Clamp(a.x * 2f, -1f, 1f), Mathf.Clamp(a.y * 2f + 1f, -1f, 1f)); }
+            else if (m != null && Screen.width > 0)
+            {
+                var p = m.position.ReadValue();
+                want = new Vector2(Mathf.Clamp(p.x / Screen.width * 2f - 1f, -1f, 1f), Mathf.Clamp(p.y / Screen.height * 2f - 1f, -1f, 1f));
+            }
+            want *= -5f;   // background ±5, foreground petals ±8 (opposite)
+        }
+        _par = Vector2.Lerp(_par, want, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
+        Parallax = _par;
+        float s = Opts.ReduceMotion ? 1f : 1.016f;
+        for (int i = 0; i < 2; i++)
+        {
+            var r = (i == 0 ? _still : _vid).rectTransform;
+            r.anchoredPosition = _par; r.localScale = new Vector3(s, s, 1f);
+        }
+        if (_vid != null)
+        {
+            float t = Time.unscaledTime, f = 1f;
+            if (!Opts.ReduceMotion) f = 0.975f + 0.025f * Mathf.PerlinNoise(t * 2.3f, 0.37f) - 0.012f * Mathf.Max(0f, Mathf.Sin(t * 7.1f) * Mathf.Sin(t * 2.9f));
+            _vid.color = new Color(f, f * 0.992f, f * 0.975f, 1f);
+        }
     }
     void OnDestroy() { if (Instance == this) Instance = null; if (_rt != null) _rt.Release(); }
 
@@ -90,8 +123,12 @@ public class LobbyVideo : MonoBehaviour
     }
 
     float _retry;
+    /// U18: current background parallax offset (canvas units, ≤ 8) — the lobby's foreground petals move against it.
+    public static Vector2 Parallax;
+    Vector2 _par;
     void Update()
     {
+        Ambient();
         if (_vp == null || _failed) return;
         if (Opts.ReduceMotion) { if (_vp.isPlaying) _vp.Pause(); _vid.enabled = false; return; }
         bool live = _vp.isPlaying && _vp.frame > 0;

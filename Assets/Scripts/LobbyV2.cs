@@ -158,7 +158,7 @@ public partial class LobbyV2 : MonoBehaviour
         float w = _safe.rect.width;
         if (Mathf.Abs(w - _lastW) > 0.5f) { _lastW = w; Layout(); }
         if ((_poll -= Time.unscaledDeltaTime) <= 0f) { _poll = 0.5f; Refresh(); }
-        ModesAnim(); StubAnim(); FxTick(); CoinsTick(); NewsTick();
+        ModesAnim(); StubAnim(); FxTick(); CoinsTick(); NewsTick(); AliveTick();
         if (_toast != null)
         {
             float a = Time.unscaledTime - _toastT0;
@@ -184,7 +184,7 @@ public partial class LobbyV2 : MonoBehaviour
         var rg = Go("L2", transform); _root = (RectTransform)rg.transform; Stretch(_root);
         _safe = (RectTransform)Go("Safe", _root).transform; _lastSafe = new Rect(-1, -1, 0, 0); ApplySafe();
         EnsureScene();
-        BuildC3e(); BuildNews(); BuildToast();
+        BuildC3e(); BuildAlive(); BuildNews(); BuildToast();
         // the centre hero stands on the nav otherwise: lift it above the bar (no flip, same art)
         var hero = transform.Find("MM_Hero") as RectTransform;
         if (hero != null && hero.anchoredPosition.y < 170f) { hero.anchoredPosition = new Vector2(hero.anchoredPosition.x, 178f); hero.localScale = Vector3.one * 0.92f; }
