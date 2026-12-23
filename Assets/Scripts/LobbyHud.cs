@@ -54,6 +54,7 @@ public class LobbyHud : MonoBehaviour
         card.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); MapSelectPanel.Show(); });
         card.AddComponent<ButtonHover>(); Italic(card.transform);
         SkinMenu();
+        ProfileHit();
         SoonSlots();
         StartCoroutine(OpenScreenFromUrl());
         if (Demo()) { Party[0] = new Member { name = "Rin", hero = 1, skin = 2, ready = true }; Party[1] = new Member { name = "senpai", hero = 3, skin = 0, ready = false }; }
@@ -104,7 +105,8 @@ public class LobbyHud : MonoBehaviour
             case "heroes": ui?.ShowCharSelect(); break;
             case "friends": FriendsPanel.Show(); break;
             case "maps": MapSelectPanel.Show(); break;
-            case "records": ui?.ShowRecords(); break;
+            case "records": case "profile": ProfilePanel.Show(); break;
+            case "history": ProfilePanel.Show(1); break;
             case "multi": ui?.HideMainMenu(); ui?.ShowLobbyPanel(); break;
             case "race":   // straight into a Normal race on the first map (HUD review screenshots)
                 MainMenuManager.QuickRace();                       // exactly what the PLAY button does
@@ -174,6 +176,24 @@ public class LobbyHud : MonoBehaviour
         }
         Italic(t.Find("MM_Bar")); Italic(prof); Italic(coin);
         var nm = t.Find("MM_Name"); if (nm) nm.GetComponent<Text>().fontStyle = FontStyle.Italic;
+    }
+
+    // ── U1: the avatar / profile pill is one big tap target → Profile ─────────────────────────────
+    static LobbyHud _me;
+    void ProfileHit()
+    {
+        _me = this;
+        var hit = UI("LH_ProfileHit", transform, typeof(Image), typeof(Button));
+        var r = RT(hit); r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 1); r.anchoredPosition = new Vector2(14, -10); r.sizeDelta = new Vector2(520, 130);
+        var img = hit.GetComponent<Image>(); img.color = new Color(1, 1, 1, 0.001f);
+        var b = hit.GetComponent<Button>(); b.targetGraphic = img; b.transition = Selectable.Transition.None;
+        b.onClick.AddListener(() => { Sfx.Play("click"); ProfilePanel.Show(); });
+        RefreshName();
+    }
+    public static void RefreshName()
+    {
+        if (_me == null) return;
+        var nm = _me.transform.Find("MM_Name"); if (nm) nm.GetComponent<Text>().text = ProfilePanel.Nick;
     }
 
     // ── Party (squad) members standing in the slots ─────────────────────────────────────────────

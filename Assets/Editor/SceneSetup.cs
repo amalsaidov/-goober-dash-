@@ -1427,7 +1427,8 @@ public class SceneSetup : Editor
         BarItem("MM_Heroes",  "UI/ic_heroes",  "HEROES",  MenuButton.Action.Heroes,        130);
         // MAPS (community maps + map editor) hidden 2026-12-21 per Kris — code kept, re-add this line to bring it back:
         // BarItem("MM_Maps",    "UI/ic_maps",    "MAPS",    MenuButton.Action.CommunityMaps, 130);
-        BarItem("MM_Records", "UI/ic_records", "RECORDS", MenuButton.Action.Records,       150);
+        // RECORDS replaced by the Profile behind the avatar (UI 2.0 U1, ProfilePanel.cs):
+        // BarItem("MM_Records", "UI/ic_records", "RECORDS", MenuButton.Action.Records,       150);
         BarItem("MM_Multi",   "UI/ic_multi",   "MULTI",   MenuButton.Action.Multiplayer,   118);
 
         // PLAY — pink angled panel with racing stripes

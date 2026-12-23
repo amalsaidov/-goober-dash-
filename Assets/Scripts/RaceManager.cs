@@ -668,6 +668,8 @@ public class RaceManager : MonoBehaviour
         _best.Clear(); _firstFinishCut = false;
         finished.Clear(); FinishFeed.Clear(); if (round <= 1) { RacerBody.Bonks = RacerBody.Bonked = 0; _resultGranted = false; ResetMatchMaps(); _outTitle = _outSub = ""; }
         foreach (var p in players) p.OnRaceStart();
+        if (round <= 1 && !BotSim.Active && players.Exists(q => q != null && q.isHuman)) MatchLog.Begin(CharacterRunner.PlayerChoice, players.Count);   // U3
+        MatchLog.RoundStart();
         if (round <= 1 && (Application.absoluteURL ?? "").Contains("fintest=1")) StartCoroutine(FinTestWarp());
         if (SurvivalOn)
         {
@@ -825,6 +827,7 @@ public class RaceManager : MonoBehaviour
         runners.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
         ranking.AddRange(runners);
 
+        { int hi = ranking.FindIndex(q => q != null && q.isHuman); if (hi >= 0) MatchLog.Round(round, CustomMapRace.Current != null ? CustomMapRace.Current.name : "", hi + 1, ranking.Count); }   // U3
         int toKeep = ToKeep(players.Count);
         Debug.Log($"[Round] {round}: {players.Count} raced, {Mathf.Min(toKeep, players.Count)} qualify");
         List<RacePlayer> didntFinish = new List<RacePlayer>();
@@ -913,6 +916,9 @@ public class RaceManager : MonoBehaviour
             string reward = CoinHud.Grant(place, playerWon ? round : round - 1, playerWon);
             if (reward.Length > 0) sub += "\n" + reward;
         }
+        if (first && !BotSim.Active)   // U3 match history
+            MatchLog.End(playerWon, place, round, SurvivalOn || ClimbFinal || IsFinal,
+                SurvivalOn ? (SawFinal ? "Pilorama" : "Lava Crater") : ClimbFinal ? "Sakura Spire" : (CustomMapRace.Current != null ? CustomMapRace.Current.name : ""));
         col = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
     }
 

@@ -70,7 +70,7 @@ public class MainMenuManager : MonoBehaviour
     // ── RECORDS button (placeholder for now) ───────────────────────────────
     public void OnRecords()
     {
-        UIManager.Instance?.ShowRecords();
+        ProfilePanel.Show();   // U1: RECORDS → Profile
     }
 
     // ── SETTINGS button ───────────────────────────────────────────────────
