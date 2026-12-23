@@ -32,6 +32,8 @@ public static class MatchLog
     static float _t0, _roundT0;
     static int _coins0, _xp0;
     public static bool Live => _cur != null;
+    /// U21: the match in progress (read-only use: the between-rounds path overlay).
+    public static Entry Current => _cur;
     /// U31: the match that just ended, waiting for the results screen (cleared when shown or when a new match begins).
     public static Entry Pending;
 

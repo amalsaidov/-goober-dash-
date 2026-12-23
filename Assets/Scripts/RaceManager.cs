@@ -590,9 +590,13 @@ public class RaceManager : MonoBehaviour
         if ((round <= 1 || _r2On) && !BotSim.Active && !ReferenceEquals(mapKey, _flownMap))
         {
             _flownMap = mapKey;
+            // U23: round intro card (round + map + rule) right before the flyover; not after the U21 path overlay
+            if (!_pathShown && !SurvivalOn && !ClimbFinal)
+                yield return StartCoroutine(RoundPath.Intro(round, players.Count, ToKeep(players.Count), NextMapName()));
             yield return StartCoroutine(Flyover());
         }
         else yield return new WaitForSeconds(0.5f);
+        _pathShown = false;
 
         BeginGateRun();   // M7: gather in the pen while GET READY 3-2-1 runs (a bit longer GET READY so the back of the pack arrives)
         UIManager.Instance?.ShowCountdown(LocalizationManager.Instance?.Get("hud.getready") ?? "GET READY!");
@@ -881,6 +885,18 @@ public class RaceManager : MonoBehaviour
 
         // ── Next round ───────────────────────────────────────────────────────
         round++;
+        // U21: «Путь к победе» overlay for a human still in the match (spectators / bot sim keep the plain message)
+        if (!SpectateHud.Out && !BotSim.Active && MatchLog.Current != null && players.Exists(p => p != null && p.isHuman))
+        {
+            int hi = ranking.FindIndex(q => q != null && q.isHuman);
+            int n = players.Count;
+            string nextMap = n <= 4 ? "" : NextMapName();
+            yield return StartCoroutine(RoundPath.Path(MatchLog.Current, round, n, ToKeep(n), nextMap, hi + 1, ranking.Count));
+            _pathShown = true;
+            players.RemoveAll(p => p == null);
+            StartCoroutine(Countdown());
+            yield break;
+        }
         {
             bool ru2 = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
             int n = players.Count;
@@ -978,6 +994,16 @@ public class RaceManager : MonoBehaviour
     }
 
     void ResetMatchMaps() { _matchMaps.Clear(); _matchUsed.Clear(); }
+
+    bool _pathShown;   // U21 overlay just ran → no U23 intro card on top of it
+    /// U21/U23: name of the map the coming round is raced on (same rule as Countdown's rotation).
+    string NextMapName()
+    {
+        LevelData l = null;
+        if (round >= 2 && !_arenaOn && LevelSession.LevelToPlay == null && !(DefaultLevels.OneMap && !R2Test)) l = MatchMap(round);
+        if (l == null) l = CustomMapRace.Current ?? LevelSession.LevelToPlay;
+        return l != null ? l.name : "";
+    }
 
     void EnterRoundMap(LevelData lvl)
     {

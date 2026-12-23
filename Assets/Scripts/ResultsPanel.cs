@@ -146,7 +146,7 @@ public class ResultsPanel : MonoBehaviour
         return f;
     }
     /// Lights up to `lit` nodes (animation: pass a growing value; ≥ nodes = all done). Returns the node centres.
-    public static void Timeline(Transform parent, MatchLog.Entry e, Vector2 pos, float width, float lit)
+    public static void Timeline(Transform parent, MatchLog.Entry e, Vector2 pos, float width, float lit, bool live = false)
     {
         var fields = Fields(e); int n = fields.Count, reach = ReachedIndex(e, n);
         var root = UI("Timeline", parent); Place(root, new Vector2(0.5f, 0.5f), pos, new Vector2(width, 200));
@@ -161,7 +161,7 @@ public class ResultsPanel : MonoBehaviour
         for (int i = 0; i < n; i++)
         {
             float x = x0 + step * i;
-            bool passed = i <= reach, shown = lit > i, me = i == reach, lost = !e.won && i == reach + 1;
+            bool passed = i <= reach, shown = lit > i, me = i == reach, lost = !live && !e.won && i == reach + 1;
             bool on = passed && shown;
             if (me && shown) Disc(root.transform, "Ring", new Vector2(x, 0), 104, gold);
             var d = Disc(root.transform, "Node" + i, new Vector2(x, 0), me && shown ? 88 : 74, on ? (i == n - 1 ? gold : UIKit.Pink) : new Color(0.20f, 0.16f, 0.28f, 1f));

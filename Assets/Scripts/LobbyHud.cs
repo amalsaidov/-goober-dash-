@@ -205,6 +205,8 @@ public class LobbyHud : MonoBehaviour
             case "records": case "profile": ProfilePanel.Show(); break;
             case "history": ProfilePanel.Show(1); break;
             case "results": ui?.HideMainMenu(); ResultsPanel.ShowDemo(); break;
+            case "path": ui?.HideMainMenu(); RoundPath.DemoStart(false); break;        // U21
+            case "roundcard": ui?.HideMainMenu(); RoundPath.DemoStart(true); break;    // U23
             case "multi": ui?.HideMainMenu(); ui?.ShowLobbyPanel(); break;
             case "race":   // straight into a Normal race on the first map (HUD review screenshots)
                 MainMenuManager.QuickRace();                       // exactly what the PLAY button does
