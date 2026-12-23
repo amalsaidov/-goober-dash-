@@ -30,7 +30,7 @@ public class LobbyV2 : MonoBehaviour
 
     // ── kit ─────────────────────────────────────────────────────────────────────────────────────
     static readonly Dictionary<string, Font> _fonts = new Dictionary<string, Font>();
-    static Font F(string n)
+    internal static Font F(string n)
     {
         if (_fonts.TryGetValue(n, out var f) && f != null) return f;
         f = Resources.Load<Font>("Fonts/FiraSansCondensed-" + n); if (f == null) f = UIKit.Font();
@@ -43,7 +43,7 @@ public class LobbyV2 : MonoBehaviour
 
     static readonly Dictionary<int, Sprite> _cut = new Dictionary<int, Sprite>();
     /// Panel with the top-left and bottom-right corners cut at 45°, k ref-units deep. Drawn at 2x, 4x4 supersampled.
-    static Sprite Cut(int k)
+    internal static Sprite Cut(int k)
     {
         if (_cut.TryGetValue(k, out var s) && s != null) return s;
         int c = Mathf.Max(1, k) * 2, n = c * 2 + 8;
@@ -130,8 +130,19 @@ public class LobbyV2 : MonoBehaviour
         "MM_Bar", "MM_PartySlot0", "MM_PartySlot1", "MM_Records", "MM_Maps", "MM_Heroes", "MM_Multi", "MM_Create", "MM_Community" };
 
     void Awake() { Instance = this; }
-    void OnEnable() { LocalizationManager.OnLanguageChanged += Rebuild; _poll = 0f; }
-    void OnDisable() { LocalizationManager.OnLanguageChanged -= Rebuild; }
+    void OnEnable() { LocalizationManager.OnLanguageChanged += Rebuild; _poll = 0f; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(true); }
+    void OnDisable() { LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); }
+
+    /// D2: the live festival-street scene sits right above the static menu backdrop (below the scrim and every panel).
+    /// ?scene=0 keeps the old static hero over the shrine picture.
+    void EnsureScene()
+    {
+        if (LobbyScene.Instance != null || (Application.absoluteURL ?? "").Contains("scene=0")) return;
+        var root = transform.parent; if (root == null) return;
+        var bg = root.Find("MenuBackground");
+        var sc = LobbyScene.Create(root, bg != null ? bg.GetSiblingIndex() + 1 : 0);
+        sc.gameObject.SetActive(gameObject.activeInHierarchy);
+    }
     void Start() { Build(); }
     void Rebuild() { if (_root != null) Destroy(_root.gameObject); _root = null; _lastW = -1f; Build(); }
 
@@ -143,7 +154,7 @@ public class LobbyV2 : MonoBehaviour
         {
             var c = transform.GetChild(i);
             if (c == _root) continue;
-            if (c.gameObject.activeSelf && (Hide.Contains(c.name) || c.name.StartsWith("LH_"))) c.gameObject.SetActive(false);
+            if (c.gameObject.activeSelf && (Hide.Contains(c.name) || c.name.StartsWith("LH_") || (c.name == "MM_Hero" && LobbyScene.Instance != null))) c.gameObject.SetActive(false);
         }
         if (_root.GetSiblingIndex() != transform.childCount - 1) _root.SetAsLastSibling();
         if (Screen.safeArea != _lastSafe) ApplySafe();
@@ -174,6 +185,7 @@ public class LobbyV2 : MonoBehaviour
     {
         var rg = Go("L2", transform); _root = (RectTransform)rg.transform; Stretch(_root);
         _safe = (RectTransform)Go("Safe", _root).transform; _lastSafe = new Rect(-1, -1, 0, 0); ApplySafe();
+        EnsureScene();
         BuildProfile(); BuildFriends(); BuildRight(); BuildBanners(); BuildMode(); BuildNav(); BuildToast();
         // the centre hero stands on the nav otherwise: lift it above the bar (no flip, same art)
         var hero = transform.Find("MM_Hero") as RectTransform;
