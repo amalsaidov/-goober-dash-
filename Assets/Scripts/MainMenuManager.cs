@@ -102,6 +102,15 @@ public class MainMenuManager : MonoBehaviour
     // Map is the last one raced (or the first built-in); map/difficulty change via the lobby mode card.
     public static void QuickRace()
     {
+        if (UIManager.Instance == null) return;
+        // U65: petal wipe covers the menu first, the swap to the hub happens behind it (no black frames)
+        if (!BotSim.Active && !PlayWipe.Active && PlayWipe.Run(QuickRaceNow)) return;
+        if (PlayWipe.Active) return;   // a wipe is already carrying a PLAY press
+        QuickRaceNow();
+    }
+
+    static void QuickRaceNow()
+    {
         var ui = UIManager.Instance; if (ui == null) return;
         // M16: once, point PLAY at the new wide round-1 map (it heads the built-in list)
         if (PlayerPrefs.GetInt("m16_r1map", 0) == 0) { PlayerPrefs.SetInt("m16_r1map", 1); PlayerPrefs.SetString("last_map", RaceManager.R1MapName); }

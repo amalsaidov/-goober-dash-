@@ -125,7 +125,8 @@ public class RaceManager : MonoBehaviour
     IEnumerator BeginRaceRoutine()
     {
         UIManager.Instance?.HideDifficultyPanel();
-        UIManager.Instance?.ShowLoading();
+        bool wiped = PlayWipe.Active;   // U65: the petal wipe stands in for the loading screen
+        if (!wiped) UIManager.Instance?.ShowLoading();
         // B4 (Kris 17:33 «лобби не на старте, ОТДЕЛЬНО»): round 1 of a fresh match opens in the separate parkour hub
         // (Resources/Levels/hub.json) while the other 15 join one by one; then the race map is loaded.
         // Not on rematch / later rounds / BotSim / ?elimtest; ?nolobby=1 skips it.
@@ -157,9 +158,11 @@ public class RaceManager : MonoBehaviour
         }
         _rematch = false;
         if (gather) EnterHub();   // built behind the loading screen
-        yield return new WaitForSecondsRealtime(1.3f);
+        if (wiped && !gather) PlayWipe.SetText("Preparing the track", "Готовим трассу");
+        yield return new WaitForSecondsRealtime(wiped ? 0.5f : 1.3f);
         UIManager.Instance?.HideLoading();
         UIManager.Instance?.ShowHUD();
+        if (wiped) { yield return null; PlayWipe.Release(); }
         if (gather) yield return StartCoroutine(GatherRoutine());
         yield return StartCoroutine(Countdown());
     }
