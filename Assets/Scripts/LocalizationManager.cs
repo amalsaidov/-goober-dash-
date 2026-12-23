@@ -17,7 +17,13 @@ public class LocalizationManager : MonoBehaviour
     {
         if (Instance == null) Instance = this;
         else { Destroy(gameObject); return; }
-        Current = (Lang)PlayerPrefs.GetInt("Language", 0); // English for now (Kris's call 2026-12-17)
+        // D2b (Kris 23.12): Russian by default on Russian-language devices, English elsewhere; an explicit choice wins
+        if (PlayerPrefs.HasKey("Language")) Current = (Lang)PlayerPrefs.GetInt("Language", 0);
+        else
+        {
+            var sl = Application.systemLanguage;
+            Current = sl == SystemLanguage.Russian || sl == SystemLanguage.Ukrainian || sl == SystemLanguage.Belarusian ? Lang.Russian : Lang.English;
+        }
     }
 
     public void SetLanguage(Lang lang)

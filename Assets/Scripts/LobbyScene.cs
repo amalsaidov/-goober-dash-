@@ -18,7 +18,7 @@ public class LobbyScene : MonoBehaviour
 
     const float GY = 214f;          // ground line (ref px from the bottom of the canvas)
     const float SPEED = 820f;       // camera speed, ref px / s (k = 1 layer)
-    const float HS = 1.5f;          // hero scale (frames are 270 x 220)
+    const float HS = 1.72f;         // hero scale (frames are 270 x 220) — D2b: bigger, like C3e
 
     static Texture2D _white, _radial, _petal, _vig, _sky;
     Texture2D _kit, _decor, _moon, _floor;
@@ -38,9 +38,9 @@ public class LobbyScene : MonoBehaviour
     class Hero
     {
         public string set; public RawImage img; public RectTransform rt;
-        public Texture2D[] run; public Texture2D idle, jump, fall, land, hurt;
+        public Texture2D[] run; public Texture2D idle, jump, fall, land, hurt, victory;
         public float pxPerFrame, frac, amp, om, ph, scale, y0, anim, off, lastX, x;
-        public float jumpT = -9f, jumpDur, jumpH, tripT = -9f, landT = -9f;
+        public float jumpT = -9f, jumpDur, jumpH, tripT = -9f, landT = -9f, dustT; public bool cheer;
         public bool handled;
     }
     readonly List<Hero> _heroes = new List<Hero>();
@@ -52,14 +52,15 @@ public class LobbyScene : MonoBehaviour
     readonly List<Bubble> _bubbles = new List<Bubble>();
     class Puff { public RectTransform rt; public RawImage img; public float t0 = -9f, x, y, s; }
     readonly List<Puff> _puffs = new List<Puff>();
-    class Spark { public RectTransform rt; public Image img; public float ang, sp; }
-    class Burst { public float t0 = -9f, x, y; public Color c; public RectTransform rocket; public readonly List<Spark> s = new List<Spark>(); }
+    class Spark { public RectTransform rt; public Image img, head; public float ang, sp; }
+    class Burst { public float t0 = -9f, x, y; public Color c; public RectTransform rocket; public RawImage flash; public readonly List<Spark> s = new List<Spark>(); }
     readonly List<Burst> _bursts = new List<Burst>();
     float _fwT = 1.2f; int _fwN;
     class Petal { public RectTransform rt; public RawImage img; public float x, y, vx, vy, ph, spin, rot; }
     readonly List<Petal> _petals = new List<Petal>();
     readonly List<RectTransform> _lines = new List<RectTransform>();
-    readonly float[] _lineY = new float[6], _lineL = new float[6], _lineP = new float[6];
+    readonly float[] _lineY = new float[8], _lineL = new float[8], _lineP = new float[8];
+    readonly List<RectTransform> _stars = new List<RectTransform>(); readonly List<Image> _starImg = new List<Image>(); readonly List<float> _starPh = new List<float>();
     RectTransform _moonRt, _moonGlow, _fx, _actors;
 
     static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
@@ -144,7 +145,6 @@ public class LobbyScene : MonoBehaviour
         LoadAtlas("Backgrounds/Kit/bgkit_atlas", _kitR, out _kit);
         LoadAtlas("Decor/decor_atlas", _decR, out _decor);
         _moon = Resources.Load<Texture2D>("Backgrounds/Kit/bg_moon");
-        _floor = Resources.Load<Texture2D>("Textures/floor_shrine");
         var cv = GetComponent<Canvas>(); cv.overrideSorting = false;
         Build();
     }
@@ -171,6 +171,7 @@ public class LobbyScene : MonoBehaviour
         // sky + moon
         _skyImg = Raw(transform, "Sky", null, new Rect(0, 0, 1, 1), Vector2.zero, Color.white, Vector2.zero);
         var sr = _skyImg.rectTransform; sr.anchorMin = Vector2.zero; sr.anchorMax = Vector2.one; sr.offsetMin = sr.offsetMax = Vector2.zero;
+        BuildStars();
         _moonGlow = Raw(transform, "MoonGlow", _radial, new Rect(0, 0, 1, 1), new Vector2(760, 760), C(255, 230, 190, .22f), new Vector2(.5f, .5f)).rectTransform;
         if (_moon != null) _moonRt = Raw(transform, "Moon", _moon, new Rect(0, 0, 1, 1), new Vector2(270, 270), Color.white, new Vector2(.5f, .5f)).rectTransform;
         _fx = (RectTransform)Go("Fireworks", transform).transform; _fx.anchorMin = Vector2.zero; _fx.anchorMax = Vector2.one; _fx.offsetMin = _fx.offsetMax = Vector2.zero;
@@ -197,8 +198,8 @@ public class LobbyScene : MonoBehaviour
         LanternString(-144, 1032, sy + 420, 60); LanternString(1680, 2760, sy + 436, 60); LanternString(2760, 3600, sy + 412, 50);
 
         // ground: shrine floor tiles, scrolling 1:1, darker towards the bottom
-        _ground = Raw(transform, "Ground", _floor, new Rect(0, 0, 1, 1), new Vector2(10, GY + 6), C(150, 130, 175), Vector2.zero);
-        var gs = Raw(transform, "GroundShade", Tex(1, 32, (x, y) => new Color(.03f, .025f, .06f, Mathf.Lerp(.82f, .18f, y))), new Rect(0, 0, 1, 1), new Vector2(10, GY + 6), Color.white, Vector2.zero);
+        _ground = Raw(transform, "Ground", Cobble(), new Rect(0, 0, 1, 1), new Vector2(10, GY + 6), Color.white, Vector2.zero);
+        var gs = Raw(transform, "GroundShade", Tex(1, 32, (x, y) => new Color(.03f, .025f, .06f, Mathf.Lerp(.7f, .05f, y))), new Rect(0, 0, 1, 1), new Vector2(10, GY + 6), Color.white, Vector2.zero);
         gs.rectTransform.anchorMax = new Vector2(1, 0); gs.rectTransform.offsetMax = new Vector2(0, GY + 6);
         _ground.rectTransform.anchorMax = new Vector2(1, 0); _ground.rectTransform.offsetMax = new Vector2(0, GY + 6);
         Box(transform, "Kerb", new Vector2(10, 4), C(20, 14, 30, .7f), Vector2.zero).anchorMax = new Vector2(1, 0);
@@ -213,15 +214,16 @@ public class LobbyScene : MonoBehaviour
             _crate = Raw(_actors, "Crate", _decor, cuv, new Vector2(98, 98), C(225, 205, 190), new Vector2(.5f, .5f));
             _crate.gameObject.SetActive(false);
         }
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < 28; i++)
         {
             var p = new Puff(); p.img = Raw(_actors, "Puff", _radial, new Rect(0, 0, 1, 1), new Vector2(60, 40), C(235, 225, 235, 0f), new Vector2(.5f, .5f)); p.rt = p.img.rectTransform;
             p.img.gameObject.SetActive(false); _puffs.Add(p);
         }
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < 8; i++)
         {
-            var r = Box(transform, "Line", new Vector2(200, 3), new Color(1, 1, 1, .13f), new Vector2(0, .5f)); _lines.Add(r);
-            _lineY[i] = Random.Range(GY + 30f, GY + 330f); _lineL[i] = Random.Range(140f, 320f); _lineP[i] = Random.value;
+            // D2b: bold white speed lines through the runners (C3e)
+            var r = Box(transform, "Line", new Vector2(200, 4), new Color(1, 1, 1, i % 3 == 0 ? .62f : .38f), new Vector2(0, .5f)); _lines.Add(r);
+            _lineY[i] = GY + 20f + i * 58f + Random.Range(-14f, 14f); _lineL[i] = Random.Range(150f, 360f); _lineP[i] = Random.value;
         }
         var vg = Raw(transform, "Vignette", _vig, new Rect(0, 0, 1, 1), Vector2.zero, Color.white, Vector2.zero).rectTransform;
         vg.anchorMin = Vector2.zero; vg.anchorMax = Vector2.one; vg.offsetMin = vg.offsetMax = Vector2.zero;
@@ -259,12 +261,12 @@ public class LobbyScene : MonoBehaviour
         var sets = new List<string>();
         int pc = Mathf.Clamp(CharacterRunner.PlayerChoice, 0, CharacterRunner.SETS.Length - 1);
         string me = CharacterRunner.SETS[pc];
-        foreach (var s in new[] { "hoodie", "flowers", "athlete", "courier", "mechanic" }) if (s != me && sets.Count < 3) sets.Add(s);
-        // order back → front: back-row runner first, then the front row (left → right)
-        var order = new[] { sets[2], sets[0], me, sets[1] };
-        var fr = new[] { .37f, .20f, .52f, .72f };
-        var dep = new[] { 1, 0, 0, 0 };
-        for (int i = 0; i < 4; i++)
+        foreach (var s in new[] { "hoodie", "flowers", "athlete", "courier", "mechanic" }) if (s != me && sets.Count < 4) sets.Add(s);
+        // D2b: five runners (Goro joins). Order back → front: two back-row runners, then the front row (left → right)
+        var order = new[] { sets[3], sets[2], sets[0], me, sets[1] };
+        var fr = new[] { .06f, .60f, .18f, .47f, .76f };
+        var dep = new[] { 1, 1, 0, 0, 0 };
+        for (int i = 0; i < order.Length; i++)
         {
             var h = new Hero { set = order[i] };
             var names = new List<Texture2D>();
@@ -277,11 +279,12 @@ public class LobbyScene : MonoBehaviour
             h.fall = Resources.Load<Texture2D>("Characters/" + h.set + "_fall");
             h.land = Resources.Load<Texture2D>("Characters/" + h.set + "_land");
             h.hurt = Resources.Load<Texture2D>("Characters/" + h.set + "_hurt");
+            h.victory = Resources.Load<Texture2D>("Characters/" + h.set + "_victory");
             h.frac = fr[i]; h.amp = Random.Range(38f, 70f); h.om = Random.Range(.55f, .95f); h.ph = Random.Range(0f, 6.28f);
-            h.scale = dep[i] == 1 ? HS * .9f : HS; h.y0 = dep[i] == 1 ? GY + 16f : GY - 10f;
+            h.scale = dep[i] == 1 ? HS * .86f : HS; h.y0 = dep[i] == 1 ? GY + 18f : GY - 12f;
             h.anim = Random.Range(0f, 30f);
             h.img = Raw(_actors, "Hero_" + h.set, h.run.Length > 0 ? h.run[0] : h.idle, new Rect(0, 0, 1, 1), new Vector2(270 * h.scale, 220 * h.scale),
-                dep[i] == 1 ? C(196, 186, 214) : Color.white, new Vector2(.5f, 0f));
+                dep[i] == 1 ? C(190, 178, 212) : Color.white, new Vector2(.5f, 0f));
             h.rt = h.img.rectTransform;
             _heroes.Add(h);
         }
@@ -310,19 +313,73 @@ public class LobbyScene : MonoBehaviour
 
     void BuildFireworks()
     {
-        var cols = new[] { C(255, 120, 170), C(255, 210, 58), C(120, 220, 255) };
-        for (int b = 0; b < 2; b++)
+        // D2b: bold pixel bursts like C3e — chunky yellow dashes with white-hot heads, two rings, a centre flash
+        for (int b = 0; b < 3; b++)
         {
-            var bu = new Burst { c = cols[b] };
-            bu.rocket = Box(_fx, "Rocket", new Vector2(3, 40), Color.white, new Vector2(.5f, 0f)); bu.rocket.gameObject.SetActive(false);
-            for (int i = 0; i < 26; i++)
+            var bu = new Burst();
+            bu.rocket = Box(_fx, "Rocket", new Vector2(6, 46), Color.white, new Vector2(.5f, 0f)); bu.rocket.gameObject.SetActive(false);
+            bu.flash = Raw(_fx, "Flash", _radial, new Rect(0, 0, 1, 1), new Vector2(200, 200), new Color(1f, .95f, .8f, 0f), new Vector2(.5f, .5f));
+            bu.flash.gameObject.SetActive(false);
+            for (int i = 0; i < 34; i++)
             {
-                var r = Box(_fx, "Spark", new Vector2(18, 4), Color.white, new Vector2(1f, .5f));
+                bool inner = i >= 22; int n = inner ? 12 : 22, k = inner ? i - 22 : i;
+                var r = Box(_fx, "Spark", new Vector2(30, 6), Color.white, new Vector2(1f, .5f));
+                var head = Box(r, "Head", new Vector2(8, 8), Color.white, new Vector2(1f, .5f));
+                head.anchorMin = head.anchorMax = new Vector2(1f, .5f); head.anchoredPosition = new Vector2(2, 0);
                 r.gameObject.SetActive(false);
-                bu.s.Add(new Spark { rt = r, img = r.GetComponent<Image>(), ang = i / 26f * 6.283f + Random.Range(-.08f, .08f), sp = Random.Range(.72f, 1f) });
+                bu.s.Add(new Spark { rt = r, img = r.GetComponent<Image>(), head = head.GetComponent<Image>(), ang = (k + (inner ? .5f : 0f)) / n * 6.283f + Random.Range(-.05f, .05f), sp = inner ? Random.Range(.48f, .58f) : Random.Range(.86f, 1f) });
             }
             _bursts.Add(bu);
         }
+    }
+
+    void BuildStars()
+    {
+        // D2b: the sky is not empty — a few pixel stars that twinkle (placed in Relayout for the current size)
+        var root = (RectTransform)Go("Stars", transform).transform; root.anchorMin = Vector2.zero; root.anchorMax = Vector2.one; root.offsetMin = root.offsetMax = Vector2.zero;
+        for (int i = 0; i < 40; i++)
+        {
+            float sz = i % 7 == 0 ? 6f : (i % 3 == 0 ? 4f : 3f);
+            var r = Box(root, "Star", new Vector2(sz, sz), new Color(1f, .96f, .88f, .7f), new Vector2(.5f, .5f));
+            _stars.Add(r); _starImg.Add(r.GetComponent<Image>()); _starPh.Add(Random.Range(0f, 6.28f));
+        }
+    }
+
+    static Texture2D _cobble;
+    static Texture2D Cobble()
+    {
+        // D2b: textured cobblestone street (pixel art, point-filtered, tiles horizontally)
+        if (_cobble != null) return _cobble;
+        const int W = 256, H = 128, RH = 32;
+        var t = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Point, name = "cobble" };
+        var px = new Color32[W * H];
+        var mortar = new Color32(22, 18, 30, 255);
+        for (int i = 0; i < px.Length; i++) px[i] = mortar;
+        var rnd = new System.Random(7);
+        for (int row = 0; row < H / RH; row++)
+        {
+            int x = row % 2 == 0 ? 0 : -24;
+            while (x < W)
+            {
+                int w = 38 + rnd.Next(22); if (x + w > W - 6 && x + w < W + 30) w = W - x;   // last stone closes the tile seamlessly
+                int sh = rnd.Next(18) - 9;
+                var baseC = new Color32((byte)(62 + sh), (byte)(54 + sh), (byte)(76 + sh), 255);
+                for (int yy = 2; yy < RH - 2; yy++)
+                    for (int xx = 2; xx < w - 2; xx++)
+                    {
+                        // rounded corners
+                        int cx = Mathf.Min(xx - 2, w - 3 - xx), cy = Mathf.Min(yy - 2, RH - 3 - yy); if (cx + cy < 2) continue;
+                        int gx = ((x + xx) % W + W) % W, gy = row * RH + yy;
+                        var c = baseC;
+                        if (yy >= RH - 5) c = new Color32((byte)(c.r + 26), (byte)(c.g + 22), (byte)(c.b + 30), 255);        // lit top edge
+                        else if (yy <= 4) c = new Color32((byte)(c.r - 16), (byte)(c.g - 14), (byte)(c.b - 16), 255);       // shaded bottom
+                        if (rnd.Next(14) == 0) c = new Color32((byte)(c.r - 10), (byte)(c.g - 10), (byte)(c.b - 8), 255);    // grain
+                        px[gy * W + gx] = c;
+                    }
+                x += w;
+            }
+        }
+        t.SetPixels32(px); t.Apply(false, true); _cobble = t; return t;
     }
 
     void BuildPetals()
@@ -360,6 +417,9 @@ public class LobbyScene : MonoBehaviour
             l.period = Mathf.Max(l.design, _w + maxW + 40f);
             if (l.k <= .06f && l.period > l.design) l.period = l.design;  // the continuous mountain strip keeps its own width
         }
+        var rs = new System.Random(11);
+        for (int i = 0; i < _stars.Count; i++)
+            _stars[i].anchoredPosition = new Vector2((float)rs.NextDouble() * _w, GY + 470f + (float)rs.NextDouble() * Mathf.Max(60f, _h - GY - 470f - 150f));
         float my = Mathf.Min(GY + 560f, _h - 290f);
         if (_moonRt != null) _moonRt.anchoredPosition = new Vector2(_w * .79f, my);
         _moonGlow.anchoredPosition = new Vector2(_w * .79f, my);
@@ -399,10 +459,14 @@ public class LobbyScene : MonoBehaviour
                 if (it.flick != 0f && it.g != null) { var c = it.g.color; c.a = .30f + .07f * Mathf.Sin(_t * 3.1f + it.flick) + .04f * Mathf.Sin(_t * 7.7f + it.flick * 2f); it.g.color = c; }
             }
         }
-        if (_ground != null && _floor != null)
+        if (_ground != null)
         {
-            const float tile = 128f;
-            _ground.uvRect = new Rect(_camX / tile, 0f, _w / tile, (GY + 6) / tile);
+            const float tw = 256f, th = 128f;     // 1 texel = 1 ref px
+            _ground.uvRect = new Rect(_camX / tw, 0f, _w / tw, (GY + 6) / th);
+        }
+        for (int i = 0; i < _stars.Count; i++)
+        {
+            var c = _starImg[i].color; c.a = calm ? .6f : .45f + .4f * Mathf.Sin(_t * (1.3f + (i % 5) * .35f) + _starPh[i]); _starImg[i].color = c;
         }
         TickHeroes(dt, calm);
         TickCrate(dt, calm);
@@ -416,9 +480,9 @@ public class LobbyScene : MonoBehaviour
             bool on = !calm;
             if (_lines[i].gameObject.activeSelf != on) _lines[i].gameObject.SetActive(on);
             if (!on) continue;
-            float q = Mathf.Repeat(_lineP[i] - _t * .55f, 1f);
-            _lines[i].anchoredPosition = new Vector2(q * (_w + 700f) - 350f, _lineY[i]);
-            _lines[i].sizeDelta = new Vector2(_lineL[i], 3);
+            float q = Mathf.Repeat(_lineP[i] - _t * .75f, 1f);
+            _lines[i].anchoredPosition = new Vector2(q * (_w * .7f + 700f) - 400f, _lineY[i]);   // through the runners, not under the PLAY widget
+            _lines[i].sizeDelta = new Vector2(_lineL[i], 4);
         }
     }
 
@@ -451,12 +515,15 @@ public class LobbyScene : MonoBehaviour
                 float p = je / h.jumpDur;
                 y += h.jumpH * 4f * p * (1f - p);
                 tex = p < .45f ? (h.jump != null ? h.jump : h.run[0]) : (h.fall != null ? h.fall : h.run[0]);
-                if (p > .97f && h.landT < h.jumpT) { h.landT = _t; Dust(h.x, h.y0, .8f); }
+                if (h.cheer && h.victory != null && p < .8f) tex = h.victory;      // D2b: Hana throws her arms up mid-air
+                if (p > .97f && h.landT < h.jumpT) { h.landT = _t; h.cheer = false; Dust(h.x - 20f, h.y0, 1.1f); Dust(h.x + 30f, h.y0, .9f); }
             }
             else if (le < .12f) { tex = h.land != null ? h.land : h.run[0]; }
             else
             {
                 h.anim += Mathf.Max(0f, gv) * dt / (h.pxPerFrame * h.scale);
+                // D2b: little dust kicks behind the feet (front row only, so the back row stays calm)
+                if (h.y0 < GY && (h.dustT -= dt) <= 0f) { h.dustT = Random.Range(.16f, .26f); Dust(h.x - 50f * h.scale / HS, h.y0 + 4f, .55f); }
                 tex = h.run.Length > 0 ? h.run[(int)h.anim % h.run.Length] : h.idle;
             }
             if (h.img.texture != tex) h.img.texture = tex;
@@ -482,8 +549,8 @@ public class LobbyScene : MonoBehaviour
             float q = e / .5f;
             p.x -= SPEED * Time.unscaledDeltaTime * .9f;       // dust stays on the ground (scrolls with the street)
             p.rt.anchoredPosition = new Vector2(p.x, p.y + 10f + 26f * q);
-            p.rt.sizeDelta = new Vector2(70f, 44f) * p.s * (0.6f + q);
-            var c = p.img.color; c.a = .55f * (1f - q); p.img.color = c;
+            p.rt.sizeDelta = new Vector2(84f, 52f) * p.s * (0.6f + q);
+            var c = p.img.color; c.a = .75f * (1f - q * q); p.img.color = c;
         }
     }
 
@@ -496,9 +563,15 @@ public class LobbyScene : MonoBehaviour
         if (calm) return;
         if ((_gagT -= dt) > 0f) return;
         _gagT = Random.Range(3.6f, 5.2f);
-        int kind = _gagN++ % 4;
-        var ren = Find("hoodie"); var hana = Find("flowers");
-        if (kind == 0 || kind == 2) { StartCrate(); return; }
+        int kind = _gagN++ % 5;
+        var ren = Find("hoodie"); var hana = Find("flowers"); var kenji = Find("courier");
+        if (kind == 0 || kind == 3) { StartCrate(); return; }
+        if (kind == 2 && kenji != null)
+        {
+            // somebody behind Kenji (he carries his coffee and never slows down)
+            Hero caller = null; foreach (var h in _heroes) if (h != kenji && h.y0 < GY && h.x < kenji.x && (caller == null || h.x < caller.x)) caller = h;
+            if (caller != null) { Say(caller, L("Kenji, wait!", "Кэндзи, подожди!"), 1.2f); Say(kenji, L("No way!", "Ни за что!"), .9f, .75f); return; }
+        }
         if (kind == 1 && ren != null && hana != null)
         {
             if (hana.x < ren.x) { Say(hana, L("Ren, wait up!", "Рен, подожди!"), 1.1f); Say(ren, L("Catch me!", "Догоняй!"), .9f, .7f); }
@@ -507,7 +580,8 @@ public class LobbyScene : MonoBehaviour
         }
         // a happy hop from the leader
         var l = Leader();
-        if (l != null && _t - l.jumpT > 1.2f) { l.jumpT = _t; l.jumpDur = .62f; l.jumpH = 210f; Say(l, L("Woo-hoo!", "Йу-ху!"), .8f); }
+        var hop = hana != null && hana.y0 < GY && Random.value < .6f ? hana : l;
+        if (hop != null && _t - hop.jumpT > 1.2f) { hop.jumpT = _t; hop.jumpDur = .7f; hop.jumpH = 240f; hop.cheer = hop.set == "flowers"; Say(hop, L("Woo-hoo!", "Йу-ху!"), .8f); }
     }
 
     void StartCrate()
@@ -552,7 +626,7 @@ public class LobbyScene : MonoBehaviour
             }
             else if (d < 175f && d > 40f && _t - h.jumpT > .8f)
             {
-                h.handled = true; h.jumpT = _t; h.jumpDur = .56f; h.jumpH = 170f;
+                h.handled = true; h.jumpT = _t; h.jumpDur = .6f; h.jumpH = 190f; h.cheer = h.set == "flowers";
                 if (_victim != null && h.x > _victim.x && Random.value < .4f) Say(h, L("Hop!", "Хоп!"), .6f);
             }
         }
@@ -601,12 +675,12 @@ public class LobbyScene : MonoBehaviour
     {
         if (!calm && (_fwT -= dt) <= 0f)
         {
-            _fwT = Random.Range(2.4f, 3.8f);
+            _fwT = Random.Range(1.9f, 3.0f);
             var b = _bursts[_fwN++ % _bursts.Count];
             // keep bursts in the free sky: centre-right, above the street, away from the moon and the top bar
-            float top = Mathf.Min(_h - 220f, GY + 760f), bot = GY + 440f;
-            b.x = _w * Random.Range(.40f, .64f); b.y = Random.Range(bot, Mathf.Max(bot + 10f, top)); b.t0 = _t;
-            var cols = new[] { C(255, 120, 170), C(255, 210, 58), C(120, 220, 255), C(190, 150, 255) };
+            float top = Mathf.Min(_h - 260f, GY + 740f), bot = GY + 470f;
+            b.x = _w * Random.Range(.38f, .64f); b.y = Random.Range(bot, Mathf.Max(bot + 10f, top)); b.t0 = _t;
+            var cols = new[] { C(255, 210, 58), C(255, 210, 58), C(255, 236, 150), C(255, 140, 180) };
             b.c = cols[Random.Range(0, cols.Length)];
         }
         foreach (var b in _bursts)
@@ -614,21 +688,26 @@ public class LobbyScene : MonoBehaviour
             float e = _t - b.t0;
             bool rocket = !calm && e >= 0f && e < .35f;
             if (b.rocket.gameObject.activeSelf != rocket) b.rocket.gameObject.SetActive(rocket);
-            if (rocket) { b.rocket.anchoredPosition = new Vector2(b.x, b.y - 240f * (1f - e / .35f) - 40f); b.rocket.GetComponent<Image>().color = new Color(b.c.r, b.c.g, b.c.b, .8f); }
+            if (rocket) { b.rocket.anchoredPosition = new Vector2(b.x, b.y - 260f * (1f - e / .35f) - 46f); b.rocket.GetComponent<Image>().color = new Color(1f, .95f, .75f, .9f); }
             float be = e - .35f;
-            bool on = !calm && be >= 0f && be < 1.3f;
-            float q = be / 1.3f, R = 150f * (1f - Mathf.Pow(1f - Mathf.Min(1f, be / .55f), 3f));
-            float a = on ? Mathf.Pow(1f - q, 1.4f) : 0f;
+            bool on = !calm && be >= 0f && be < 1.4f;
+            float q = be / 1.4f, R = 230f * (1f - Mathf.Pow(1f - Mathf.Min(1f, be / .5f), 3f));
+            float a = on ? Mathf.Clamp01(1.25f * Mathf.Pow(1f - q, 1.2f)) : 0f;
+            bool fl = on && be < .25f;
+            if (b.flash.gameObject.activeSelf != fl) b.flash.gameObject.SetActive(fl);
+            if (fl) { b.flash.rectTransform.anchoredPosition = new Vector2(b.x, b.y); b.flash.color = new Color(1f, .95f, .8f, .55f * (1f - be / .25f)); }
             foreach (var s in b.s)
             {
                 if (s.rt.gameObject.activeSelf != on) s.rt.gameObject.SetActive(on);
                 if (!on) continue;
                 float r = R * s.sp;
-                float px = b.x + Mathf.Cos(s.ang) * r, py = b.y + Mathf.Sin(s.ang) * r - 70f * q * q;
-                s.rt.anchoredPosition = new Vector2(px, py);
+                float px = b.x + Mathf.Cos(s.ang) * r, py = b.y + Mathf.Sin(s.ang) * r - 90f * q * q;
+                // snap to a 2 px grid → pixel-art look
+                s.rt.anchoredPosition = new Vector2(Mathf.Round(px * .5f) * 2f, Mathf.Round(py * .5f) * 2f);
                 s.rt.localEulerAngles = new Vector3(0, 0, s.ang * Mathf.Rad2Deg);
-                s.rt.sizeDelta = new Vector2(10f + 16f * (1f - q), 4f);
-                s.img.color = new Color(Mathf.Lerp(b.c.r, 1f, .25f), Mathf.Lerp(b.c.g, 1f, .25f), Mathf.Lerp(b.c.b, 1f, .25f), a);
+                s.rt.sizeDelta = new Vector2(Mathf.Round((12f + 30f * (1f - q)) * s.sp * .5f) * 2f, 6f);
+                s.img.color = new Color(b.c.r, b.c.g, b.c.b, a);
+                s.head.color = new Color(1f, 1f, .94f, a);
             }
         }
     }
