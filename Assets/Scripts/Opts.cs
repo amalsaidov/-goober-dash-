@@ -309,7 +309,7 @@ public class FpsCounter : MonoBehaviour
         _t.text = Mathf.RoundToInt(_n / _acc) + " FPS";
         _acc = 0f; _n = 0;
         // keep out of the notch: right edge of the safe area, just under the top
-        var sa = Screen.safeArea; float k = 1080f / Mathf.Max(1, Screen.height);
+        var sa = SafeArea.Rect; float k = 1080f / Mathf.Max(1, Screen.height);
         ((RectTransform)_t.transform).anchoredPosition = new Vector2(-(Screen.width - sa.xMax) * k - 14f, -(Screen.height - sa.yMax) * k - 6f);
     }
 }

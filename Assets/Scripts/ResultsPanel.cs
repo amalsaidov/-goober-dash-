@@ -8,6 +8,8 @@ using UnityEngine.UI;
 /// Big place + round reached, the 32→16→8→4→1 round timeline (shared widget, U5 reuses it), rewards counting up
 /// line by line, an XP bar that fills (level-up stamp), match stats; PLAY AGAIN (pink) / PROFILE / HOME.
 /// Tap anywhere on empty space skips the animation. ?screen=results shows a sample (nothing saved).
+/// U64: coins fly from each reward row into a coins pill (top-right) that counts up and bumps; XP motes fly from your
+/// node on the timeline into the level disc before the bar fills. U59: the layout sits inside the safe area (scaled to fit).
 public class ResultsPanel : MonoBehaviour
 {
     static ResultsPanel _inst;
@@ -16,6 +18,12 @@ public class ResultsPanel : MonoBehaviour
     RectTransform _content; CanvasGroup _cg;
     MatchLog.Entry _e; CoinHud.GrantInfo _g; string _title, _winner; Color _col;
     float _t; bool _done;
+    // U64 pill + fly-ins, U59 safe fit
+    RectTransform _pill, _lvDisc; Text _pillT; int _pillEnd, _pillStart; float _pillBump = -9f, _lvBump = -9f;
+    readonly List<(RectTransform rt, Vector2 a, Vector2 b, float t0, float dur, bool coin)> _fly = new List<(RectTransform, Vector2, Vector2, float, float, bool)>();
+    readonly HashSet<int> _rowFlown = new HashSet<int>(); bool _xpFlown; Vector2 _xpFrom;
+    Rect _lastSafe = new Rect(-1, -1, 0, 0); Vector2 _lastCanvas;
+    const float FlyDur = 0.5f;
 
     static bool RU => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
     static string L(string k) => LocalizationManager.Instance != null ? LocalizationManager.Instance.Get(k) : LocalizationManager.Default(k);
@@ -204,6 +212,8 @@ public class ResultsPanel : MonoBehaviour
     {
         for (int i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
         _rows.Clear(); _t = 0f; _done = false; _tlLit = -1f;
+        foreach (var fl in _fly) if (fl.rt != null) Destroy(fl.rt.gameObject);
+        _fly.Clear(); _rowFlown.Clear(); _xpFlown = false; _pillBump = _lvBump = -9f;
         var root = _content; var e = _e; var gold = new Color(1f, 0.82f, 0.25f);
         int nodes = Fields(e).Count;
 
@@ -234,6 +244,13 @@ public class ResultsPanel : MonoBehaviour
         }
         else if (e.coins > 0) list.Add((L("res.r.track"), e.coins, ""));
         _total = 0; foreach (var x in list) _total += x.Item2;
+        // U64 coins pill (top-right): from the balance before these rewards up to the balance now
+        _pillEnd = CoinHud.Coins; _pillStart = Mathf.Max(0, _pillEnd - _total);
+        var pill = Card(root, "CoinsPill", new Vector2(790, 466), new Vector2(260, 78), new Color(0.07f, 0.05f, 0.15f, 1f)); _pill = pill.rectTransform;
+        var pol = pill.gameObject.AddComponent<Outline>(); pol.effectColor = new Color(1f, 0.82f, 0.25f, 0.55f); pol.effectDistance = new Vector2(2, -2);
+        var pc = UI("Coin", pill.transform, typeof(RawImage)); Place(pc, new Vector2(0.5f, 0.5f), new Vector2(-88, 0), new Vector2(50, 50));
+        pc.GetComponent<RawImage>().texture = Resources.Load<Texture2D>("UI/ic_coin"); pc.GetComponent<RawImage>().raycastTarget = false;
+        _pillT = Label(pill.transform, _pillStart.ToString(), 38, Color.white, TextAnchor.MiddleLeft, new Vector2(30, 0), new Vector2(150, 56)); _pillT.fontStyle = FontStyle.Bold;
         float y = 84f, t0 = 0.9f;
         foreach (var x in list)
         {
@@ -275,7 +292,7 @@ public class ResultsPanel : MonoBehaviour
 
         // ── XP bar ──
         var xb = UI("Xp", root); Place(xb, new Vector2(0.5f, 0.5f), new Vector2(15, -340), new Vector2(1300, 60));
-        var lvd = Disc(xb.transform, "Lv", new Vector2(-610, 0), 64, gold);
+        var lvd = Disc(xb.transform, "Lv", new Vector2(-610, 0), 64, gold); _lvDisc = lvd.rectTransform;
         _lvT = Label(lvd.transform, "", 30, UIKit.Ink, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(64, 64)); _lvT.fontStyle = FontStyle.Bold;
         var track = Card(xb.transform, "Track", new Vector2(-40, 0), new Vector2(1040, 22), new Color(1, 1, 1, 0.16f));
         var f = UI("Fill", track.transform, typeof(Image)); _xpFill = RT(f); _xpFill.anchorMin = Vector2.zero; _xpFill.anchorMax = new Vector2(0, 1); _xpFill.offsetMin = _xpFill.offsetMax = Vector2.zero;
@@ -283,7 +300,8 @@ public class ResultsPanel : MonoBehaviour
         _xpCap = Label(xb.transform, "", 26, Color.white, TextAnchor.MiddleRight, new Vector2(530, 0), new Vector2(300, 40));
         _lvUp = Label(xb.transform, L("res.levelup"), 40, gold, TextAnchor.MiddleCenter, new Vector2(-40, 46), new Vector2(600, 50)).gameObject;
         UIKit.Title(_lvUp.GetComponent<Text>()); _lvUp.GetComponent<Text>().color = gold; _lvUp.SetActive(false);
-        _xpT0 = _rowsEnd + 0.2f;
+        _xpT0 = _rowsEnd + (Opts.ReduceMotion ? 0.2f : 0.2f + FlyDur + 0.1f);
+        { int nn = Fields(e).Count; float st = 1200f / (nn - 1); _xpFrom = new Vector2(-600f + st * ReachedIndex(e, nn), 186f); }
         SetXp(0f);
 
         // ── buttons ──
@@ -333,8 +351,24 @@ public class ResultsPanel : MonoBehaviour
         if (up && !_lvUp.activeSelf) { _lvUp.SetActive(true); _lvUp.GetComponent<Text>().text = string.Format(L("res.levelup"), l); Sfx.Play("finish"); }
     }
 
+    /// U59: content anchored to the safe area and scaled down when the safe area is smaller than 1920x1080
+    void FitSafe()
+    {
+        var cr = transform.parent as RectTransform; if (cr == null || Screen.width <= 0 || Screen.height <= 0) return;
+        var s = SafeArea.Rect; var cs = cr.rect.size;
+        if (s == _lastSafe && cs == _lastCanvas) return;
+        _lastSafe = s; _lastCanvas = cs;
+        _content.anchorMin = new Vector2(s.xMin / Screen.width, s.yMin / Screen.height);
+        _content.anchorMax = new Vector2(s.xMax / Screen.width, s.yMax / Screen.height);
+        _content.offsetMin = _content.offsetMax = Vector2.zero;
+        float w = cs.x * s.width / Screen.width, h = cs.y * s.height / Screen.height;
+        _content.localScale = Vector3.one * Mathf.Min(1f, w / 1920f, h / 1080f);
+    }
+
     void Update()
     {
+        FitSafe();
+        FlyTick();
         if (_e == null || _done) { EscCheck(); return; }
         _t += Time.unscaledDeltaTime;
         Tick(_t);
@@ -377,7 +411,86 @@ public class ResultsPanel : MonoBehaviour
             if (k > 0f && k < 1f && Mathf.FloorToInt((t - r.t0) * 20f) != Mathf.FloorToInt((t - Time.unscaledDeltaTime - r.t0) * 20f)) Sfx.Play("coin", 0.35f, 0.04f);
         }
         _totalT.text = shown.ToString();
+        // U64: coins leave each row as it starts counting, the pill follows them FlyDur later
+        bool motion = !Opts.ReduceMotion && t < 99f;
+        float lag = Opts.ReduceMotion ? 0f : FlyDur;
+        int toPill = 0;
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            var r = _rows[i];
+            toPill += Mathf.RoundToInt(r.amount * Mathf.Clamp01((t - r.t0 - lag) / 0.4f));
+            if (motion && t >= r.t0 && !_rowFlown.Contains(i) && r.amount > 0)
+            {
+                _rowFlown.Add(i);
+                Vector2 from = new Vector2(-330f + 272f, -128f + r.row.anchoredPosition.y);
+                int n = Mathf.Clamp(r.amount / 5, 3, 6);
+                for (int k = 0; k < n; k++) SpawnFly(true, from, PillCoinPos(), Time.unscaledTime + k * 0.07f);
+            }
+        }
+        if (_pillT != null) _pillT.text = (_pillStart + Mathf.Min(toPill, _total)).ToString();
+        if (motion && !_xpFlown && t >= _rowsEnd + 0.1f && _g.valid && _g.xp > 0)
+        {
+            _xpFlown = true;
+            Vector2 b = new Vector2(15f - 610f, -340f);
+            for (int k = 0; k < 6; k++) SpawnFly(false, _xpFrom, b, Time.unscaledTime + k * 0.05f);
+        }
         SetXp(Mathf.Clamp01((t - _xpT0) / 0.9f));
-        if (t >= 99f || t > _xpT0 + 1.0f) { _done = true; foreach (var r in _rows) { r.row.gameObject.SetActive(true); r.val.text = "+" + r.amount; } _totalT.text = _total.ToString(); SetXp(1f); }
+        if (t >= 99f || t > _xpT0 + 1.0f) { _done = true; foreach (var r in _rows) { r.row.gameObject.SetActive(true); r.val.text = "+" + r.amount; } _totalT.text = _total.ToString(); SetXp(1f); if (_pillT != null) _pillT.text = _pillEnd.ToString(); }
+    }
+
+    // ── U64 fly-ins ────────────────────────────────────────────────────────
+    Vector2 PillCoinPos() => _pill != null ? _pill.anchoredPosition + new Vector2(-88f, 0f) : new Vector2(702f, 466f);
+
+    void SpawnFly(bool coin, Vector2 a, Vector2 b, float t0)
+    {
+        RectTransform rt;
+        if (coin)
+        {
+            var g = UI("FlyCoin", _content, typeof(RawImage)); var ri = g.GetComponent<RawImage>();
+            ri.texture = Resources.Load<Texture2D>("UI/ic_coin"); ri.raycastTarget = false;
+            rt = Place(g, new Vector2(0.5f, 0.5f), a, new Vector2(46, 46));
+        }
+        else
+        {
+            var d = Disc(_content, "XpMote", a, 26, new Color(1f, 0.55f, 0.75f));
+            var o = d.gameObject.AddComponent<Outline>(); o.effectColor = new Color(1f, 0.85f, 0.35f, 0.9f); o.effectDistance = new Vector2(2, -2);
+            rt = d.rectTransform;
+        }
+        rt.gameObject.SetActive(false);
+        _fly.Add((rt, a, b, t0, FlyDur, coin));
+    }
+
+    void FlyTick()
+    {
+        float now = Time.unscaledTime;
+        for (int i = _fly.Count - 1; i >= 0; i--)
+        {
+            var f = _fly[i];
+            if (f.rt == null) { _fly.RemoveAt(i); continue; }
+            if (_t >= 99f) { Destroy(f.rt.gameObject); _fly.RemoveAt(i); continue; }   // skipped
+            float u = (now - f.t0) / f.dur;
+            if (u < 0f) continue;
+            f.rt.gameObject.SetActive(true);
+            if (u >= 1f)
+            {
+                Destroy(f.rt.gameObject); _fly.RemoveAt(i);
+                if (f.coin) { _pillBump = now; Sfx.Play("coin", 0.3f, 0.05f); } else _lvBump = now;
+                continue;
+            }
+            // arc: rises first, then curves into the target, accelerating
+            float e = u * u * (3f - 2f * u);
+            Vector2 ctl = new Vector2(Mathf.Lerp(f.a.x, f.b.x, 0.25f), Mathf.Max(f.a.y, f.b.y) + (f.coin ? 140f : 90f));
+            Vector2 p = Vector2.Lerp(Vector2.Lerp(f.a, ctl, e), Vector2.Lerp(ctl, f.b, e), e);
+            f.rt.anchoredPosition = p;
+            f.rt.localScale = Vector3.one * (u < 0.15f ? Mathf.Lerp(0.5f, 1.1f, u / 0.15f) : Mathf.Lerp(1.1f, 0.75f, (u - 0.15f) / 0.85f));
+        }
+        Bump(_pill, now - _pillBump, 0.10f);
+        Bump(_lvDisc, now - _lvBump, 0.16f);
+    }
+
+    static void Bump(RectTransform r, float b, float amp)
+    {
+        if (r == null) return;
+        r.localScale = Vector3.one * (b >= 0f && b < 0.22f ? 1f + amp * Mathf.Sin(b / 0.22f * Mathf.PI) : 1f);
     }
 }

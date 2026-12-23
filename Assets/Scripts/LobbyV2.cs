@@ -8,7 +8,7 @@ using UnityEngine.UI;
 /// Left: event + pass banners. Bottom-right: ONE widget "mode tabs + mode info + PLAY". Bottom: 6-tile nav.
 /// Quality: cut-corner panels are procedural 9-slice sprites drawn at 2x (corners never stretch), Fira Sans Condensed
 /// dynamic fonts (glyphs rasterised at the real screen size → crisp at any scale, Cyrillic included), 128 px icons with
-/// mipmaps, everything anchored inside Screen.safeArea; the canvas scaler (1920x1080, AspectFit) does the rest.
+/// mipmaps, everything anchored inside the safe area (SafeArea.Rect); the canvas scaler (1920x1080, AspectFit) does the rest.
 /// The old lobby pieces (MM_*/LH_*) stay alive but hidden, so their logic keeps working. ?lobby=old shows the old one.
 public partial class LobbyV2 : MonoBehaviour
 {
@@ -154,7 +154,7 @@ public partial class LobbyV2 : MonoBehaviour
             if (c.gameObject.activeSelf && (Hide.Contains(c.name) || c.name.StartsWith("LH_") || (c.name == "MM_Hero" && SceneOn))) c.gameObject.SetActive(false);
         }
         if (_root.GetSiblingIndex() != transform.childCount - 1) _root.SetAsLastSibling();
-        if (Screen.safeArea != _lastSafe) ApplySafe();
+        if (SafeArea.Rect != _lastSafe) ApplySafe();
         float w = _safe.rect.width;
         if (Mathf.Abs(w - _lastW) > 0.5f) { _lastW = w; Layout(); }
         if ((_poll -= Time.unscaledDeltaTime) <= 0f) { _poll = 0.5f; Refresh(); }
@@ -169,7 +169,7 @@ public partial class LobbyV2 : MonoBehaviour
 
     void ApplySafe()
     {
-        _lastSafe = Screen.safeArea;
+        _lastSafe = SafeArea.Rect;
         if (Screen.width <= 0 || Screen.height <= 0) return;
         var s = _lastSafe;
         _safe.anchorMin = new Vector2(s.xMin / Screen.width, s.yMin / Screen.height);

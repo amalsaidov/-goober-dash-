@@ -41,6 +41,10 @@ public class TouchControlsOverlay : MonoBehaviour
     Canvas _canvas;
     public bool IsEditing => _editing;
     public bool Busy => _editing || _trying;   // U62: layout editor / TRY IT own Esc
+    // U57: real touch presses on JUMP / DASH (the ghost-thumb hints count them) + access to the live buttons
+    public static int JumpTaps, DashTaps;
+    public RectTransform Btn(string n) => _btns.TryGetValue(n, out var r) ? r : null;
+    public bool ControlsShown => _controls != null && _controls.activeInHierarchy && !_editing && !_trying;
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
@@ -48,6 +52,7 @@ public class TouchControlsOverlay : MonoBehaviour
     {
         Instance = this;
         BuildCanvas();
+        gameObject.AddComponent<TouchHints>();
         SetVisible(false);   // hidden in menus; RaceManager shows it in-game
     }
 
@@ -308,8 +313,8 @@ public class TouchControlsOverlay : MonoBehaviour
                 float mid = (lx + rx) * 0.5f, band = 8f * (L != null ? L.lossyScale.x : 1f);
                 if (p.x < mid - band) l = true; else if (p.x > mid + band) r = true;
             }
-            if (now == 1) { j = true; if (down) { _jumpDownBuf = true; Haptics.Buzz(0); } }
-            else if (now == 2) { d = true; if (down) { _dashDownBuf = true; Haptics.Buzz(1); } }
+            if (now == 1) { j = true; if (down) { _jumpDownBuf = true; Haptics.Buzz(0); JumpTaps++; } }
+            else if (now == 2) { d = true; if (down) { _dashDownBuf = true; Haptics.Buzz(1); DashTaps++; } }
         }
         if (!stickHeld && _stickId >= 0) StickRelease();
         if (_touchOn.Count > _seen.Count) { _gone.Clear(); foreach (var k in _touchOn.Keys) if (!_seen.Contains(k)) _gone.Add(k); foreach (var k in _gone) _touchOn.Remove(k); }
@@ -480,7 +485,7 @@ public class TouchControlsOverlay : MonoBehaviour
             size: new Vector2(165, 165),
             pos: new Vector2(-115, 115),
             bg: new Color(0.25f, 0.75f, 1f, 0.25f),
-            onDown: () => { if (TouchPoll) return; _jumpHeld = true;  _jumpDownBuf = true; },
+            onDown: () => { if (TouchPoll) return; _jumpHeld = true;  _jumpDownBuf = true; JumpTaps++; },
             onUp:   () => { if (!TouchPoll) _jumpHeld = false; });
 
         // ── Dash ──────────────────────────────────────────────────────────
@@ -489,7 +494,7 @@ public class TouchControlsOverlay : MonoBehaviour
             size: new Vector2(125, 125),
             pos: new Vector2(-320, 95),
             bg: new Color(1f, 0.85f, 0.15f, 0.22f),
-            onDown: () => { if (!TouchPoll) { _dashDownBuf = true; _dashHeldPtr = true; } },
+            onDown: () => { if (!TouchPoll) { _dashDownBuf = true; _dashHeldPtr = true; DashTaps++; } },
             onUp:   () => { _dashHeldPtr = false; });
 
         // ── Pause / Menu  (top-right, always visible) ─────────────────────

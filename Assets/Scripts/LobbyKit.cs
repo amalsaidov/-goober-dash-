@@ -15,7 +15,7 @@ public partial class LobbyV2
     internal static void FitSafe(RectTransform r)
     {
         if (Screen.width <= 0 || Screen.height <= 0) return;
-        var s = Screen.safeArea;
+        var s = SafeArea.Rect;
         r.anchorMin = new Vector2(s.xMin / Screen.width, s.yMin / Screen.height);
         r.anchorMax = new Vector2(s.xMax / Screen.width, s.yMax / Screen.height);
         r.offsetMin = r.offsetMax = Vector2.zero;
@@ -229,13 +229,13 @@ public partial class LobbyV2
                 }
             }
             float W = _panel.rect.width, H = _panel.rect.height;
-            if (Screen.safeArea == _lastSafe && Mathf.Abs(W - _lastW) < 0.5f && Mathf.Abs(H - _lastH) < 0.5f) return;
-            _lastSafe = Screen.safeArea; _lastW = W; _lastH = H;
+            if (SafeArea.Rect == _lastSafe && Mathf.Abs(W - _lastW) < 0.5f && Mathf.Abs(H - _lastH) < 0.5f) return;
+            _lastSafe = SafeArea.Rect; _lastW = W; _lastH = H;
             FitSafe(_safe);
             float l = 0, r = 0, t = 0, b = 0;
             if (Screen.width > 0 && Screen.height > 0)
             {
-                var s = Screen.safeArea;
+                var s = SafeArea.Rect;
                 l = s.xMin / Screen.width * W; r = (Screen.width - s.xMax) / Screen.width * W;
                 b = s.yMin / Screen.height * H; t = (Screen.height - s.yMax) / Screen.height * H;
             }

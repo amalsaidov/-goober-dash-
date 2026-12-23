@@ -82,7 +82,7 @@ public class ProfilePanel : MonoBehaviour
             float e = 1f - Mathf.Pow(1f - _anim, 3f);
             _cg.alpha = e; _content.anchoredPosition = new Vector2((1f - e) * 140f, 0f);
         }
-        if (_safe != null && Screen.safeArea != _lastSafe) { _lastSafe = Screen.safeArea; LobbyV2.FitSafe(_safe); _fitW = -1f; }
+        if (_safe != null && SafeArea.Rect != _lastSafe) { _lastSafe = SafeArea.Rect; LobbyV2.FitSafe(_safe); _fitW = -1f; }
         FitBody();
         var kb = Keyboard.current;
         if (kb != null && kb.escapeKey.wasPressedThisFrame && !_editing) Back();
