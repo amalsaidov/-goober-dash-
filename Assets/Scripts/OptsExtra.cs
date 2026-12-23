@@ -69,7 +69,7 @@ public static class OptProgress
     static GameObject _bar;
     public static void Pass()
     {
-        bool on = Opts.On("g_bar");
+        bool on = Opts.On("g_bar") || (Application.absoluteURL ?? "").Contains("bar=1");   // ?bar=1 review aid (not saved)
         if (!on) { if (_bar != null && _bar.activeSelf) _bar.SetActive(false); return; }
         var ui = UIManager.Instance; if (ui == null || ui.hudRoot == null) return;
         if (_bar == null)

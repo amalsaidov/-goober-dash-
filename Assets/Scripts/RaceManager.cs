@@ -16,7 +16,11 @@ public class RaceManager : MonoBehaviour
     /// E1 (Kris 14:32) / M4 (Match 2.0): each round half the field qualifies — 32→16, 16→8, 8→4 — then the final of 4.
     public static int QualifyCount(int n) => n > 4 ? n / 2 : 1;
     bool IsFinal => round > 1 && players.Count <= 4;
-    int ToKeep(int n) => CaptureMode.ElimTest ? Mathf.Max(1, Mathf.Min(QualifyCount(n), n - 3)) : QualifyCount(n);
+    /// U25: how many of the current field qualify this round (0 in the final — no cut line)
+    public int KeepNow => IsFinal || SurvivalOn ? 0 : ToKeep(players.Count);
+    /// review aid ?outme=1 (with elimtest): the human always ranks last → shows the «ещё N мест» helper and the U30 near-miss card
+    static bool OutMe => CaptureMode.ElimTest && (Application.absoluteURL ?? "").Contains("outme=1");
+    int ToKeep(int n) => CaptureMode.ElimTest && !OutMe ? Mathf.Max(1, Mathf.Min(QualifyCount(n), n - 3)) : QualifyCount(n);
 
     private List<RacePlayer> players  = new List<RacePlayer>();
     private List<RacePlayer> finished = new List<RacePlayer>();
@@ -798,6 +802,7 @@ public class RaceManager : MonoBehaviour
             foreach (var p in players)
                 if (!p.isHuman && !p.hasFinished && Progress(p) > hp) pos++;
                 else if (!p.isHuman && p.hasFinished && !human.hasFinished) pos++;
+            if (OutMe && CaptureMode.ElimTest) pos = players.Count - 2;
             UIManager.Instance?.UpdatePosition(pos, players.Count, ToKeep(players.Count));
         }
 
@@ -864,12 +869,30 @@ public class RaceManager : MonoBehaviour
         foreach (var p in players) if (!p.hasFinished) runners.Add(p);
         runners.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
         ranking.AddRange(runners);
+        if (OutMe && CaptureMode.ElimTest) { int h = ranking.FindIndex(q => q != null && q.isHuman); if (h >= 0) { var hp = ranking[h]; ranking.RemoveAt(h); ranking.Insert(Mathf.Min(ranking.Count, ToKeep(players.Count) + 1), hp); } }
 
         { int hi = ranking.FindIndex(q => q != null && q.isHuman); if (hi >= 0) MatchLog.Round(round, CustomMapRace.Current != null ? CustomMapRace.Current.name : "", hi + 1, ranking.Count); }   // U3
         int toKeep = ToKeep(players.Count);
         Debug.Log($"[Round] {round}: {players.Count} raced, {Mathf.Min(toKeep, players.Count)} qualify");
         List<RacePlayer> didntFinish = new List<RacePlayer>();
         for (int i = toKeep; i < ranking.Count; i++) didntFinish.Add(ranking[i]);
+        // U30 near miss: how many places / seconds the human was short of the cut (seconds from the route graph)
+        _nearPlaces = 0; _nearSec = -1f;
+        {
+            int hi = ranking.FindIndex(q => q != null && q.isHuman);
+            if (hi >= toKeep && toKeep > 0 && toKeep <= ranking.Count)
+            {
+                _nearPlaces = hi - toKeep + 1;
+                var last = ranking[toKeep - 1];
+                if (NavGraph.Current != null)
+                {
+                    float hRem = -Progress(ranking[hi]);
+                    float lRem = last.hasFinished ? 0f : -Progress(last);
+                    float gap = hRem - lRem;
+                    if (gap > 0.05f && gap < 60f && !float.IsInfinity(gap)) _nearSec = gap;
+                }
+            }
+        }
 
         foreach (var p in didntFinish)
         {
@@ -948,6 +971,19 @@ public class RaceManager : MonoBehaviour
         StartCoroutine(Countdown());
     }
 
+    int _nearPlaces; float _nearSec = -1f;
+    static readonly string[] HINTS_RU = { "Совет: рывок + прыжок перелетает ямы", "Совет: зажми рывок — один длинный разгон",
+        "Совет: от стены можно прыгнуть ещё раз", "Совет: рискованный маршрут с монетами быстрее", "Совет: два рывка подряд — двойное нажатие" };
+    static readonly string[] HINTS_EN = { "Tip: dash + jump clears gaps", "Tip: hold dash for one long boost",
+        "Tip: jump again off a wall", "Tip: the risky route with coins is faster", "Tip: double-tap dash for two dashes" };
+    static string NearHint(bool ru)
+    {
+        int i = PlayerPrefs.GetInt("u30_hint", 0);
+        PlayerPrefs.SetInt("u30_hint", i + 1);
+        var a = ru ? HINTS_RU : HINTS_EN;
+        return a[i % a.Length];
+    }
+
     /// Title / subtitle / colour of the final result card + stats and coin reward (shared by races and the survival final).
     bool _resultGranted;   // review-2 R7: one result (stats + coins) per match, even if the out human reaches the final's end
     void MatchResult(bool playerWon, int place, out string title, out string sub, out Color col)
@@ -960,6 +996,16 @@ public class RaceManager : MonoBehaviour
         sub   = playerWon ? (loc?.Get("msg.wintext") ?? "You beat everyone!")
                           : (SurvivalOn || ClimbFinal ? (ru ? $"Финал  ·  место #{place}  ·  попробуй ещё!" : $"Final  ·  place #{place}  ·  try again!")
                                         : (ru ? $"Раунд {round}  ·  место #{place}  ·  попробуй ещё!" : $"Round {round}  ·  place #{place}  ·  try again!"));
+        if (!playerWon && _nearPlaces > 0 && !(SurvivalOn || ClimbFinal))   // U30
+        {
+            int n = _nearPlaces;
+            string w = ru ? (n % 10 == 1 && n % 100 != 11 ? "места" : "мест") : (n == 1 ? "place" : "places");
+            string sec = _nearSec > 0f ? (ru ? $"  ·  {_nearSec.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} с"
+                                               : $"  ·  {_nearSec.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s") : "";
+            sub += ru ? $"\nНе хватило {n} {w}{sec}" : $"\nShort by {n} {w}{sec}";
+            sub += "\n<color=#FF9FC0>" + NearHint(ru) + "</color>";
+            _nearPlaces = 0;
+        }
         if (RacerBody.Bonks + RacerBody.Bonked > 0) sub += ru ? $"\nТолчки: {RacerBody.Bonks} · тебя толкнули: {RacerBody.Bonked}" : $"\nBONKS {RacerBody.Bonks} · BONKED {RacerBody.Bonked}";
         if (first && LevelSession.LevelToPlay == null && !BotSim.Active)
         {

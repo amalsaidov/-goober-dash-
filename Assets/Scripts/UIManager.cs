@@ -345,7 +345,7 @@ public class UIManager : MonoBehaviour
         switch (n % 10) { case 1: return "st"; case 2: return "nd"; case 3: return "rd"; default: return "th"; }
     }
     int _pendPos = -1; float _pendT;
-    public void ResetPosition() { _lastPos = -1; _lastPosTotal = -1; _lastKeep = -1; _pendPos = -1; }
+    public void ResetPosition() { _lastPos = -1; _lastPosTotal = -1; _lastKeep = -1; _pendPos = -1; ShowToCut(0); }
     /// Before GO: no place yet → "– / N" in cream (was: last round's "1st" / "4th/16" stayed up through the countdown).
     public void ResetPosition(int total)
     {
@@ -390,6 +390,7 @@ public class UIManager : MonoBehaviour
     void RefreshQualified()
     {
         if (_qKeep >= 0) { _qualLast = null; ShowQualified(_qDone, _qKeep, _qFinal); }   // review-8 nit 2
+        _cutN = -1;
         if (_lastPos > 0) _lastPos = -1;   // U29: the place chip re-renders too ("3rd / 16" ↔ "3 / 16")
     }
     public void ShowQualified(int done, int keep, bool final)
@@ -421,6 +422,7 @@ public class UIManager : MonoBehaviour
         if (timerText) timerText.transform.parent.gameObject.SetActive(on && Opts.On("g_timer"));
         if (positionText) positionText.transform.parent.gameObject.SetActive(on);
         var q = QualChip(); if (q != null) q.transform.parent.gameObject.SetActive(on);
+        if (!on) ShowToCut(0);
     }
 
     Text _lobbyText; Coroutine _lobbyPulse;
@@ -528,8 +530,48 @@ public class UIManager : MonoBehaviour
                              pos == 2 ? new Color(0.8f, 0.8f, 0.8f) :
                              pos == 3 ? new Color(0.95f, 0.6f, 0.3f) : new Color(0.55f, 0.95f, 0.6f));
         if (up) StartCoroutine(PunchPos());
+        ShowToCut(outOfCut && !_qFinal ? pos - keep : 0);
     }
     int _lastKeep = -1;
+
+    // ── U26 «ещё 3 места до прохода»: under the qualified chip while you are outside the cut (icon + text, not colour only) ──
+    Text _cutText; GameObject _cutRoot; int _cutN = -1;
+    void ShowToCut(int n)
+    {
+        if (n <= 0 || SpectateHud.Out) { if (_cutRoot != null && _cutRoot.activeSelf) _cutRoot.SetActive(false); _cutN = 0; return; }
+        if (_cutRoot == null)
+        {
+            var q = QualChip(); if (q == null) return;
+            var qrt = (RectTransform)q.transform.parent;
+            _cutRoot = new GameObject("ToCut", typeof(RectTransform));
+            _cutRoot.transform.SetParent(qrt.parent, false);
+            var rt = (RectTransform)_cutRoot.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1);
+            rt.anchoredPosition = new Vector2(qrt.anchoredPosition.x - 14f, qrt.anchoredPosition.y - qrt.sizeDelta.y - 4f);
+            rt.sizeDelta = new Vector2(460, 42);
+            var tgo = new GameObject("Txt", typeof(RectTransform)); tgo.transform.SetParent(rt, false);
+            var trt = (RectTransform)tgo.transform; trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
+            _cutText = tgo.AddComponent<Text>(); _cutText.font = positionText.font; _cutText.fontSize = 30;
+            _cutText.alignment = TextAnchor.MiddleRight; _cutText.raycastTarget = false;
+            _cutText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var ol = tgo.AddComponent<Outline>(); ol.effectColor = new Color(0.07f, 0.04f, 0.14f, 0.95f); ol.effectDistance = new Vector2(2, -2);
+            var igo = new GameObject("Up", typeof(RectTransform), typeof(RawImage)); igo.transform.SetParent(rt, false);
+            var ri = igo.GetComponent<RawImage>(); ri.texture = Resources.Load<Texture2D>("UI/ic_jump"); ri.raycastTarget = false;
+            ri.color = new Color(1f, 0.42f, 0.42f);
+            var irt = (RectTransform)igo.transform; irt.anchorMin = irt.anchorMax = irt.pivot = new Vector2(1, 0.5f); irt.sizeDelta = new Vector2(40, 40);
+            igo.AddComponent<Outline>().effectColor = new Color(0.07f, 0.04f, 0.14f, 0.95f);
+        }
+        if (!_cutRoot.activeSelf) _cutRoot.SetActive(true);
+        if (n == _cutN) return;
+        _cutN = n;
+        bool ru = LocalizationManager.Instance?.Current == LocalizationManager.Lang.Russian;
+        string w = ru ? (n % 10 == 1 && n % 100 != 11 ? "место" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "места" : "мест") : (n == 1 ? "place" : "places");
+        _cutText.text = ru ? $"ещё {n} {w} до прохода" : $"{n} more {w} to qualify";
+        _cutText.color = AccessFx.Ui(new Color(1f, 0.55f, 0.55f));
+        // icon sits just left of the right-aligned text
+        var irt2 = (RectTransform)_cutRoot.transform.Find("Up");
+        irt2.anchoredPosition = new Vector2(-_cutText.preferredWidth - 2f, 0f);
+    }
     IEnumerator PunchPos()
     {
         var t = positionText.transform; float d = 0f;

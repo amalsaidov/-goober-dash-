@@ -12,6 +12,8 @@ public class RaceProgressBar : MonoBehaviour
 
     readonly List<RawImage> _dots = new List<RawImage>();
     RawImage _you;
+    Image _cut;                          // U25: where the qualification cut is right now
+    readonly List<float> _xs = new List<float>();
     Transform _finish;
     float _startX = float.NaN;
     Texture2D _circle;
@@ -54,6 +56,31 @@ public class RaceProgressBar : MonoBehaviour
             d.rectTransform.anchoredPosition = new Vector2(w * Mathf.Clamp01((p.transform.position.x - _startX) / span), 0f);
         }
         for (int i = bi; i < _dots.Count; i++) _dots[i].gameObject.SetActive(false);
+
+        // U25 cut line: midway between the last qualifying racer and the first one out
+        int keep = rm.KeepNow;
+        _xs.Clear();
+        foreach (var p in ps) if (p != null && p.gameObject.activeInHierarchy) _xs.Add(p.hasFinished ? _finish.position.x : p.transform.position.x);
+        _xs.Sort((a, b) => b.CompareTo(a));
+        bool showCut = keep > 0 && keep < _xs.Count;
+        if (_cut == null && showCut)
+        {
+            var cg = new GameObject("cut", typeof(RectTransform), typeof(Image)); cg.transform.SetParent(track, false);
+            _cut = cg.GetComponent<Image>(); _cut.color = new Color(1f, 0.36f, 0.36f, 0.95f); _cut.raycastTarget = false;
+            var crt = (RectTransform)cg.transform; crt.anchorMin = crt.anchorMax = new Vector2(0f, 0.5f); crt.pivot = new Vector2(0.5f, 0.5f);
+            crt.sizeDelta = new Vector2(5f, 34f);
+            var ol = cg.AddComponent<Outline>(); ol.effectColor = new Color(0.07f, 0.04f, 0.14f, 0.9f); ol.effectDistance = new Vector2(1.5f, -1.5f);
+        }
+        if (_cut != null)
+        {
+            _cut.gameObject.SetActive(showCut);
+            if (showCut)
+            {
+                float cx = (_xs[keep - 1] + _xs[keep]) * 0.5f;
+                _cut.rectTransform.anchoredPosition = new Vector2(w * Mathf.Clamp01((cx - _startX) / span), 0f);
+                _cut.transform.SetAsLastSibling();
+            }
+        }
 
         if (_you == null) { _you = Dot(30f, youColor); var ol = _you.gameObject.AddComponent<Outline>(); ol.effectColor = Color.white; ol.effectDistance = new Vector2(2, -2); }
         _you.gameObject.SetActive(human != null);
