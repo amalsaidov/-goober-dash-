@@ -84,8 +84,15 @@ public class PauseManager : MonoBehaviour
         UIManager.Instance?.HidePauseMenu();
     }
 
+    /// U28: leaving (or restarting) a match you are still in → the History shows it as «left»
+    static void LogLeft()
+    {
+        if (MatchLog.Live && RaceManager.Instance != null) MatchLog.Abandon(Mathf.Max(1, RaceManager.Instance.CurrentRound));
+    }
+
     public void RestartGame()
     {
+        LogLeft();
         IsPaused       = false;
         Time.timeScale = 1f;
         UIManager.Instance?.HidePauseMenu(null);
@@ -97,6 +104,7 @@ public class PauseManager : MonoBehaviour
         bool inMatch = RaceManager.Instance != null && (RaceManager.Instance.IsRacing || RaceManager.Gathering);
         if (inMatch && Opts.On("g_confirm") && _armT < 0f) { Arm(); return; }
         Disarm();
+        LogLeft();
         IsPaused       = false;
         Time.timeScale = 1f;
         UIManager.Instance?.HidePauseMenu(null);

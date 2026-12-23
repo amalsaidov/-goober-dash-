@@ -97,6 +97,7 @@ public static class MatchLog
         e.time += Mathf.Max(0f, Time.time - _roundT0);
         e.t = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         Add(e);
+        Debug.Log($"[MatchLog] LEFT at {e.reached} place {e.place}");
     }
 
     // ── storage ────────────────────────────────────────────────────────────

@@ -24,7 +24,12 @@ public class SettingsTabs : MonoBehaviour
             if (b) b.onClick.AddListener(() => Select(k));
         }
         var reset = transform.Find("ST_Reset");
-        if (reset) reset.GetComponent<Button>().onClick.AddListener(ResetDefaults);
+        // U52: the header RESET DEFAULTS asks first and then offers UNDO for 5 s (same logic as Profile ▸ Reset settings)
+        if (reset && reset.GetComponent<SettingAction>() == null)
+        {
+            var sa = reset.gameObject.AddComponent<SettingAction>();
+            sa.kind = SettingAction.Kind.ResetSettings; sa.labelKey = "settings.reset";
+        }
         int start = 0;
         var u = Application.absoluteURL ?? ""; int ti = u.IndexOf("sttab=");   // review deep link ?screen=settings&sttab=N
         if (ti >= 0 && ti + 6 < u.Length && char.IsDigit(u[ti + 6])) start = Mathf.Clamp(u[ti + 6] - '0', 0, pages.Length - 1);
@@ -46,11 +51,4 @@ public class SettingsTabs : MonoBehaviour
         SettingButton.RefreshAll();
     }
 
-    void ResetDefaults()
-    {
-        GameSettings.Instance?.ResetDefaults();
-        TouchControlsOverlay.Instance?.ResetLayoutPublic();
-        Opts.ResetAll();
-        SettingButton.RefreshAll();
-    }
 }

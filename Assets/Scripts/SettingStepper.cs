@@ -27,7 +27,7 @@ public class SettingStepper : MonoBehaviour
         if (v == Opts.Get(key)) return;
         Opts.Set(key, v);
         Sfx.Play("click", key.StartsWith("s_") ? 1f : 0.6f);   // sound rows: the click is the test sound at the new volume
-        SettingButton.RefreshAll();
+        SettingButton.RefreshAll(); SavedTick.Ping();
     }
 
     void TapBar()
@@ -41,7 +41,7 @@ public class SettingStepper : MonoBehaviour
         int n = Opts.Count(key);
         Opts.Set(key, Mathf.RoundToInt(t * (n - 1)));
         Sfx.Play("click", 0.6f);
-        SettingButton.RefreshAll();
+        SettingButton.RefreshAll(); SavedTick.Ping();
     }
 
     public void Refresh()

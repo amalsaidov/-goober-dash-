@@ -109,7 +109,7 @@ public class KeyBindButton : MonoBehaviour
             if (k.keyCode == Key.None || k.keyCode == Key.Escape) continue;
             // a key already used by another action moves here
             foreach (var a in Keybinds.Actions) if (a != action && Keybinds.Get(a) == k.keyCode) Keybinds.Set(a, Key.None);
-            Keybinds.Set(action, k.keyCode);
+            Keybinds.Set(action, k.keyCode); SavedTick.Ping();
             Sfx.Play("click", 0.6f);
             Stop();
             foreach (var b in FindObjectsByType<KeyBindButton>(FindObjectsSortMode.None)) b.Refresh();

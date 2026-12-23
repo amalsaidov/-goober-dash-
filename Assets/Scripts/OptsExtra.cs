@@ -302,7 +302,7 @@ public class SettingAction : MonoBehaviour
         _lbl = GetComponentInChildren<Text>(true);
         GetComponent<Button>().onClick.AddListener(Click);
     }
-    void OnDisable() => Disarm();
+    void OnDisable() { _snapOpts = null; _snapGs = null; _snapLayout = null; _snapKeys = null; _undoLeft = 0f; Disarm(); }
 
     void Click()
     {
@@ -322,12 +322,19 @@ public class SettingAction : MonoBehaviour
                 Say(OptsText.L("DONE ✓", "ГОТОВО ✓"), 2f);
                 break;
             case Kind.ResetSettings:
+                if (_armed == 3) { Undo(); return; }
                 if (_armed == 0) { Say(OptsText.L("SURE? TAP AGAIN", "ТОЧНО? ЕЩЁ РАЗ"), 3f); _armed = 1; return; }
+                // U52: remember everything first, so the next 5 s can bring it back
+                _snapOpts = Opts.Snapshot();
+                _snapGs = GameSettings.Instance != null ? JsonUtility.ToJson(GameSettings.Instance) : null;
+                _snapLayout = TouchControlsOverlay.Instance != null ? TouchControlsOverlay.Instance.LayoutSnapshot() : null;
+                _snapKeys = new UnityEngine.InputSystem.Key[Keybinds.Actions.Length];
+                for (int i = 0; i < _snapKeys.Length; i++) _snapKeys[i] = Keybinds.Get(Keybinds.Actions[i]);
                 GameSettings.Instance?.ResetDefaults();
                 TouchControlsOverlay.Instance?.ResetLayoutPublic();
                 Opts.ResetAll(); Keybinds.ResetAll();
                 SettingButton.RefreshAll();
-                _armed = 0; Say(OptsText.L("RESET ✓", "СБРОШЕНО ✓"), 2f);
+                _armed = 3; _undoLeft = 5f; _undoShown = -1; SavedTick.Ping();
                 break;
             case Kind.DeleteData:
                 if (_armed == 0) { Say(OptsText.L("SURE? TAP AGAIN", "ТОЧНО? ЕЩЁ РАЗ"), 3f); _armed = 1; return; }
@@ -342,11 +349,34 @@ public class SettingAction : MonoBehaviour
         }
     }
 
+    // ── U52 undo ──
+    System.Collections.Generic.Dictionary<string, int> _snapOpts; string _snapGs; object _snapLayout; UnityEngine.InputSystem.Key[] _snapKeys;
+    float _undoLeft; int _undoShown = -1;
+    void Undo()
+    {
+        var gs = GameSettings.Instance;
+        if (gs != null && _snapGs != null) { JsonUtility.FromJsonOverwrite(_snapGs, gs); gs.Apply(); gs.Save(); }
+        if (_snapOpts != null) Opts.Restore(_snapOpts);
+        if (_snapLayout != null) TouchControlsOverlay.Instance?.LayoutRestore(_snapLayout);
+        if (_snapKeys != null) for (int i = 0; i < _snapKeys.Length; i++) Keybinds.Set(Keybinds.Actions[i], _snapKeys[i]);
+        SettingButton.RefreshAll();
+        _snapOpts = null; _snapGs = null; _snapLayout = null; _snapKeys = null;
+        _armed = 0; _undoLeft = 0f; Say(OptsText.L("RESTORED", "ВЕРНУЛИ"), 2f); SavedTick.Ping();
+    }
+
     void Say(string s, float t) { if (_lbl) _lbl.text = s; _armT = t; }
     void Disarm() { _armed = 0; _armT = 0f; if (_lbl) _lbl.text = LocalizationManager.Instance != null ? LocalizationManager.Instance.Get(labelKey) : LocalizationManager.Default(labelKey); }
 
     void Update()
     {
+        if (_armed == 3)
+        {
+            _undoLeft -= Time.unscaledDeltaTime;
+            int sec = Mathf.CeilToInt(_undoLeft);
+            if (_undoLeft <= 0f) { _snapOpts = null; _snapGs = null; _snapLayout = null; _snapKeys = null; _armed = 0; Say(OptsText.L("RESET ✓", "СБРОШЕНО ✓"), 1.5f); return; }
+            if (sec != _undoShown && _lbl) { _undoShown = sec; _lbl.text = OptsText.L("UNDO · ", "ОТМЕНИТЬ · ") + sec; }
+            return;
+        }
         if (_armT <= 0f) return;
         _armT -= Time.unscaledDeltaTime;
         if (_armT <= 0f) Disarm();
@@ -360,5 +390,59 @@ public class SettingVersion : MonoBehaviour
     {
         var t = GetComponent<Text>();
         if (t) t.text = "SAKURA DASH  v" + Application.version;
+    }
+}
+
+/// U52: a small «✓ SAVED» chip (top-right) every time a setting changes — there is no Save button, this is the reassurance.
+public class SavedTick : MonoBehaviour
+{
+    static SavedTick _i;
+    CanvasGroup _g; Text _t; float _left;
+
+    public static void Ping()
+    {
+        var ui = UIManager.Instance;
+        bool open = ui != null && ((ui.settingsPanel != null && ui.settingsPanel.activeInHierarchy) || (ui.pausePanel != null && ui.pausePanel.activeInHierarchy));
+        if (!open) return;
+        if (_i == null) _i = new GameObject("SavedTick").AddComponent<SavedTick>();
+        _i.Show();
+    }
+
+    void Awake()
+    {
+        DontDestroyOnLoad(gameObject);
+        var cv = gameObject.AddComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 960;
+        var sc = gameObject.AddComponent<CanvasScaler>();
+        sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 1f;
+        _g = gameObject.AddComponent<CanvasGroup>(); _g.alpha = 0f; _g.blocksRaycasts = false; _g.interactable = false;
+        var chip = new GameObject("Chip", typeof(RectTransform), typeof(Image)); chip.transform.SetParent(transform, false);
+        var im = chip.GetComponent<Image>(); im.sprite = Resources.Load<Sprite>("UI/hud_chip_sm"); im.raycastTarget = false;
+        if (im.sprite == null) im.color = new Color(0.07f, 0.04f, 0.14f, 0.9f);
+        var rt = (RectTransform)chip.transform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0f);
+        rt.anchoredPosition = new Vector2(0, 34); rt.sizeDelta = new Vector2(250, 58);
+        var tg = new GameObject("T", typeof(RectTransform)); tg.transform.SetParent(chip.transform, false);
+        var trt = (RectTransform)tg.transform; trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = trt.offsetMax = Vector2.zero;
+        _t = tg.AddComponent<Text>(); _t.font = Resources.Load<Font>("Fonts/RussoOne") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        _t.fontSize = 26; _t.alignment = TextAnchor.MiddleCenter; _t.raycastTarget = false; _t.color = new Color(0.55f, 0.95f, 0.65f);
+        _t.horizontalOverflow = HorizontalWrapMode.Overflow;
+    }
+
+    void Show()
+    {
+        _t.text = OptsText.L("SAVED", "СОХРАНЕНО");
+        // settings: in the empty foot of the left tab column; pause: under the card
+        var ui = UIManager.Instance; bool inSettings = ui != null && ui.settingsPanel != null && ui.settingsPanel.activeInHierarchy;
+        var rt = (RectTransform)_t.transform.parent;
+        rt.anchorMin = rt.anchorMax = rt.pivot = inSettings ? new Vector2(0f, 0f) : new Vector2(0.5f, 0f);
+        rt.anchoredPosition = inSettings ? new Vector2(85f, 70f) : new Vector2(0f, 34f);
+        _left = 1.4f;
+        if (Opts.ReduceMotion) _g.alpha = 1f;
+    }
+
+    void Update()
+    {
+        if (_left <= 0f) { if (_g.alpha > 0f) _g.alpha = Mathf.MoveTowards(_g.alpha, 0f, Time.unscaledDeltaTime * (Opts.ReduceMotion ? 99f : 4f)); return; }
+        _left -= Time.unscaledDeltaTime;
+        _g.alpha = Mathf.MoveTowards(_g.alpha, 1f, Time.unscaledDeltaTime * 8f);
     }
 }

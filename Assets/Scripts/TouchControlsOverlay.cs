@@ -608,6 +608,16 @@ public class TouchControlsOverlay : MonoBehaviour
     }
 
     public void ResetLayoutPublic() => ResetLayout();
+    /// U52: copy of the saved layout so a settings reset can be undone
+    public object LayoutSnapshot() => new object[] { new Dictionary<string, Vector2>(_basePos), new Dictionary<string, float>(_baseScale) };
+    public void LayoutRestore(object snap)
+    {
+        if (!(snap is object[] a) || a.Length != 2) return;
+        foreach (var kv in (Dictionary<string, Vector2>)a[0]) _basePos[kv.Key] = kv.Value;
+        foreach (var kv in (Dictionary<string, float>)a[1]) _baseScale[kv.Key] = kv.Value;
+        ApplyLayout();
+        SaveLayout();
+    }
 
     // ── S1 part 3: «Try it» — the real buttons over a dark sheet, chips light up for each input ──
     public bool IsTrying => _trying;

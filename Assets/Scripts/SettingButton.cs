@@ -35,11 +35,11 @@ public class SettingButton : MonoBehaviour
 
     void OnClick()
     {
-        if (!string.IsNullOrEmpty(key)) { Opts.Set(key, OptValue); Sfx.Play("click"); RefreshAll(); return; }
+        if (!string.IsNullOrEmpty(key)) { Opts.Set(key, OptValue); Sfx.Play("click"); RefreshAll(); SavedTick.Ping(); return; }
         if (setting == SettingId.Language)
         {
             LocalizationManager.Instance?.SetLanguage((LocalizationManager.Lang)valueIndex);
-            RefreshAll();
+            RefreshAll(); SavedTick.Ping();
             return;
         }
 
@@ -65,7 +65,7 @@ public class SettingButton : MonoBehaviour
 
         gs.Apply();
         gs.Save();
-        RefreshAll();
+        RefreshAll(); SavedTick.Ping();
     }
 
     public void Refresh()

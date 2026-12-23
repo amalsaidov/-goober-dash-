@@ -2098,7 +2098,7 @@ public class SceneSetup : Editor
 
         // Centered card
         var card = MakeCard(panel.transform, "PAU_Card",
-                            new Vector2(0, 0), new Vector2(520, 560));
+                            new Vector2(0, 0), new Vector2(600, 680));   // U28: taller — quick settings rows
         CardTopLine(card.transform);
 
         // Pause icon ring
@@ -2124,17 +2124,58 @@ public class SceneSetup : Editor
 
         MakeAccentBtn(card.transform,"PAU_Resume","\u25b6  R E S U M E",
                       MenuButton.Action.Resume, UI_GREEN,
-                      new Vector2(0, 14), new Vector2(430,80));
+                      new Vector2(0, 112), new Vector2(500,80));
+
+        // U28 quick settings: master volume + touch button opacity (same -/+ stepper as Settings, same saved option)
+        PauseStep(card.transform, "st.r.master", "s_master", 0, 22);
+        PauseStep(card.transform, "st.r.btnalpha", "c_alpha", 20, -52);
 
         MakeAccentBtn(card.transform,"PAU_Restart","\u21ba  R E S T A R T",
                       MenuButton.Action.RestartFromPause, UI_ACCENT,
-                      new Vector2(0,-86), new Vector2(430,80));
+                      new Vector2(0,-148), new Vector2(500,76));
 
         MakeAccentBtn(card.transform,"PAU_Menu","\u2302  M A I N   M E N U",
                       MenuButton.Action.MainMenuFromPause, UI_RED,
-                      new Vector2(0,-186), new Vector2(430,80));
+                      new Vector2(0,-240), new Vector2(500,76));
 
         return panel;
+    }
+
+    // U28: one compact quick-setting row inside the pause card: label left, - [bar] + right (card-centre coordinates)
+    static void PauseStep(Transform card, string labelKey, string key, int min, float y)
+    {
+        const float BW = 58f, VW = 150f, H = 58f, G = 6f, W = 500f;
+        var lbl = T(card, "PAU_L_" + key, LocalizationManager.Default(labelKey), new Vector2(0.5f,0.5f), new Vector2(-W / 2f + 105f, y), new Vector2(210, H), 24, TextAnchor.MiddleLeft);
+        lbl.color = K_CREAM; lbl.fontStyle = FontStyle.Normal; lbl.resizeTextForBestFit = true; lbl.resizeTextMinSize = 16; lbl.resizeTextMaxSize = 24; lbl.raycastTarget = false;
+        Loc(lbl, labelKey);
+        var root = new GameObject("SS_" + key, typeof(RectTransform)); root.transform.SetParent(card, false);
+        var rRt = root.GetComponent<RectTransform>(); rRt.anchorMin = rRt.anchorMax = new Vector2(0.5f,0.5f); rRt.pivot = new Vector2(1,0.5f);
+        rRt.anchoredPosition = new Vector2(W / 2f, y); rRt.sizeDelta = new Vector2(BW * 2 + VW + G * 2, H);
+        Button Btn(string n, string l, float x, float w)
+        {
+            var g = new GameObject(n, typeof(RectTransform), typeof(Image), typeof(Button)); g.transform.SetParent(root.transform, false);
+            var r = g.GetComponent<RectTransform>(); r.anchorMin = r.anchorMax = new Vector2(0, 0.5f); r.pivot = new Vector2(0, 0.5f);
+            r.anchoredPosition = new Vector2(x, 0); r.sizeDelta = new Vector2(w, H);
+            var im = UIKitRoundImg(g.GetComponent<Image>(), new Color(0.16f, 0.11f, 0.26f));
+            var b = g.GetComponent<Button>(); b.targetGraphic = im;
+            var bc = b.colors; bc.normalColor = Color.white; bc.highlightedColor = new Color(1.1f,1.1f,1.1f,1f); bc.pressedColor = new Color(0.75f,0.75f,0.75f,1f);
+            bc.fadeDuration = 0.06f; b.colors = bc;
+            if (l != null) { var t = T(g.transform, "L", l, new Vector2(0.5f,0.5f), new Vector2(0, 2), new Vector2(w, H), 34, TextAnchor.MiddleCenter); t.color = K_CREAM; t.raycastTarget = false; }
+            return b;
+        }
+        var st = root.AddComponent<SettingStepper>(); st.key = key; st.min = min; st.step = 10;
+        st.minus = Btn("Minus", "-", 0, BW);
+        st.bar = Btn("Value", null, BW + G, VW);
+        st.plus = Btn("Plus", "+", BW + G + VW + G, BW);
+        var vt = T(st.bar.transform, "V", "100 %", new Vector2(0.5f,0.5f), new Vector2(0, 5), new Vector2(VW, 40), 24, TextAnchor.MiddleCenter);
+        vt.color = Color.white; vt.fontStyle = FontStyle.Normal; vt.raycastTarget = false; st.value = vt;
+        var track = new GameObject("Track", typeof(RectTransform), typeof(Image)); track.transform.SetParent(st.bar.transform, false);
+        var tRt = track.GetComponent<RectTransform>(); tRt.anchorMin = new Vector2(0, 0); tRt.anchorMax = new Vector2(1, 0); tRt.pivot = new Vector2(0.5f, 0);
+        tRt.offsetMin = new Vector2(14, 8); tRt.offsetMax = new Vector2(-14, 14);
+        var tIm = UIKitRoundImg(track.GetComponent<Image>(), new Color(1, 1, 1, 0.12f)); tIm.raycastTarget = false;
+        var fl = new GameObject("Fill", typeof(RectTransform), typeof(Image)); fl.transform.SetParent(track.transform, false);
+        var fRt = fl.GetComponent<RectTransform>(); fRt.anchorMin = Vector2.zero; fRt.anchorMax = Vector2.one; fRt.offsetMin = fRt.offsetMax = Vector2.zero;
+        var fIm = UIKitRoundImg(fl.GetComponent<Image>(), K_PINK); fIm.raycastTarget = false; st.fill = fRt;
     }
 
     // ── Lobby Panel ────────────────────────────────────────────

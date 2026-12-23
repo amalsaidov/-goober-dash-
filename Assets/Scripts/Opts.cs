@@ -106,6 +106,22 @@ public static class Opts
         ApplyAll();
     }
 
+    /// U52: the current value of every option (for «Undo» after a reset)
+    public static Dictionary<string, int> Snapshot()
+    {
+        var d = new Dictionary<string, int>();
+        foreach (var kv in D) d[kv.Key] = Get(kv.Key);
+        return d;
+    }
+    public static void Restore(Dictionary<string, int> snap)
+    {
+        if (snap == null) return;
+        foreach (var kv in snap) { if (kv.Key == "g_after") PlayerPrefs.SetInt("spec_ghost", kv.Value); else SetRaw(kv.Key, kv.Value); }
+        _cache.Remove("g_after");
+        PlayerPrefs.Save();
+        ApplyAll();
+    }
+
     // ── presets: what Low … Ultra set (like the big mobile games: the preset fills the detailed options) ──
     //                         quality res(idx) shadow aa petals par bloom
     static readonly int[,] PRE = { { 0, 2, 0, 0, 0, 1, 0 },     // Low:    70 %
