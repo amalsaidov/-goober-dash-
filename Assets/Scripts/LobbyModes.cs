@@ -22,16 +22,24 @@ public partial class LobbyV2
     static readonly string[] MIc = { "bolt", "crown", "trophy", "friends", "target", "party" };
     static readonly string[] MArt = { "zone_sakura", "sunset_town", "night_town", "lobby_terrace", "zone_grotto", "zone_crimson" };
     const int RankedLevel = 10;
+    /// D3b: the mode the lobby widget shows / PLAY starts — only playable ones are kept (quick 0, elimination 1, training 4)
+    static int LobbyMode { get { int m = PlayerPrefs.GetInt("lobby_mode", 1); return m == 0 || m == 4 ? m : 1; } }
+    void SaveMode(int m)
+    {
+        if (m != 0 && m != 1 && m != 4) return;
+        if (PlayerPrefs.GetInt("lobby_mode", 1) != m) { PlayerPrefs.SetInt("lobby_mode", m); PlayerPrefs.Save(); }
+        ApplyModeWidget();
+    }
 
     static string MName(int i) => i == 5 ? L("Event: King of the hill", "Событие: Царь горы") : ModeName(i);
     static string MMeta(int i)
     {
         switch (i)
         {
-            case 0: return L("1 round · 8 players · ~2 min", "1 раунд · 8 игроков · ~2 мин");
+            case 0: return L("1 race · 8 players · ~2 min", "1 забег · 8 игроков · ~2 мин");
             case 2: return L("League points · from level " + RankedLevel, "Очки лиги · с " + RankedLevel + " уровня");
             case 3: return L("Private match by code", "Свой матч по коду");
-            case 4: return L("Bots, no score", "Боты, без очков");
+            case 4: return L("Solo · no timer · no score", "Соло · без таймера · без очков");
             case 5: return EventLeft();
             default: return "32 → 16 → 8 → 4 → 1";
         }
@@ -40,12 +48,12 @@ public partial class LobbyV2
     {
         switch (i)
         {
-            case 0: return L("One short race on a random map.\nWarm-up before the big one.", "Один короткий забег на случайной карте.\nРазминка перед большим.");
+            case 0: return L("One race of 8 on the rotation map, no knockouts.\nTop 3 on the podium, coins for your place.", "Один забег на 8 на карте ротации, без вылетов.\nТоп-3 на пьедестал, монеты за место.");
             case 2: return L("Same rounds, but every place counts\nfor your league. Unlocks at level " + RankedLevel + ".", "Те же раунды, но каждое место —\nочки лиги. Откроется на " + RankedLevel + " уровне.");
             case 3: return L("Make a room, share the code,\nrace only with your friends.", "Создай комнату, дай код друзьям\nи гоняй только своей компанией.");
-            case 4: return L("Run any map at your own pace.\nNo places, no pressure.", "Любая карта в своём темпе.\nБез мест и без спешки.");
+            case 4: return L("Just you on the map — learn the routes and shortcuts.\nThe clock counts up; no places, no coins.", "Только ты на карте — учи маршруты и срезки.\nСекундомер вместо таймера, без мест и монет.");
             case 5: return L("Stay on top of the hill the longest.\nA weekend event.", "Продержись на вершине дольше всех.\nСобытие выходных.");
-            default: return L("The slowest drop out after every round.\nOnly one will remain.", "После каждого раунда отсеиваются последние.\nОстанется один.");
+            default: return L("Half the field drops out after every round,\nthe last 4 meet in the super round. One wins.", "После каждого раунда вылетает половина,\nчетверо — в супер-раунд. Победит один.");
         }
     }
     static string EventLeft()
@@ -56,7 +64,7 @@ public partial class LobbyV2
     /// null = playable; otherwise the lock text
     static string MLock(int i)
     {
-        if (i == 1) return null;
+        if (i == 1 || i == 0 || i == 4) return null;   // D3b: quick race and training are playable too
         if (i == 2 && CoinHud.Level < RankedLevel) return L("LV ", "УР ") + RankedLevel;
         return L("SOON", "СКОРО");
     }
@@ -66,7 +74,7 @@ public partial class LobbyV2
     public void OpenModes(int sel = -1)
     {
         if (!_built) return;
-        if (sel >= 0) _modeSel = sel;
+        _modeSel = sel >= 0 ? sel : LobbyMode;
         if (_modes == null) BuildModes();
         if (!_modes.gameObject.activeSelf)
         {
@@ -97,6 +105,9 @@ public partial class LobbyV2
         if (lk != null && _modeSel == 2) { OpenStub("ranked"); return; }   // D4: locked modes lead to their preview screen
         if (lk != null && _modeSel == 5) { OpenStub("events"); return; }
         if (lk != null) { Toast(MName(_modeSel) + " · " + (_modeSel == 2 && CoinHud.Level < RankedLevel ? L("from level " + RankedLevel, "с " + RankedLevel + " уровня") : L("coming soon", "скоро"))); return; }
+        SaveMode(_modeSel);
+        RaceManager.Mode = (RaceManager.MatchMode)_modeSel;
+        Debug.Log("[Modes] find match: " + RaceManager.Mode);
         CloseModes();
         MainMenuManager.Instance?.OnPlay();
     }
@@ -191,12 +202,12 @@ public partial class LobbyV2
         string[] ci, ct;
         switch (i)
         {
-            case 0: ci = new[] { "users", "clock", "flag" }; ct = new[] { L("8 players", "8 игроков"), L("~2 min", "~2 мин"), L("1 round", "1 раунд") }; break;
-            case 2: ci = new[] { "users", "trophy", "flag" }; ct = new[] { L("32 players", "32 игрока"), L("league", "лига"), L("4 rounds", "4 раунда") }; break;
-            case 3: ci = new[] { "friends", "users" }; ct = new[] { L("room code", "код комнаты"), L("2–32 players", "2–32 игрока") }; break;
-            case 4: ci = new[] { "target", "clock" }; ct = new[] { L("any map", "любая карта"), L("no timer", "без таймера") }; break;
-            case 5: ci = new[] { "clock", "star" }; ct = new[] { EventLeft(), L("weekend", "выходные") }; break;
-            default: ci = new[] { "users", "clock", "flag" }; ct = new[] { L("32 players", "32 игрока"), L("~10 min", "~10 мин"), L("4 rounds", "4 раунда") }; break;
+            case 0: ci = new[] { "users", "clock", "flag", "star" }; ct = new[] { L("8 players", "8 игроков"), L("~2 min", "~2 мин"), L("1 race", "1 забег"), L("up to 60 coins", "до 60 монет") }; break;
+            case 2: ci = new[] { "users", "trophy", "flag", "star" }; ct = new[] { L("32 players", "32 игрока"), L("league", "лига"), L("4 rounds", "4 раунда"), L("league points", "очки лиги") }; break;
+            case 3: ci = new[] { "friends", "users", "star" }; ct = new[] { L("room code", "код комнаты"), L("2–32 players", "2–32 игрока"), L("no rewards", "без наград") }; break;
+            case 4: ci = new[] { "user", "clock", "map", "star" }; ct = new[] { L("solo", "соло"), L("stopwatch", "секундомер"), L("Hanami", "Ханами"), L("no rewards", "без наград") }; break;
+            case 5: ci = new[] { "clock", "star" }; ct = new[] { EventLeft(), L("special prize", "особый приз") }; break;
+            default: ci = new[] { "users", "clock", "flag", "star" }; ct = new[] { L("32 players", "32 игрока"), L("~12 min", "~12 мин"), L("4 rounds", "4 раунда"), L("up to 80 coins", "до 80 монет") }; break;
         }
         float cx = 0f;
         for (int c = 0; c < ci.Length; c++)
@@ -206,6 +217,7 @@ public partial class LobbyV2
             Place(t.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(48, 1), new Vector2(t.preferredWidth + 6, 32));
             float w = 48 + t.preferredWidth + 16; Place(cp.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(cx, 0), new Vector2(w, 46)); cx += w + 10;
         }
+        if (cx - 10f > 710f) chips.transform.localScale = Vector3.one * (710f / (cx - 10f));   // 4 long RU chips: shrink the row, never wrap
         // collapsed-only: icon · name · meta · lock · chevron
         var co = Go("co", row.transform); Stretch((RectTransform)co.transform);
         var ri = Icon(co.transform, MIc[i], 40, Mut); Place(ri.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(40, 40));
@@ -229,6 +241,7 @@ public partial class LobbyV2
         if (_modes == null) return;
         if (tap && k == _modeSel && (MLock(k) == null || k == 2 || k == 5)) { FindMatch(); return; }   // second tap on the open card = go
         _modeSel = k;
+        if (tap && MLock(k) == null) SaveMode(k);
         float y = 0f;
         for (int i = 0; i < _rows.Count; i++)
         {

@@ -17,10 +17,18 @@ public class RaceManager : MonoBehaviour
     public static int QualifyCount(int n) => n > 4 ? n / 2 : 1;
     bool IsFinal => round > 1 && players.Count <= 4;
     /// U25: how many of the current field qualify this round (0 in the final — no cut line)
-    public int KeepNow => IsFinal || SurvivalOn ? 0 : ToKeep(players.Count);
+    public int KeepNow => IsFinal || SurvivalOn || OneRound ? 0 : ToKeep(players.Count);
+    /// D3b (Kris 17:43): the mode picked on the mode-select screen. Elimination = the full 32→1 match; Quick = one race
+    /// of 8 on the rotation map (no hub, places + coins); Training = the human alone on the map (no timer, no score).
+    public enum MatchMode { Elimination = 1, Quick = 0, Training = 4 }
+    public static MatchMode Mode = MatchMode.Elimination;
+    public static bool OneRound => Mode != MatchMode.Elimination && !BotSim.Active && LevelSession.LevelToPlay == null;
+    public static bool Training => Mode == MatchMode.Training && !BotSim.Active;
+    public const int QuickField = 8;
+    float _humanFinishT = -1f;
     /// review aid ?outme=1 (with elimtest): the human always ranks last → shows the «ещё N мест» helper and the U30 near-miss card
     static bool OutMe => CaptureMode.ElimTest && (Application.absoluteURL ?? "").Contains("outme=1");
-    int ToKeep(int n) => CaptureMode.ElimTest && !OutMe ? Mathf.Max(1, Mathf.Min(QualifyCount(n), n - 3)) : QualifyCount(n);
+    int ToKeep(int n) => OneRound ? n : CaptureMode.ElimTest && !OutMe ? Mathf.Max(1, Mathf.Min(QualifyCount(n), n - 3)) : QualifyCount(n);
 
     private List<RacePlayer> players  = new List<RacePlayer>();
     private List<RacePlayer> finished = new List<RacePlayer>();
@@ -123,7 +131,16 @@ public class RaceManager : MonoBehaviour
         // Not on rematch / later rounds / BotSim / ?elimtest; ?nolobby=1 skips it.
         // M2 (Kris 00:37): EVERY play goes through the hub — PLAY AGAIN too
         bool gather = round <= 1 && !BotSim.Active && !CaptureMode.ElimTest
-                      && !(Application.absoluteURL ?? "").Contains("nolobby=1") && !FinalTest && !R2Test;
+                      && !(Application.absoluteURL ?? "").Contains("nolobby=1") && !FinalTest && !R2Test && !OneRound;
+        if (OneRound && round <= 1)
+        {   // D3b: quick race = human + 7 bots, training = the human alone (the rest sit the match out, revived on return)
+            players.RemoveAll(p => p == null);
+            players.Sort((a, b) => b.isHuman.CompareTo(a.isHuman));
+            int keep = Training ? 1 : QuickField;
+            for (int i = players.Count - 1; i >= keep; i--) { players[i].gameObject.SetActive(false); players.RemoveAt(i); }
+            UIManager.Instance?.UpdatePlayerCount(players.Count);
+            Debug.Log($"[Mode] {Mode}: {players.Count} racer(s)");
+        }
         if (R2Test && round <= 1)
         {   // review aid ?r2test=1: straight into round 2 on the vertical map (human + 7 bots)
             players.RemoveAll(p => p == null);
@@ -689,6 +706,7 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.ShowRoundText(SurvivalOn ? (SawFinal ? (ruR ? "Финал · пилорама" : "Final · saw dodge") : (ruR ? "Финал · выживание" : "Final · survival"))
             : ClimbFinal ? (ruR ? "Финал · кто первый наверх" : "Final · first to the top")
             : round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
+            : Training ? (ruR ? "Тренировка" : "Training") : OneRound ? (ruR ? "Быстрый забег" : "Quick race")
             : (LocalizationManager.Instance?.Get("hud.round") ?? "Round ") + round);
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
@@ -819,11 +837,11 @@ public class RaceManager : MonoBehaviour
     void StartRace()
     {
         racing = true; _raceStart = Time.time;
-        timer  = RoundTime();
+        timer  = RoundTime(); if (Training) timer = 999f; _humanFinishT = -1f;
         _best.Clear(); _firstFinishCut = false;
         finished.Clear(); FinishFeed.Clear(); if (round <= 1) { RacerBody.Bonks = RacerBody.Bonked = 0; _resultGranted = false; ResetMatchMaps(); _outTitle = _outSub = ""; }
         foreach (var p in players) p.OnRaceStart();
-        if (round <= 1 && !BotSim.Active && players.Exists(q => q != null && q.isHuman)) MatchLog.Begin(CharacterRunner.PlayerChoice, players.Count);   // U3
+        if (round <= 1 && !BotSim.Active && !Training && players.Exists(q => q != null && q.isHuman)) MatchLog.Begin(CharacterRunner.PlayerChoice, players.Count);   // U3
         MatchLog.RoundStart();
         if (round <= 1 && (Application.absoluteURL ?? "").Contains("fintest=1")) StartCoroutine(FinTestWarp());
         if (SurvivalOn)
@@ -929,7 +947,7 @@ public class RaceManager : MonoBehaviour
         finished.Add(player); Debug.Log($"[Finish] {player.name} t={Time.time - _raceStart:F1}");
         FinishFeed.OnFinish(player, finished.Count);   // C3 feed + C4 "+10" popup
 
-        if (player.isHuman) Sfx.Play("finish");
+        if (player.isHuman) { Sfx.Play("finish"); _humanFinishT = Time.time - _raceStart; }
         if (player.isHuman) GameStats.OnFinish(finished.Count, Time.time - _raceStart);
         if (player.isHuman)
             UIManager.Instance?.ShowMessage(
@@ -940,7 +958,7 @@ public class RaceManager : MonoBehaviour
 
         int toAdvance = ToKeep(players.Count);
         // first finisher → the rest have at most 25 s (no more waiting minutes for a stuck bot)
-        if (!_firstFinishCut && !BotSim.Active)
+        if (!_firstFinishCut && !BotSim.Active && !Training)
         {
             _firstFinishCut = true;
             if (timer > 25f) timer = 25f;
@@ -985,6 +1003,7 @@ public class RaceManager : MonoBehaviour
         if (OutMe && CaptureMode.ElimTest) { int h = ranking.FindIndex(q => q != null && q.isHuman); if (h >= 0) { var hp = ranking[h]; ranking.RemoveAt(h); ranking.Insert(Mathf.Min(ranking.Count, ToKeep(players.Count) + 1), hp); } }
 
         { int hi = ranking.FindIndex(q => q != null && q.isHuman); if (hi >= 0) MatchLog.Round(round, CustomMapRace.Current != null ? CustomMapRace.Current.name : "", hi + 1, ranking.Count); }   // U3
+        if (OneRound) { yield return StartCoroutine(OneRoundEnd(ranking)); yield break; }   // D3b
         int toKeep = ToKeep(players.Count);
         Debug.Log($"[Round] {round}: {players.Count} raced, {Mathf.Min(toKeep, players.Count)} qualify");
         List<RacePlayer> didntFinish = new List<RacePlayer>();
@@ -1082,6 +1101,40 @@ public class RaceManager : MonoBehaviour
         players.RemoveAll(p => p == null);
 
         StartCoroutine(Countdown());
+    }
+
+    /// D3b: end of a one-round mode. Quick race: place of 8 + podium + coins (place only, no round bonus).
+    /// Training: no score — the run time (or "time's up") and the way back.
+    IEnumerator OneRoundEnd(List<RacePlayer> ranking)
+    {
+        bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+        int hi = ranking.FindIndex(q => q != null && q.isHuman);
+        int place = hi + 1, field = ranking.Count;
+        string map = CustomMapRace.Current != null ? CustomMapRace.Current.name : "";
+        yield return new WaitForSeconds(1.2f);
+        if (Training)
+        {
+            bool done = _humanFinishT > 0f;
+            string t = done ? (_humanFinishT.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) : "";
+            if (ru) t = t.Replace('.', ',');
+            UIManager.Instance?.ShowEndScreen(ru ? "ТРЕНИРОВКА" : "TRAINING",
+                done ? (ru ? $"Трасса пройдена за {t} с\nБез очков и монет — просто практика" : $"Course cleared in {t} s\nNo score, no coins — just practice")
+                     : (ru ? "Время вышло — попробуй ещё" : "Time's up — try again"),
+                new Color(0.96f, 0.92f, 0.79f));
+            yield break;
+        }
+        bool won = place == 1;
+        if (!_resultGranted)
+        {
+            _resultGranted = true;
+            GameStats.OnGameOver(won, CharacterRunner.PlayerChoice); GameStats.OnPlace(place);
+        }
+        string title = won ? (LocalizationManager.Instance?.Get("msg.youwin") ?? "YOU WIN!") : (ru ? $"МЕСТО #{place}" : $"PLACE #{place}");
+        string sub = ru ? $"Быстрый забег  ·  {place} из {field}" : $"Quick race  ·  {place} of {field}";
+        if (LevelSession.LevelToPlay == null && place > 0) { string rw = CoinHud.Grant(place, 0, won); if (rw.Length > 0) sub += "\n" + rw; }
+        MatchLog.End(won, place, 1, false, map);
+        yield return StartCoroutine(PodiumHud.Run(ranking));
+        UIManager.Instance?.ShowEndScreen(title, sub, won ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f));
     }
 
     int _nearPlaces; float _nearSec = -1f;
@@ -1627,6 +1680,7 @@ public class RaceManager : MonoBehaviour
     // ── Return to Main Menu ──────────────────────────────────────────────────
     public void ReturnToMainMenu()
     {
+        Mode = MatchMode.Elimination;   // D3b: the lobby's FIND MATCH sets the mode again; other entry points stay on the full match
         if (LevelSession.LevelToPlay != null)
         {   // racing a community map → back to the maps browser (reloading restores the built-in track)
             LevelSession.LevelToPlay = null;

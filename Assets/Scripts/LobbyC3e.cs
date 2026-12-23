@@ -88,11 +88,25 @@ public partial class LobbyV2
         var fr = (RectTransform)f.transform; fr.anchorMin = Vector2.zero; fr.anchorMax = new Vector2(0, 1); fr.pivot = new Vector2(0, 0.5f); fr.offsetMin = fr.offsetMax = Vector2.zero;
         return fr;
     }
-    void Hit(RawImage piece, string pn, Rect r, string n, Action a)
+    RectTransform Hit(RawImage piece, string pn, Rect r, string n, Action a)
     {
         var g = Go(n, piece.transform, typeof(Image), typeof(Button)); var im = g.GetComponent<Image>(); im.color = new Color(0, 0, 0, 0);
         var b = g.GetComponent<Button>(); b.targetGraphic = im; b.transition = Selectable.Transition.None; Click(b, a);
-        Sub(g, (RectTransform)piece.transform, _P[pn], r);
+        return Sub(g, (RectTransform)piece.transform, _P[pn], r);
+    }
+
+    RawImage _mw; RectTransform _mapHit;
+    /// D3b: the widget shows the saved mode — the mockup widget re-cut per playable mode (mw_m0 quick, mw = elimination,
+    /// mw_m4 training: same piece, that tab lit, its title and chips), the map-chip hit box follows its chip.
+    void ApplyModeWidget()
+    {
+        if (_mw == null) return;
+        { var u = Application.absoluteURL ?? ""; int mi = u.IndexOf("lmode="); if (mi >= 0 && mi + 6 < u.Length && int.TryParse(u.Substring(mi + 6, 1), out var lm)) PlayerPrefs.SetInt("lobby_mode", lm); }   // review aid ?lmode=0|1|4
+        int m = LobbyMode;
+        var tx = m == 1 ? null : Tx("mw_m" + m);
+        _mw.texture = tx != null ? tx : Tx("mw");
+        if (_mapHit != null && _R.TryGetValue("chmap" + m, out var cr))
+        { var pr = _P["mw"]; _mapHit.anchoredPosition = new Vector2(cr.x - pr.x, -(cr.y - pr.y)); _mapHit.sizeDelta = cr.size; }
     }
 
     void BuildC3e()
@@ -141,12 +155,13 @@ public partial class LobbyV2
         _psPts = Val(ps, "ps", "psbarl", XBold, 20, Txt, 100f);
 
         // ── one widget: mode tabs + mode info + PLAY
-        var mw = Piece(_safe, "mw", BR); mw.raycastTarget = true;
+        var mw = Piece(_safe, "mw", BR); mw.raycastTarget = true; _mw = mw;
         for (int i = 0; i < 5; i++) { int k = i; Hit(mw, "mw", _R["tab" + i], "Tab" + i, () => OpenModes(k)); }   // D3
-        Hit(mw, "mw", _R["chmap"], "Map", () => OpenModes());
+        _mapHit = Hit(mw, "mw", _R["chmap"], "Map", () => OpenModes());
         var play = Go("C3_play", mw.transform, typeof(RawImage), typeof(Button)); var pri = play.GetComponent<RawImage>(); pri.texture = Tx("play");
         var pbtn = play.GetComponent<Button>(); pbtn.targetGraphic = pri; pbtn.transition = Selectable.Transition.None; Click(pbtn, () => OpenModes());
         Sub(play, mw.rectTransform, _P["mw"], _P["play"]);
+        ApplyModeWidget();
 
         // ── bottom nav: six tiles (9-slice mockup tile + mockup icon/label + badges)
         _nav = (RectTransform)Go("L2_Nav", _safe).transform;

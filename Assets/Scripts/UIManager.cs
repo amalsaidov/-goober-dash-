@@ -119,11 +119,13 @@ public class UIManager : MonoBehaviour
         // S1: round timer can be hidden (the chip goes with it)
         var chip = TimerChip();
         if (!Opts.On("g_timer")) { if (chip.gameObject.activeSelf) chip.gameObject.SetActive(false); return; }
-        int t = Mathf.Max(0, Mathf.CeilToInt(time));
+        bool tr = RaceManager.Training;   // D3b: training counts the run time up (no limit, never red)
+        if (tr) time = RaceManager.Instance != null && RaceManager.Instance.IsRacing ? Mathf.Max(0f, 999f - time) : 0f;
+        int t = Mathf.Max(0, tr ? Mathf.FloorToInt(time) : Mathf.CeilToInt(time));
         if (t != _lastTimerSec)                       // called every frame: no string garbage unless the second changed
         { _lastTimerSec = t; timerText.text = (t / 60) + ":" + (t % 60).ToString("00"); }
         // last 10 s: red + pulse
-        bool hurry = t <= 10;
+        bool hurry = t <= 10 && !tr;
         timerText.color = hurry ? new Color(1f, 0.35f, 0.35f) : new Color(0.96f, 0.92f, 0.79f);   // setter no-ops when equal
         if (!hurry && !_timerScaled) return;      // U75: nothing changes → no canvas touch at all
         float k = hurry ? 1f + 0.08f * Mathf.Abs(Mathf.Sin(Time.time * 6f)) : 1f;
@@ -432,6 +434,8 @@ public class UIManager : MonoBehaviour
         bool ruQ = L != null && L.Current == LocalizationManager.Lang.Russian;
         string s = final && RaceManager.SurvivalOn ? (ruQ ? "ФИНАЛ \u00b7 выживает последний" : "FINAL \u00b7 last one standing")
                  : final ? (L != null ? L.Get("hud.final.rule") : "FINAL \u00b7 first wins")
+                 : RaceManager.Training ? (ruQ ? "ТРЕНИРОВКА \u00b7 без таймера" : "TRAINING \u00b7 no timer")
+                 : RaceManager.OneRound ? string.Format(ruQ ? "ФИНИШ {0} / {1}" : "FINISHED {0} / {1}", Mathf.Min(done, keep), keep)
                          : string.Format(L != null ? L.Get("hud.qualified.fmt") : "{0} / {1} QUALIFIED", Mathf.Min(done, keep), keep);
         bool full = !final && done >= keep;
         t.color = AccessFx.Ui(full ? new Color(0.45f, 0.95f, 0.5f) : final ? new Color(1f, 0.85f, 0.25f) : new Color(0.96f, 0.92f, 0.79f));
