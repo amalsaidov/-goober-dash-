@@ -116,13 +116,7 @@ public partial class LobbyV2 : MonoBehaviour
     static void Click(Button b, Action a) { b.onClick.AddListener(() => { Sfx.Play("click", 0.7f); a(); }); }
 
     // ── state ───────────────────────────────────────────────────────────────────────────────────
-    RectTransform _root, _safe, _nav, _friends, _right, _toast;
-    Text _name, _lvl, _coins, _gems, _frText, _evCap, _evPts, _psTitle, _psPts, _modeTitle, _chPlayers, _chRounds, _chMap, _toastT;
-    RectTransform _lvlBox, _xpBox, _xpFill, _evFill, _psFill, _coinChip, _gemChip, _chipRow, _frBtn;
-    RawImage _ava, _modeArt; readonly RawImage[] _frAva = new RawImage[3];
-    readonly List<RectTransform> _tiles = new List<RectTransform>();
-    GameObject _shopBadge, _friendsBadge, _mailBadge, _passBadge, _passNavBadge; Text _shopBadgeT, _friendsBadgeT, _mailBadgeT, _passBadgeT, _passNavBadgeT;
-    readonly List<Image> _tabs = new List<Image>(); readonly List<RawImage> _tabIc = new List<RawImage>();
+    RectTransform _root, _safe, _right, _toast; Text _toastT;   // D7: the C3e pieces live in LobbyC3e.cs
     float _toastT0 = -9f, _poll, _lastW = -1f; Rect _lastSafe; bool _built;
 
     static readonly HashSet<string> Hide = new HashSet<string> {
@@ -130,18 +124,21 @@ public partial class LobbyV2 : MonoBehaviour
         "MM_Bar", "MM_Ver", "MM_PartySlot0", "MM_PartySlot1", "MM_Records", "MM_Maps", "MM_Heroes", "MM_Multi", "MM_Create", "MM_Community" };
 
     void Awake() { Instance = this; }
-    void OnEnable() { LocalizationManager.OnLanguageChanged += Rebuild; _poll = 0f; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(true); }
-    void OnDisable() { CloseStub(); CloseModes(); LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); }
+    void OnEnable() { LocalizationManager.OnLanguageChanged += Rebuild; _poll = 0f; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(true); LobbyVideo.Instance?.SetShown(true); }
+    void OnDisable() { CloseStub(); CloseModes(); LocalizationManager.OnLanguageChanged -= Rebuild; if (LobbyScene.Instance != null) LobbyScene.Instance.gameObject.SetActive(false); LobbyVideo.Instance?.SetShown(false); }
+    static bool SceneOn => LobbyScene.Instance != null || LobbyVideo.Instance != null;
 
-    /// D2: the live festival-street scene sits right above the static menu backdrop (below the scrim and every panel).
-    /// ?scene=0 keeps the old static hero over the shrine picture.
+    /// D7: the festival street is the mockup's own pre-rendered loop (C3e.mp4 without UI, StreamingAssets/lobby) right above the
+    /// static menu backdrop (below the scrim and every panel). ?scene=proc = the D2 procedural street, ?scene=0 = old static hero.
     void EnsureScene()
     {
-        if (LobbyScene.Instance != null || (Application.absoluteURL ?? "").Contains("scene=0")) return;
+        var url = Application.absoluteURL ?? "";
+        if (SceneOn || url.Contains("scene=0")) return;
         var root = transform.parent; if (root == null) return;
         var bg = root.Find("MenuBackground");
-        var sc = LobbyScene.Create(root, bg != null ? bg.GetSiblingIndex() + 1 : 0);
-        sc.gameObject.SetActive(gameObject.activeInHierarchy);
+        int at = bg != null ? bg.GetSiblingIndex() + 1 : 0;
+        if (url.Contains("scene=proc")) { var sc = LobbyScene.Create(root, at); sc.gameObject.SetActive(gameObject.activeInHierarchy); return; }
+        LobbyVideo.Create(root, at).SetShown(gameObject.activeInHierarchy);
     }
     void Start() { Build(); }
     void Rebuild() { var sk = _stubKey; CloseStub(); CloseModes(); if (_modes != null) Destroy(_modes.gameObject); _modes = null; if (_root != null) Destroy(_root.gameObject); _root = null; _lastW = -1f; Build(); if (sk != null) OpenStub(sk); }
@@ -154,7 +151,7 @@ public partial class LobbyV2 : MonoBehaviour
         {
             var c = transform.GetChild(i);
             if (c == _root) continue;
-            if (c.gameObject.activeSelf && (Hide.Contains(c.name) || c.name.StartsWith("LH_") || (c.name == "MM_Hero" && LobbyScene.Instance != null))) c.gameObject.SetActive(false);
+            if (c.gameObject.activeSelf && (Hide.Contains(c.name) || c.name.StartsWith("LH_") || (c.name == "MM_Hero" && SceneOn))) c.gameObject.SetActive(false);
         }
         if (_root.GetSiblingIndex() != transform.childCount - 1) _root.SetAsLastSibling();
         if (Screen.safeArea != _lastSafe) ApplySafe();
@@ -187,115 +184,11 @@ public partial class LobbyV2 : MonoBehaviour
         var rg = Go("L2", transform); _root = (RectTransform)rg.transform; Stretch(_root);
         _safe = (RectTransform)Go("Safe", _root).transform; _lastSafe = new Rect(-1, -1, 0, 0); ApplySafe();
         EnsureScene();
-        BuildProfile(); BuildFriends(); BuildRight(); BuildBanners(); BuildMode(); BuildNav(); BuildToast();
+        BuildC3e(); BuildToast();
         // the centre hero stands on the nav otherwise: lift it above the bar (no flip, same art)
         var hero = transform.Find("MM_Hero") as RectTransform;
         if (hero != null && hero.anchoredPosition.y < 170f) { hero.anchoredPosition = new Vector2(hero.anchoredPosition.x, 178f); hero.localScale = Vector3.one * 0.92f; }
         _built = true; Refresh(); Layout();
-    }
-
-    void BuildProfile()
-    {
-        var p = Panel(_safe, "L2_Profile", Dark, 14, true);
-        Place(p.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -40), new Vector2(470, 112));
-        Click(p.GetComponent<Button>(), () => ProfilePanel.Show());
-        var fr = Go("Ava", p.transform, typeof(Image)); fr.GetComponent<Image>().color = Yel; fr.GetComponent<Image>().raycastTarget = false;
-        Place(fr, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(12, 0), new Vector2(88, 88));
-        var bg = Go("bg", fr.transform, typeof(Image)); bg.GetComponent<Image>().color = Hex(0x2b2236); bg.GetComponent<Image>().raycastTarget = false; Stretch((RectTransform)bg.transform, 4, 4, 4, 4);
-        _ava = Go("img", fr.transform, typeof(RawImage)).GetComponent<RawImage>(); _ava.raycastTarget = false; Stretch(_ava.rectTransform, 4, 4, 4, 4);
-        _name = T(p.transform, "", 36, Txt, Heavy);
-        Place(_name.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(120, -10), new Vector2(290, 50));
-        _name.horizontalOverflow = HorizontalWrapMode.Wrap; _name.resizeTextForBestFit = true; _name.resizeTextMaxSize = 36; _name.resizeTextMinSize = 20;
-        var lb = Panel(p.transform, "Lvl", Yel, 6); _lvlBox = Place(lb.gameObject, new Vector2(0, 0), new Vector2(0, 0), new Vector2(120, 16), new Vector2(80, 34));
-        _lvl = T(lb.transform, "", 22, Ink, HeavyI, TextAnchor.MiddleCenter); Stretch(_lvl.rectTransform, 0, 0, 0, 0);
-        var xb = Go("Xp", p.transform, typeof(Image)); xb.GetComponent<Image>().color = In2; xb.GetComponent<Image>().raycastTarget = false;
-        _xpBox = Place(xb, new Vector2(0, 0), new Vector2(0, 0.5f), new Vector2(212, 33), new Vector2(190, 12));
-        var xf = Go("f", xb.transform, typeof(Image)); xf.GetComponent<Image>().color = Yel; xf.GetComponent<Image>().raycastTarget = false;
-        _xpFill = (RectTransform)xf.transform; _xpFill.anchorMin = Vector2.zero; _xpFill.anchorMax = new Vector2(0, 1); _xpFill.pivot = new Vector2(0, 0.5f); _xpFill.offsetMin = Vector2.zero; _xpFill.offsetMax = Vector2.zero;
-        var ch = Icon(p.transform, "chev", 30, Mut); Place(ch.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-20, 0), new Vector2(30, 30));
-    }
-
-    void BuildFriends()
-    {
-        var p = Panel(_safe, "L2_Friends", Pan, 12, true);
-        _friends = Place(p.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(560, -96), new Vector2(560, 88));
-        Click(p.GetComponent<Button>(), () => FriendsPanel.Show());
-        for (int i = 0; i < 3; i++)
-        {
-            var a = Go("A" + i, p.transform, typeof(Image)); a.GetComponent<Image>().color = In2; a.GetComponent<Image>().raycastTarget = false;
-            Place(a, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16 + i * 66, 0), new Vector2(54, 54));
-            var im = Go("img", a.transform, typeof(RawImage)).GetComponent<RawImage>(); im.raycastTarget = false; Stretch(im.rectTransform, 3, 3, 3, 3);
-            _frAva[i] = im;
-        }
-        _frText = T(p.transform, "", 26, Txt, Semi); Place(_frText.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0), new Vector2(240, 40));
-        var b = Panel(p.transform, "Invite", In2, 8, true);
-        _frBtn = Place(b.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-12, 0), new Vector2(170, 64));
-        Click(b.GetComponent<Button>(), () => FriendsPanel.Show());
-        var pi = Icon(b.transform, "plus", 26, Txt); Place(pi.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(18, 0), new Vector2(26, 26));
-        var bt = T(b.transform, L("Invite", "Позвать"), 26, Txt, Bold); Place(bt.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(54, 0), new Vector2(120, 40));
-        _frBtn.sizeDelta = new Vector2(54 + bt.preferredWidth + 22, 64);
-    }
-
-    void BuildRight()
-    {
-        _right = (RectTransform)Go("L2_Right", _safe).transform;
-        Place(_right.gameObject, new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-48, -96), new Vector2(10, 88));
-        float x = 0f;
-        var gear = Panel(_right, "Settings", Btn, 12, true); Place(gear.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(x, 0), new Vector2(88, 88));
-        Click(gear.GetComponent<Button>(), () => MainMenuManager.Instance?.OnSettings());
-        Icon(gear.transform, "gear", 44, Txt); x -= 88 + 16;
-        var mail = Panel(_right, "Mail", Btn, 12, true); Place(mail.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(x, 0), new Vector2(88, 88));
-        Click(mail.GetComponent<Button>(), () => OpenStub("mail"));   // D4
-        Icon(mail.transform, "mail", 44, Txt); x -= 88 + 16;
-        _mailBadge = Badge(mail.transform, out _mailBadgeT); ((RectTransform)_mailBadge.transform).anchoredPosition = new Vector2(8, 10);
-        _gemChip = Chip("Gems", "gem", Gem, out _gems, () => Soon(L("Gem shop", "Магазин самоцветов")));
-        _coinChip = Chip("Coins", "UI/ic_coin", Color.white, out _coins, () => { LobbyHud.MarkShopSeen(); OpenStub("shop"); });   // D4: coins + → shop
-    }
-    RectTransform Chip(string n, string icon, Color ic, out Text num, Action plus)
-    {
-        var c = Panel(_right, n, Btn, 12, true); var r = Place(c.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), Vector2.zero, new Vector2(240, 88));
-        Click(c.GetComponent<Button>(), plus);
-        var i = Icon(c.transform, icon, 46, ic); Place(i.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(22, 0), new Vector2(46, 46));
-        num = T(c.transform, "0", 36, Txt, Bold); Place(num.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(82, 1), new Vector2(120, 50));
-        var pb = Panel(c.transform, "Plus", In2, 8); Place(pb.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-10, 0), new Vector2(56, 56));
-        Icon(pb.transform, "plus", 28, Txt);
-        return r;
-    }
-
-    void BuildBanners()
-    {
-        // event
-        var e = Panel(_safe, "L2_Event", Pan, 20, true); e.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-        Place(e.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -164), new Vector2(600, 126));
-        Click(e.GetComponent<Button>(), () => OpenStub("events"));
-        var art = Go("art", e.transform, typeof(RawImage)).GetComponent<RawImage>(); art.raycastTarget = false;
-        art.texture = Resources.Load<Texture2D>("Backgrounds/sunset_town"); art.uvRect = new Rect(0.35f, 0.3f, 0.5f, 0.45f); Place(art.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), Vector2.zero, new Vector2(380, 190));
-        var fd = Go("fade", e.transform, typeof(RawImage)).GetComponent<RawImage>(); fd.texture = Fade(); fd.color = Pan; fd.raycastTarget = false; Stretch(fd.rectTransform);
-        var ci = Icon(e.transform, "clock", 22, Yel); Place(ci.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(24, -30), new Vector2(22, 22));
-        _evCap = T(e.transform, "", 19, Yel, Bold); Place(_evCap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(54, -30), new Vector2(420, 26));
-        var et = T(e.transform, L("HANAMI FESTIVAL", "ХАНАМИ-ФЕСТИВАЛЬ"), 44, Txt, Heavy); Place(et.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(22, -70), new Vector2(540, 50));
-        _evFill = Bar(e.transform, out _evPts);
-        // pass
-        var p = Panel(_safe, "L2_Pass", Pan, 20, true);
-        Place(p.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -302), new Vector2(600, 126));
-        Click(p.GetComponent<Button>(), () => OpenStub("pass"));
-        _passBadge = Badge(p.transform, out _passBadgeT);
-        var si = Icon(p.transform, "star", 22, Yel); Place(si.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(24, -30), new Vector2(22, 22));
-        var pc = T(p.transform, L("PASS · SEASON 1", "ПРОПУСК · СЕЗОН 1"), 19, Yel, Bold); Place(pc.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(54, -30), new Vector2(360, 26));
-        _psTitle = T(p.transform, "", 44, Txt, Heavy); Place(_psTitle.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(22, -70), new Vector2(420, 50));
-        _psFill = Bar(p.transform, out _psPts);
-        var rw = Panel(p.transform, "Reward", Dark, 10); Place(rw.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-18, 0), new Vector2(86, 86));
-        var rc = Icon(rw.transform, "UI/ic_coin", 42, Color.white); Place(rc.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 7), new Vector2(42, 42));
-        var rt = T(rw.transform, "×500", 16, Txt, Bold, TextAnchor.MiddleCenter); Place(rt.gameObject, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 2), new Vector2(76, 20));
-    }
-    RectTransform Bar(Transform p, out Text label)
-    {
-        var b = Go("bar", p, typeof(Image)); b.GetComponent<Image>().color = In2; b.GetComponent<Image>().raycastTarget = false;
-        Place(b, new Vector2(0, 0), new Vector2(0, 0.5f), new Vector2(24, 22), new Vector2(330, 12));
-        var f = Go("f", b.transform, typeof(Image)); f.GetComponent<Image>().color = Yel; f.GetComponent<Image>().raycastTarget = false;
-        var fr = (RectTransform)f.transform; fr.anchorMin = Vector2.zero; fr.anchorMax = new Vector2(0, 1); fr.pivot = new Vector2(0, 0.5f); fr.offsetMin = fr.offsetMax = Vector2.zero;
-        label = T(p, "", 22, Txt, Bold); Place(label.gameObject, new Vector2(0, 0), new Vector2(0, 0.5f), new Vector2(370, 23), new Vector2(160, 28));
-        return fr;
     }
 
     static readonly string[] ModeIc = { "bolt", "crown", "trophy", "friends", "target" };
@@ -311,77 +204,6 @@ public partial class LobbyV2 : MonoBehaviour
         }
     }
 
-    void BuildMode()
-    {
-        var w = Panel(_safe, "L2_Mode", Pan, 20); w.gameObject.AddComponent<Mask>().showMaskGraphic = true; w.raycastTarget = true;
-        var wr = Place(w.gameObject, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-48, 184), new Vector2(680, 392));
-        _modeArt = Go("art", w.transform, typeof(RawImage)).GetComponent<RawImage>(); _modeArt.raycastTarget = false; _modeArt.color = new Color(1, 1, 1, 0.55f); _modeArt.uvRect = new Rect(0.45f, 0.35f, 0.5f, 0.5f);
-        Place(_modeArt.gameObject, new Vector2(1, 1), new Vector2(1, 1), Vector2.zero, new Vector2(480, 392));
-        var fd = Go("fade", w.transform, typeof(RawImage)).GetComponent<RawImage>(); fd.texture = Fade(); fd.color = Pan; fd.raycastTarget = false; Stretch(fd.rectTransform);
-        var edge = Go("edge", w.transform, typeof(Image)); edge.GetComponent<Image>().color = Yel; edge.GetComponent<Image>().raycastTarget = false;
-        var er = (RectTransform)edge.transform; er.anchorMin = new Vector2(0, 1); er.anchorMax = Vector2.one; er.pivot = new Vector2(0.5f, 1); er.offsetMin = new Vector2(0, -6); er.offsetMax = Vector2.zero;
-        var cap = T(w.transform, L("MODE", "РЕЖИМ"), 19, Yel, Bold); Place(cap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(26, -40), new Vector2(200, 26));
-        for (int i = 0; i < ModeIc.Length; i++)
-        {
-            int k = i;
-            var tb = Panel(w.transform, "Tab" + i, Dark, 6, true);
-            Place(tb.gameObject, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20 - (ModeIc.Length - 1 - i) * 72, -18), new Vector2(64, 54));
-            var ic = Icon(tb.transform, ModeIc[i], 30, Mut);
-            Click(tb.GetComponent<Button>(), () => OpenModes(k));   // D3: a tab opens mode select on that mode
-            _tabs.Add(tb); _tabIc.Add(ic);
-        }
-        _modeTitle = T(w.transform, ModeName(1).ToUpperInvariant(), 58, Txt, Heavy);
-        Place(_modeTitle.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(24, -112), new Vector2(632, 68));
-        _modeTitle.horizontalOverflow = HorizontalWrapMode.Wrap; _modeTitle.resizeTextForBestFit = true; _modeTitle.resizeTextMaxSize = 58; _modeTitle.resizeTextMinSize = 30;
-        _chipRow = (RectTransform)Go("chips", w.transform).transform; Place(_chipRow.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(26, -178), new Vector2(640, 48));
-        _chPlayers = MetaChip("users", false); MetaChip("clock", false).text = L("~10 min", "~10 мин"); _chRounds = MetaChip("flag", false); _chMap = MetaChip("map", true);
-        var play = Panel(w.transform, "Play", Yel, 24, true);
-        var pr = (RectTransform)play.transform; pr.anchorMin = Vector2.zero; pr.anchorMax = new Vector2(1, 0); pr.pivot = new Vector2(0.5f, 0); pr.offsetMin = new Vector2(14, 14); pr.offsetMax = new Vector2(-14, 168);
-        Click(play.GetComponent<Button>(), () => OpenModes());   // D3: PLAY → mode select → FIND MATCH (same spot)
-        var pi = Icon(play.transform, "play", 64, Ink); var pt = T(play.transform, L("PLAY", "ИГРАТЬ"), 104, Ink, Heavy);
-        float tw = pt.preferredWidth, total = 64 + 24 + tw;
-        Place(pi.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(-total / 2f, 0), new Vector2(64, 64));
-        Place(pt.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(-total / 2f + 88, 4), new Vector2(tw + 10, 130));
-        _ = wr;
-    }
-    Text MetaChip(string icon, bool button)
-    {
-        var c = Panel(_chipRow, "c_" + icon, Dark, 6, button); Place(c.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Vector2.zero, new Vector2(100, 48));
-        if (button) Click(c.GetComponent<Button>(), () => OpenModes());   // D3: the map comes from the rotation (old map pick off the main path)
-        var i = Icon(c.transform, icon, 24, Yel); Place(i.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(12, 0), new Vector2(24, 24));
-        var t = T(c.transform, "", 23, Txt, Bold); Place(t.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(42, 1), new Vector2(200, 30));
-        return t;
-    }
-
-    struct NavDef { public string icon, en, ru; public Action a; }
-    void BuildNav()
-    {
-        _nav = (RectTransform)Go("L2_Nav", _safe).transform;
-        _nav.anchorMin = Vector2.zero; _nav.anchorMax = new Vector2(1, 0); _nav.pivot = new Vector2(0.5f, 0); _nav.offsetMin = new Vector2(48, 36); _nav.offsetMax = new Vector2(-48, 160);
-        var defs = new[] {
-            new NavDef { icon = "bag", en = "SHOP", ru = "МАГАЗИН", a = () => { LobbyHud.MarkShopSeen(); OpenStub("shop"); } },
-            new NavDef { icon = "user", en = "HEROES", ru = "ГЕРОИ", a = () => UIManager.Instance?.ShowCharSelect() },
-            new NavDef { icon = "list", en = "MISSIONS", ru = "ЗАДАНИЯ", a = () => OpenStub("quests") },
-            new NavDef { icon = "star", en = "PASS", ru = "ПРОПУСК", a = () => OpenStub("pass") },
-            new NavDef { icon = "friends", en = "FRIENDS", ru = "ДРУЗЬЯ", a = () => FriendsPanel.Show() },
-            new NavDef { icon = "shield", en = "CLAN", ru = "КЛАН", a = () => OpenStub("club") },
-        };
-        foreach (var d in defs)
-        {
-            var tile = Panel(_nav, "Nav_" + d.icon, Pan, 16, true);
-            var r = (RectTransform)tile.transform; r.anchorMin = new Vector2(0, 0); r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 0.5f);
-            var a = d.a; Click(tile.GetComponent<Button>(), () => a());
-            var g = Go("g", tile.transform); Place(g, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 60));
-            var ic = Icon(g.transform, d.icon, 46, Yel); var t = T(g.transform, Ru ? d.ru : d.en, 36, Txt, Heavy);
-            float tw = t.preferredWidth, tot = 46 + 18 + tw;
-            Place(ic.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(-tot / 2f, 0), new Vector2(46, 46));
-            Place(t.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(-tot / 2f + 64, 2), new Vector2(tw + 8, 50));
-            _tiles.Add(r);
-            if (d.icon == "bag") _shopBadge = Badge(tile.transform, out _shopBadgeT);
-            if (d.icon == "friends") _friendsBadge = Badge(tile.transform, out _friendsBadgeT);
-            if (d.icon == "star") _passNavBadge = Badge(tile.transform, out _passNavBadgeT);
-        }
-    }
     GameObject Badge(Transform p, out Text t)
     {
         var b = Panel(p, "Badge", Yel, 5); Place(b.gameObject, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-14, -12), new Vector2(40, 32));
@@ -421,38 +243,6 @@ public partial class LobbyV2 : MonoBehaviour
     }
     void Soon(string what) { Toast(what + " · " + L("coming soon", "скоро")); }
 
-    // ── layout (width-dependent) ────────────────────────────────────────────────────────────────
-    void Layout()
-    {
-        if (_safe == null) return;
-        float W = _safe.rect.width; if (W <= 0f) return;
-        // nav: six equal tiles
-        float nw = W - 96f, gap = 12f, tw = (nw - gap * (_tiles.Count - 1)) / _tiles.Count;
-        for (int i = 0; i < _tiles.Count; i++) { var r = _tiles[i]; r.anchoredPosition = new Vector2(i * (tw + gap), 0); r.sizeDelta = new Vector2(tw, 0); }
-        // right cluster: gear · mail · gems · coins (right to left)
-        float x = -(88 + 16) * 2;
-        _gemChip.anchoredPosition = new Vector2(x, 0); x -= _gemChip.sizeDelta.x + 16;
-        _coinChip.anchoredPosition = new Vector2(x, 0); x -= _coinChip.sizeDelta.x;
-        float rightLeft = W - 48f + x;                     // left edge of the cluster, from the safe-area left
-        // friends chip: full → without the text → hidden, whatever fits
-        FriendsLayout(rightLeft - 24f);
-    }
-
-    int _frN = -1;
-    void FriendsLayout(float maxRight)
-    {
-        if (_friends == null) return;
-        int n = Mathf.Min(3, _frN < 0 ? 0 : _frN);
-        float x = 16f + n * 66f; if (n > 0) x += 6f;
-        float full = x + _frText.preferredWidth + 18f + _frBtn.sizeDelta.x + 12f, compact = x + _frBtn.sizeDelta.x + 12f;
-        bool showText = 560f + full <= maxRight;
-        _frText.gameObject.SetActive(showText);
-        ((RectTransform)_frText.transform).anchoredPosition = new Vector2(x, 0);
-        float w = showText ? full : compact;
-        _friends.sizeDelta = new Vector2(w, 88);
-        if (!ModesOpen) _friends.gameObject.SetActive(560f + w <= maxRight);
-    }
-
     // ── data ────────────────────────────────────────────────────────────────────────────────────
     static string Num(int v) => v >= 1000 ? (v / 1000) + " " + (v % 1000).ToString("000") : v.ToString();
     static Texture2D Ava(int set) => Resources.Load<Texture2D>("UI2/ava_" + CharacterRunner.SETS[Mathf.Abs(set) % CharacterRunner.SETS.Length]);
@@ -464,71 +254,4 @@ public partial class LobbyV2 : MonoBehaviour
         return many;
     }
 
-    void Refresh()
-    {
-        if (!_built) return;
-        _name.text = (ProfilePanel.Nick ?? "Player").ToUpperInvariant();
-        int lv = CoinHud.Level, xp = CoinHud.Xp, need = Mathf.Max(1, CoinHud.XpToNext(lv));
-        _lvl.text = L("LV ", "УР ") + lv; _lvlBox.sizeDelta = new Vector2(_lvl.preferredWidth + 22, 34);
-        _xpBox.anchoredPosition = new Vector2(120 + _lvlBox.sizeDelta.x + 12, 33);
-        _xpBox.sizeDelta = new Vector2(Mathf.Max(120f, 300f - _lvlBox.sizeDelta.x), 12);
-        _xpFill.offsetMax = new Vector2(_xpBox.sizeDelta.x * Mathf.Clamp01(xp / (float)need), 0);
-        _ava.texture = Ava(Mathf.Max(0, CharacterRunner.PlayerChoice));
-        // currencies
-        SetChip(_coinChip, _coins, Num(CoinHud.Coins));
-        SetChip(_gemChip, _gems, Num(PlayerPrefs.GetInt("gems", 0)));
-        // friends
-        var fl = FriendsPanel.Friends(); int n = fl.Count;
-        for (int i = 0; i < 3; i++)
-        {
-            bool on = i < n; _frAva[i].transform.parent.gameObject.SetActive(on);
-            if (on) _frAva[i].texture = Ava(Mathf.Abs((fl[i] ?? "").GetHashCode()));
-        }
-        _frText.text = n == 0 ? L("Play with friends", "Играть с друзьями") : n + " " + (Ru ? Plural(n, "друг", "друга", "друзей") + " онлайн" : (n == 1 ? "friend online" : "friends online"));
-        if (n != _frN) { _frN = n; _lastW = -1f; }
-        _friendsBadge.SetActive(n > 0); _friendsBadgeT.text = n.ToString();
-        int shop = 0, coins = CoinHud.Coins;
-        for (int k = 1; k < Skins.PRICES.Length; k++) if (!Skins.Owned(k) && Skins.PRICES[k] <= coins && PlayerPrefs.GetInt("u16_shop_seen_" + k, 0) == 0) shop++;
-        _shopBadge.SetActive(shop > 0); _shopBadgeT.text = shop > 0 ? L("NEW", "NEW") : "";
-        ((RectTransform)_shopBadge.transform).sizeDelta = new Vector2(_shopBadgeT.preferredWidth + 20, 32);
-        // D2b badges: unread welcome letter, new pass level not looked at yet
-        bool mail = PlayerPrefs.GetInt("mail_welcome_read", 0) == 0;
-        _mailBadge.SetActive(mail); _mailBadgeT.text = "1"; ((RectTransform)_mailBadge.transform).sizeDelta = new Vector2(32, 32);
-        bool pass = lv > PlayerPrefs.GetInt("pass_seen_lv", 1);
-        _passBadge.SetActive(pass); _passNavBadge.SetActive(pass); _passBadgeT.text = _passNavBadgeT.text = "!";
-        ((RectTransform)_passBadge.transform).sizeDelta = ((RectTransform)_passNavBadge.transform).sizeDelta = new Vector2(32, 32);
-        ((RectTransform)_passBadge.transform).anchoredPosition = new Vector2(-116, -10);
-        // event: ends next Monday 00:00 local; points = 100 per match finished this week
-        var now = DateTime.Now; int dow = ((int)now.DayOfWeek + 6) % 7; var weekStart = now.Date.AddDays(-dow); var end = weekStart.AddDays(7);
-        var left = end - now;
-        _evCap.text = (L("EVENT · ENDS IN ", "СОБЫТИЕ · ЕЩЁ ") + left.Days + L(" D ", " Д ") + left.Hours + L(" H", " Ч"));
-        long ws = new DateTimeOffset(weekStart).ToUnixTimeSeconds(); int pts = 0;
-        foreach (var e in MatchLog.All()) if (e.t >= ws) pts += 100;
-        pts = Mathf.Min(1000, pts);
-        _evPts.text = pts + " / 1000"; _evFill.offsetMax = new Vector2(330f * pts / 1000f, 0);
-        // pass: level and XP of the current level
-        _psTitle.text = L("LEVEL ", "УРОВЕНЬ ") + lv; _psPts.text = xp + " / " + need; _psFill.offsetMax = new Vector2(330f * Mathf.Clamp01(xp / (float)need), 0);
-        // mode widget
-        int field = FindObjectsByType<RacePlayer>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length; if (field < 8) field = 32;
-        int rounds = 0; for (int f = field; f > 1; f = f > 4 ? f / 2 : 1) rounds++;
-        _chPlayers.text = field.ToString(); _chRounds.text = rounds + " " + (Ru ? Plural(rounds, "раунд", "раунда", "раундов") : "rounds");
-        var cur = CustomMapRace.Current;
-        if (cur == null) foreach (var m in DefaultLevels.Visible()) if (m.level != null) { cur = m.level; break; }
-        string mapName = cur != null ? cur.name : "—";
-        _chMap.text = mapName.Length > 16 ? mapName.Substring(0, 15) + "…" : mapName;
-        var tex = Resources.Load<Texture2D>("Backgrounds/sunset_town");
-        _modeArt.texture = tex;
-        float cx = 0f;
-        foreach (RectTransform c in _chipRow)
-        {
-            var t = c.GetComponentInChildren<Text>(); c.anchoredPosition = new Vector2(cx, 0); c.sizeDelta = new Vector2(44 + t.preferredWidth + 16, 48); cx += c.sizeDelta.x + 10;
-        }
-        for (int i = 0; i < _tabs.Count; i++) { bool on = i == 1; _tabs[i].color = on ? Yel : Dark; _tabIc[i].color = on ? Ink : Mut; }
-    }
-    void SetChip(RectTransform chip, Text num, string s)
-    {
-        if (num.text == s && chip.sizeDelta.x > 0) return;
-        num.text = s; float w = 82 + num.preferredWidth + 16 + 56 + 10;
-        if (Mathf.Abs(chip.sizeDelta.x - w) > 0.5f) { chip.sizeDelta = new Vector2(w, 88); _lastW = -1f; }
-    }
 }
