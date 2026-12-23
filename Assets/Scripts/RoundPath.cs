@@ -184,8 +184,8 @@ public class RoundPath : MonoBehaviour
         if (no == 1 && BoulderChase.WillRun(1))
         {   // SH2: trial 1 is «run from the boulder» on this map
             _big.text = ru ? "УБЕГАЙ ОТ ВАЛУНА" : "RUN FROM THE BOULDER";
-            rule = ru ? $"{MapTitle(map)}  ·  кого догонит, тот вылетает  ·  пройдут {keep} из {field}"
-                      : $"{MapTitle(map)}  ·  caught = out  ·  {keep} of {field} go through";
+            rule = ru ? $"{MapTitle(map)}  ·  догонит — отбросит на чекпоинт  ·  пройдут {keep} из {field}"
+                      : $"{MapTitle(map)}  ·  caught = back to checkpoint  ·  {keep} of {field} go through";
         }
         var rt = Label(_band, "rule", new Vector2(0, -68), new Vector2(1500, 60), 42, Color.white);
         rt.text = rule; rt.alignment = TextAnchor.MiddleLeft;

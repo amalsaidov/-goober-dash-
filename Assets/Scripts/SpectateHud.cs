@@ -22,8 +22,8 @@ public class SpectateHud : MonoBehaviour
 
     RacePlayer _human, _watch;
     GameObject _root;
-    Text _banner, _name, _hint, _sub, _tabWatch, _tabGhost, _home, _fly;
-    GameObject _barL, _barR, _barN, _tabs, _homeGo, _flyGo;
+    Text _banner, _name, _hint, _sub, _tabWatch, _tabGhost, _home, _again, _fly;
+    GameObject _barL, _barR, _barN, _tabs, _homeGo, _againGo, _flyGo;
     float _bannerT, _outT;
     static readonly Vector2 BANNER_FULL = new Vector2(0f, -190f), BANNER_SMALL = new Vector2(0f, -165f);
     static readonly Vector2 SUB_FULL = new Vector2(0f, -300f), SUB_SMALL = new Vector2(0f, -228f);
@@ -160,6 +160,13 @@ public class SpectateHud : MonoBehaviour
         Debug.Log("[Spectate] fly " + (Flying ? "on" : "off"));
     }
 
+    void PlayAgain()
+    {
+        Debug.Log("[Spectate] play again");
+        Sfx.Play("beep", 0.25f);
+        RaceManager.Instance?.PlayAgain();
+    }
+
     void GoHome()
     {
         Debug.Log("[Spectate] home");
@@ -181,6 +188,11 @@ public class SpectateHud : MonoBehaviour
             _homeGo.SetActive(Out);
             // ghost mode shows the move buttons bottom-left → ДОМОЙ sits above them
             ((RectTransform)_homeGo.transform).anchoredPosition = new Vector2(40f, Out && Ghosting ? 330f : 150f);
+        }
+        if (_againGo)
+        {
+            _againGo.SetActive(Out);
+            ((RectTransform)_againGo.transform).anchoredPosition = new Vector2(40f, Out && Ghosting ? 430f : 250f);
         }
         if (_sub) _sub.gameObject.SetActive(Out && _subText.Length > 0);
         if (_banner) _banner.color = Out ? new Color(1f, 0.42f, 0.52f) : new Color(1f, 0.84f, 0.30f);
@@ -255,6 +267,7 @@ public class SpectateHud : MonoBehaviour
         if (_tabWatch) { _tabWatch.text = ru ? "СМОТРЕТЬ" : "WATCH"; _tabWatch.color = Ghosting ? new Color(0.96f, 0.92f, 0.79f, 0.55f) : new Color(1f, 0.84f, 0.30f); }
         if (_tabGhost) { _tabGhost.text = ru ? "ПРИЗРАК" : "GHOST"; _tabGhost.color = Ghosting ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f, 0.55f); }
         if (_home) _home.text = ru ? "ДОМОЙ" : "HOME";
+        if (_again) _again.text = ru ? "ЕЩЁ МАТЧ" : "PLAY AGAIN";
         if (_fly) { _fly.text = Flying ? (ru ? "ПОЛЁТ: ВКЛ  (F)" : "FLY: ON  (F)") : (ru ? "ПОЛЁТ: ВЫКЛ  (F)" : "FLY: OFF  (F)");
                     _fly.color = Flying ? new Color(0.62f, 0.9f, 1f) : new Color(0.96f, 0.92f, 0.79f); }
         SetName();
@@ -356,10 +369,17 @@ public class SpectateHud : MonoBehaviour
         // watch and the round countdown digit drew over it)
         _home = ChipClone(chip, "SpecHome", Vector2.zero, new Vector2(300, 88), 44, _root.transform, 0f);
         { var hrt0 = (RectTransform)_home.transform.parent; hrt0.anchorMin = hrt0.anchorMax = hrt0.pivot = Vector2.zero; hrt0.anchoredPosition = new Vector2(40f, 150f); }
-        _home.color = new Color(0.063f, 0.075f, 0.102f);
+        _home.color = new Color(0.96f, 0.97f, 0.98f);   // FIX1: the skinned plate is dark → light label (dark-on-dark was invisible)
         _homeGo = _home.transform.parent.gameObject;
         var himg = _homeGo.GetComponent<Image>(); if (himg != null) himg.color = new Color(1f, 0.824f, 0.227f, 1f);
         MakeButton(_homeGo, GoHome);
+        // FIX1: out of the match → «ЕЩЁ МАТЧ» right above ДОМОЙ (new match straight away, through the hub)
+        _again = ChipClone(chip, "SpecAgain", Vector2.zero, new Vector2(340, 88), 44, _root.transform, 0f);
+        { var art = (RectTransform)_again.transform.parent; art.anchorMin = art.anchorMax = art.pivot = Vector2.zero; art.anchoredPosition = new Vector2(40f, 250f); }
+        _again.color = new Color(1f, 0.824f, 0.227f);   // primary action: C3e yellow
+        _againGo = _again.transform.parent.gameObject;
+        var aimg = _againGo.GetComponent<Image>(); if (aimg != null) aimg.color = new Color(0.141f, 0.169f, 0.235f, 0.96f);
+        MakeButton(_againGo, PlayAgain);
 
         var hgo = new GameObject("SpecHint", typeof(RectTransform));
         hgo.transform.SetParent(_root.transform, false);
@@ -380,6 +400,9 @@ public class SpectateHud : MonoBehaviour
     Text ChipClone(GameObject src, string name, Vector2 pos, Vector2 size, int fontSize, Transform parent, float anchorY)
     {
         var go = Instantiate(src, parent, false); go.name = name + "_HBg"; UIManager.StripMark(go);
+        // FIX1: Pos_HBg got a nested Canvas (U75 isolate) → clones had no raycaster and every spectate button
+        // (СМОТРЕТЬ / ПРИЗРАК / ДОМОЙ / < >) was dead. Give the clone its own GraphicRaycaster.
+        if (go.GetComponent<Canvas>() != null && go.GetComponent<GraphicRaycaster>() == null) go.AddComponent<GraphicRaycaster>();
         go.SetActive(true);
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, anchorY);

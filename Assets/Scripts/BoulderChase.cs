@@ -3,8 +3,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// SH2 show trial 1 «Убегай от валуна»: a huge pixel-art boulder rolls along the race route behind the crowd and
-/// speeds up; whoever it passes (route-wise) or crushes is out. It stops when the trial's quota is out (32 → 16) —
-/// or the race ends the normal way (16 finished / timer). The boulder lives in "route seconds" (NavGraph.Remaining):
+/// speeds up; whoever it passes (route-wise) or crushes is knocked back to their last checkpoint (FIX1: never out).
+/// Elimination is only the trial's quota at the end (16 finished / timer), like every race. The boulder lives in "route seconds" (NavGraph.Remaining):
 /// T = seconds-to-finish at the boulder; a racer whose own remaining time is bigger than T has been overtaken.
 /// It never runs far behind the last runner (it rolls faster to catch up), so the tail always feels it.
 public class BoulderChase : MonoBehaviour
@@ -44,6 +44,10 @@ public class BoulderChase : MonoBehaviour
     float _T, _t, _rate, _slow, _roll, _shakeT, _dustT, _fade = 1f, _lastX;
     bool _ready, _halted, _hurry;
     readonly Dictionary<RacePlayer, float> _behind = new Dictionary<RacePlayer, float>();
+    /// FIX1 (Kris 01:28): a hit knocks the racer back to their checkpoint — not out. Until they are clearly ahead of the
+    /// stone again (and at least KNOCK_SAFE s passed) it can't hit them a second time (no knock loops behind it).
+    readonly Dictionary<RacePlayer, float> _knocked = new Dictionary<RacePlayer, float>();
+    const float KNOCK_SAFE = 2f;
     Transform _body, _shadow; SpriteRenderer _sr, _ssr;
     AudioSource _au;
     readonly List<(SpriteRenderer sr, float t, float life, Vector2 v, float s0, float s1)> _fx = new List<(SpriteRenderer, float, float, Vector2, float, float)>();
@@ -184,10 +188,16 @@ public class BoulderChase : MonoBehaviour
             bool crushed = (pp - c).sqrMagnitude < (R + 0.15f) * (R + 0.15f);
             // overtaken on the route: only when the stone is right there, or long past you (no catches from off-screen)
             bool over = r < float.MaxValue && r > _T + 0.15f && ((pp - c).sqrMagnitude < (R + 5f) * (R + 5f) || r > _T + 2.5f);
+            if (_knocked.TryGetValue(p, out var kt))
+            {   // behind the stone after a knock: free until ahead of it by 1 route-second
+                bool clear = (pp - c).sqrMagnitude > (R + 2.5f) * (R + 2.5f);
+                if (_t - kt > KNOCK_SAFE && r < _T - 1f && clear) _knocked.Remove(p);
+                else { _behind[p] = 0f; continue; }
+            }
             float b = _behind.TryGetValue(p, out var bb) ? bb : 0f;
             b = over || crushed ? b + dt : 0f; _behind[p] = b;
-            if (crushed || b > 0.2f) Catch(p, pp);
-            if (!isActiveAndEnabled) return;   // the catch ended the round and tore the boulder down
+            if (crushed || b > 0.2f) { _behind[p] = 0f; _knocked[p] = _t; Catch(p, pp); }
+            if (!isActiveAndEnabled) return;
         }
 
         // ── visuals
@@ -227,13 +237,13 @@ public class BoulderChase : MonoBehaviour
     void Catch(RacePlayer p, Vector2 pp)
     {
         var rm = RaceManager.Instance;
-        _slow = 0.45f;
+        // (no crunch pause any more: knocked racers respawn on their checkpoint and the stone must roll on past it)
         for (int k = 0; k < 10; k++)   // stone chips + a dust burst
             Puff(pp + Random.insideUnitCircle * 0.4f, new Vector2(Random.Range(-2.5f, 3.5f), Random.Range(2f, 6f)),
                  k < 6 ? new Color(0.42f, 0.36f, 0.45f, 1f) : new Color(0.9f, 0.82f, 0.72f, 0.8f), k < 6 ? 0.18f : 0.6f, k < 6 ? 0.12f : 1.6f, 0.7f, k < 6);
         var cam = Camera.main;
         if (cam != null && Vector2.Distance(cam.transform.position, pp) < 14f) { CameraFollow.Instance?.Shake(0.28f, 0.22f); Sfx.Play("bonk", 0.9f); }
-        if (p.isHuman) { _hurry = true; Haptics.Buzz(2); }
+        if (p.isHuman) Haptics.Buzz(2);
         rm?.BoulderCatch(p);
     }
 
@@ -244,7 +254,7 @@ public class BoulderChase : MonoBehaviour
         Vector3 vp = cam.WorldToViewportPoint(c);
         bool off = vp.x < -0.02f || vp.x > 1.02f;
         float gap = _T - humRem;
-        if (!off || gap > 9f) { if (_warnG != null) _warnG.alpha = Mathf.MoveTowards(_warnG.alpha, 0f, Time.deltaTime * 4f); return; }
+        if (!off || gap > 9f || gap < 0f || _knocked.ContainsKey(human)) { if (_warnG != null) _warnG.alpha = Mathf.MoveTowards(_warnG.alpha, 0f, Time.deltaTime * 4f); return; }
         if (_warn == null && !BuildWarn()) return;
         bool left = vp.x < 0.5f;
         _warn.anchorMin = _warn.anchorMax = _warn.pivot = new Vector2(left ? 0f : 1f, 0.5f);

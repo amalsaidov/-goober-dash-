@@ -781,23 +781,15 @@ public class RaceManager : MonoBehaviour
     readonly List<RacePlayer> _caught = new List<RacePlayer>();
     public bool IsCaught(RacePlayer p) => p != null && _caught.Contains(p);
     /// the human got caught: the boulder hurries; at most 9 s more of this trial, then it is cut by progress
-    IEnumerator BoulderHumanCap()
-    {
-        float t0 = Time.time;
-        while (racing && Time.time - t0 < 9f) yield return null;
-        if (racing && round == 1) StartCoroutine(EndRound());
-    }
     public bool BoulderCatch(RacePlayer p)
     {
-        if (!racing || p == null || p.hasFinished || _caught.Contains(p) || !players.Contains(p)) return false;
-        _caught.Add(p);
-        if (p.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = Vector2.zero;
-        p.Eliminate();
-        int quota = players.Count - ToKeep(players.Count);
-        Debug.Log($"[Boulder] caught {p.name} t={Time.time - _raceStart:F1} {_caught.Count}/{quota}");
-        ElimFeed.Out(p, players.Count - _caught.Count);
-        if (p.isHuman) StartCoroutine(BoulderHumanCap());
-        if (_caught.Count >= quota) { Debug.Log("[Boulder] quota out -> round over"); BoulderChase.Halt(); StartCoroutine(EndRound()); }
+        // FIX1 (Kris 01:28): the boulder knocks you back to your checkpoint + a shove — never out. Out only by the quota.
+        if (!racing || p == null || p.hasFinished || !players.Contains(p)) return false;
+        p.KnockToCheckpoint();
+        Debug.Log($"[Boulder] knocked {p.name} t={Time.time - _raceStart:F1} -> checkpoint");
+        if (p.isHuman)
+            UIManager.Instance?.ShowMessage(LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian
+                ? "ВАЛУН СБИЛ! НА ЧЕКПОИНТ" : "BOULDER HIT! BACK TO CHECKPOINT", new Color(1f, 0.82f, 0.25f), true);
         return true;
     }
     readonly Dictionary<RacePlayer, float> _best = new Dictionary<RacePlayer, float>();

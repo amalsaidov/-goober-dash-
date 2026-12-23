@@ -136,6 +136,15 @@ public class RacePlayer : MonoBehaviour
         ClearMotion();
     }
 
+    /// FIX1: boulder hit = back to the last checkpoint (like a fall) + a little upward shove; bots re-plan their route.
+    public void KnockToCheckpoint()
+    {
+        Respawn();
+        if (!isActiveAndEnabled) return;
+        if (TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = new Vector2(0f, 7f);
+        if (TryGetComponent<AIPlayer>(out var ai)) ai.ResetWaypoint();
+    }
+
     /// A shove / boost must not survive a respawn (review: shoved racers slid ~22 u off the checkpoint ledge).
     void ClearMotion()
     {
