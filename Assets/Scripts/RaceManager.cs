@@ -629,6 +629,21 @@ public class RaceManager : MonoBehaviour
         if (r < b) { b = r; _best[p] = b; }
         return b == float.MaxValue ? float.MinValue : -b;
     }
+    /// S1 name tags «Top 3»: is this racer among the first three right now (finished first, then by route progress)
+    readonly List<RacePlayer> _top3Tmp = new List<RacePlayer>();
+    readonly HashSet<Transform> _top3 = new HashSet<Transform>();
+    float _top3T = -1f;
+    public bool IsTop3(Transform t)
+    {
+        if (Time.unscaledTime - _top3T > 0.3f)
+        {
+            _top3T = Time.unscaledTime; _top3.Clear(); _top3Tmp.Clear();
+            foreach (var p in players) if (p != null && p.isActiveAndEnabled) _top3Tmp.Add(p);
+            _top3Tmp.Sort((a, b) => a.hasFinished != b.hasFinished ? (a.hasFinished ? -1 : 1) : Progress(b).CompareTo(Progress(a)));
+            for (int i = 0; i < _top3Tmp.Count && i < 3; i++) _top3.Add(_top3Tmp[i].transform);
+        }
+        return _top3.Contains(t);
+    }
     /// D1 spectate: bots still running this round, leader first.
     public List<RacePlayer> SpectateCandidates()
     {

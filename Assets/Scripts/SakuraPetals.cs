@@ -103,6 +103,7 @@ public class SakuraPetals : MonoBehaviour
     public void SetLevel(int level)
     {
         if (_p == null) return;
+        if (Opts.ReduceMotion) level = Mathf.Min(level, 1);   // S1 reduce motion: at most the light petals
         int n = level <= 0 ? 0 : (level == 1 ? _p.Length / 2 : _p.Length);
         for (int i = 0; i < _p.Length; i++) if (_p[i]) _p[i].gameObject.SetActive(i < n);
     }

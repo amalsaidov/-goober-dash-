@@ -34,6 +34,21 @@ public static class Opts
         { "s_bg",     new Def(0, 2) },
         { "s_count",  new Def(1, 2) },
         { "s_mute",   new Def(0, 2) },
+        // ── game (S1 part 2) ──
+        { "g_tags",   new Def(0, 3) },   // name tags: All / Top 3 / Off
+        { "g_bar",    new Def(0, 2) },   // race progress strip (off by default — Kris removed the old bar)
+        { "g_feed",   new Def(1, 2) },   // finish feed
+        { "g_timer",  new Def(1, 2) },   // round timer chip
+        { "g_hints",  new Def(1, 2) },   // first-time trap hints
+        { "g_cam",    new Def(1, 3) },   // camera: Closer / Normal / Farther
+        { "g_after",  new Def(0, 2) },   // after the finish: Watch / Ghost (shares "spec_ghost" with the spectate tabs)
+        { "g_confirm",new Def(1, 2) },   // confirm leaving a match
+        // ── accessibility (S1 part 2) ──
+        { "a_dim",    new Def(6, 7) },   // background brightness 40..100 % step 10
+        { "a_motion", new Def(0, 2) },   // reduce motion
+        { "a_ui",     new Def(1, 5) },   // interface scale 90..130 % step 10
+        { "a_font",   new Def(0, 2) },   // large font
+        { "a_subs",   new Def(0, 2) },   // sound captions
     };
 
     static readonly Dictionary<string, int> _cache = new Dictionary<string, int>();
@@ -42,6 +57,7 @@ public static class Opts
 
     public static int Get(string k)
     {
+        if (k == "g_after") return PlayerPrefs.GetInt("spec_ghost", 0) == 1 ? 1 : 0;   // the spectate tabs also write it
         if (_cache.TryGetValue(k, out var v)) return v;
         if (!D.TryGetValue(k, out var d)) return 0;
         int def = d.def;
@@ -64,6 +80,7 @@ public static class Opts
         v = Mathf.Clamp(v, 0, Count(k) - 1);
         _cache[k] = v;
         PlayerPrefs.SetInt("O_" + k, v);
+        if (k == "g_after") PlayerPrefs.SetInt("spec_ghost", v);
         if (k == "g_preset") ApplyPreset(v);
         if (k == "g_shake" && GameSettings.Instance != null) { GameSettings.Instance.cameraShake = v > 0; GameSettings.Instance.Apply(); GameSettings.Instance.Save(); }
         if (save) PlayerPrefs.Save();
@@ -73,6 +90,7 @@ public static class Opts
     public static void ResetAll()
     {
         foreach (var kv in D) { PlayerPrefs.DeleteKey("O_" + kv.Key); _cache.Remove(kv.Key); }
+        PlayerPrefs.DeleteKey("spec_ghost");
         PlayerPrefs.Save();
         ApplyAll();
     }
@@ -106,13 +124,19 @@ public static class Opts
     public static void ApplyAll()
     {
         foreach (var kv in D) Apply(kv.Key);
-        if (Get("g_preset") == 0 && !_autoDone) EnsureRunner();
+        EnsureRunner();   // also runs the UI scale / large font / progress strip passes
     }
 
     // read by the systems every frame / on spawn
-    public static float ShakeMul => Get("g_shake") * 0.25f;
+    public static float ShakeMul => ReduceMotion ? 0f : Get("g_shake") * 0.25f;
     public static bool Shadows => On("g_shadow");
-    public static int Parallax => Get("g_par");
+    public static int Parallax => ReduceMotion ? Mathf.Min(1, Get("g_par")) : Get("g_par");
+    public static bool ReduceMotion => On("a_motion");
+    /// camera size multiplier: Closer / Normal / Farther
+    public static float CamMul => new[] { 0.86f, 1f, 1.15f }[Get("g_cam")];
+    /// background brightness 0.4..1
+    public static float DimMul => 0.4f + 0.1f * Get("a_dim");
+    public static float UiScale => 0.9f + 0.1f * Get("a_ui");
 
     static readonly Dictionary<UniversalRenderPipelineAsset, float> _baseScale = new Dictionary<UniversalRenderPipelineAsset, float>();
 
@@ -143,6 +167,14 @@ public static class Opts
                 break;
             case "s_music":
                 Sfx.RefreshMusic();
+                break;
+            case "a_motion":
+                var pet = Object.FindAnyObjectByType<SakuraPetals>();
+                if (pet != null && GameSettings.Instance != null) pet.SetLevel(GameSettings.Instance.petals);
+                break;
+            case "a_ui": case "a_font": case "a_subs": case "g_bar":
+                EnsureRunner();
+                if (_run != null) _run.Kick();
                 break;
         }
     }
@@ -185,7 +217,21 @@ public static class Opts
     }
 }
 
-public class OptsRunner : MonoBehaviour { void Update() => Opts.Tick(); }
+public class OptsRunner : MonoBehaviour
+{
+    float _scan;
+    public void Kick() => _scan = 0f;
+    void Update()
+    {
+        Opts.Tick();
+        TrapHints.Tick();
+        if ((_scan -= Time.unscaledDeltaTime) > 0f) return;
+        _scan = 1f;
+        UiScaler.Pass();
+        BigFont.Pass();
+        OptProgress.Pass();
+    }
+}
 
 /// "Show FPS" — a small counter in the top-right corner (own overlay canvas, updated twice a second).
 public class FpsCounter : MonoBehaviour

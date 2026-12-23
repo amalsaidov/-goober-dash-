@@ -6,7 +6,7 @@ public class HitStop : MonoBehaviour
     static HitStop _i; float _until = -1f;
     public static void Do(float seconds)
     {
-        if (BotSim.Active || Time.timeScale < 0.99f) return;
+        if (BotSim.Active || Time.timeScale < 0.99f || Opts.ReduceMotion) return;
         if (_i == null) { var go = new GameObject("HitStop"); DontDestroyOnLoad(go); _i = go.AddComponent<HitStop>(); }
         _i._until = Time.unscaledTime + seconds;
         Time.timeScale = 0.05f;

@@ -80,12 +80,16 @@ public class PlayerNameTag : MonoBehaviour
         if (_target == null) return;
         // E1: an eliminated racer is disabled after its ghost fades — its tag used to hang in the sky for the next rounds
         bool alive = _target.gameObject.activeInHierarchy;
-        if (_mr != null && _mr.enabled != alive)
+        bool show = alive && Shown();
+        if (_mr != null && _mr.enabled != show)
         {
-            _mr.enabled = alive;
-            if (_shadow != null) _shadow.GetComponent<MeshRenderer>().enabled = alive;
+            _mr.enabled = show;
+            if (_shadow != null) _shadow.GetComponent<MeshRenderer>().enabled = show;
         }
         if (!alive) return;
+        // S1 large font: bigger nicknames
+        float cs = Opts.On("a_font") ? 0.07f : 0.055f;
+        if (_tm != null && !Mathf.Approximately(_tm.characterSize, cs)) { _tm.characterSize = cs; if (_shadow != null) _shadow.characterSize = cs; }
         // Sit ABOVE the head (old tags were under the feet, hidden in the platform)
         if (_targetR == null || !_targetR.enabled || !_targetR.gameObject.activeInHierarchy)
             foreach (var r in _target.GetComponentsInChildren<SpriteRenderer>())
@@ -99,6 +103,16 @@ public class PlayerNameTag : MonoBehaviour
         { _tm.text = "YOU"; _tm.color = new Color(1f, 0.45f, 0.70f); }
         if (_shadow != null && _shadow.text != _tm.text) _shadow.text = _tm.text;
         Plate();
+    }
+
+    // S1 «names over players»: All / Top 3 / Off — your own tag always stays
+    bool Shown()
+    {
+        int m = Opts.Get("g_tags");
+        if (m == 0 || _target.name == "Player") return true;
+        if (m == 2) return false;
+        var rm = RaceManager.Instance;
+        return rm != null && rm.IsRacing && rm.IsTop3(_target);
     }
 
     // U44 high contrast: dark rounded plate under the nickname (readable over any background)

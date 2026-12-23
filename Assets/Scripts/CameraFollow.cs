@@ -135,7 +135,7 @@ public class CameraFollow : MonoBehaviour
         {
             _smoothSpeed = Mathf.Lerp(_smoothSpeed, Mathf.Abs(targetRb.linearVelocity.x), 1f - Mathf.Exp(-0.7f * Time.deltaTime));
             float speed = _smoothSpeed;
-            float targetSize = baseSize + Mathf.Clamp(speed * 0.04f, 0, sprintZoomOut * 0.4f);
+            float targetSize = (baseSize + Mathf.Clamp(speed * 0.04f, 0, sprintZoomOut * 0.4f)) * Opts.CamMul;   // S1 camera distance
             // squarer screens (iPad 4:3) see the same track WIDTH as a 16:9 phone instead of a zoomed-in slice
             if (cam.aspect > 0.1f && cam.aspect < 1.75f) targetSize *= Mathf.Min(1.75f / cam.aspect, 1.34f);
             cam.orthographicSize = Mathf.Lerp(cam.orthographicSize, targetSize, 1f - Mathf.Exp(-0.8f * Time.deltaTime));

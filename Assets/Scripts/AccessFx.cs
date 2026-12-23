@@ -19,7 +19,7 @@ public class AccessFx : MonoBehaviour
     public static int Mode;                 // 0 off, 1 protan, 2 deutan, 3 tritan
     public static float Strength = 1f;      // 0..1
     public static bool HighContrast;
-    public static float BgMul => HighContrast ? 0.6f : 1f;
+    public static float BgMul => (HighContrast ? 0.6f : 1f) * Opts.DimMul;   // S1: «dim background» 40..100 %
     public static readonly float[] Strengths = { 0.25f, 0.5f, 0.75f, 1f };
     public const float OUTLINE = 0.075f;    // world units ≈ 2 px at 1080p
     public static readonly Color OutlineCol = new Color(1f, 0.97f, 0.88f, 0.95f);

@@ -84,6 +84,7 @@ public class Sfx : MonoBehaviour
     public static void PlayPitched(string name, float vol, float pitch, float minGap = 0.04f, float pitchJitter = 0.05f)
     {
         if (_i == null) return;
+        Captions.Sound(name);   // S1 sound captions (also when muted)
         float g = GainFor(name); if (g <= 0f) return;
         float now = Time.unscaledTime;
         if (_i._last.TryGetValue(name, out var l) && now - l < minGap) return;

@@ -19,7 +19,7 @@ public class FinishFeed : MonoBehaviour
         if (_inst == null) _inst = ui.gameObject.AddComponent<FinishFeed>();
         if (!_inst.Build()) return;
         string nm = p.isHuman ? "YOU" : PlayerNameTag.NameOf(p.transform);
-        _inst.AddRow(place, nm, p.isHuman);
+        if (Opts.On("g_feed")) _inst.AddRow(place, nm, p.isHuman);   // S1: event feed can be switched off
         CoinPopup.Spawn(p.transform, FINISH_COINS, p.isHuman);
         if (p.isHuman) CoinHud.Add(FINISH_COINS);
     }

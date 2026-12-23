@@ -89,6 +89,9 @@ public class UIManager : MonoBehaviour
     public void UpdateTimer(float time)
     {
         if (!timerText) return;
+        // S1: round timer can be hidden (the chip goes with it)
+        var chip = timerText.transform.parent != null && timerText.transform.parent.name.EndsWith("_HBg") ? timerText.transform.parent : timerText.transform;
+        if (!Opts.On("g_timer")) { if (chip.gameObject.activeSelf) chip.gameObject.SetActive(false); return; }
         int t = Mathf.Max(0, Mathf.CeilToInt(time));
         if (t != _lastTimerSec)                       // called every frame: no string garbage unless the second changed
         { _lastTimerSec = t; timerText.text = (t / 60) + ":" + (t % 60).ToString("00"); }
@@ -411,7 +414,7 @@ public class UIManager : MonoBehaviour
     /// Race-only chips (timer, place, qualified) are hidden while racers gather in the lobby.
     public void SetRaceChips(bool on)
     {
-        if (timerText) timerText.transform.parent.gameObject.SetActive(on);
+        if (timerText) timerText.transform.parent.gameObject.SetActive(on && Opts.On("g_timer"));
         if (positionText) positionText.transform.parent.gameObject.SetActive(on);
         var q = QualChip(); if (q != null) q.transform.parent.gameObject.SetActive(on);
     }

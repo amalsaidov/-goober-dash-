@@ -1679,12 +1679,23 @@ public class SceneSetup : Editor
         string[] hml   = { "opt.high", "opt.mid", "opt.low", "opt.off" };
         // ── Pages ──
         float y;
-        // 0 · GAME
+        // 0 · GAME (S1 part 2: 10 options)
         var pg = inner[0]; y = 0;
         KitSectionK(pg, "st.sec.lang", ref y);
         KitRowK(pg, "st.r.lang", "st.d.lang", new[]{"EN","RU"}, SettingButton.SettingId.Language, ref y);
-        KitSectionK(pg, "st.sec.feel", ref y);
+        KitSectionK(pg, "st.sec.hud", ref y);
+        KitRowO(pg, "st.r.tags", "st.d.tags", new[]{"opt.all","opt.top3","opt.off"}, "g_tags", false, ref y);
+        KitRowO(pg, "st.r.timer", "st.d.timer", onOff, "g_timer", true, ref y);
+        KitRowO(pg, "st.r.feed", "st.d.feed", onOff, "g_feed", true, ref y);
+        KitRowO(pg, "st.r.bar", "st.d.bar", onOff, "g_bar", true, ref y);
+        KitSectionK(pg, "st.sec.play", ref y);
+        KitRowO(pg, "st.r.cam", "st.d.cam", new[]{"opt.closer","opt.normal","opt.farther"}, "g_cam", false, ref y);
+        KitRowO(pg, "st.r.after", "st.d.after", new[]{"opt.watch","opt.ghost"}, "g_after", false, ref y);
+        KitRowO(pg, "st.r.confirm", "st.d.confirm", onOff, "g_confirm", true, ref y);
+        KitRowO(pg, "st.r.hints", "st.d.hints", onOff, "g_hints", true, ref y);
         KitRowK(pg, "st.r.trails", "st.d.trails", onOff, SettingButton.SettingId.PlayerTrails, ref y);
+        KitSectionK(pg, "st.sec.help", ref y);
+        KitActionK(pg, "st.r.tut", "st.d.tut", "st.b.tut", SettingAction.Kind.ShowTutorial, ref y);
         // U41: "Round Time" / "Bots Out / Round" are gone — the 32→16→8→4→1 quotas decide every round now
 
         FitPage(pg, y);
@@ -1765,6 +1776,12 @@ public class SceneSetup : Editor
         KitRowK(pg, "st.r.cb", "st.d.cb", new[]{"opt.off","opt.protan","opt.deutan","opt.tritan"}, SettingButton.SettingId.ColorBlind, ref y);
         KitRowK(pg, "st.r.cbstr", "st.d.cbstr", new[]{"25%","50%","75%","100%"}, SettingButton.SettingId.ColorBlindStrength, ref y);
         KitRowK(pg, "st.r.hc", "st.d.hc", onOff, SettingButton.SettingId.HighContrast, ref y);
+        KitStepO(pg, "st.r.dim", "st.d.dim", "a_dim", 40, 10, ref y);
+        KitSectionK(pg, "st.sec.comfort", ref y);
+        KitRowO(pg, "st.r.motion", "st.d.motion", onOff, "a_motion", true, ref y);
+        KitStepO(pg, "st.r.uiscale", "st.d.uiscale", "a_ui", 90, 10, ref y);
+        KitRowO(pg, "st.r.bigfont", "st.d.bigfont", onOff, "a_font", true, ref y);
+        KitRowO(pg, "st.r.subs", "st.d.subs", onOff, "a_subs", true, ref y);
         FitPage(pg, y);
 
         // 5 · PROFILE
@@ -1808,6 +1825,17 @@ public class SceneSetup : Editor
             y -= 108;
         }
 
+        // S1 «account / other»
+        KitSectionK(pg, "st.sec.other", ref y);
+        KitActionK(pg, "st.r.reset", "st.d.reset", "st.b.reset", SettingAction.Kind.ResetSettings, ref y);
+        {
+            KitRowTextK(pg, "st.r.ver", "st.d.ver", 500, y);
+            var vt = T(pg, "ST_Version", "SAKURA DASH", new Vector2(1,1), new Vector2(-12, y - 54), new Vector2(460, 56), 26, TextAnchor.MiddleRight);
+            vt.color = K_CREAM; vt.fontStyle = FontStyle.Normal; vt.GetComponent<RectTransform>().pivot = new Vector2(1,0.5f);
+            vt.gameObject.AddComponent<SettingVersion>();
+            y -= 108;
+        }
+        KitActionK(pg, "st.r.wipe", "st.d.wipe", "st.b.wipe", SettingAction.Kind.DeleteData, ref y);
         FitPage(inner[5], y);
         panel.AddComponent<SettingsPreview>();   // U42: live preview pane + responsive layout
         return panel;
@@ -1871,6 +1899,25 @@ public class SceneSetup : Editor
             if (isKey) Loc(lT, opts[i]);
             imgC.color = new Color(0.16f, 0.11f, 0.26f);
         }
+        y -= 108;
+    }
+
+    // S1: row with one action button on the right (show tutorial again / reset / delete data)
+    static void KitActionK(Transform page, string labelKey, string descKey, string btnKey, SettingAction.Kind kind, ref float y)
+    {
+        KitRowTextK(page, labelKey, descKey, 480, y);
+        var ob = new GameObject("ST_Act_" + kind, typeof(RectTransform), typeof(Image), typeof(Button));
+        ob.transform.SetParent(page, false);
+        var obRt = ob.GetComponent<RectTransform>(); obRt.anchorMin = obRt.anchorMax = new Vector2(1,1); obRt.pivot = new Vector2(1,0.5f);
+        obRt.anchoredPosition = new Vector2(-12, y - 54); obRt.sizeDelta = new Vector2(440, 66);
+        UIKitRoundImg(ob.GetComponent<Image>(), kind == SettingAction.Kind.DeleteData ? new Color(0.85f, 0.22f, 0.25f) : K_PINK);
+        KitRound(ob.transform, "Fill", K_GLASS, new Vector2(4,4));
+        var obL = T(ob.transform, "ST_Act_Lbl", LocalizationManager.Default(btnKey), new Vector2(0.5f,0.5f), Vector2.zero, new Vector2(420,60), 24, TextAnchor.MiddleCenter);
+        obL.color = K_CREAM; obL.raycastTarget = false; obL.fontStyle = FontStyle.Normal;
+        obL.resizeTextForBestFit = true; obL.resizeTextMinSize = 15; obL.resizeTextMaxSize = 24;
+        Loc(obL, btnKey);
+        ob.AddComponent<ButtonHover>();
+        var sa = ob.AddComponent<SettingAction>(); sa.kind = kind; sa.labelKey = btnKey;
         y -= 108;
     }
 
