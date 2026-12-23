@@ -549,9 +549,12 @@ public class RaceManager : MonoBehaviour
         // E3: the final of 4 is a survival match in the hand-made crater arena (Resources/Levels/final_arena.json)
         if (IsFinal && !_arenaOn && !ClimbFinal && !BotSim.Active)
         {
+            int mode = PickFinalMode();
+            if (mode == 2 && ClimbLevel() == null) mode = 0;
+            // M21: title splash — roulette over the three super modes, lands on the picked one (tap skips)
+            yield return StartCoroutine(SuperSplash.Play(mode));
             UIManager.Instance?.ShowLoading();
             yield return null;
-            int mode = PickFinalMode();
             if (mode == 2 && ClimbLevel() != null) EnterClimb();   // M20: first to the top = a vertical race, first finisher wins
             else EnterArena(mode == 1);
             yield return new WaitForSecondsRealtime(0.6f);
@@ -1021,14 +1024,19 @@ public class RaceManager : MonoBehaviour
         return _arenaLevel;
     }
     /// Super-mode pick: 0 lava crater, 1 saw dodge (M19), 2 first to the top (M20). ?final=lava|saw|climb review aid,
-    /// else one of the three at random (M21 adds the title splash).
+    /// else one of the three at random, never the same as last match (M21; SuperSplash shows the pick).
     static int PickFinalMode()
     {
         var url = Application.absoluteURL ?? "";
         if (url.Contains("final=saw")) return 1;
         if (url.Contains("final=lava")) return 0;
         if (url.Contains("final=climb")) return 2;
-        return Random.Range(0, 3);
+        // M21: random, but never the same super mode twice in a row
+        int last = PlayerPrefs.GetInt("m21_lastFinal", -1);
+        int m = Random.Range(0, last >= 0 && last <= 2 ? 2 : 3);
+        if (last >= 0 && last <= 2 && m >= last) m++;
+        PlayerPrefs.SetInt("m21_lastFinal", m); PlayerPrefs.Save();
+        return m;
     }
 
     // ── M20: «Кто первый наверх» — the final of 4 as a vertical race on Levels/final_climb («Сакура-шпиль»):
