@@ -34,6 +34,39 @@ public class SharpImport : AssetPostprocessor
         return dirty;
     }
 
+    /// SIZE1 (66 MB data after ANIM1, GitHub warns at 50 MB): near-lossless rounding of the colour channels at import —
+    /// all hero art (Characters: in-game frames + menu portraits) to 6 bits/channel (max error 2/255), everything else here to 7 bits (max error 1/255).
+    /// Alpha, size, filtering and pivots are untouched; the source PNGs stay exact (only the imported copy is rounded),
+    /// so removing this restores the originals. The rounded pixels repeat far more often, so LZ4+gzip packs them
+    /// ~25 % (heroes) / ~30 % (UI) smaller. Not visible at 1:1 (Q1 sharpness unaffected: no resampling, no blocks).
+    public override uint GetVersion() => 3;
+
+    static int Bits(string path)
+    {
+        path = path.Replace('\\', '/');
+        if (path.StartsWith("Assets/Resources/Characters/")) return 6;   // in-game frames + menu portraits
+        return 7;
+    }
+
+    void OnPostprocessTexture(Texture2D tex)
+    {
+        if (!Wants(assetPath)) return;
+        int step = 1 << (8 - Bits(assetPath)), half = step / 2;
+        for (int m = 0; m < tex.mipmapCount; m++)
+        {
+            var px = tex.GetPixels32(m);
+            for (int i = 0; i < px.Length; i++)
+            {
+                var c = px[i];
+                c.r = (byte)Mathf.Min(255, (c.r + half) / step * step);
+                c.g = (byte)Mathf.Min(255, (c.g + half) / step * step);
+                c.b = (byte)Mathf.Min(255, (c.b + half) / step * step);
+                px[i] = c;
+            }
+            tex.SetPixels32(px, m);
+        }
+    }
+
     void OnPreprocessTexture()
     {
         if (!Wants(assetPath)) return;

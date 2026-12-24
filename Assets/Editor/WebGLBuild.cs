@@ -136,6 +136,7 @@ public static class WebGLBuild
                 foreach (var g in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets" }))
                 {
                     string p = AssetDatabase.GUIDToAssetPath(g);
+                    if (p.StartsWith("Assets/EditorArt/")) continue;   // SIZE1: editor-only art, never in the build
                     if (!(AssetImporter.GetAtPath(p) is TextureImporter ti)) continue;
                     if (ti.textureCompression == TextureImporterCompression.Uncompressed) continue;
                     var web = ti.GetPlatformTextureSettings("WebGL");

@@ -78,7 +78,8 @@ public class CharacterRunner : MonoBehaviour
     float          _anim;
     // ANIM1 (Kris 24.12 «full animations for everyone»): frame sequences from ~/goober-diag/design/anim (timings.json),
     // all at run-frame density (220 px = worldHeight), point art except the painted Ren/Hana sets.
-    // Double jump: Kris's pick. 1 = Flip, 2 = Tuck pop, 3 = Spin — all three ship as <set>_double_jump_vK_NN.
+    // Double jump: Kris's pick. 1 = Flip, 2 = Tuck pop, 3 = Spin. SIZE1: only v1 ships (<set>_double_jump_v1_NN); v2/v3 frames are in
+    // ~/goober-diag/size1_backup/Characters — copy them back before switching DJ_VARIANT.
     const int DJ_VARIANT = 1;
     static readonly float[][] DJ_MS = { null, new float[] { 50, 50, 50, 50, 50, 50, 50, 60 },
                                         new float[] { 50, 50, 70, 70, 60, 60 }, new float[] { 45, 45, 45, 45, 45, 45, 45, 45 } };

@@ -38,7 +38,7 @@ public static class ShotTest
             foreach (var cb in cbs) cb.RenderFor(cam);
             if (cbs.Length == 0)
             {
-                var tex = Resources.Load<Texture2D>("Backgrounds/night_town_pot");
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/EditorArt/Backgrounds/night_town_pot.png");   // SIZE1: moved out of Resources (not used by the game)
                 bg = new GameObject("bg"); var sr = bg.AddComponent<SpriteRenderer>();
                 sr.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                 sr.sortingOrder = -50; float h = size * 2f, w = h * W / H; Vector2 b = sr.sprite.bounds.size;

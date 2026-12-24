@@ -32,10 +32,32 @@ public static class Skins
 
     static readonly Dictionary<string, Texture2D> _cache = new Dictionary<string, Texture2D>();
 
+    // SIZE1: animation frames that were pixel-identical to another frame of the same hero were deleted (smaller build);
+    // Resources/Characters/frame_alias.txt maps "deleted=kept" (e.g. athlete_idle_04=athlete_idle_00).
+    static Dictionary<string, string> _alias;
+    static Dictionary<string, string> Alias
+    {
+        get
+        {
+            if (_alias != null) return _alias;
+            _alias = new Dictionary<string, string>();
+            var ta = Resources.Load<TextAsset>("Characters/frame_alias");
+            if (ta != null)
+                foreach (var line in ta.text.Split('\n'))
+                {
+                    var l = line.Trim(); int eq = l.IndexOf('=');
+                    if (l.Length == 0 || l[0] == '#' || eq <= 0) continue;
+                    _alias[l.Substring(0, eq)] = l.Substring(eq + 1);
+                }
+            return _alias;
+        }
+    }
+
     /// Resources.Load("Characters/"+name) recoloured with skin k (k=0 → the original texture).
     public static Texture2D Load(string name, int k)
     {
         var src = Resources.Load<Texture2D>("Characters/" + name);
+        if (src == null && Alias.TryGetValue(name, out var same)) { src = Resources.Load<Texture2D>("Characters/" + same); name = same; }
         if (src == null || k <= 0 || Application.isBatchMode) return src;
         string key = name + "#" + k;
         if (_cache.TryGetValue(key, out var hit) && hit != null) return hit;
