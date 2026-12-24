@@ -22,6 +22,8 @@ public class RacerBody : MonoBehaviour
     public Rigidbody2D Rb => _rb != null ? _rb : (_rb = GetComponent<Rigidbody2D>());
     public bool Dashing => (_pc != null && _pc.isActiveAndEnabled && _pc.IsDashing) || (_ai != null && _ai.isActiveAndEnabled && _ai.IsDashing);
     public float BonkedAt = -9f;   // when I was last bonked (bots: revenge window)
+    /// ANIM1: last time I pressed into another racer on the ground (CharacterRunner plays the push frames for 0.1 s after)
+    [System.NonSerialized] public float PushT = -9f;
     void OnEnable() { All.Add(this); }
     void OnDisable() { All.Remove(this); }
     static bool _matrixSet;
@@ -101,6 +103,7 @@ public class RacerBody : MonoBehaviour
         // I press into them → they're heavy: I slow down while pushing (not while dashing)
         if (Mathf.Sign(IntentVx) == -dir && Mathf.Abs(IntentVx) > 0.5f && Mathf.Abs(IntentVx) <= 12f)
         {
+            PushT = Time.time;
             float drag = -IntentVx * 0.45f;
             if (Mathf.Abs(drag) > Mathf.Abs(ExtVx) || Mathf.Sign(drag) != Mathf.Sign(ExtVx)) ExtVx = drag;
         }

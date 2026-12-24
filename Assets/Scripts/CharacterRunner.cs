@@ -76,6 +76,20 @@ public class CharacterRunner : MonoBehaviour
     static readonly float[] DASH_MS = { 40, 40, 90, 90, 70, 60, 70, 70 };
     readonly Dictionary<string, Sprite> _poses = new Dictionary<string, Sprite>();
     float          _anim;
+    // ANIM1 (Kris 24.12 «full animations for everyone»): frame sequences from ~/goober-diag/design/anim (timings.json),
+    // all at run-frame density (220 px = worldHeight), point art except the painted Ren/Hana sets.
+    // Double jump: Kris's pick. 1 = Flip, 2 = Tuck pop, 3 = Spin — all three ship as <set>_double_jump_vK_NN.
+    const int DJ_VARIANT = 1;
+    static readonly float[][] DJ_MS = { null, new float[] { 50, 50, 50, 50, 50, 50, 50, 60 },
+                                        new float[] { 50, 50, 70, 70, 60, 60 }, new float[] { 45, 45, 45, 45, 45, 45, 45, 45 } };
+    static readonly float[] IDLE_MS = { 420, 160, 520, 160, 420, 160, 520, 160 };
+    static readonly float[] HURT_MS = { 50, 60, 70, 70, 60, 90 };
+    static readonly float[] VICT_MS = { 100, 60, 70, 100, 70, 60, 80, 260 };
+    static readonly float[] PUSH_MS = { 110, 110, 130, 130 };
+    Sprite[]       _idleSeq = new Sprite[0], _hurtSeq = new Sprite[0], _djSeq = new Sprite[0], _victSeq = new Sprite[0], _pushSeq = new Sprite[0];
+    float          _hurtT0 = -9f, _airJumpT0 = -9f, _idleT0 = -9f, _victT0 = -9f, _pushT0 = -9f, _lastPushSeen = -9f;
+    bool           _wasIdleSeq, _wasVictSeq;
+    RacerBody      _body;
 
     PlayerController _pc;
     AIPlayer         _ai;
@@ -101,6 +115,7 @@ public class CharacterRunner : MonoBehaviour
         _pc   = GetComponent<PlayerController>();
         _ai   = GetComponent<AIPlayer>();
         _race = GetComponent<RacePlayer>();
+        _body = GetComponent<RacerBody>();
         _baseScale = transform.localScale;
 
         // The human player uses the menu-selected character if one was chosen.
@@ -138,7 +153,11 @@ public class CharacterRunner : MonoBehaviour
         _style = STYLES[Mathf.Abs(setIndex) % STYLES.Length];
         _landSeqT = -1f;   // a landing started on the previous hero must not index this hero's (maybe empty) sequence
         var list = new List<Sprite>();
-        float ppu = 0f;
+        // ANIM1: ppu is a constant — every asset is baked at 220 px = worldHeight; canvases with headroom (new 270x250 run,
+        // 320x300 air frames) must not shrink the hero (tex.height / worldHeight did)
+        float ppu = 220f / worldHeight;
+        bool painted = set == "hoodie" || set == "flowers";   // Ren/Hana run+air frames are painted (bilinear); the rest is point art
+        var filt = painted ? FilterMode.Bilinear : FilterMode.Point;
         // 2026-12-22: smooth hand-cleaned run cycles (<set>_run_00..NN, 16-24 frames) replace the 4-frame run when present
         var names = new List<string>();
         for (int i = 0; i < 40; i++) { string n = set + "_run_" + i.ToString("00"); if (Resources.Load<Texture2D>("Characters/" + n) == null) break; names.Add(n); }
@@ -151,21 +170,22 @@ public class CharacterRunner : MonoBehaviour
         // M23: measured planted-foot travel in the painted cycles (bottom row of the 270x220 frames, contact frames only):
         // Ren 32.4 px/frame, Hana 25.1 px/frame at 220 px = worldHeight -> frames per unit = 220 / (px * worldHeight).
         // Old 4-frame art: keep its tuned look at the base run speed (8 u/s).
-        if (_smoothCycle) _framesPerUnit = 220f / ((set == "hoodie" ? 32.4f : 25.1f) * worldHeight);
+        // ANIM1: the generated 14-frame cycles (2 steps) for athlete/mechanic/courier: 4.6 / 3.8 / 4.4 steps/s at 8 u/s
+        if (_smoothCycle) _framesPerUnit = set == "athlete" ? 4.025f : set == "mechanic" ? 3.325f : set == "courier" ? 3.85f
+                                         : 220f / ((set == "hoodie" ? 32.4f : 25.1f) * worldHeight);
         else _framesPerUnit = fps * _style.fps * _cycleK / 8f;
         foreach (var name in names)
         {
             var tex = Skins.Load(name, _skin);
             if (tex == null) continue;
-            tex.filterMode = _smoothCycle ? FilterMode.Bilinear : FilterMode.Point;   // painted cycle frames: smooth; old 4-frame pixel art: crisp
-            ppu = tex.height / worldHeight;
+            tex.filterMode = _smoothCycle ? filt : FilterMode.Point;   // painted cycle frames: smooth; pixel art: crisp
             list.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                                    new Vector2(0.5f, 0f), ppu));
         }
         _frames = list.ToArray();
 
         _poses.Clear();
-        if (ppu <= 0f) return;
+        if (list.Count == 0) return;
         foreach (var pose in POSES)
         {
             var tex = Skins.Load(set + "_" + pose, _skin);
@@ -174,9 +194,15 @@ public class CharacterRunner : MonoBehaviour
             _poses[pose] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                                          new Vector2(0.5f, 0f), ppu);
         }
-        _jumpSeq = LoadSeq(set + "_jump_", ppu);
-        _fallSeq = LoadSeq(set + "_fall_", ppu);
-        _landSeq = LoadSeq(set + "_land_", ppu);
+        _jumpSeq = LoadSeq(set + "_jump_", ppu, filt);
+        _fallSeq = LoadSeq(set + "_fall_", ppu, filt);
+        _landSeq = LoadSeq(set + "_land_", ppu, filt);
+        _idleSeq = LoadSeq(set + "_idle_", ppu, filt, IDLE_MS.Length);
+        _hurtSeq = LoadSeq(set + "_hurt_", ppu, filt, HURT_MS.Length);
+        _victSeq = LoadSeq(set + "_victory_", ppu, filt, VICT_MS.Length);
+        _pushSeq = LoadSeq(set + "_push_", ppu, filt, PUSH_MS.Length);
+        // double-jump frames leave 30 px under the feet for the air puff -> pivot (0.5, 0.1)
+        _djSeq = LoadSeq(set + "_double_jump_v" + DJ_VARIANT + "_", ppu, filt, DJ_MS[DJ_VARIANT].Length, 0.1f);
         // dash flutter frames are baked with a 4 px pad round the pose -> keep the feet where the plain pose had them
         var ds = new List<Sprite>();
         _dashBaked = false;
@@ -195,22 +221,39 @@ public class CharacterRunner : MonoBehaviour
     }
 
     // frames baked at the run-frame pixel density (taller canvas where the pose needs it), pivot bottom-centre
-    Sprite[] LoadSeq(string prefix, float ppu)
+    // need = exact frame count the timing table expects (0 = any >= 3); a partial set is ignored (falls back to the single pose)
+    Sprite[] LoadSeq(string prefix, float ppu, FilterMode filt, int need = 0, float pivY = 0f)
     {
         var l = new List<Sprite>();
         for (int i = 0; i < 40; i++)
         {
             var tex = Skins.Load(prefix + i.ToString("00"), _skin);
             if (tex == null) break;
-            tex.filterMode = FilterMode.Bilinear;
-            l.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0f), ppu));
+            tex.filterMode = filt;
+            l.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, pivY), ppu));
         }
-        return l.Count >= 3 ? l.ToArray() : new Sprite[0];
+        bool ok = need > 0 ? l.Count == need : l.Count >= 3;
+        return ok ? l.ToArray() : new Sprite[0];
     }
+
+    // frame index for a time in ms through a timing table; loop wraps, otherwise holds the last frame
+    static int MsFrame(float[] ms, float t, bool loop)
+    {
+        float total = 0f; foreach (var m in ms) total += m;
+        if (loop) { t %= total; if (t < 0f) t += total; }
+        int i = 0;
+        while (i < ms.Length - 1 && t >= ms[i]) { t -= ms[i]; i++; }
+        return i;
+    }
+    static float MsTotal(float[] ms) { float s = 0f; foreach (var m in ms) s += m; return s / 1000f; }
 
     /// Switch character at runtime (called when the player picks one in the menu).
     /// show the hurt pose for a moment (dash hit)
-    public void Hurt(float seconds) { _hurtT = Mathf.Max(_hurtT, Time.time + seconds); }
+    public void Hurt(float seconds)
+    {
+        if (Time.time >= _hurtT) _hurtT0 = Time.time;   // a new hit restarts the hurt frames; extending one in progress doesn't
+        _hurtT = Mathf.Max(_hurtT, Time.time + seconds);
+    }
 
     /// Round start / respawn on the start line: face the course (right), drop any half-played air/land/hurt
     /// sequence so everyone lines up in the idle pose (Kris: racers faced left/right at random, odd poses).
@@ -219,6 +262,7 @@ public class CharacterRunner : MonoBehaviour
         _face = 1;
         _jumpIdx = _fallIdx = 0; _landSeqT = -1f;
         _hurtT = _airJumpT = _landT = 0f; _airT = 0f;
+        _hurtT0 = _airJumpT0 = _pushT0 = -9f; _wasIdleSeq = _wasVictSeq = false;
         _wasDashing = false; _dashT0 = _dashEndT = -9f;
         _wasGrounded = true; _minAirVy = 0f; _prevVy = 0f; _anim = 0f;
         if (_t != null) ApplyScale();
@@ -285,7 +329,7 @@ public class CharacterRunner : MonoBehaviour
         float now      = Time.time;
 
         // ── transient events ─────────────────────────────────────────────
-        if (_race != null && now - _race.lastRespawnTime < 0.05f) _hurtT = now + 0.45f; // fell / hit -> respawned
+        if (_race != null && now - _race.lastRespawnTime < 0.05f) { if (now >= _hurtT) _hurtT0 = now; _hurtT = now + 0.45f; } // fell / hit -> respawned
         // Kris 2026-12-19 "walks as if falling": tiny ground-check gaps on bumpy tiles/slopes flashed the fall
         // pose mid-run. Air poses now need a real jump (rising) or 0.12 s airborne / a clear drop.
         _airT = grounded ? 0f : _airT + Time.deltaTime;
@@ -297,7 +341,8 @@ public class CharacterRunner : MonoBehaviour
         if (!grounded && v.y > _vy0) _vy0 = v.y;                                                    // wall / pad boost
         if (!grounded && !wall && v.y - _prevVy > 5f) { _vy0 = Mathf.Max(v.y, 6f); _jumpIdx = 0; } // any new impulse restarts the rise
         if (grounded) _minAirVy = 0f;
-        if (!grounded && !wall && v.y - _prevVy > 5f && _prevVy < 6f) _airJumpT = now + 0.35f; // mid-air jump
+        if (!grounded && !wall && v.y - _prevVy > 5f && _prevVy < 6f) { _airJumpT = now + 0.35f; _airJumpT0 = now; } // mid-air jump
+        bool djSeq = _djSeq.Length > 0 && !grounded && now - _airJumpT0 < MsTotal(DJ_MS[DJ_VARIANT]);
         _wasGrounded = grounded; _prevVy = v.y;
 
         // ── DASHANIM phases ──────────────────────────────────────────────
@@ -330,14 +375,24 @@ public class CharacterRunner : MonoBehaviour
 
         // ── pick a sprite ────────────────────────────────────────────────
         Sprite pick = null;
-        if (now < _hurtT)                              pick = Pose("hurt");
+        // ANIM1 push: I'm pressing into another racer on the ground (RacerBody.PushT, refreshed every contact step)
+        bool pushing = _body != null && grounded && !dashing && now - _body.PushT < 0.1f;
+        if (pushing && now - _lastPushSeen > 0.1f) _pushT0 = now;
+        if (pushing) _lastPushSeen = now;
+        bool victSeq = finished && grounded && _victSeq.Length > 0;
+        if (victSeq && !_wasVictSeq) _victT0 = now;
+        _wasVictSeq = victSeq;
+        bool idleNow = grounded && Mathf.Abs(v.x) <= 0.3f;
+        if (now < _hurtT)                              pick = _hurtSeq.Length > 0 ? _hurtSeq[MsFrame(HURT_MS, (now - _hurtT0) * 1000f, false)] : Pose("hurt");
+        else if (victSeq)                              pick = _victSeq[MsFrame(VICT_MS, (now - _victT0) * 1000f, true)];
         else if (finished && grounded)                 pick = Pose("victory");
         else if (dashing)                              pick = DashSprite(windup, dT);
         else if (exitBrake)                            pick = BrakeSprite(eT);
         else if (wall)                                 pick = Pose("wall_slide");
         else if (airPose)
         {
-            if (now < _airJumpT)                       pick = Pose("double_jump");
+            if (djSeq)                                 { pick = _djSeq[MsFrame(DJ_MS[DJ_VARIANT], (now - _airJumpT0) * 1000f, false)]; _fallIdx = 0; }
+            else if (_djSeq.Length == 0 && now < _airJumpT) pick = Pose("double_jump");
             else if (v.y > 0.5f)
             {
                 // rise: crouch -> take-off -> tuck at the apex. Under constant gravity v.y falls linearly in
@@ -366,7 +421,15 @@ public class CharacterRunner : MonoBehaviour
         else if (_landSeqT >= 0f && _landSeq.Length > 0 && grounded && now - _landSeqT < LAND_DUR && !(Mathf.Abs(v.x) > 0.3f && now - _landSeqT > LAND_DUR * 0.5f))
             pick = _landSeq[Mathf.Min(_landSeq.Length - 1, (int)((now - _landSeqT) / LAND_DUR * _landSeq.Length))];
         // (no 0.12 s "land" pose: the sprite swap on every landing read as a jolt)
-        else if (Mathf.Abs(v.x) <= 0.3f && grounded)   pick = Pose("idle");
+        else if (pushing && _pushSeq.Length > 0)       pick = _pushSeq[MsFrame(PUSH_MS, (now - _pushT0) * 1000f, true)];
+        else if (idleNow && _idleSeq.Length > 0)
+        {
+            // breathing loop; racers start it at different points so a lined-up start doesn't breathe in unison
+            if (!_wasIdleSeq) _idleT0 = now - (Mathf.Abs(GetInstanceID()) % 8) * 0.29f;
+            pick = _idleSeq[MsFrame(IDLE_MS, (now - _idleT0) * 1000f, true)];
+        }
+        else if (idleNow)                              pick = Pose("idle");
+        _wasIdleSeq = idleNow && _idleSeq.Length > 0 && pick != null && System.Array.IndexOf(_idleSeq, pick) >= 0;
 
         if (pick == null)
         {
@@ -450,11 +513,11 @@ public class CharacterRunner : MonoBehaviour
             float over = Mathf.Clamp01((_speedNow - 8.2f) / 5.3f);
             if (over > 0f && !Opts.ReduceMotion) rot -= over * 5f * _face;
         }
-        else if (_victory)
+        else if (_victory && _victSeq.Length == 0)   // ANIM1: the victory frames carry their own (per-hero) hop
         {
             y += Mathf.Abs(Mathf.Sin(t * 5.5f)) * _style.hop;
         }
-        else if (_idle)
+        else if (_idle && _idleSeq.Length == 0)      // ANIM1: the idle loop breathes in the art; no Y-scale / rotation on pixels
         {
             sy = 1f + Mathf.Sin(t * 2.2f) * _style.breathe;
             rot = Mathf.Sin(t * 1.3f) * _style.sway;
