@@ -35,7 +35,9 @@ public static class WebGLBuild
         {
             // Gzip + JS decompression fallback: GitHub Pages can't send Content-Encoding for our files,
             // so the loader inflates them itself. ~100 MB → ~30 MB download on phones.
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+            // OPT2: Brotli (measured -19 % download vs gzip on our files). SD_GZIP=1 builds gzip for A/B.
+            PlayerSettings.WebGL.compressionFormat = System.Environment.GetEnvironmentVariable("SD_GZIP") == "1"
+                ? WebGLCompressionFormat.Gzip : WebGLCompressionFormat.Brotli;
             PlayerSettings.WebGL.decompressionFallback = true;
             PlayerSettings.WebGL.dataCaching = true;
             // NOTE: do NOT use .None — it turns normally-caught internal throws (URP/NGO
@@ -51,6 +53,19 @@ public static class WebGLBuild
             PlayerSettings.SetStackTraceLogType(LogType.Exception, StackTraceLogType.ScriptOnly);
         }
         catch (System.Exception e) { Debug.LogWarning("[WebGLBuild] settings: " + e.Message); }
+
+        // OPT1: wasm code optimization (was "Shorter Build Time" = no -Os/-O3, no LTO). SD_CODEOPT overrides for A/B.
+        try
+        {
+            string co = System.Environment.GetEnvironmentVariable("SD_CODEOPT");
+            if (string.IsNullOrEmpty(co)) co = "RuntimeSpeedLTO";   // measured: DiskSizeLTO -5 % fps, RuntimeSpeedLTO +19 % fps vs BuildTimes
+            EditorUserBuildSettings.SetPlatformSettings("WebGL", "CodeOptimization", co);
+            var t = System.Type.GetType("UnityEditor.WebGL.UserBuildSettings, UnityEditor.WebGL.Extensions");
+            var pr = t?.GetProperty("codeOptimization", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (pr != null && pr.CanWrite) pr.SetValue(null, System.Enum.Parse(pr.PropertyType, co));
+            Debug.Log("[WebGLBuild] codeOptimization=" + (pr != null ? pr.GetValue(null) : "(no UserBuildSettings) " + co));
+        }
+        catch (System.Exception e) { Debug.LogWarning("[WebGLBuild] codeOptimization: " + e.Message); }
 
         // Fix "URP asset not at last version" (side effect of the 6000.3->6000.0 project move):
         // reserialize the render-pipeline assets at this editor's version so the build preprocessor passes.
