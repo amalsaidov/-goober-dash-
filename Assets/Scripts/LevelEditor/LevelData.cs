@@ -46,7 +46,8 @@ public enum BlockType
     Lava = 33,        // CV2 lava pool: block = pit area, its top = the lava surface; touching it = back to the checkpoint
     Oni = 34,         // CV2 oni guardian «freeze while it looks»: block = watched floor x0..x1 (y0 = floor), mask hangs at y1; moving while the eyes are open = back to the checkpoint
     Crown = 35,       // CV2 crown pedestal: block = pedestal (top centre = where the crown waits); speed = order (1 = first crown); any crown on a map = hold-the-crown round (timer, top half by crown seconds)
-    GravFlip = 36     // CV2 gravity flip: block = x0..x1 over an abyss, y0 = floor top (up-pad at x0), y1 = the ceiling's underside (down-pad at x1)
+    GravFlip = 36,    // CV2 gravity flip: block = x0..x1 over an abyss, y0 = floor top (up-pad at x0), y1 = the ceiling's underside (down-pad at x1)
+    Fireworks = 37    // CV2 fireworks square: block = x0..x1 floor stretch (y0 = floor top), y1 = the lantern string; a ring marks where a shell lands, the blast throws you; speed = seed
 }
 
 /// <summary>

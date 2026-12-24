@@ -80,7 +80,11 @@ public class OniGuardian : MonoBehaviour
     void OnDisable() { All.Remove(this); }
 
     public float x0, x1, floorY, maskY;
-    public const int PERIOD = 8, SLEEP = 5, WARN = 1;          // beats: sleep 5 → warn 1 → watch 2
+    /// CV2 trial A «Тропа тэнгу»: the same judge as a red tengu mask (long nose, white brows, little black cap) on a quicker
+    /// cycle (sleep 3 → warn 1 → watch 2 beats). Oni (trial B): sleep 5 → warn 1 → watch 2.
+    public bool tengu;
+    public int PERIOD = 8, SLEEP = 5, WARN = 1;
+    public void SetTengu() { tengu = true; PERIOD = 6; SLEEP = 3; WARN = 1; }
     public enum State { Sleep, Warn, Watch }
     const float GRACE = 0.15f;                                 // beat-s after the eyes open before moving counts
 
@@ -92,7 +96,7 @@ public class OniGuardian : MonoBehaviour
     float MaskX => x0 + (x1 - x0) * 0.66f;
 
     /// state + beat-seconds since it began
-    public static State StateAt(float beatT, out float el)
+    public State StateAt(float beatT, out float el)
     {
         float L = Beat.LEN, q = Mathf.Repeat(beatT, PERIOD * L);
         if (q < SLEEP * L) { el = q; return State.Sleep; }
@@ -112,7 +116,7 @@ public class OniGuardian : MonoBehaviour
             if (s == State.Watch) return true;
             if (s == State.Warn && el >= react) return true;
             // about to wake and the bot would only reach the floor's start mid-gaze: wait at the edge
-            if (s == State.Sleep && x < g.x0 && el > (SLEEP - 0.6f) * Beat.LEN) return true;
+            if (s == State.Sleep && x < g.x0 && el > (g.SLEEP - 0.6f) * Beat.LEN) return true;
         }
         return false;
     }
@@ -126,7 +130,7 @@ public class OniGuardian : MonoBehaviour
         _halo.color = new Color(0.85f, 0.25f, 0.35f, 0.28f);
         _cone = Contraption.Part(transform, "gaze", ConeSprite, new Vector3(mx, maskY - 0.6f, 0.45f), new Vector3(16f, (maskY - 0.6f - floorY) / 8f, 1f), -5).transform;
         _csr = _cone.GetComponent<SpriteRenderer>(); _csr.color = new Color(1f, 0.25f, 0.2f, 0f);
-        _msr = Contraption.Part(transform, "mask", SleepSprite, new Vector3(mx, maskY, 0.1f), Vector3.one, 3);
+        _msr = Contraption.Part(transform, "mask", tengu ? TSleepSprite : SleepSprite, new Vector3(mx, maskY, 0.1f), Vector3.one, 3);
         _mask = _msr.transform;
         _bang = Contraption.Part(transform, "warn", BangSprite, new Vector3(mx + 2.6f, maskY + 1.6f, 0.05f), Vector3.one, 4);
         _bang.enabled = false;
@@ -150,7 +154,8 @@ public class OniGuardian : MonoBehaviour
         }
         if (!near) return;
         float t = Time.time; bool rm = Opts.ReduceMotion;
-        _msr.sprite = s == State.Sleep ? SleepSprite : s == State.Warn ? WarnSprite : WatchSprite;
+        _msr.sprite = tengu ? (s == State.Sleep ? TSleepSprite : s == State.Warn ? TWarnSprite : TWatchSprite)
+                            : (s == State.Sleep ? SleepSprite : s == State.Warn ? WarnSprite : WatchSprite);
         float bob = s == State.Sleep && !rm ? 0.18f * Mathf.Sin(t * 2.2f) : 0f;
         float shake = s == State.Warn && !rm ? 0.09f * Mathf.Sin(t * 70f) : 0f;
         _mask.position = new Vector3(MaskX + shake, maskY + bob, 0.1f);
@@ -189,13 +194,13 @@ public class OniGuardian : MonoBehaviour
             var rp = r.GetComponent<RacePlayer>(); if (rp == null || rp.hasFinished) continue;
             _zapT[r] = Time.time;
             Zap(p);
-            rp.Why = "oni";
+            rp.Why = tengu ? "tengu" : "oni";
             rp.Respawn();
             if (r.TryGetComponent<AIPlayer>(out var ai)) ai.ResetWaypoint();
             if (rp.isHuman)
             {
                 bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-                UIManager.Instance?.ShowMessage(ru ? "ОНИ УВИДЕЛ! НАЗАД" : "THE ONI SAW YOU! BACK", new Color(1f, 0.4f, 0.35f), true);
+                UIManager.Instance?.ShowMessage(tengu ? (ru ? "ТЭНГУ УВИДЕЛ! НАЗАД" : "THE TENGU SAW YOU! BACK") : (ru ? "ОНИ УВИДЕЛ! НАЗАД" : "THE ONI SAW YOU! BACK"), new Color(1f, 0.4f, 0.35f), true);
                 CameraFollow.Instance?.Shake(0.18f, 0.18f);
             }
         }
@@ -287,6 +292,69 @@ public class OniGuardian : MonoBehaviour
             if (fang) return HORN;
             return new Color(0.45f, 0.05f, 0.08f);
         }
+        return face;
+    }
+    // ── art: own pixel tengu (red lacquer face, a long nose pointing at the runners, bushy white brows, a small black cap) ──
+    static Sprite _tsleep, _twarn, _twatch;
+    static Sprite TSleepSprite => _tsleep ??= TMask(0);
+    static Sprite TWarnSprite => _twarn ??= TMask(1);
+    static Sprite TWatchSprite => _twatch ??= TMask(2);
+    const int TW = 40, TH = 34;
+    static Sprite TMask(int eyes) => Contraption.Tex(TW, TH, (x, y) => TenguPx(x, y, eyes), new Vector2(0.55f, 0.47f), 7.6f);
+    static Color TenguPx(int x, int y, int eyes)
+    {
+        Color OL = new Color(0.12f, 0.03f, 0.05f), R0 = new Color(0.84f, 0.16f, 0.17f), R1 = new Color(0.96f, 0.34f, 0.30f), R2 = new Color(0.58f, 0.08f, 0.11f);
+        Color BROW = new Color(0.98f, 0.97f, 0.94f), BROW2 = new Color(0.78f, 0.78f, 0.82f), CAP = new Color(0.10f, 0.09f, 0.13f), CAP2 = new Color(0.26f, 0.24f, 0.32f);
+        const float cx = 23.5f, cy = 15f, R = 11.5f;
+        float dx = x - cx, dy = y - cy;
+        // the nose: a long tapered cone from the middle of the face out to the left, tilting slightly up
+        if (x >= 2 && x <= 22)
+        {
+            float k = (x - 2f) / 20f;                                         // 0 at the tip → 1 at the root
+            float ny = 13.2f + (1f - k) * 2.6f, half = 0.55f + k * 2.0f;
+            float d = Mathf.Abs(y - ny);
+            if (d <= half + 0.55f)
+            {
+                if (x == 2 || d > half - 0.35f) return OL;
+                return y > ny + half * 0.25f ? R1 : (y < ny - half * 0.5f ? R2 : R0);
+            }
+        }
+        // the small black cap (tokin) on the forehead
+        if (y >= 25 && y <= 31 && Mathf.Abs(x - 25f) <= 4.5f - (y - 25) * 0.35f)
+        {
+            float hw = 4.5f - (y - 25) * 0.35f;
+            return (Mathf.Abs(x - 25f) > hw - 1f || y == 31) ? OL : (x < 25 ? CAP2 : CAP);
+        }
+        float rr = Mathf.Sqrt(dx * dx + (dy * 1.05f) * (dy * 1.05f));
+        if (rr > R + 0.5f) return Contraption.C;
+        if (rr > R - 0.6f) return OL;
+        Color face = dx < -5f ? R1 : dx > 6f ? R2 : R0;
+        // bushy white brows: thick slants rising outward
+        for (int sgn = -1; sgn <= 1; sgn += 2)
+        {
+            float bx = sgn * dx;
+            if (bx > 1.0f && bx < 10.5f)
+            {
+                float by = 18.5f + (bx - 1f) * 0.5f;
+                if (y >= by - 1f && y <= by + 1.5f) return y < by - 0.2f ? BROW2 : BROW;
+            }
+        }
+        // eyes
+        for (int sgn = -1; sgn <= 1; sgn += 2)
+        {
+            float ex = cx + sgn * 5f, ey = 15.5f;
+            float ax = Mathf.Abs(x - ex), ay = y - ey;
+            if (eyes == 0) { if (ax <= 2.6f && Mathf.Abs(ay - (-0.5f + ax * ax * 0.1f)) < 0.6f) return OL; }
+            else if (eyes == 1) { if (ax <= 2.6f && ay >= -0.5f && ay <= 1.1f) return ay > 0.6f || ax > 2.0f ? OL : new Color(1f, 0.85f, 0.3f); }
+            else
+            {
+                float r = (ax * ax) / 7.5f + (ay * ay) / 5f;
+                if (r <= 1f) return r > 0.65f ? OL : (ax < 1.1f && Mathf.Abs(ay) < 1.3f ? new Color(0.08f, 0.02f, 0.04f) : new Color(1f, 0.86f, 0.28f));
+            }
+        }
+        // a stern mouth under the nose
+        if (y == 7 && Mathf.Abs(dx - 1f) <= 4f) return OL;
+        if (y == 8 && (Mathf.Abs(dx - 5f) < 0.6f || Mathf.Abs(dx + 3f) < 0.6f)) return OL;
         return face;
     }
     static Sprite ConeSprite => _coneS ??= Contraption.Tex(48, 32, (x, y) =>

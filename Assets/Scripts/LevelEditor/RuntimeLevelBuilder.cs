@@ -578,6 +578,7 @@ public static class RuntimeLevelBuilder
                 go.transform.position = Vector3.zero;
                 var og = go.AddComponent<OniGuardian>();
                 og.x0 = b.x - b.w * 0.5f; og.x1 = b.x + b.w * 0.5f; og.floorY = b.y - b.h * 0.5f; og.maskY = b.y + b.h * 0.5f;
+                if (b.beat == "tengu") og.SetTengu();   // CV2 trial A: the red tengu on a quicker cycle
                 if (!interactive) og.enabled = false;
                 break;
             }
@@ -588,6 +589,17 @@ public static class RuntimeLevelBuilder
                 var cp = go.AddComponent<CrownPedestal>();
                 cp.top = new Vector2(b.x, b.y - b.h * 0.5f); cp.order = Mathf.RoundToInt(b.speed);
                 if (interactive) cp.Init(); else cp.enabled = false;
+                break;
+            }
+            case BlockType.Fireworks:   // CV2 trial A: festival shells rain on a square (ring = where it lands, the blast throws you)
+            {
+                go = new GameObject("Fireworks"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;
+                var fw = go.AddComponent<FireworksSquare>();
+                fw.x0 = b.x - b.w * 0.5f; fw.x1 = b.x + b.w * 0.5f; fw.floorY = b.y - b.h * 0.5f; fw.skyY = b.y + b.h * 0.5f;
+                fw.seed = Mathf.RoundToInt(b.speed);
+                fw.Init(interactive);
+                if (!interactive) fw.enabled = false;
                 break;
             }
             case BlockType.GravFlip:   // CV2 trial E: gravity flip over an abyss

@@ -73,6 +73,8 @@ public class RoundPath : MonoBehaviour
         if (RU && map == "Hanami Festival") return "Фестиваль ханами";
         if (RU && map == "Boulder Mountain") return "Валун горы";
         if (RU && map == "Oni Forge") return "Кузница они";
+        if (RU && map == "Flip Courtyard") return "Двор-перевёртыш";
+        if (RU && map == "Tengu Trail") return "Тропа тэнгу";
         return map;
     }
 
