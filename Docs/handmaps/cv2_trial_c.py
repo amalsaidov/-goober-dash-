@@ -1,66 +1,96 @@
-# CONTENT-v2 · set «Ночь фонарей» · TRIAL C «Валун горы» (Boulder Mountain) — hand-made from the approved scheme
-# ~/goober-diag/design/trials/maps/overview_C_boulder.jpg (src/mapC.py: Start → Gaps → Crates → Pendulum → Wings → Finish).
-# Scheme px → world u: x × 0.034 (same seconds per room at run speed), heights by jump height. Floor top F = 10.
+# CONTENT-v2 · set «Ночь фонарей» · TRIAL C «Валун горы» (Boulder Mountain) — hand-made, v2 SERPENTINE
+# Kris 24.12 17:10: «прикольно, но можно ещё интереснее — верх, вниз, назад». Same rooms as the approved scheme
+# (~/goober-diag/design/trials/maps/overview_C_boulder.jpg: pits → crates → swinging logs → wing gate → torii), now laid
+# along a mountain path that turns back on itself, and the boulder follows the path (BoulderChase rolls the NavGraph route):
 #
-#  START (open field, no pens: the boulder is already rolling behind)  → 1 ЯМЫ (2 pits)  → 2 ЯЩИКИ (4 crates: jump or
-#  dash through; the boulder smashes them)  → 3 МАЯТНИК-БРЁВНА (2 swinging logs, jump when the log is low)
-#  → 4 КРЫЛЬЯ-ВОРОТА (take-off arch → fly over the water between 4 lantern pillars, the boulder falls in) → ВОРОТА (finish torii)
+#   ROW 3  (→, top 28)  ◄steps  [gap]   LOG   LOG   ────────► mountain top ─┐ drops ▼
+#   ROW 2  (←, top 19)  steps► ◄──[gap]──◄ crates ◄────────────────◄ steps   │      ▼ gorge (top 6)
+#   ROW 1  (→, top 10)  START field ────── PIT ── PIT ─────────► steps ▲     │        WING GATE over water → TORII
+#
+#  · ROW 1 →: open start field (no pens, the boulder is already rolling behind) → 2 pits → stair up the rock face
+#  · ROW 2 ← BACK: 4 crates (jump or dash through; the boulder smashes them), a hole in the ledge (fall = back to row 1)
+#  · ROW 3 → UP: stair up the left cliff, a hole (fall = back to row 2), 2 swinging logs, then the mountain top
+#  · DOWN: three drops into the gorge → wing gate over the water between 4 lantern pillars (the boulder falls in) → finish
+# Tier spacing 9 u: the boulder (r 2.7) rolls under the ledge above; single-jump steps are 2.2–2.4 u.
 #
 # Run: python3 Docs/handmaps/cv2_trial_c.py  → Assets/Resources/Maps/trial_c.json
 import json, os
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '../../Assets/Resources/Maps/trial_c.json')
 GROUND, KILL, CP, FIN, CRATE, PENDULUM, WINGGATE, WINGPILLAR = 0, 7, 8, 9, 29, 30, 31, 32
-F = 10.0
+F1, F2, F3, FG = 10.0, 19.0, 28.0, 6.0          # row tops + gorge floor
+SLAB = 1.4
 blocks, decor, zones = [], [], []
 def B(t, x0, x1, y0, y1, speed=2.0, distance=3.2):
     blocks.append(dict(type=t, x=(x0 + x1) / 2, y=(y0 + y1) / 2, w=x1 - x0, h=y1 - y0, speed=speed, distance=distance, colorHex=""))
-def ground(x0, x1, top=F): B(GROUND, x0, x1, 0, top)
-def cp(x): B(CP, x - 0.2, x + 0.2, F, F + 5)
+def ground(x0, x1, top, bot=0.0): B(GROUND, x0, x1, bot, top)
+def ledge(x0, x1, top): B(GROUND, x0, x1, top - SLAB, top)
+def cp(x, top): B(CP, x - 0.2, x + 0.2, top, top + 5)
 def pit_kill(x0, x1): B(KILL, x0, x1, -3, 1.5)
 def D(p, x, y, s=1.0, d=0.35): decor.append(dict(piece=p, x=x, y=y, scale=s, depth=d))
 
-# ── START x -9..36: open field, 32 line up on it; a tall rock behind the start ───────────────────────────
-B(GROUND, -10, -9, 0, F + 30)
-# ── 1 ЯМЫ x 36..73.4: two pits ─────────────────────────────────────────────────────────────────────────
-ground(-9, 44.8)
-pit_kill(44.8, 50.3)
-ground(50.3, 58.1)
-pit_kill(58.1, 63.2)
-# ── 2 ЯЩИКИ x 73.4..107.4: four crates standing on the floor (floor split at each crate so the open floor stays one surface)
+# ── outer walls ────────────────────────────────────────────────────────────────────────────────────────
+B(GROUND, -10, -9, 0, 48)                         # left cliff (all three rows)
+ground(74, 100, F3)                               # the mountain: row 1/2 turn at its face, row 3 runs over its top
+# ── ROW 1 → (top 10): start field, 2 pits, stair up the rock face to row 2 ────────────────────────────────
+ground(-9, 36, F1)
+pit_kill(36, 41.5)
+ground(41.5, 47.5, F1)
+pit_kill(47.5, 53)
+ground(53, 58, F1)
+ground(58, 64, F1 + 2.2)                          # stair: 12.2 / 14.4 / 16.6, then the row-2 ledge at 19
+ground(64, 69, F1 + 4.4)
+ground(69, 74, F1 + 6.6)
+# ── ROW 2 ← (top 19): back over the start, 4 crates, a hole in the ledge ─────────────────────────────────
 CW, CH = 1.4, 1.3
-crates = [81.9, 91.1, 93.8, 101.3]
-x = 63.2
-for c in crates:
-    ground(x, c - CW / 2)
-    ground(c - CW / 2, c + CW / 2)                 # the floor under the crate
-    B(CRATE, c - CW / 2, c + CW / 2, F, F + CH)
-    x = c + CW / 2
-# ── 3 МАЯТНИК-БРЁВНА x 107.4..146.5: two logs swinging just above the floor (period 4 beats, phases .2/.65) ──
-ground(x, 153.7)                                  # one floor from the last crate to the take-off arch
-L = 9.2; PIV = F + 1.0 + (L - 0.4)                # log centre 1 u above the floor at the bottom of the swing
-for px, ph in ((119.6, 0.2), (134.6, 0.65)):
+crates = [57.5, 49.0, 46.3, 39.0]
+HOLE2 = (27.0, 30.6)
+ledge(HOLE2[1], 66, F2)
+ledge(-9, HOLE2[0], F2)
+for c in crates: B(CRATE, c - CW / 2, c + CW / 2, F2, F2 + CH)
+ground(-9, 7, F2 + 2.2, F2)                       # stair up the left cliff: 21.2 / 23.4 / 25.6, then row 3 at 28
+ground(-9, 1, F2 + 4.4, F2)
+ground(-9, -4, F2 + 6.6, F2)
+# ── ROW 3 → (top 28): a hole, two swinging logs, the mountain top ─────────────────────────────────────────
+HOLE3 = (16.0, 19.6)
+ledge(-1, HOLE3[0], F3)
+ledge(HOLE3[1], 74, F3)
+L = 9.2; PIV = F3 + 1.0 + (L - 0.4)              # log centre 1 u above the floor at the bottom of the swing
+for px, ph in ((36.0, 0.2), (53.0, 0.65)):
     B(PENDULUM, px - 1.3, px + 1.3, PIV - L, PIV, speed=2.4, distance=ph)
-# ── 4 КРЫЛЬЯ-ВОРОТА x 146.5..204.3: take-off arch 152.3, water 153.7..195.2, landing arch 195.5 ─────────────
-B(WINGGATE, 152.3, 195.5, F, F + 10.5)
+# ── DOWN: three drops into the gorge ─────────────────────────────────────────────────────────────────────
+ground(100, 108, F3 - 4.5)
+ground(108, 116, F3 - 9.0)
+ground(116, 124, F3 - 13.5)
+# ── GORGE (top 6) → WING GATE over the water → landing → finish torii ───────────────────────────────────
+WG0, WG1 = 140.0, 183.2
+ground(124, WG0 + 1.4, FG)
+B(WINGGATE, WG0, WG1, FG, FG + 10.5)
 GAP = 4.6
-for px, gc in ((162.5, 5.0), (172.3, 7.4), (181.9, 4.1), (190.7, 6.5)):     # gap centre above the floor
-    B(WINGPILLAR, px - 0.75, px + 0.75, F + gc - GAP / 2, F + gc + GAP / 2)
-# ── ВОРОТА x 195.2..: landing → finish torii ───────────────────────────────────────────────────────────
-ground(195.2, 237)
-B(GROUND, 237, 238, 0, F + 30)
-B(FIN, 208.15, 208.65, F, F + 6)
-for x in (38, 75, 109, 148): cp(x)
+for dx, gc in ((10.2, 5.0), (20.0, 7.4), (29.6, 4.1), (38.4, 6.5)):     # pillar offsets from the take-off arch, gap centre
+    B(WINGPILLAR, WG0 + dx - 0.75, WG0 + dx + 0.75, FG + gc - GAP / 2, FG + gc + GAP / 2)
+ground(WG1 - 0.3, 226, FG)
+B(GROUND, 226, 227, 0, FG + 30)
+FINX = 196.0
+B(FIN, FINX - 0.25, FINX + 0.25, FG, FG + 6)
+for x, top in ((56, F1), (71.5, F1 + 6.6), (4.5, F3), (70, F3), (128, FG)): cp(x, top)
 
-# ── look: lantern night (night town backdrop), sakura + lanterns + torii ─────────────────────────────────
-zones.append(dict(theme="town", x0=-12, y0=-5, x1=107.4, y1=45))
-zones.append(dict(theme="sakura", x0=107.4, y0=-5, x1=240, y1=45))
-D('props_0', -4, F, .45, .25); D('buildings_4', 20, F, .85, .2); D('trees_0', 28, F, .8, .35); D('props_1', 33, F, .45, .25)
-D('trees_1', 54, F, .7, .35); D('props_0', 66, F, .45, .25); D('trees_2', 86, F, .75, .3); D('props_1', 97, F, .45, .25)
-D('trees_4', 112, F, .7, .3); D('props_0', 127, F, .45, .25); D('trees_3', 142, F, .75, .35)
-D('trees_0', 200, F, .75, .35); D('buildings_4', 208.4, F, 1.0, .12); D('props_1', 216, F, .45, .25); D('trees_1', 226, F, .8, .35)
+# ── look: lantern night; town at the foot, sakura on the mountain and in the gorge ───────────────────────
+zones.append(dict(theme="town", x0=-12, y0=-5, x1=100, y1=F2 - 0.2))
+zones.append(dict(theme="sakura", x0=-12, y0=F2 - 0.2, x1=100, y1=60))
+zones.append(dict(theme="sakura", x0=100, y0=-5, x1=230, y1=60))
+# row 1 (under the ledge: low props only)
+D('props_0', -4, F1, .45, .25); D('props_1', 22, F1, .45, .25); D('props_0', 55, F1, .45, .25)
+# row 2
+D('props_1', 62, F2, .45, .25); D('props_0', 33, F2, .45, .25); D('props_1', 12, F2, .45, .25)
+# row 3 + mountain top
+D('trees_1', 8, F3, .7, .35); D('props_0', 26, F3, .45, .25); D('trees_4', 45, F3, .7, .3); D('props_1', 64, F3, .45, .25)
+D('trees_3', 80, F3, .75, .35); D('props_0', 94, F3, .45, .25)
+# gorge + finish
+D('trees_2', 112, F3 - 9.0, .7, .3); D('props_1', 131, FG, .45, .25)
+D('trees_0', 189, FG, .75, .35); D('buildings_4', FINX, FG, 1.0, .12); D('props_1', 206, FG, .45, .25); D('trees_1', 216, FG, .8, .35)
 
-L_ = dict(version=1, name="Boulder Mountain", author="Built-in", startX=32.0, startY=F + 1.0, startSpan=22.0, theme="night",
-          parSeconds=45, blocks=blocks, zones=zones, decor=decor)
+L_ = dict(version=1, name="Boulder Mountain", author="Built-in", startX=20.0, startY=F1 + 1.0, startSpan=16.0, theme="night",
+          parSeconds=60, blocks=blocks, zones=zones, decor=decor)
 json.dump(L_, open(OUT, 'w'))
-print("trial_c.json", len(blocks), "blocks; world", -10, "..", 238)
+print("trial_c.json", len(blocks), "blocks; world -10 .. 227")

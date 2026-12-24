@@ -18,7 +18,22 @@ public class RaceProgressBar : MonoBehaviour
     float _startX = float.NaN;
     Texture2D _circle;
 
-    void OnEnable() { _startX = float.NaN; }
+    void OnEnable() { _startX = float.NaN; _route.Clear(); }
+
+    // CV2 serpentine (trial C v2 goes right, back left, up and down): world X says nothing about progress there, so the bar
+    // reads the bots' route instead — "x" = -(seconds to the finish) × run speed, finish = 0. Updated only with the feet on
+    // a surface (mid-air Remaining snaps to whatever is nearest, see BoulderChase BAG2).
+    readonly Dictionary<RacePlayer, float> _route = new Dictionary<RacePlayer, float>();
+    static bool RouteMode => NavGraph.Current != null && !NavGraph.Building && CustomMapRace.Current != null && CustomMapRace.Current.name == "Boulder Mountain";
+    float X(RacePlayer p)
+    {
+        if (!RouteMode) return p.transform.position.x;
+        if (p.hasFinished) return 0f;
+        var g = NavGraph.Current; Vector2 feet = (Vector2)p.transform.position + Vector2.down * 0.5f;
+        if (g.SurfaceAt(feet) != null) { float r = g.Remaining(feet); if (r < float.MaxValue) _route[p] = -r * Mathf.Max(1f, g.runSpeed); }
+        return _route.TryGetValue(p, out var v) ? v : -9999f;
+    }
+    float FinishX => RouteMode ? 0f : _finish.position.x;
 
     RawImage Dot(float size, Color c)
     {
@@ -46,7 +61,7 @@ public class RaceProgressBar : MonoBehaviour
         if (ps == null || ps.Count == 0) return;
 
         if (float.IsNaN(_startX) || !rm.IsRacing && _startX > MinX(ps)) _startX = MinX(ps);
-        float span = Mathf.Max(1f, _finish.position.x - _startX);
+        float span = Mathf.Max(1f, FinishX - _startX);
         float w = track.rect.width;
 
         int bi = 0;
@@ -57,14 +72,14 @@ public class RaceProgressBar : MonoBehaviour
             if (p.isHuman) { human = p; continue; }
             while (_dots.Count <= bi) _dots.Add(Dot(16f, botColor));
             var d = _dots[bi++]; d.gameObject.SetActive(true);
-            d.rectTransform.anchoredPosition = new Vector2(w * Mathf.Clamp01((p.transform.position.x - _startX) / span), 0f);
+            d.rectTransform.anchoredPosition = new Vector2(w * Mathf.Clamp01((X(p) - _startX) / span), 0f);
         }
         for (int i = bi; i < _dots.Count; i++) _dots[i].gameObject.SetActive(false);
 
         // U25 cut line: midway between the last qualifying racer and the first one out
         int keep = rm.KeepNow;
         _xs.Clear();
-        foreach (var p in ps) if (p != null && p.gameObject.activeInHierarchy) _xs.Add(p.hasFinished ? _finish.position.x : p.transform.position.x);
+        foreach (var p in ps) if (p != null && p.gameObject.activeInHierarchy) _xs.Add(p.hasFinished ? FinishX : X(p));
         _xs.Sort();                        // U75: default comparer, ascending (a Comparison lambda allocated a comparer every frame)
         int nx = _xs.Count;                // leader = _xs[nx - 1]
         bool showCut = keep > 0 && keep < nx;
@@ -93,15 +108,16 @@ public class RaceProgressBar : MonoBehaviour
         _you.gameObject.SetActive(human != null);
         if (human != null)
         {
-            _you.rectTransform.anchoredPosition = new Vector2(w * Mathf.Clamp01((human.transform.position.x - _startX) / span), 0f);
+            _you.rectTransform.anchoredPosition = new Vector2(w * Mathf.Clamp01((X(human) - _startX) / span), 0f);
             _you.transform.SetAsLastSibling();
         }
     }
 
-    static float MinX(IReadOnlyList<RacePlayer> ps)
+    float MinX(IReadOnlyList<RacePlayer> ps)
     {
         float m = float.MaxValue;
-        foreach (var p in ps) if (p != null) m = Mathf.Min(m, p.transform.position.x);
+        foreach (var p in ps) if (p != null) { float x = X(p); if (x > -9000f) m = Mathf.Min(m, x); }
+        if (m == float.MaxValue) m = RouteMode ? -100f : 0f;
         return m;
     }
 }
