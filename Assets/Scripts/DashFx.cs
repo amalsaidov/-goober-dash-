@@ -47,6 +47,21 @@ public class DashFx : MonoBehaviour
             }
     }
 
+    /// DJ0: double jump = a small smoke cloud kicked off under the feet (puffs spread sideways and sink, grey-white)
+    public static void DjPuff(Vector2 feet, int sortOrder)
+    {
+        if (Opts.ReduceMotion || !OnScreen(feet)) return;
+        var fx = Inst;
+        for (int i = 0; i < 7; i++)
+        {
+            float k = (i + Random.Range(0.1f, 0.9f)) / 7f;                // -1..1 across the cloud
+            float sx = Mathf.Lerp(-1f, 1f, k);
+            fx.Spawn(feet + new Vector2(sx * 0.28f, Random.Range(-0.08f, 0.08f)),
+                     new Vector2(sx * Random.Range(2.2f, 3.4f), Random.Range(-1.6f, -0.5f)),
+                     new Color(0.95f, 0.95f, 0.97f, 0.8f), Random.Range(0.3f, 0.42f), Random.Range(0.85f, 1.15f), 0.42f, sortOrder - 1);
+        }
+    }
+
     /// thin streaks left behind the body while the dash is fast
     public static void Streak(Vector2 center, int dir, int sortOrder)
     {

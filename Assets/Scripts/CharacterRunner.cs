@@ -80,7 +80,9 @@ public class CharacterRunner : MonoBehaviour
     // all at run-frame density (220 px = worldHeight), point art except the painted Ren/Hana sets.
     // Double jump: Kris's pick. 1 = Flip, 2 = Tuck pop, 3 = Spin. SIZE1: only v1 ships (<set>_double_jump_v1_NN); v2/v3 frames are in
     // ~/goober-diag/size1_backup/Characters — copy them back before switching DJ_VARIANT.
-    const int DJ_VARIANT = 1;
+    // DJ0 (Kris 24.12 17:10 «двойной прыжок как в самом начале, где дымок»): 0 = the original single double_jump pose for 0.35 s
+    // (+ yellow flash in PlayerController) with a smoke puff under the feet; the v1 Flip frames stay on disk, not loaded.
+    const int DJ_VARIANT = 0;
     static readonly float[][] DJ_MS = { null, new float[] { 50, 50, 50, 50, 50, 50, 50, 60 },
                                         new float[] { 50, 50, 70, 70, 60, 60 }, new float[] { 45, 45, 45, 45, 45, 45, 45, 45 } };
     static readonly float[] IDLE_MS = { 420, 160, 520, 160, 420, 160, 520, 160 };
@@ -203,7 +205,7 @@ public class CharacterRunner : MonoBehaviour
         _victSeq = LoadSeq(set + "_victory_", ppu, filt, VICT_MS.Length);
         _pushSeq = LoadSeq(set + "_push_", ppu, filt, PUSH_MS.Length);
         // double-jump frames leave 30 px under the feet for the air puff -> pivot (0.5, 0.1)
-        _djSeq = LoadSeq(set + "_double_jump_v" + DJ_VARIANT + "_", ppu, filt, DJ_MS[DJ_VARIANT].Length, 0.1f);
+        _djSeq = DJ_VARIANT > 0 ? LoadSeq(set + "_double_jump_v" + DJ_VARIANT + "_", ppu, filt, DJ_MS[DJ_VARIANT].Length, 0.1f) : new Sprite[0];
         // dash flutter frames are baked with a 4 px pad round the pose -> keep the feet where the plain pose had them
         var ds = new List<Sprite>();
         _dashBaked = false;
@@ -342,7 +344,11 @@ public class CharacterRunner : MonoBehaviour
         if (!grounded && v.y > _vy0) _vy0 = v.y;                                                    // wall / pad boost
         if (!grounded && !wall && v.y - _prevVy > 5f) { _vy0 = Mathf.Max(v.y, 6f); _jumpIdx = 0; } // any new impulse restarts the rise
         if (grounded) _minAirVy = 0f;
-        if (!grounded && !wall && v.y - _prevVy > 5f && _prevVy < 6f) { _airJumpT = now + 0.35f; _airJumpT0 = now; } // mid-air jump
+        if (!grounded && !wall && v.y - _prevVy > 5f && _prevVy < 6f)                                 // mid-air jump
+        {
+            _airJumpT = now + 0.35f; _airJumpT0 = now;
+            DashFx.DjPuff((Vector2)transform.position + Vector2.down * 0.5f, _sr.sortingOrder);
+        }
         bool djSeq = _djSeq.Length > 0 && !grounded && now - _airJumpT0 < MsTotal(DJ_MS[DJ_VARIANT]);
         _wasGrounded = grounded; _prevVy = v.y;
 
