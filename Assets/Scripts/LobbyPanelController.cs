@@ -67,7 +67,7 @@ public class LobbyPanelController : MonoBehaviour
     {
         string nick = PlayerPrefs.GetString("PlayerNickname", "");
         if (string.IsNullOrWhiteSpace(nick))
-            nick = "Player" + Random.Range(100, 999);
+            nick = ProfilePanel.AutoNick;   // task 45: same random name as the lobby pill
         return nick;
     }
 

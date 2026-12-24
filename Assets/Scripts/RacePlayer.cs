@@ -137,12 +137,16 @@ public class RacePlayer : MonoBehaviour
         if (isHuman && _deathLog) UIManager.Instance?.ShowMessage("DEATH: " + why, new Color(1f, 0.5f, 0.4f), true);
         // E3 survival final: any death (lava, saw, spikes, falling out) knocks you out instead of respawning
         if (RaceManager.Instance != null && RaceManager.Instance.SurvivalKill(this)) return;
+        // task 49 (G9): brief grace for the human — a second hazard kill right at the checkpoint within the beat + 0.6 s is
+        // ignored (falling out of the world still respawns)
+        if (isHuman && InGrace && !why.Contains("y-12") && (transform.position - (_hasCheckpoint ? _checkpoint : spawnPoint)).sqrMagnitude < 9f)
+        { Debug.Log($"[Death] grace: ignored {why}"); return; }
         if (isHuman) MatchLog.Fall();
         GravFlip.Clear(GetComponent<Rigidbody2D>());   // CV2 trial E: a fall ends the gravity flip
         if (isHuman) Debug.Log($"[Respawn] human died at ({transform.position.x:F1},{transform.position.y:F1})");
         if (BotSim.Active) Debug.Log($"[Fall] {name} died at ({transform.position.x:F1},{transform.position.y:F1}) t={Time.time:F1} -> {(_hasCheckpoint ? _checkpoint : spawnPoint)}");
         lastRespawnTime = Time.time;
-        if (isHuman) { Sfx.Play("death"); Haptics.Buzz(2); }
+        if (isHuman) { Sfx.Play("death"); Haptics.Buzz(2); DeathBeat(_hasCheckpoint ? _checkpoint : spawnPoint); }
         Teleport(_hasCheckpoint ? _checkpoint : spawnPoint);
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
@@ -152,9 +156,33 @@ public class RacePlayer : MonoBehaviour
     /// CV2 trial E: the crown drops when its holder falls
     public static event System.Action<RacePlayer> Respawned;
 
+    // ── task 49 (G9): death beat for the human only (bots keep the instant respawn) ──────────────────────────
+    public const float BEAT_HOLD = 0.22f, BEAT_POP = 0.2f, BEAT_GRACE = 0.6f;
+    /// time of the human's last death beat (CharacterRunner: hidden → pop → blink)
+    [System.NonSerialized] public float beatT = -99f;
+    public bool InGrace => Time.time - beatT < BEAT_HOLD + BEAT_POP + BEAT_GRACE;
+    void DeathBeat(Vector3 to)
+    {
+        beatT = Time.time;
+        Vector2 at = transform.position;
+        var cr = GetComponent<CharacterRunner>();
+        int order = cr != null && cr.BodyRenderer != null ? cr.BodyRenderer.sortingOrder : 5;
+        DashFx.DeathPoof(at, order);
+        if (TryGetComponent<PlayerController>(out var pc)) pc.freezeUntil = Time.time + BEAT_HOLD;
+        // far respawn → the view lingers on the poof, then cuts; a near one just eases over (no cut jolt)
+        var cam = Camera.main; var cf = cam != null ? cam.GetComponent<CameraFollow>() : null;
+        if (cf != null && cf.target == transform)
+        {
+            float halfW = cam.orthographicSize * cam.aspect;
+            Vector2 d = (Vector2)to - at;
+            if (Mathf.Abs(d.x) > halfW * 0.6f || Mathf.Abs(d.y) > cam.orthographicSize * 0.6f) cf.HoldThenSnap(BEAT_HOLD);
+        }
+    }
+
     /// FIX1: boulder hit = back to the last checkpoint (like a fall) + a little upward shove; bots re-plan their route.
     public void KnockToCheckpoint()
     {
+        if (isHuman && InGrace) return;   // task 49: no second knock during the respawn beat
         Why = "boulder";
         Respawn();
         if (!isActiveAndEnabled) return;

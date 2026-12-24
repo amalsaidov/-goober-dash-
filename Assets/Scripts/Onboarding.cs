@@ -28,7 +28,7 @@ public class Onboarding : MonoBehaviour
 
     static readonly string[] A = { "Swift", "Lucky", "Neon", "Tiny", "Brave", "Sleepy", "Wild", "Paper", "Mighty", "Silent", "Happy", "Turbo" };
     static readonly string[] B = { "Fox", "Koi", "Tanuki", "Petal", "Lantern", "Comet", "Mochi", "Crane", "Ember", "Ronin", "Bun", "Kite" };
-    static string RandomNick() => A[Random.Range(0, A.Length)] + B[Random.Range(0, B.Length)] + Random.Range(1, 100);
+    public static string RandomNick() => A[Random.Range(0, A.Length)] + B[Random.Range(0, B.Length)] + Random.Range(1, 100);
 
     bool _ru;
     CanvasGroup _cg;
@@ -80,7 +80,7 @@ public class Onboarding : MonoBehaviour
         var ph = Lbl(box, _ru ? "Ник" : "Nickname", Vector2.zero, new Vector2(680, 100), 56, new Color(1, 1, 1, 0.3f)); Fill(ph.rectTransform, 28);
         ph.alignment = TextAnchor.MiddleLeft;
         _in = box.gameObject.AddComponent<InputField>(); _in.textComponent = txt; _in.placeholder = ph; _in.characterLimit = 14;
-        _in.text = RandomNick();
+        _in.text = ProfilePanel.Nick;   // task 45: the same random name the lobby already shows
 
         // dice = random suggestion (drawn pips, RussoOne has no dice glyph)
         var dice = Btn(t, "Dice", "", new Vector2(390, 40), new Vector2(110, 110), false, () => _in.text = RandomNick());

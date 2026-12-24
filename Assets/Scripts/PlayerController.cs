@@ -101,10 +101,14 @@ public class PlayerController : MonoBehaviour
         return _assignedColor;
     }
 
+    /// task 49: the human holds still (hidden, under the death poof) for a beat after a respawn
+    [System.NonSerialized] public float freezeUntil;
+
     void Update()
     {
         if (!canControl) return;
         if (PauseManager.Instance != null && PauseManager.Instance.IsPaused) return;   // no input while paused
+        if (Time.time < freezeUntil) { moveInput = 0f; jumpBufferTimer = 0f; if (rb != null) rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y)); return; }
 
         // M22 (Kris 13:26): on the start pod during 3-2-1 the feet are fixed — left / right only turns, no walk / jump / dash
         if (RaceManager.FeetLocked)
@@ -150,7 +154,7 @@ public class PlayerController : MonoBehaviour
         if (wasGrounded && !isGrounded && rb.linearVelocity.y <= 0.5f) _walkedOff = true;
         if (_walkedOff && !isGrounded && coyoteTimer <= 0f) { if (jumpsRemaining > 1) jumpsRemaining = 1; _walkedOff = false; }
         if (!wasGrounded && isGrounded)
-        { jumpsRemaining = 2; _superAir = false; _hangT = 0f; _walkedOff = false; if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
+        { jumpsRemaining = 2; _superAir = false; _hangT = 0f; _walkedOff = false; if (_dashLog && _djPending) Debug.Log("[DashLog] buffered press → ground jump"); if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
         if (!isGrounded) _lastAirVy = rb.linearVelocity.y;
 
         _dashEndTimer -= Time.deltaTime;
@@ -212,9 +216,9 @@ public class PlayerController : MonoBehaviour
         bool jumpPressed  = (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) || TouchInput.jumpDown;
         bool jumpReleased = (keyboard != null && keyboard.spaceKey.wasReleasedThisFrame) || TouchInput.jumpUp;
         // CV2 wing gate: in flight every jump press is a flap (no jump count, no wall kicks)
-        if (WingGate.IsFlying(rb)) { if (jumpPressed) WingGate.Flap(rb); jumpBufferTimer = 0f; UpdateVisuals(); return; }
+        if (WingGate.IsFlying(rb)) { if (jumpPressed) WingGate.Flap(rb); jumpBufferTimer = 0f; _djPending = false; UpdateVisuals(); return; }
         // CV2 gravity flip: on the ceiling a jump pushes «down», away from it (GravFlip counts the jumps)
-        if (GravFlip.IsFlipped(rb)) { if (jumpPressed) GravFlip.Jump(rb); jumpBufferTimer = 0f; UpdateVisuals(); return; }
+        if (GravFlip.IsFlipped(rb)) { if (jumpPressed) GravFlip.Jump(rb); jumpBufferTimer = 0f; _djPending = false; UpdateVisuals(); return; }
 
         // ── Jump buffer ──────────────────────────────────────────────────────
         if (jumpPressed) jumpBufferTimer = jumpBufferTime * Opts.JumpBufMul;
@@ -225,7 +229,12 @@ public class PlayerController : MonoBehaviour
         // OPPOSITE side and up — so wells/chimneys are climbed by tapping jump wall to wall.
         if (isWallRight || isWallLeft) { _wallTouchT = 0.12f; _touchDir = isWallRight ? 1 : -1; }
         else _wallTouchT -= Time.deltaTime;
-        bool wallKick = jumpPressed && !isGrounded && (isWallSliding || _wallTouchT > 0f);
+        // task 44 (G4b): a press up to the buffer time BEFORE touching the wall also kicks — only in a climb (right after
+        // a kick) or when falling while holding into the wall, so a double jump meant to clear a ledge is never turned around
+        bool kickCtx = Time.time - _lastKickT < 0.8f || (rb.linearVelocity.y < 0f && ((isWallRight && moveInput > 0f) || (isWallLeft && moveInput < 0f)));
+        bool climbCtx = Time.time - _lastKickT < 0.8f || (rb.linearVelocity.y < 0f && moveInput * rb.linearVelocity.x > 0f);
+        bool wallKick = !isGrounded && (isWallSliding || _wallTouchT > 0f)
+                     && (jumpPressed || (jumpBufferTimer > 0f && (isWallRight || isWallLeft) && kickCtx));
         if (wallKick)
         {
             int wd = isWallSliding ? wallDir : _touchDir;
@@ -236,7 +245,7 @@ public class PlayerController : MonoBehaviour
             _wallTouchT        = 0f;
             jumpsRemaining     = 2;       // restore double jump after wall jump
             _walkedOff = false; _jumpT = Time.time; _cutPending = false;
-            jumpBufferTimer    = 0f;
+            jumpBufferTimer    = 0f; _djPending = false; _lastKickT = Time.time;
             isWallSliding      = false;
             StartCoroutine(WallJumpFlash()); Sfx.Play("jump", 0.45f); MatchLog.Jump(); Achievements.Bump("jump"); Achievements.Bump("wall");
             if (_dashLog) Debug.Log($"[DashLog] WALLKICK at x={rb.position.x:F2} vx={_kickVx:F1} wall={(wd > 0 ? "right" : "left")}");
@@ -251,18 +260,29 @@ public class PlayerController : MonoBehaviour
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
             jumpBufferTimer   = 0;
-            coyoteTimer       = 0;
+            coyoteTimer       = 0; _djPending = false;
             jumpsRemaining--; Sfx.Play("jump", 0.45f); MatchLog.Jump(); Achievements.Bump("jump");
             _walkedOff = false; _jumpT = Time.time; _cutPending = false;
         }
         // ── Double jump (in air) ─────────────────────────────────────────────
-        else if (jumpPressed && jumpsRemaining > 0 && !isGrounded && !isWallSliding)
+        // task 44 (G4a): a press just before landing (or just before a wall in a climb) is held as a buffered ground
+        // jump / wall kick instead of being spent as a low double jump; if that contact never comes, the double jump
+        // still fires when the buffer runs out (≤ 0.12 s late)
+        else if ((jumpPressed && (LandingSoon() || KickSoon(climbCtx))) || (_djPending && jumpBufferTimer > 0f && !isGrounded))
         {
+            _djPending = true;
+        }
+        else if ((jumpPressed || _djPending) && jumpsRemaining > 0 && !isGrounded && !isWallSliding)
+        {
+            if (_dashLog && _djPending) Debug.Log("[DashLog] late djump (held press, no contact came)");
+            _djPending = false; jumpBufferTimer = 0f;
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.9f);
             jumpsRemaining--;
             StartCoroutine(DoubleJumpFlash()); Sfx.Play("djump", 0.5f); MatchLog.Jump(); Achievements.Bump("jump"); Achievements.Bump("djump");
             _jumpT = Time.time; _cutPending = false; _superAir = false;
         }
+
+        if (_djPending && jumpBufferTimer <= 0f) _djPending = false;   // a held press never outlives its buffer
 
         // Short hop on release (not right after a wall kick — the kick is a full jump)
         // Review: a phone tap is ~0.05 s → the old instant ×0.5 cut gave 57% of the jump. Now a release only
@@ -289,6 +309,26 @@ public class PlayerController : MonoBehaviour
         if (transform.position.y < -12f) { if (TryGetComponent<RacePlayer>(out var why)) why.Why = "fell below y-12"; Respawn(); }
     }
     float _peakY, _takeoffY; bool _lastWasSuper;
+
+    // task 44: held-press state + contact prediction for the jump buffer
+    bool _djPending; float _lastKickT = -9f;
+    float BufWindow => jumpBufferTime * Opts.JumpBufMul;
+    bool LandingSoon()
+    {
+        float vy = rb.linearVelocity.y;
+        if (vy >= 0f || groundCheck == null || jumpsRemaining <= 0) return false;
+        float dist = -vy * BufWindow;
+        return Physics2D.BoxCast(groundCheck.position, new Vector2(_footW, groundCheckRadius * 1.2f), 0f, Vector2.down, dist, groundLayer).collider != null;
+    }
+    bool KickSoon(bool ctx)
+    {
+        float vx = rb.linearVelocity.x;
+        if (!ctx || Mathf.Abs(vx) < 0.5f || isWallRight || isWallLeft) return false;
+        const float hw = 0.42f; float dir = Mathf.Sign(vx), dist = 0.18f + Mathf.Abs(vx) * BufWindow;
+        Vector2 o = (Vector2)transform.position + Vector2.right * dir * hw;
+        return Physics2D.Raycast(o + Vector2.up * 0.25f, Vector2.right * dir, dist, groundLayer)
+            || Physics2D.Raycast(o - Vector2.up * 0.25f, Vector2.right * dir, dist, groundLayer);
+    }
 
     float _lastAirVy;
     float _slideVx; bool _onIce, _iceAir; float _iceT;
@@ -472,7 +512,7 @@ public class PlayerController : MonoBehaviour
     RacePlayer _rp;
     void StartDash()
     {
-        bool chain = isDashing;
+        bool chain = isDashing; _djPending = false;
         float dir = DashDirNow();
         // ramp from the speed we already have in the dash direction (a chained second dash keeps the slide going)
         _dashV0 = Mathf.Max(0f, rb.linearVelocity.x * dir);
@@ -561,7 +601,7 @@ public class PlayerController : MonoBehaviour
     /// Everything that must not survive a respawn: ice slide, pending jump-cut, pad/orb boosts.
     public void ResetMotion()
     {
-        rb.linearVelocity = Vector2.zero; _slideVx = 0f; _iceAir = false; _cutPending = false;
+        rb.linearVelocity = Vector2.zero; _slideVx = 0f; _iceAir = false; _cutPending = false; _djPending = false; jumpBufferTimer = 0f;
         isDashing = false; _bigDash = false; _superT = 0f; _superAir = false; _dashEndTimer = 0f; _hangT = 0f; _charges = DASH_CHARGES;
         padBonus = 0f; orbBonus = 0f; isBoosted = false;
         _facing = 1f; _dashDir = 1f; _superVx = 0f; moveInput = 0f; if (sr != null) sr.flipX = false;   // P7: spawn faces the course
