@@ -29,7 +29,7 @@ public class Sfx : MonoBehaviour
     public static void Countdown(string name)
     {
         if (!Opts.On("s_count")) return;
-        if (_i == null) return;
+        if (_i == null || !_i._gestured) return;
         var c = _i.Clip(name); if (c == null) return;
         _i._ui.PlayOneShot(c, 0.8f * Opts.Pct("s_voice"));
     }
@@ -89,7 +89,7 @@ public class Sfx : MonoBehaviour
     {
         if (_music == null || _music.clip == null) return;
         _music.volume = MusicVol;
-        if (MusicOn && !_music.isPlaying) _music.Play();
+        if (MusicOn && !_music.isPlaying && _gestured) _music.Play();   // B11: never before the first gesture (browser refuses → console spam)
         if (!MusicOn && _music.isPlaying) _music.Stop();
     }
 
@@ -108,6 +108,7 @@ public class Sfx : MonoBehaviour
     {
         if (_i == null) return;
         Captions.Sound(name);   // S1 sound captions (also when muted)
+        if (!_i._gestured) return;   // B11: the AudioContext is locked until the first tap/key — playing only spams warnings
         float g = GainFor(name); if (g <= 0f) return;
         float now = Time.unscaledTime;
         if (name == "click") minGap = Mathf.Max(minGap, 0.35f);   // U63: the press tick (ButtonFeel) covers the onClick click
@@ -122,7 +123,7 @@ public class Sfx : MonoBehaviour
     /// Hold a looping ambience (wind, zipline) while `on` is true this frame; fades out by itself.
     public static void Hold(string name, float vol = 0.5f)
     {
-        if (_i == null || Opts.Get("s_sfx") == 0) return;
+        if (_i == null || Opts.Get("s_sfx") == 0 || !_i._gestured) return;
         var c = _i.Clip(name); if (c == null) return;
         if (_i._loop.clip != c) { _i._loop.clip = c; _i._loop.Play(); }
         if (!_i._loop.isPlaying) _i._loop.Play();
@@ -130,6 +131,11 @@ public class Sfx : MonoBehaviour
     }
     float _holdVol, _holdT;
     bool _unlocked;
+#if UNITY_WEBGL && !UNITY_EDITOR
+    bool _gestured;   // B11: first user gesture ever seen (browsers unlock audio only then)
+#else
+    bool _gestured = true;
+#endif
     void Update()
     {
         // browsers keep audio locked until the first tap/click/key: restart the music on that gesture
@@ -138,7 +144,7 @@ public class Sfx : MonoBehaviour
             bool g = (UnityEngine.InputSystem.Pointer.current != null && UnityEngine.InputSystem.Pointer.current.press.wasPressedThisFrame)
                   || (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.anyKey.wasPressedThisFrame)
                   || (UnityEngine.InputSystem.Touchscreen.current != null && UnityEngine.InputSystem.Touchscreen.current.primaryTouch.press.wasPressedThisFrame);
-            if (g) { _unlocked = true; if (MusicOn && _music != null && _music.clip != null) { _music.Stop(); _music.Play(); } }
+            if (g) { _unlocked = true; _gestured = true; if (MusicOn && _music != null && _music.clip != null) { _music.Stop(); _music.Play(); } }
         }
         _holdT -= Time.unscaledDeltaTime;
         float target = _holdT > 0 ? _holdVol : 0f;

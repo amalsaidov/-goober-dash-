@@ -48,7 +48,7 @@ public class HudLayout : MonoBehaviour
             _scan = 0.25f;
             if (_qual == null) { _qual = _hud.Find("Qual_HBg") as RectTransform; if (_qual != null) PlaceQual(); }
             if (_cut == null) { _cut = _hud.Find("ToCut") as RectTransform; if (_cut != null) PlaceCut(ui); }
-            if (_coin == null) { var c = GameObject.Find("CoinHud"); if (c != null) { _coin = c.transform.Find("chip") as RectTransform; if (_coin != null) PlaceCoin(); } }
+            if (_coin == null && (++_coinScan & 3) == 0) { var c = GameObject.Find("CoinHud"); if (c != null) { _coin = c.transform.Find("chip") as RectTransform; if (_coin != null) PlaceCoin(); } }   // OPT24: scene-wide Find once a second
         }
         // the players chip only while there is no qualified chip (hub lobby / pre-race)
         if (ui.playerCountText != null)
@@ -59,6 +59,7 @@ public class HudLayout : MonoBehaviour
         }
     }
 
+    int _coinScan;
     static void Fit(RectTransform rt, Rect sa, Vector2Int scr)
     {
         if (rt == null || scr.x <= 0 || scr.y <= 0) return;

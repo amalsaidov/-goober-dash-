@@ -819,6 +819,7 @@ public class RisingHazard : MonoBehaviour
     }
 
     float _survT;
+    readonly List<(RacePlayer r, float y)> _survHit = new List<(RacePlayer r, float y)>();
     void Update()
     {
         // E3 survival final: the lava rises for EVERYONE from GO (+3 s grace), speeding up, and knocks out whoever it touches
@@ -832,7 +833,7 @@ public class RisingHazard : MonoBehaviour
                 if (_survT > 6f) _level = Mathf.Min(Mathf.Min(area.yMax, SurvivalCap), _level + speed * (1f + (_survT - 6f) / 45f) * Time.deltaTime);   // P1: 6 s grace, gentler ramp
                 SurvivalLevel = _level;
                 var alive = srm.GetActivePlayers();
-                var hit = new List<(RacePlayer r, float y)>();
+                var hit = _survHit; hit.Clear();   // OPT24: reused, no per-frame list
                 int n = 0;
                 for (int i = 0; i < alive.Count; i++)
                 {

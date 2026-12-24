@@ -44,7 +44,9 @@ public class LobbyVideo : MonoBehaviour
         var arf = fit.GetComponent<AspectRatioFitter>(); arf.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; arf.aspectRatio = 16f / 9f;
         _still = Img("still", fit.transform); _still.color = new Color(1, 1, 1, 0);
         _vid = Img("video", fit.transform); _vid.enabled = false;
-        { var acc = UnityEngine.InputSystem.Accelerometer.current; if (acc != null && !acc.enabled) UnityEngine.InputSystem.InputSystem.EnableDevice(acc); }   // U18 tilt parallax on phones
+        // U18 tilt parallax on phones. B12: only on touch devices — desktops have no sensor ("NotReadableError" in the console)
+        if (UnityEngine.InputSystem.Touchscreen.current != null || Application.isMobilePlatform)
+        { var acc = UnityEngine.InputSystem.Accelerometer.current; if (acc != null && !acc.enabled) UnityEngine.InputSystem.InputSystem.EnableDevice(acc); }
         StartCoroutine(LoadStill());
         if (!Opts.ReduceMotion) StartVideo();
     }
@@ -122,7 +124,34 @@ public class LobbyVideo : MonoBehaviour
         if (on && _vp != null && _prepared && !_failed && !_vp.isPlaying) _vp.Play();
     }
 
-    float _retry;
+    float _retry, _coverT;
+    bool _covered, _wasCovered;
+    static readonly Vector3[] _cs = new Vector3[4];
+    /// A sibling drawn above the video whose own (or direct child's) opaque Image covers the whole canvas.
+    bool Covered()
+    {
+        var parent = transform.parent; if (parent == null) return false;
+        var canvasRt = parent as RectTransform; if (canvasRt == null) return false;
+        canvasRt.GetWorldCorners(_cs); Vector2 cmin = _cs[0], cmax = _cs[2];
+        for (int i = transform.GetSiblingIndex() + 1; i < parent.childCount; i++)
+        {
+            var c = parent.GetChild(i); if (!c.gameObject.activeInHierarchy) continue;
+            var cg = c.GetComponent<CanvasGroup>(); if (cg != null && cg.alpha < 0.99f) continue;
+            if (Opaque(c, cmin, cmax)) return true;
+            for (int k = 0; k < c.childCount; k++) if (Opaque(c.GetChild(k), cmin, cmax)) return true;
+        }
+        return false;
+    }
+    static bool Opaque(Transform t, Vector2 cmin, Vector2 cmax)
+    {
+        if (!t.gameObject.activeInHierarchy) return false;
+        var g = t.GetComponent<Graphic>(); if (g == null || !g.enabled || g.color.a < 0.98f) return false;
+        if (g is Image im && im.sprite != null && im.type != Image.Type.Simple && im.type != Image.Type.Sliced) return false;
+        var rt = t as RectTransform; if (rt == null) return false;
+        rt.GetWorldCorners(_cs);
+        float tol = (cmax.x - cmin.x) * 0.01f;
+        return _cs[0].x <= cmin.x + tol && _cs[0].y <= cmin.y + tol && _cs[2].x >= cmax.x - tol && _cs[2].y >= cmax.y - tol;
+    }
     /// U18: current background parallax offset (canvas units, ≤ 8) — the lobby's foreground petals move against it.
     public static Vector2 Parallax;
     Vector2 _par;
@@ -131,6 +160,10 @@ public class LobbyVideo : MonoBehaviour
         Ambient();
         if (_vp == null || _failed) return;
         if (Opts.ReduceMotion) { if (_vp.isPlaying) _vp.Pause(); _vid.enabled = false; return; }
+        // OPT11: a full-screen opaque panel (Settings, Shop, Heroes…) hides the video → stop decoding it; resume on close
+        if ((_coverT -= Time.unscaledDeltaTime) <= 0f) { _coverT = 0.25f; _covered = Covered(); }
+        if (_covered) { _wasCovered = true; if (_vp.isPlaying) { _vp.Pause(); Debug.Log("[LobbyVideo] paused (covered)"); } return; }
+        if (_wasCovered) { _wasCovered = false; if (_prepared && _shown && !_vp.isPlaying) { _vp.Play(); Debug.Log("[LobbyVideo] resumed"); } }
         bool live = _vp.isPlaying && _vp.frame > 0;
         if (live && !_vid.enabled) { _vid.enabled = true; Debug.Log("[LobbyVideo] playing"); }
         // autoplay refused (some mobile browsers until the first gesture): retry on a tap

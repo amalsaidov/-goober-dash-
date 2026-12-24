@@ -32,7 +32,7 @@ public class BeatClock : MonoBehaviour
     void Update()
     {
         var src = Sfx.Music;
-        bool playing = src != null && src.clip != null && src.isPlaying;
+        bool playing = src != null && src.clip != null && src.isPlaying && src.clip.loadState == AudioDataLoadState.Loaded;   // OPT19: no length query before the data is in
         float head = playing ? src.time : -1f;
         if (playing && Mathf.Approximately(head, _lastHead)) _headStill += Time.unscaledDeltaTime; else _headStill = 0f;
         _lastHead = head;

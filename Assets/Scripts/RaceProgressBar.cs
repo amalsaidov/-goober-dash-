@@ -32,11 +32,15 @@ public class RaceProgressBar : MonoBehaviour
         return r;
     }
 
+    float _findT;
     void Update()
     {
         var rm = RaceManager.Instance;
         if (rm == null || track == null) return;
-        if (_finish == null) { var f = FindAnyObjectByType<FinishLine>(); if (f != null) _finish = f.transform; }
+        if (_finish == null && (_findT -= Time.unscaledDeltaTime) <= 0f)
+        {   // OPT24: hub/arenas have no finish line — search once a second, not every frame
+            _findT = 1f; var f = FindAnyObjectByType<FinishLine>(); if (f != null) _finish = f.transform;
+        }
         if (_finish == null) return;
         var ps = rm.GetActivePlayers();
         if (ps == null || ps.Count == 0) return;
