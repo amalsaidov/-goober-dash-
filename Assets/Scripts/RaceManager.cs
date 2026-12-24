@@ -42,7 +42,7 @@ public class RaceManager : MonoBehaviour
 
     void Awake()
     {
-        Gathering = false; PreStart = false; SurvivalOn = false; ClimbFinal = false;
+        Gathering = false; PreStart = false; SurvivalOn = false; ClimbFinal = false; SetFinal = null;
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
     }
@@ -692,6 +692,17 @@ public class RaceManager : MonoBehaviour
             }
         }
         // E3: the final of 4 is a survival match in the hand-made crater arena (Resources/Levels/final_arena.json)
+        if (IsFinal && !_arenaOn && !ClimbFinal && !BotSim.Active && DefaultLevels.SetShow && DefaultLevels.SetTrial(4) != null)
+        {
+            UIManager.Instance?.ShowLoading();
+            yield return null;
+            SetFinal = DefaultLevels.SetTrial(4);
+            ClimbFinal = true;
+            EnterRoundMap(SetFinal);
+            Debug.Log($"[SetShow] final in: trial {DefaultLevels.SetId(4)} {SetFinal.name}, {players.Count} racers");
+            yield return new WaitForSecondsRealtime(0.6f);
+            UIManager.Instance?.HideLoading();
+        }
         if (IsFinal && !_arenaOn && !ClimbFinal && !BotSim.Active)
         {
             int mode = PickFinalMode();
@@ -708,6 +719,7 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.SetRaceChips(true);
         bool ruR = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         UIManager.Instance?.ShowRoundText(SurvivalOn ? (SawFinal ? (ruR ? "Финал · пилорама" : "Final · saw dodge") : (ruR ? "Финал · выживание" : "Final · survival"))
+            : SetFinal != null ? (ruR ? $"Финал · {RoundPath.MapTitle(SetFinal.name)}" : $"Final · {SetFinal.name}")
             : ClimbFinal ? (ruR ? "Финал · кто первый наверх" : "Final · first to the top")
             : round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
             : Training ? (ruR ? "Тренировка" : "Training") : OneRound ? (ruR ? "Быстрый забег" : "Quick race")
@@ -886,6 +898,8 @@ public class RaceManager : MonoBehaviour
         if (ClimbFinal)
         {
             bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+            if (SetFinal != null) UIManager.Instance?.ShowMessage(ru ? "ФИНАЛ!\nПЕРВЫЙ НА ФИНИШЕ ПОБЕЖДАЕТ" : "FINAL!\nFIRST TO THE FINISH WINS", new Color(1f, 0.78f, 0.35f), true);
+            else
             UIManager.Instance?.ShowMessage(ru ? "ВВЕРХ!\nПЕРВЫЙ НА ВЕРШИНЕ ПОБЕЖДАЕТ" : "CLIMB!\nFIRST TO THE TOP WINS", new Color(1f, 0.78f, 0.35f), true);
             Debug.Log($"[Climb] start, {players.Count} racers");
             if ((Application.absoluteURL ?? "").Contains("finishtest=1")) StartCoroutine(FinishTest());
@@ -1228,7 +1242,7 @@ public class RaceManager : MonoBehaviour
         }
         if (first && !BotSim.Active)   // U3 match history
             MatchLog.End(playerWon, place, round, SurvivalOn || ClimbFinal || IsFinal,
-                SurvivalOn ? (SawFinal ? "Pilorama" : "Lava Crater") : ClimbFinal ? "Sakura Spire" : (CustomMapRace.Current != null ? CustomMapRace.Current.name : ""));
+                SurvivalOn ? (SawFinal ? "Pilorama" : "Lava Crater") : SetFinal != null ? SetFinal.name : ClimbFinal ? "Sakura Spire" : (CustomMapRace.Current != null ? CustomMapRace.Current.name : ""));
         col = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
     }
 
@@ -1276,6 +1290,12 @@ public class RaceManager : MonoBehaviour
     LevelData MatchMap(int r)
     {
         if (_matchMaps.TryGetValue(r, out var have)) return have;
+        if (DefaultLevels.SetShow && r >= 2 && r <= 3 && DefaultLevels.SetTrial(r) != null)
+        {
+            var st = DefaultLevels.SetTrial(r); _matchMaps[r] = st; _matchUsed.Add(st);
+            Debug.Log($"[Rotation] set show: round {r} -> trial {DefaultLevels.SetId(r)} {st.name}");
+            return st;
+        }
         if (_matchUsed.Count == 0) _matchUsed.Add(_r2On ? _r2RaceMap : CustomMapRace.Current);   // round 1 = the player's map
         var pool = RoundPool(r);
         var fresh = pool.FindAll(l => !_matchUsed.Exists(u => MapKey(u) == MapKey(l)));
@@ -1309,7 +1329,8 @@ public class RaceManager : MonoBehaviour
         CustomMapRace.Apply(lvl);
         _r2On = true;
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-        UIManager.Instance?.ShowMessage(ClimbFinal ? (ru ? "Финал · «Сакура-шпиль»" : "Final · Sakura Spire")
+        UIManager.Instance?.ShowMessage(SetFinal != null ? (ru ? $"Финал · «{RoundPath.MapTitle(lvl.name)}»" : $"Final · {lvl.name}")
+            : ClimbFinal ? (ru ? "Финал · «Сакура-шпиль»" : "Final · Sakura Spire")
             : (ru ? $"Испытание {round} · карта «{lvl.name}»" : $"Trial {round} · {lvl.name}"), new Color(1f, 0.86f, 0.45f), false);
         Debug.Log($"[Round2] map in: {lvl.name}, round {round}, {players.Count} racers, home map={(_r2RaceMap != null ? _r2RaceMap.name : "classic")}");
     }
@@ -1371,6 +1392,8 @@ public class RaceManager : MonoBehaviour
     // ── M20: «Кто первый наверх» — the final of 4 as a vertical race on Levels/final_climb («Сакура-шпиль»):
     // a normal race (NavGraph bots, checkpoints, start gates); ToKeep(4) = 1 → the first one on the summit ends it.
     public static bool ClimbFinal;
+    /// CV2 step 5: the set show's final map (trial 4) while it runs, else null
+    public static LevelData SetFinal;
     static LevelData _climbLevel;
     static LevelData ClimbLevel()
     {
@@ -1756,7 +1779,7 @@ public class RaceManager : MonoBehaviour
         if (_hubOn) LeaveHub();   // quit / restart mid-hub: race map + theme back
         if (_arenaOn) LeaveArena();   // E3: survival arena → race map back
         if (_r2On) LeaveRound2();     // F2: round-2 tower → race map back
-        ClimbFinal = false;
+        ClimbFinal = false; SetFinal = null;
         PodiumHud.Close();
         UIManager.Instance?.HideLoading();
         SpectateHud.End();

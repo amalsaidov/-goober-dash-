@@ -260,6 +260,20 @@ public static class DefaultLevels
         PlayerPrefs.SetInt("cv2_play", k + 1);
         return READY_TRIALS[((k % READY_TRIALS.Length) + READY_TRIALS.Length) % READY_TRIALS.Length];
     }
+    /// CV2 step 5: the set «Ночь фонарей» as ONE show — PLAY = trial 1 (32→16) → 2 (16→8) → 3 (8→4) → final (4→1).
+    /// Order from set_noch_fonarey: C boulder race, B oni forge, E crown brawl, final A tengu trail (first at the finish wins;
+    /// stand-in until «Вершина фестиваля» D lands). ?trial=X starts the show at X and walks the set from there.
+    public static readonly string[] SET = { "C", "B", "E", "A" };
+    public static bool SetShow;
+    static int _setStart;
+    public static void BeginSet(string first)
+    {
+        SetShow = true; _setStart = 0;
+        if (!string.IsNullOrEmpty(first)) { int i = System.Array.IndexOf(SET, first.Trim().ToUpperInvariant()); if (i >= 0) _setStart = i; }
+    }
+    /// trial id of show trial no (1..4)
+    public static string SetId(int no) => SET[(_setStart + Mathf.Clamp(no, 1, SET.Length) - 1) % SET.Length];
+    public static LevelData SetTrial(int no) => SetShow ? Trial(SetId(no)) : null;
     static readonly Dictionary<string, LevelData> _trials = new Dictionary<string, LevelData>();
     public static LevelData Trial(string id)
     {
