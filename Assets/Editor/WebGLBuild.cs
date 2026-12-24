@@ -42,6 +42,13 @@ public static class WebGLBuild
             // control flow) into a fatal "Uncaught exception from main loop → Halting" → black screen.
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
             PlayerSettings.runInBackground = true;
+            // OPT7: Log/Warning without a managed stack walk (each Debug.Log on WebGL walked the stack + crossed into JS);
+            // Error/Exception keep ScriptOnly so real problems still carry their trace.
+            PlayerSettings.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
+            PlayerSettings.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None);
+            PlayerSettings.SetStackTraceLogType(LogType.Assert, StackTraceLogType.None);
+            PlayerSettings.SetStackTraceLogType(LogType.Error, StackTraceLogType.ScriptOnly);
+            PlayerSettings.SetStackTraceLogType(LogType.Exception, StackTraceLogType.ScriptOnly);
         }
         catch (System.Exception e) { Debug.LogWarning("[WebGLBuild] settings: " + e.Message); }
 

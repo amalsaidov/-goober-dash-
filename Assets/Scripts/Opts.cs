@@ -292,13 +292,25 @@ public class OptsRunner : MonoBehaviour
 }
 
 /// "Show FPS" — a small counter in the top-right corner (own overlay canvas, updated twice a second).
+/// OPT4: it is now a perf HUD (Settings › Show FPS or ?perf=1): fps · frame ms p50/p95/max over the last 2 s ·
+/// draw calls / SetPass · GC alloc per frame (n/a where the player doesn't report it) · WASM heap · DPR · canvas ·
+/// renderScale · textures astc/dxt · preset. With ?perf=1 the line is also logged as [Perf] every 10 s (copy it from the ?debug=1 panel).
 public class FpsCounter : MonoBehaviour
 {
     static FpsCounter _i;
-    UnityEngine.UI.Text _t; float _acc; int _n;
+    UnityEngine.UI.Text _t; float _acc; int _n; float _logT;
+    const int N = 240; readonly float[] _ms = new float[N]; readonly float[] _sorted = new float[N]; int _w, _cnt;
+    Unity.Profiling.ProfilerRecorder _dc, _sp, _gc;
+    string _line = "";
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern string SD_PerfJs();
+#endif
+    static int _url = -1;
+    public static bool UrlPerf { get { if (_url < 0) _url = (Application.absoluteURL ?? "").Contains("perf=1") ? 1 : 0; return _url == 1; } }
 
     public static void Show(bool on)
     {
+        on |= UrlPerf;
         if (!on) { if (_i != null) _i.gameObject.SetActive(false); return; }
         if (_i == null)
         {
@@ -309,24 +321,62 @@ public class FpsCounter : MonoBehaviour
             cs.referenceResolution = new Vector2(1920, 1080); cs.matchWidthOrHeight = 1f;
             _i = go.AddComponent<FpsCounter>();
             var tg = new GameObject("T", typeof(RectTransform)); tg.transform.SetParent(go.transform, false);
-            var t = tg.AddComponent<UnityEngine.UI.Text>(); t.font = UIKit.Font(); t.fontSize = 26; t.color = new Color(0.65f, 1f, 0.55f, 0.9f);
-            t.alignment = TextAnchor.UpperRight; t.raycastTarget = false;
-            var sh = tg.AddComponent<UnityEngine.UI.Outline>(); sh.effectColor = new Color(0, 0, 0, 0.7f);
+            var t = tg.AddComponent<UnityEngine.UI.Text>(); t.font = UIKit.Font(); t.fontSize = 26; t.color = new Color(0.65f, 1f, 0.55f, 0.95f);
+            t.alignment = TextAnchor.UpperRight; t.raycastTarget = false;   // never block the pause button under it
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var sh = tg.AddComponent<UnityEngine.UI.Outline>(); sh.effectColor = new Color(0, 0, 0, 0.8f);
             var rt = (RectTransform)tg.transform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1);
-            rt.sizeDelta = new Vector2(200, 36);
+            rt.sizeDelta = new Vector2(900, 68);
             _i._t = t;
         }
         _i.gameObject.SetActive(true);
     }
 
+    void OnEnable()
+    {
+        _dc = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Draw Calls Count");
+        _sp = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SetPass Calls Count");
+        _gc = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory, "GC Allocated In Frame");
+    }
+    void OnDisable() { _dc.Dispose(); _sp.Dispose(); _gc.Dispose(); }
+
+    static string Rec(Unity.Profiling.ProfilerRecorder r, bool bytes)
+    {
+        if (!r.Valid) return "n/a";
+        long v = r.LastValue;
+        if (!bytes) return v.ToString();
+        return v < 1024 ? v + "B" : (v / 1024f).ToString("0.#") + "K";
+    }
+
     void Update()
     {
-        _acc += Time.unscaledDeltaTime; _n++;
+        float dt = Time.unscaledDeltaTime;
+        _ms[_w] = dt * 1000f; _w = (_w + 1) % N; if (_cnt < N) _cnt++;
+        _acc += dt; _n++;
         if (_acc < 0.5f) return;
-        _t.text = Mathf.RoundToInt(_n / _acc) + " FPS";
+        int fps = Mathf.RoundToInt(_n / _acc);
         _acc = 0f; _n = 0;
+        // window = the last ~2 s of frames
+        int win = Mathf.Clamp(fps * 2, 8, _cnt);
+        for (int k = 0; k < win; k++) _sorted[k] = _ms[(_w - 1 - k + N) % N];
+        System.Array.Sort(_sorted, 0, win);
+        float p50 = _sorted[win / 2], p95 = _sorted[Mathf.Min(win - 1, (int)(win * 0.95f))], mx = _sorted[win - 1];
+        string js = "";
+#if UNITY_WEBGL && !UNITY_EDITOR
+        try { js = SD_PerfJs(); } catch { js = ""; }
+#endif
+        string heap = "n/a", dpr = "-", tex = "-", cvs = Screen.width + "x" + Screen.height;
+        var parts = js.Split('|');
+        if (parts.Length >= 5) { heap = parts[0] + "MB"; dpr = parts[1]; tex = parts[2]; cvs = parts[3] + "x" + parts[4]; }
+        float rs = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset a ? a.renderScale : 1f;
+        string[] pn = { "Auto", "Low", "Med", "High", "Ultra" };
+        string preset = pn[Mathf.Clamp(Opts.Get("g_preset"), 0, 4)] + (Opts.Get("g_preset") == 0 ? "/" + QualitySettings.names[QualitySettings.GetQualityLevel()] : "");
+        _line = $"{fps} FPS  {p50:0.0}/{p95:0.0}/{mx:0} ms  dc {Rec(_dc, false)} sp {Rec(_sp, false)} gc {Rec(_gc, true)}\n" +
+                $"heap {heap}  dpr {dpr} {cvs}  rs {rs:0.##}  {tex}  {preset}";
+        _t.text = _line;
+        if ((_logT -= 0.5f) <= 0f) { _logT = 10f; if (UrlPerf) Debug.Log("[Perf] " + _line.Replace("\n", " | ")); }
         // keep out of the notch: right edge of the safe area, just under the top
-        var sa = SafeArea.Rect; float k = 1080f / Mathf.Max(1, Screen.height);
-        ((RectTransform)_t.transform).anchoredPosition = new Vector2(-(Screen.width - sa.xMax) * k - 14f, -(Screen.height - sa.yMax) * k - 6f);
+        var sa = SafeArea.Rect; float k2 = 1080f / Mathf.Max(1, Screen.height);
+        ((RectTransform)_t.transform).anchoredPosition = new Vector2(-(Screen.width - sa.xMax) * k2 - 14f, -(Screen.height - sa.yMax) * k2 - 6f);
     }
 }
