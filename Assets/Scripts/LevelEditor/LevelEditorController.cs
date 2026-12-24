@@ -17,7 +17,7 @@ using UnityEngine.InputSystem;
 ///
 /// All input uses the NEW Input System (the project's activeInputHandler = 1).
 /// </summary>
-public class LevelEditorController : MonoBehaviour
+public partial class LevelEditorController : MonoBehaviour
 {
     // ── state ───────────────────────────────────────────────────
     LevelData level;
@@ -129,9 +129,23 @@ public class LevelEditorController : MonoBehaviour
         InitCamera();
         BuildUI();
 
-        level = LevelSession.EditingLevel != null
+        // task 58: resume the autosaved map; an explicit EditingLevel (Community Maps edit / Create) wins
+        var resumed = LevelSession.EditingLevel == null ? LoadAutosave() : null;
+        level = LevelSession.EditingLevel != null && LevelSession.EditingLevel.blocks != null && LevelSession.EditingLevel.blocks.Count > 0
             ? LevelSession.EditingLevel.Clone()
-            : DefaultLevels.Gauntlet();
+            : resumed ?? DefaultLevels.Starter();
+        if (string.IsNullOrEmpty(level.name) || level.name == "My Level") level.name = NewName();
+        BuildUIV2();
+        {   // ?edmap=hanami (review / agent aid): open a built-in map as a copy
+            var u = Application.absoluteURL ?? ""; int mi = u.IndexOf("edmap=");
+            if (mi >= 0)
+            {
+                string f = u.Substring(mi + 6); int amp = f.IndexOfAny(new[] { '&', '#' }); if (amp >= 0) f = f.Substring(0, amp);
+                var ta = Resources.Load<TextAsset>("Maps/" + f);
+                var lv = ta != null ? JsonUtility.FromJson<LevelData>(ta.text) : null;
+                if (lv != null && lv.blocks != null) { lv.name = f + " (copy)"; level = lv; }
+            }
+        }
 
         BuildPreview();
         FocusCameraOnLevel();
@@ -144,7 +158,7 @@ public class LevelEditorController : MonoBehaviour
         if (LevelSession.PlayImmediately)
         {
             LevelSession.PlayImmediately = false;
-            StartTest();
+            PlayFromStart();
         }
     }
 
@@ -158,7 +172,7 @@ public class LevelEditorController : MonoBehaviour
             go.tag = "MainCamera";
         }
         cam.orthographic = true;
-        cam.orthographicSize = 12f;
+        cam.orthographicSize = GAME_ORTHO;
         cam.transform.position = new Vector3(0, 4, -10);
         cam.backgroundColor = new Color(0.04f, 0.05f, 0.11f);   // deep night-blue, on-brand
         cam.clearFlags = CameraClearFlags.SolidColor;
@@ -187,6 +201,9 @@ public class LevelEditorController : MonoBehaviour
         UpdateStartMarker();
         UpdateHighlight();
         UpdateCounter();
+        _selBarFor = -2; _dragBaseFor = -1;
+        ScheduleAutosave();
+        RefreshTitle();
     }
 
     void UpdateStartMarker()
@@ -245,7 +262,17 @@ public class LevelEditorController : MonoBehaviour
     }
 
     // World-space size of a handle at the current zoom (stays grabbable far out).
-    float HandleSize() => Mathf.Max(0.18f, cam.orthographicSize * 0.035f);
+    float HandleSize() => 12f * WorldPerPt;
+    float HandleHit() => 22f * WorldPerPt;
+    bool HandleAllowed(int i)
+    {
+        if (selected < 0 || selected >= level.blocks.Count) return false;
+        var e = EditorCatalog.Get(level.blocks[selected].Type); var r = e != null ? e.resize : EditorCatalog.Resize.Both;
+        if (r == EditorCatalog.Resize.None) return false;
+        if (r == EditorCatalog.Resize.Width) return i == 3 || i == 4;
+        if (r == EditorCatalog.Resize.Height) return i == 1 || i == 6;
+        return true;
+    }
 
     // Fills pts[0..7] with the handle world centres for the selected block.
     void HandlePoints(BlockData b, Vector2[] pts)
@@ -280,7 +307,7 @@ public class LevelEditorController : MonoBehaviour
             var t = resizeHandles[i].transform;
             t.position = new Vector3(_pts[i].x, _pts[i].y, -0.2f);
             t.localScale = new Vector3(s, s, 1f);
-            resizeHandles[i].SetActive(true);
+            resizeHandles[i].SetActive(HandleAllowed(i) && !_moving);
         }
     }
 
@@ -295,9 +322,9 @@ public class LevelEditorController : MonoBehaviour
     {
         if (selected < 0 || selected >= level.blocks.Count) return -1;
         HandlePoints(level.blocks[selected], _pts);
-        float r = HandleSize();   // generous square grab radius
+        float r = HandleHit();   // 44-pt hit area around a 12-pt handle
         for (int i = 0; i < 8; i++)
-            if (Mathf.Abs(w.x - _pts[i].x) <= r && Mathf.Abs(w.y - _pts[i].y) <= r) return i;
+            if (HandleAllowed(i) && Mathf.Abs(w.x - _pts[i].x) <= r && Mathf.Abs(w.y - _pts[i].y) <= r) return i;
         return -1;
     }
 
@@ -349,18 +376,14 @@ public class LevelEditorController : MonoBehaviour
     // ════════════════════════════════════════════════════════════
     void Update()
     {
-        UpdateToast();
+        UpdateToast(); ToastTick(); UpkeepV2();
         if (testMode) { TestUpdate(); return; }
         EditUpdate();
     }
 
     void EditUpdate()
     {
-        ReadPointer();
-        HandleZoom();
-        HandlePan();
-        HandleTouch();
-        HandlePointer();
+        InputV2();
         HandleKeys();
         UpdateHandles();   // keep handle size/position correct across zoom & pan
     }
@@ -428,7 +451,7 @@ public class LevelEditorController : MonoBehaviour
 
     Vector3 PointerWorld() => ScreenWorld(ptrPos);
 
-    static float Snap(float v) => Mathf.Round(v / SNAP) * SNAP;
+    float Snap(float v) => Mathf.Round(v / snapV) * snapV;
 
     void HandleZoom()
     {
@@ -620,6 +643,14 @@ public class LevelEditorController : MonoBehaviour
 
         if (k.deleteKey.wasPressedThisFrame || k.backspaceKey.wasPressedThisFrame)
             DeleteSelected();
+        if (k.pKey.wasPressedThisFrame) { if (shift) PlayFromStart(); else PlayFromHere(); }
+        if (k.digit0Key.wasPressedThisFrame) cam.orthographicSize = GAME_ORTHO;
+        if (k.fKey.wasPressedThisFrame) FitMap();
+        float step = shift ? 5f : snapV; Vector2 nd = Vector2.zero;
+        if (k.leftArrowKey.wasPressedThisFrame) nd.x -= step; if (k.rightArrowKey.wasPressedThisFrame) nd.x += step;
+        if (k.upArrowKey.wasPressedThisFrame) nd.y += step; if (k.downArrowKey.wasPressedThisFrame) nd.y -= step;
+        if (nd != Vector2.zero && selected >= 0 && selected < level.blocks.Count)
+        { RecordHistory(); level.blocks[selected].x += nd.x; level.blocks[selected].y += nd.y; BuildPreview(); }
     }
 
     // ── undo / redo ──────────────────────────────────────────────
@@ -659,11 +690,12 @@ public class LevelEditorController : MonoBehaviour
         }
         RecordHistory();
         var src = level.blocks[selected];
-        var copy = new BlockData(src.Type, Snap(src.x + 1f), Snap(src.y - 1f), src.w, src.h)
+        var copy = new BlockData(src.Type, Snap(src.x + Mathf.Max(src.w, 0.5f) + 1f), src.y, src.w, src.h)   // next to it: repeated COPY taps make a row
         {
             speed = src.speed,
             distance = src.distance,
-            colorHex = src.colorHex
+            colorHex = src.colorHex,
+            beat = src.beat
         };
         level.blocks.Add(copy);
         selected = level.blocks.Count - 1;
@@ -727,58 +759,27 @@ public class LevelEditorController : MonoBehaviour
             minX = Mathf.Min(minX, b.x); maxX = Mathf.Max(maxX, b.x);
             minY = Mathf.Min(minY, b.y); maxY = Mathf.Max(maxY, b.y);
         }
-        cam.transform.position = new Vector3(level.startX + 8f, (minY + maxY) * 0.5f, -10);
-        cam.orthographicSize = 12f;
+        cam.transform.position = new Vector3(level.startX + 8f, level.startY + 2.5f, -10);
+        cam.orthographicSize = GAME_ORTHO;   // the editor opens at exactly the game view
+    }
+
+    void FitMap()
+    {
+        if (level.blocks.Count == 0) return;
+        float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+        foreach (var b in level.blocks)
+        {
+            if (b.Type == BlockType.Kill && b.w > 60f) continue;   // world-wide fall strips
+            minX = Mathf.Min(minX, b.x - b.w / 2); maxX = Mathf.Max(maxX, b.x + b.w / 2);
+            minY = Mathf.Min(minY, b.y - b.h / 2); maxY = Mathf.Max(maxY, b.y + b.h / 2);
+        }
+        cam.transform.position = new Vector3((minX + maxX) / 2, (minY + maxY) / 2, -10);
+        cam.orthographicSize = Mathf.Clamp(Mathf.Max((maxY - minY) / 2 + 2, ((maxX - minX) / 2 + 2) / cam.aspect), 3f, 60f);
     }
 
     // ════════════════════════════════════════════════════════════
     //  Test drive (real game physics, no netcode)
     // ════════════════════════════════════════════════════════════
-    void StartTest()
-    {
-        if (!LevelValidator.CanPublish(level, out string reason))
-        {
-            SetStatus("Can't test: " + reason);
-            ShowToast("Can't test: " + reason, C_Red);
-            return;
-        }
-        var warns = LevelValidator.Warnings(level);
-        if (warns.Count > 0) ShowToast("Warning: " + warns[0], C_Gold);
-
-        testMode = true;
-        if (testBtnLabel) testBtnLabel.text = "STOP";
-        if (inspectorBar) inspectorBar.SetActive(false);
-        if (palRoot) palRoot.SetActive(false);          // full-screen play test (palette overlapped the D-pad)
-        if (highlight) highlight.SetActive(false);
-        if (startMarker) startMarker.SetActive(false);
-        HideHandles();
-        grid.show = false;
-
-        Destroy(previewRoot);
-        previewRoot = RuntimeLevelBuilder.Build(level, true, "TestLevel");
-        testPlayer = SpawnTestPlayer(level.StartPos);
-        if (Touchscreen.current != null)
-        {   // phone: on-screen D-pad/jump/dash so the test goober can actually move
-            var tc = TouchControlsOverlay.Ensure();
-            tc.SetVisible(true); tc.SetPauseVisible(false);
-        }
-        SetStatus("TEST - A/D move, Space jump (x2), Shift dash. Stop to edit.");
-    }
-
-    void StopTest()
-    {
-        testMode = false;
-        if (testBtnLabel) testBtnLabel.text = "TEST";
-        if (palRoot) palRoot.SetActive(true);
-        TouchControlsOverlay.Instance?.SetVisible(false);
-        if (testPlayer) Destroy(testPlayer);
-        grid.show = true;
-        if (startMarker) startMarker.SetActive(true);
-        BuildPreview();
-        FocusCameraOnLevel();
-        SetStatus("Back to editing.");
-    }
-
     GameObject SpawnTestPlayer(Vector3 pos)
     {
         var go = new GameObject("TestGoober");
@@ -854,136 +855,7 @@ public class LevelEditorController : MonoBehaviour
         sc.matchWidthOrHeight = 0.5f;
         cgo.AddComponent<GraphicRaycaster>();
 
-        const float BAR_H = 88f;    // top toolbar height
-        const float PAL_W = 196f;   // left palette width
-        const float INS_H = 92f;    // bottom inspector height
-
-        // ── top toolbar ──────────────────────────────────────────
-        var top = Panel(canvas.transform, "TopBar", new Vector2(0, 1), new Vector2(1, 1),
-            new Vector2(0, -BAR_H), new Vector2(0, 0), C_BgCard);
-        EdgeLine(top, Edge.Bottom, C_Accent, 2f);   // accent underline
-
-        // Brand mark (gold ◆ + wordmark)
-        var brand = MakeText(top.transform, "LEVEL EDITOR", new Vector2(24, 0), new Vector2(360, BAR_H), TextAnchor.MiddleLeft);
-        var brt0 = brand.GetComponent<RectTransform>();
-        brt0.anchorMin = new Vector2(0, 0.5f); brt0.anchorMax = new Vector2(0, 0.5f); brt0.pivot = new Vector2(0, 0.5f);
-        brt0.anchoredPosition = new Vector2(24, 0);
-        brand.fontSize = 26; brand.color = C_TextPri; brand.fontStyle = FontStyle.Normal;
-
-        float x = 300;
-        x = AddBar(top, "New",    x, () => GuardUnsaved("Start a new map?", () => { level = DefaultLevels.Starter(); selected = -1; history.Clear(); BuildPreview(); FocusCameraOnLevel(); MarkClean(); SetStatus("New blank level."); }));
-        x = AddBar(top, "Save",   x, ShowSaveModal);
-        x = AddBar(top, "Load",   x, ShowLoadModal);
-        x = AddBar(top, "Share",  x, ShowShareModal);
-        x += 10;   // group gap before edit-history controls
-        x = AddBar(top, "Undo", x, Undo);
-        x = AddBar(top, "Redo",   x, Redo);
-        x += 10;   // group gap before the primary action
-        var testBtn = MakeButton(top.transform, "TEST", new Vector2(x, -14), new Vector2(150, 60), () => { if (testMode) StopTest(); else StartTest(); }, C_Accent);
-        testBtnLabel = testBtn.GetComponentInChildren<Text>();
-        x += 162;
-        MakeButton(top.transform, "EXIT", new Vector2(x, -14), new Vector2(120, 60), () => GuardUnsaved("Leave the editor?", ExitEditor), C_BgRaised);
-
-        // Live object counter "N / 300" pinned to the far right of the toolbar.
-        counterText = MakeText(top.transform, "", new Vector2(-24, 0), new Vector2(160, 40), TextAnchor.MiddleRight);
-        var crt = counterText.GetComponent<RectTransform>();
-        crt.anchorMin = new Vector2(1, 0.5f); crt.anchorMax = new Vector2(1, 0.5f); crt.pivot = new Vector2(1, 0.5f);
-        crt.anchoredPosition = new Vector2(-24, 0);
-        counterText.fontSize = 22; counterText.fontStyle = FontStyle.Bold; counterText.color = C_TextSec;
-
-        // Status text sits just left of the counter.
-        statusText = MakeText(top.transform, "", new Vector2(-196, 0), new Vector2(620, 54), TextAnchor.MiddleRight);
-        var srt = statusText.GetComponent<RectTransform>();
-        srt.anchorMin = new Vector2(1, 0.5f); srt.anchorMax = new Vector2(1, 0.5f); srt.pivot = new Vector2(1, 0.5f);
-        srt.anchoredPosition = new Vector2(-196, 0);
-        statusText.fontSize = 20; statusText.fontStyle = FontStyle.Normal; statusText.color = C_TextSec;
-
-        // ── left palette ─────────────────────────────────────────
-        // Left strip below the toolbar: x 0..PAL_W, y bottom..(top-BAR_H).
-        var pal = palRoot = Panel(canvas.transform, "Palette", new Vector2(0, 0), new Vector2(0, 1),
-            new Vector2(0, 0), new Vector2(PAL_W, -BAR_H), C_BgCard);
-        EdgeLine(pal, Edge.Right, C_Accent, 2f);   // accent edge
-
-        var palHdr = MakeText(pal.transform, "B L O C K S", new Vector2(16, -14), new Vector2(PAL_W - 32, 28), TextAnchor.MiddleLeft);
-        var phrt = palHdr.GetComponent<RectTransform>();
-        phrt.anchorMin = new Vector2(0, 1); phrt.anchorMax = new Vector2(0, 1); phrt.pivot = new Vector2(0, 1);
-        phrt.anchoredPosition = new Vector2(16, -14);
-        palHdr.fontSize = 18; palHdr.color = C_TextSec; palHdr.fontStyle = FontStyle.Bold;
-
-        string[] names = { "Ground", "Platform", "Move H", "Move V", "Bounce", "Speed", "Wall", "Kill", "Checkpt", "Finish", "Rope", "Saw", "Wind", "Crumble", "Coin", "Zipline", "Shield", "Boost", "Flood" };
-        BlockType[] types = { BlockType.Ground, BlockType.Platform, BlockType.MovingH, BlockType.MovingV, BlockType.Bounce, BlockType.Speed, BlockType.Wall, BlockType.Kill, BlockType.Checkpoint, BlockType.Finish,
-                              BlockType.Rope, BlockType.Saw, BlockType.Wind, BlockType.Crumble, BlockType.Coin, BlockType.Zipline, BlockType.Shield, BlockType.Boost, BlockType.Flood };
-        float py = -50;
-        for (int i = 0; i < names.Length; i++)
-        {
-            var t = types[i];
-            var btn = MakeButton(pal.transform, names[i], new Vector2(14, py), new Vector2(PAL_W - 28, 34),
-                () => { tool = Tool.Place; placeType = t; HighlightPalette(); SetStatus("Place: " + names[System.Array.IndexOf(types, t)]); },
-                C_BgRaised);
-            var brt = btn.GetComponent<RectTransform>();
-            brt.anchorMin = new Vector2(0, 1); brt.anchorMax = new Vector2(0, 1); brt.pivot = new Vector2(0, 1);
-            brt.anchoredPosition = new Vector2(14, py);
-            PaletteChip(btn, BlockSwatch(t));   // left colour swatch + left-aligned label
-            paletteButtons.Add(btn);
-            paletteOrder.Add(t);
-            py -= 38;
-        }
-
-        py -= 10;   // divider gap before the player-start tool
-        var palHdr2 = MakeText(pal.transform, "P L A Y E R", new Vector2(16, py), new Vector2(PAL_W - 32, 24), TextAnchor.MiddleLeft);
-        var ph2rt = palHdr2.GetComponent<RectTransform>();
-        ph2rt.anchorMin = new Vector2(0, 1); ph2rt.anchorMax = new Vector2(0, 1); ph2rt.pivot = new Vector2(0, 1);
-        ph2rt.anchoredPosition = new Vector2(16, py);
-        palHdr2.fontSize = 18; palHdr2.color = C_TextSec; palHdr2.fontStyle = FontStyle.Bold;
-        py -= 34;
-
-        startToolButton = MakeButton(pal.transform, "START", new Vector2(14, py), new Vector2(PAL_W - 28, 52),
-            () => { tool = Tool.SetStart; HighlightPalette(); SetStatus("Click to set player start."); },
-            C_Green);
-        var srt2 = startToolButton.GetComponent<RectTransform>();
-        srt2.anchorMin = new Vector2(0, 1); srt2.anchorMax = new Vector2(0, 1); srt2.pivot = new Vector2(0, 1);
-        srt2.anchoredPosition = new Vector2(14, py);
-
-        // ── bottom inspector ─────────────────────────────────────
-        // Bottom strip: full width.
-        inspectorBar = Panel(canvas.transform, "Inspector", new Vector2(0, 0), new Vector2(1, 0),
-            new Vector2(0, 0), new Vector2(0, INS_H), C_BgCard);
-        EdgeLine(inspectorBar, Edge.Top, C_Accent, 2f);   // accent top edge
-
-        inspectorLabel = MakeText(inspectorBar.transform, "No selection", new Vector2(24, 0), new Vector2(330, 56), TextAnchor.MiddleLeft);
-        var ilrt = inspectorLabel.GetComponent<RectTransform>();
-        ilrt.anchorMin = new Vector2(0, 0.5f); ilrt.anchorMax = new Vector2(0, 0.5f); ilrt.pivot = new Vector2(0, 0.5f);
-        ilrt.anchoredPosition = new Vector2(24, 0);
-        inspectorLabel.fontSize = 24; inspectorLabel.color = C_TextPri;
-
-        // group headers above each cluster
-        InspectorHeader("SIZE",  360);
-        InspectorHeader("SPEED", 760);
-
-        float ix = 360;
-        ix = AddInspectorBtn("W-", ix, () => ResizeSelected(-0.5f, 0));
-        ix = AddInspectorBtn("W+", ix, () => ResizeSelected(0.5f, 0));
-        ix = AddInspectorBtn("H-", ix, () => ResizeSelected(0, -0.25f));
-        ix = AddInspectorBtn("H+", ix, () => ResizeSelected(0, 0.25f));
-        ix = 760;
-        var spdMinus = AddInspectorBtnGO("Spd-", ix, () => ChangeSpeed(-0.3f)); ix += 90;
-        var spdPlus  = AddInspectorBtnGO("Spd+", ix, () => ChangeSpeed(0.3f));
-        _spdMinus = spdMinus; _spdPlus = spdPlus;
-
-        // Delete pinned to the right edge (destructive = edge, red).
-        var delBtn = MakeButton(inspectorBar.transform, "Delete", new Vector2(-24, 0), new Vector2(150, 56), DeleteSelected, C_Red);
-        var delrt = delBtn.GetComponent<RectTransform>();
-        delrt.anchorMin = new Vector2(1, 0.5f); delrt.anchorMax = new Vector2(1, 0.5f); delrt.pivot = new Vector2(1, 0.5f);
-        delrt.anchoredPosition = new Vector2(-24, 0);
-
-        // Duplicate sits just left of Delete (non-destructive = accent blue).
-        var dupBtn = MakeButton(inspectorBar.transform, "Duplicate", new Vector2(-190, 0), new Vector2(150, 56), DuplicateSelected, C_Accent);
-        var duprt = dupBtn.GetComponent<RectTransform>();
-        duprt.anchorMin = new Vector2(1, 0.5f); duprt.anchorMax = new Vector2(1, 0.5f); duprt.pivot = new Vector2(1, 0.5f);
-        duprt.anchoredPosition = new Vector2(-190, 0);
-
-        inspectorBar.SetActive(false);
-        HighlightPalette();
+        // task 58: the editing UI lives on the point canvas (LevelEditorV2.BuildUIV2); this canvas keeps the legacy modals
     }
 
     GameObject _spdMinus, _spdPlus;
@@ -1098,7 +970,8 @@ public class LevelEditorController : MonoBehaviour
     {
         bool valid = selected >= 0 && selected < level.blocks.Count;
         if (inspectorBar != null && !testMode) inspectorBar.SetActive(valid);
-        if (valid)
+        _selBarFor = -2;
+        if (valid && inspectorLabel != null)
         {
             var b = level.blocks[selected];
             inspectorLabel.text = $"{b.Type}   {b.w:0.0} x {b.h:0.0}";
@@ -1113,6 +986,7 @@ public class LevelEditorController : MonoBehaviour
     // ── transient toast (non-blocking notices / warnings) ────────
     void ShowToast(string msg, Color col)
     {
+        if (ui != null) { Toast(msg); return; }
         if (canvas == null) return;
         if (toastGO == null)
         {
