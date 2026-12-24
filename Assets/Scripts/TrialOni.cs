@@ -17,7 +17,7 @@ public class LavaPool : MonoBehaviour
     {
         _live = interactive;
         float w = x1 - x0, h = Mathf.Max(1f, top - y0);
-        var body = Contraption.Part(transform, "lava", LavaSprite, new Vector3((x0 + x1) * 0.5f, top, 0.3f), new Vector3(w, h / 8f, 1f), -3);
+        var body = Contraption.Part(transform, "lava", LavaSprite, new Vector3((x0 + x1) * 0.5f, top, 0.3f), new Vector3(w * 2f, h / 8f, 1f), -3);   // sprite = 0.5 u wide, 8 u tall
         body.drawMode = SpriteDrawMode.Simple;
         _glow = Contraption.Part(transform, "lavaGlow", PowerUp.GlowSprite(), new Vector3((x0 + x1) * 0.5f, top + 0.2f, 0.35f), new Vector3(w + 2.5f, 3.2f, 1f), -4);
         _glow.color = new Color(1f, 0.45f, 0.1f, 0.30f);
