@@ -732,6 +732,7 @@ public class RaceManager : MonoBehaviour
         if (players.Count > 0 && players[0] != null) SpectateHud.OnRoundReset(players[0].transform.position);
         UIManager.Instance?.ResetPosition(players.Count);
         UIManager.Instance?.ShowQualified(0, ToKeep(players.Count), IsFinal);
+        _firstFinishCut = false;   // task 48: the new round's clock starts hidden (last round's cut must not show it red)
         UIManager.Instance?.UpdateTimer(RoundTime());   // GET READY shows this round's real time (was last round's 1:15 / 0:00)
         SakuraCoin.ResetAll();
         CoinHud.ResetRace();
@@ -758,8 +759,9 @@ public class RaceManager : MonoBehaviour
         object mapKey = (object)(CustomMapRace.Current ?? LevelSession.LevelToPlay) ?? "classic";
         // SH1 show: every race trial of the full match opens with its trial card (N of 4, map, type, funnel), after the path too
         bool showCard = !OneRound && !BotSim.Active && !SurvivalOn && !ClimbFinal && !IsFinal;
-        if (showCard) yield return StartCoroutine(RoundPath.Trial(round, players.Count, ToKeep(players.Count), NextMapName()));
-        if ((round <= 1 || _r2On) && !BotSim.Active && !ReferenceEquals(mapKey, _flownMap))
+        if (showCard) yield return StartCoroutine(RoundPath.Trial(round, players.Count, ToKeep(players.Count), NextMapName(), round <= 1 ? 2.1f : 1.7f));
+        // task 48 (GAPS G8b): the flyover only opens the show (round 1); later rounds already get the trial card with the map
+        if (round <= 1 && !BotSim.Active && !ReferenceEquals(mapKey, _flownMap))
         {
             _flownMap = mapKey;
             // U23: round intro card (round + map + rule) right before the flyover; not after the U21 path overlay
@@ -767,13 +769,13 @@ public class RaceManager : MonoBehaviour
                 yield return StartCoroutine(RoundPath.Intro(round, players.Count, ToKeep(players.Count), NextMapName()));
             yield return StartCoroutine(Flyover());
         }
-        else yield return new WaitForSeconds(0.5f);
+        else yield return new WaitForSeconds(round <= 1 ? 0.5f : 0.15f);
         _pathShown = false;
 
         BeginGateRun();   // M7: gather in the pen while GET READY 3-2-1 runs (a bit longer GET READY so the back of the pack arrives)
         UIManager.Instance?.ShowCountdown(LocalizationManager.Instance?.Get("hud.getready") ?? "GET READY!");
-        yield return new WaitForSeconds(_gateRun ? 1.5f : 0.8f);
-        if (_pods) yield return new WaitForSeconds(0.2f);
+        yield return new WaitForSeconds(_gateRun && round <= 1 ? 1.5f : 0.8f);   // task 48: later rounds are 16/8/4 racers — no long gather
+        if (_pods && round <= 1) yield return new WaitForSeconds(0.2f);
 
         for (int i = 3; i >= 1; i--)
         {
@@ -781,6 +783,7 @@ public class RaceManager : MonoBehaviour
             yield return new WaitForSeconds(1f);
         }
         UIManager.Instance?.ShowCountdown("GO!"); Sfx.Countdown("go");
+        if (_cutAt > 0f) { Debug.Log($"[Pace] cut->GO {Time.time - _cutAt:F1}s round={round}"); _cutAt = -1f; }
         PreStart = false; FeetLocked = false; if (_gateRun) SetPenPassThrough(false); _gateRun = false; _dropping.Clear();
         StartRace();                                   // move on GO, not 0.6 s after it
         if (_pods) BeginGateHold();                    // M22: jump down to the gate; it opens GATE_HOLD s later
@@ -790,6 +793,8 @@ public class RaceManager : MonoBehaviour
 
     float _raceStart;
     bool _firstFinishCut;
+    public bool FirstFinishCut => _firstFinishCut;
+    float _cutAt = -1f;
     float _botXAt;
     // SH2 boulder trial: racers it caught stay in `players` (so this trial's quota ToKeep(n) doesn't move) but are out
     readonly List<RacePlayer> _caught = new List<RacePlayer>();
@@ -1041,13 +1046,13 @@ public class RaceManager : MonoBehaviour
     IEnumerator EndRound()
     {
         if (!racing) yield break;
-        racing = false;
+        racing = false; _cutAt = Time.time;
         BoulderChase.Halt();
         SpectateHud.End();
         // review-8 nit 1: the round is over → no stale "13th / 16" / "0 / 8 QUALIFIED" through the ghost phase + banner
         UIManager.Instance?.SetRaceChips(false);
 
-        yield return new WaitForSeconds(1f);
+        yield return new WaitForSeconds(0.7f);   // task 48: was 1 s
 
         // Rank everyone: finishers in finish order, then non-finishers by how far they got
         // (on a timeout the leader used to be eliminated too — and if nobody finished, EVERYONE was).
@@ -1144,7 +1149,7 @@ public class RaceManager : MonoBehaviour
             int hi = ranking.FindIndex(q => q != null && q.isHuman);
             int n = players.Count;
             string nextMap = n <= 4 ? "" : NextMapName();
-            yield return StartCoroutine(RoundPath.Path(MatchLog.Current, round, n, ToKeep(n), nextMap, hi + 1, ranking.Count));
+            yield return StartCoroutine(RoundPath.Path(MatchLog.Current, round, n, ToKeep(n), nextMap, hi + 1, ranking.Count, 1.8f));   // task 48: 3 → 1.8 s
             _pathShown = true;
             players.RemoveAll(p => p == null);
             StartCoroutine(Countdown());
@@ -1157,7 +1162,7 @@ public class RaceManager : MonoBehaviour
             if (n <= 4) q += ru2 ? "\nФИНАЛ!" : "\nFINAL!";
             UIManager.Instance?.ShowMessage(q, new Color(1f, 0.84f, 0.30f), true);
         }
-        yield return new WaitForSeconds(2f);
+        yield return new WaitForSeconds(1.5f);
         UIManager.Instance?.HideMessage();
 
         // keep the survivors list as ranked above: rebuilding it with FindObjectsByType raced against the eliminated
@@ -1203,9 +1208,9 @@ public class RaceManager : MonoBehaviour
     }
 
     int _nearPlaces; float _nearSec = -1f;
-    static readonly string[] HINTS_RU = { "Совет: рывок + прыжок перелетает ямы", "Совет: зажми рывок — один длинный разгон",
+    static readonly string[] HINTS_RU = { "Совет: рывок + прыжок перелетает ямы", "Совет: рывок, а сразу за ним прыжок — суперпрыжок",
         "Совет: от стены можно прыгнуть ещё раз", "Совет: рискованный маршрут с монетами быстрее", "Совет: два рывка подряд — двойное нажатие" };
-    static readonly string[] HINTS_EN = { "Tip: dash + jump clears gaps", "Tip: hold dash for one long boost",
+    static readonly string[] HINTS_EN = { "Tip: dash + jump clears gaps", "Tip: dash, then jump right after = super jump",
         "Tip: jump again off a wall", "Tip: the risky route with coins is faster", "Tip: double-tap dash for two dashes" };
     static string NearHint(bool ru)
     {
@@ -1332,7 +1337,7 @@ public class RaceManager : MonoBehaviour
         CustomMapRace.Apply(lvl);
         _r2On = true;
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-        if (!DefaultLevels.SetShow)   // set show: the trial card / final banner already name the map (the toast overlapped the card)
+        if (!DefaultLevels.SetShow && (ClimbFinal || OneRound || SetFinal != null))   // task 48 + set show: the trial card / final banner already name the map (the toast overlapped the card)
         UIManager.Instance?.ShowMessage(SetFinal != null ? (ru ? $"Финал · «{RoundPath.MapTitle(lvl.name)}»" : $"Final · {lvl.name}")
             : ClimbFinal ? (ru ? "Финал · «Сакура-шпиль»" : "Final · Sakura Spire")
             : (ru ? $"Испытание {round} · карта «{lvl.name}»" : $"Trial {round} · {lvl.name}"), new Color(1f, 0.86f, 0.45f), false);

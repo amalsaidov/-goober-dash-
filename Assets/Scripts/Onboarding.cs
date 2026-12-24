@@ -33,8 +33,8 @@ public class Onboarding : MonoBehaviour
     bool _ru;
     CanvasGroup _cg;
     RectTransform _card;
-    GameObject _step1, _step2;
-    InputField _in;
+    GameObject _step2;
+    bool _starting;
     int _hero;
     Image[] _heroFrames;
     Text _heroName;
@@ -60,46 +60,8 @@ public class Onboarding : MonoBehaviour
         var acc = R(_card, "acc", new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -8), new Vector2(0, 8)).gameObject.AddComponent<Image>();
         acc.color = UIKit.Pink; acc.raycastTarget = false;
 
-        BuildStep1(); BuildStep2();
-        _step2.SetActive(false);
+        BuildStep2();   // task 43: no name step any more (the random AutoNick is kept, changeable in the profile)
         Debug.Log("[Onboarding] open");
-    }
-
-    // ── step 1: nickname ─────────────────────────────────────────────────
-    void BuildStep1()
-    {
-        _step1 = R(_card, "step1", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
-        var t = _step1.transform;
-        Lbl(t, _ru ? "ДОБРО ПОЖАЛОВАТЬ!" : "WELCOME!", new Vector2(0, 280), new Vector2(1200, 90), 68, UIKit.Cream);
-        Lbl(t, _ru ? "Шаг 1 из 2 · Как тебя звать?" : "Step 1 of 2 · What's your name?", new Vector2(0, 200), new Vector2(1200, 60), 36, UIKit.Muted);
-
-        var box = R(t, "NickInput", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-60, 40), new Vector2(720, 110));
-        UIKit.Rounded(box.gameObject.AddComponent<Image>(), UIKit.Raised);
-        var txt = Lbl(box, "", Vector2.zero, new Vector2(680, 100), 56, Color.white); Fill(txt.rectTransform, 28);
-        txt.alignment = TextAnchor.MiddleLeft;
-        var ph = Lbl(box, _ru ? "Ник" : "Nickname", Vector2.zero, new Vector2(680, 100), 56, new Color(1, 1, 1, 0.3f)); Fill(ph.rectTransform, 28);
-        ph.alignment = TextAnchor.MiddleLeft;
-        _in = box.gameObject.AddComponent<InputField>(); _in.textComponent = txt; _in.placeholder = ph; _in.characterLimit = 14;
-        _in.text = ProfilePanel.Nick;   // task 45: the same random name the lobby already shows
-
-        // dice = random suggestion (drawn pips, RussoOne has no dice glyph)
-        var dice = Btn(t, "Dice", "", new Vector2(390, 40), new Vector2(110, 110), false, () => _in.text = RandomNick());
-        var face = R(dice.transform, "face", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(56, 56)).gameObject.AddComponent<Image>();
-        face.sprite = UIKit.Round(); face.type = Image.Type.Sliced; face.color = UIKit.Cream; face.raycastTarget = false;
-        foreach (var p in new[] { new Vector2(-14, 14), new Vector2(0, 0), new Vector2(14, -14) })
-        {
-            var pip = R(face.transform, "pip", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), p, new Vector2(11, 11)).gameObject.AddComponent<Image>();
-            pip.sprite = UIKit.Round(); pip.color = UIKit.Ink; pip.raycastTarget = false;
-        }
-        Lbl(t, _ru ? "Нажми на кубик — случайный ник" : "Tap the dice for a random name", new Vector2(0, -50), new Vector2(1200, 50), 28, UIKit.Muted);
-
-        Btn(t, "Skip1", _ru ? "ПРОПУСТИТЬ" : "SKIP", new Vector2(-260, -250), new Vector2(380, 100), false, Finish);
-        Btn(t, "Next", _ru ? "ДАЛЕЕ" : "NEXT", new Vector2(260, -250), new Vector2(380, 100), true, () =>
-        {
-            var s = (_in.text ?? "").Trim();
-            if (s.Length >= 2) { ProfilePanel.Nick = s; LobbyHud.RefreshName(); }
-            _step1.SetActive(false); _step2.SetActive(true);
-        });
     }
 
     // ── step 2: hero ─────────────────────────────────────────────────────
@@ -108,14 +70,14 @@ public class Onboarding : MonoBehaviour
         _step2 = R(_card, "step2", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
         var t = _step2.transform;
         Lbl(t, _ru ? "ВЫБЕРИ ГЕРОЯ" : "PICK YOUR HERO", new Vector2(0, 280), new Vector2(1200, 90), 68, UIKit.Cream);
-        Lbl(t, _ru ? "Шаг 2 из 2 · сменить можно в любой момент" : "Step 2 of 2 · you can change it any time", new Vector2(0, 200), new Vector2(1200, 60), 36, UIKit.Muted);
+        Lbl(t, _ru ? "Нажми на героя — и сразу в забег" : "Tap a hero to jump straight into a show", new Vector2(0, 200), new Vector2(1200, 60), 36, UIKit.Muted);
 
         int n = CharacterRunner.SETS.Length;
         _heroFrames = new Image[n];
         for (int i = 0; i < n; i++)
         {
             int idx = i;
-            var b = Btn(t, "Hero" + i, "", new Vector2((i - (n - 1) * 0.5f) * 236, 10), new Vector2(216, 250), false, () => { _hero = idx; PaintHeroes(); });
+            var b = Btn(t, "Hero" + i, "", new Vector2((i - (n - 1) * 0.5f) * 236, 10), new Vector2(216, 250), false, () => { _hero = idx; PaintHeroes(); PickAndPlay(); });
             _heroFrames[i] = b.GetComponent<Image>();
             var tex = Resources.Load<Texture2D>("Characters/" + CharacterRunner.SETS[i] + "_idle");
             if (tex != null)
@@ -128,14 +90,27 @@ public class Onboarding : MonoBehaviour
         }
         PaintHeroes();
 
-        Btn(t, "Skip2", _ru ? "ПРОПУСТИТЬ" : "SKIP", new Vector2(-260, -250), new Vector2(380, 100), false, Finish);
-        Btn(t, "Go", _ru ? "ПОЕХАЛИ!" : "LET'S GO!", new Vector2(260, -250), new Vector2(380, 100), true, () =>
-        {
-            CharacterRunner.PlayerChoice = _hero;
-            var pl = GameObject.Find("Player");
-            if (pl != null && pl.TryGetComponent<CharacterRunner>(out var cr)) cr.SetCharacter(_hero);
-            Finish();
-        });
+        Btn(t, "Skip2", _ru ? "ПОЗЖЕ" : "LATER", new Vector2(0, -250), new Vector2(380, 100), false, Finish);
+    }
+
+    /// Task 43 (GAPS G3): one tap on a hero card = pick it, close, and start the show (was nickname → NEXT → hero → GO →
+    /// PLAY → FIND MATCH = 4+ taps). The card lights up for a beat so the tap reads.
+    void PickAndPlay()
+    {
+        if (_starting || _closing) return;
+        _starting = true;
+        CharacterRunner.PlayerChoice = _hero;
+        var pl = GameObject.Find("Player");
+        if (pl != null && pl.TryGetComponent<CharacterRunner>(out var cr)) cr.SetCharacter(_hero);
+        StartCoroutine(PlaySoon());
+    }
+    System.Collections.IEnumerator PlaySoon()
+    {
+        yield return new WaitForSecondsRealtime(0.18f);
+        Finish();
+        Debug.Log("[Onboarding] hero tap -> play");
+        if (LobbyV2.Instance != null && LobbyV2.Instance.isActiveAndEnabled) LobbyV2.Instance.QuickPlay();
+        else MainMenuManager.Instance?.OnPlay();
     }
 
     void PaintHeroes()

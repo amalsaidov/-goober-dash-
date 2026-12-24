@@ -113,6 +113,7 @@ public class UIManager : MonoBehaviour
 
     int _lastTimerSec = -1, _lastPos = -1, _lastPosTotal = -1;
     bool _timerScaled = true;
+    CanvasGroup _timerCg;
     public void UpdateTimer(float time)
     {
         if (!timerText) return;
@@ -124,9 +125,18 @@ public class UIManager : MonoBehaviour
         int t = Mathf.Max(0, tr ? Mathf.FloorToInt(time) : Mathf.CeilToInt(time));
         if (t != _lastTimerSec)                       // called every frame: no string garbage unless the second changed
         { _lastTimerSec = t; timerText.text = (t / 60) + ":" + (t % 60).ToString("00"); }
-        // last 10 s: red + pulse
+        // Task 48 (GAPS G8a): the long par×k clock (3:40, 6:15) lied — the real clock is "first finisher → 25 s". Before the
+        // first finish the clock stays hidden unless 30 s or less are left; after it the 25 s run red.
+        var rm = RaceManager.Instance;
+        bool cut = rm != null && rm.FirstFinishCut;
+        bool hide = !tr && rm != null && !cut && t > 30 && !RaceManager.SurvivalOn;
+        if (_timerCg == null) _timerCg = chip.GetComponent<CanvasGroup>() ?? chip.gameObject.AddComponent<CanvasGroup>();
+        float wantA = hide ? 0f : 1f;
+        if (_timerCg.alpha != wantA) _timerCg.alpha = wantA;
+        // last 10 s (or after the first finisher): red; pulse only in the last 10 s
+        bool red = !tr && (t <= 10 || cut);
         bool hurry = t <= 10 && !tr;
-        timerText.color = hurry ? new Color(1f, 0.35f, 0.35f) : new Color(0.96f, 0.92f, 0.79f);   // setter no-ops when equal
+        timerText.color = red ? new Color(1f, 0.35f, 0.35f) : new Color(0.96f, 0.92f, 0.79f);   // setter no-ops when equal
         if (!hurry && !_timerScaled) return;      // U75: nothing changes → no canvas touch at all
         float k = hurry ? 1f + 0.08f * Mathf.Abs(Mathf.Sin(Time.time * 6f)) : 1f;
         _timerScaled = hurry;
