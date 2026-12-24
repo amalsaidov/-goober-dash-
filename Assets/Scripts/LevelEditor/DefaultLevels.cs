@@ -253,7 +253,7 @@ public static class DefaultLevels
     // ?trial=C opens that trial straight away; on this branch PLAY runs the set's first ready trial.
     public const string PREVIEW_TRIAL = "B";
     /// trials built so far, newest first: PLAY on the preview walks through them (newest first, then the next one each PLAY)
-    public static readonly string[] READY_TRIALS = { "A", "E", "B", "C" };
+    public static readonly string[] READY_TRIALS = { "H", "A", "E", "B", "C" };
     public static string PreviewTrial()
     {
         int k = PlayerPrefs.GetInt("cv2_play", 0);
@@ -263,16 +263,22 @@ public static class DefaultLevels
     /// CV2 step 5: the set «Ночь фонарей» as ONE show — PLAY = trial 1 (32→16) → 2 (16→8) → 3 (8→4) → final (4→1).
     /// Order from set_noch_fonarey: C boulder race, B oni forge, E crown brawl, final A tengu trail (first at the finish wins;
     /// stand-in until «Вершина фестиваля» D lands). ?trial=X starts the show at X and walks the set from there.
-    public static readonly string[] SET = { "C", "B", "E", "A" };
+    /// Task 60 (Kris 01:41): the flagship «Hanami Shrine» (H) opens the show; C (boulder v2) stays reachable via ?trial=C
+    public static readonly string[] SET = { "H", "B", "E", "A" };
     public static bool SetShow;
-    static int _setStart;
+    static int _setStart; static string _first;
     public static void BeginSet(string first)
     {
-        SetShow = true; _setStart = 0;
-        if (!string.IsNullOrEmpty(first)) { int i = System.Array.IndexOf(SET, first.Trim().ToUpperInvariant()); if (i >= 0) _setStart = i; }
+        SetShow = true; _setStart = 0; _first = null;
+        if (!string.IsNullOrEmpty(first))
+        {
+            string id = first.Trim().ToUpperInvariant(); int i = System.Array.IndexOf(SET, id);
+            if (i >= 0) _setStart = i;
+            else if (Trial(id) != null) _first = id;   // a trial outside the set (?trial=C) = round 1, then the set from trial 2
+        }
     }
     /// trial id of show trial no (1..4)
-    public static string SetId(int no) => SET[(_setStart + Mathf.Clamp(no, 1, SET.Length) - 1) % SET.Length];
+    public static string SetId(int no) => no <= 1 && _first != null ? _first : SET[(_setStart + Mathf.Clamp(no, 1, SET.Length) - 1) % SET.Length];
     public static LevelData SetTrial(int no) => SetShow ? Trial(SetId(no)) : null;
     static readonly Dictionary<string, LevelData> _trials = new Dictionary<string, LevelData>();
     public static LevelData Trial(string id)

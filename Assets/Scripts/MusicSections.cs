@@ -72,7 +72,7 @@ public class MusicSections : MonoBehaviour
 
     void BeginRound(RaceManager rm)
     {
-        Section = 0; _raceT0 = Time.time; _total = Mathf.Max(1f, rm.TimeRemaining);
+        Section = 0; _raceT0 = Time.time; _total = Mathf.Max(1f, rm.TimeRemaining); _startRem = -1f; _shareT = -9f; _shareV = 0f;
         var fl = FindAnyObjectByType<FinishLine>();
         _startX = float.MaxValue;
         var ps = rm.GetActivePlayers();
@@ -81,8 +81,30 @@ public class MusicSections : MonoBehaviour
         _finishX = fl != null ? fl.transform.position.x : _startX + 100f;
     }
 
+    float _startRem = -1f, _shareT = -9f, _shareV;
     float LeaderShare(RaceManager rm)
     {
+        // T60: snake maps (route folds back, finish in the middle) — X says nothing; use the bots' route seconds instead
+        var g = NavGraph.Current;
+        if (g != null && !NavGraph.Building && CustomMapRace.Current != null)
+        {
+            if (Time.time - _shareT < 0.25f) return _shareV;
+            _shareT = Time.time;
+            var pl = rm.GetActivePlayers(); float bestRem = float.MaxValue, worst = 0f;
+            for (int i = 0; i < pl.Count; i++)
+            {
+                var p = pl[i]; if (p == null) continue;
+                if (p.hasFinished) { bestRem = 0f; continue; }
+                Vector2 feet = (Vector2)p.transform.position + Vector2.down * 0.5f;
+                if (g.SurfaceAt(feet) == null) continue;   // mid-air snaps to whatever surface is nearest (start balcony → a roof beam)
+                float r = g.Remaining(feet);
+                if (r >= float.MaxValue) continue;
+                bestRem = Mathf.Min(bestRem, r); worst = Mathf.Max(worst, r);
+            }
+            if (_startRem < 0f && worst > 0f) _startRem = worst;
+            if (_startRem > 1f && bestRem < float.MaxValue) { _shareV = Mathf.Clamp01(1f - bestRem / _startRem); return _shareV; }
+            return 0f;
+        }
         float span = _finishX - _startX; if (span < 5f) return 0f;
         float best = 0f; var ps = rm.GetActivePlayers();
         for (int i = 0; i < ps.Count; i++)

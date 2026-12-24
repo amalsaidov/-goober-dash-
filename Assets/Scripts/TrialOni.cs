@@ -10,6 +10,7 @@ using UnityEngine;
 public class LavaPool : MonoBehaviour
 {
     public float x0, x1, y0, top;
+    public bool water;   // T60: koi pond (same kill strip, teal water art)
     readonly List<(Transform t, SpriteRenderer sr, float x, float t0, float dur)> _bub = new List<(Transform, SpriteRenderer, float, float, float)>();
     SpriteRenderer _glow; bool _live;
 
@@ -17,10 +18,10 @@ public class LavaPool : MonoBehaviour
     {
         _live = interactive;
         float w = x1 - x0, h = Mathf.Max(1f, top - y0);
-        var body = Contraption.Part(transform, "lava", LavaSprite, new Vector3((x0 + x1) * 0.5f, top, 0.3f), new Vector3(w * 2f, h / 8f, 1f), -3);   // sprite = 0.5 u wide, 8 u tall
+        var body = Contraption.Part(transform, "lava", water ? HanamiArt.Water : LavaSprite, new Vector3((x0 + x1) * 0.5f, top, 0.3f), new Vector3(w * 2f, h / 8f, 1f), -3);   // sprite = 0.5 u wide, 8 u tall
         body.drawMode = SpriteDrawMode.Simple;
         _glow = Contraption.Part(transform, "lavaGlow", PowerUp.GlowSprite(), new Vector3((x0 + x1) * 0.5f, top + 0.2f, 0.35f), new Vector3(w + 2.5f, 3.2f, 1f), -4);
-        _glow.color = new Color(1f, 0.45f, 0.1f, 0.30f);
+        _glow.color = water ? new Color(0.5f, 0.95f, 1f, 0.22f) : new Color(1f, 0.45f, 0.1f, 0.30f);
         if (!interactive) return;
         var kz = new GameObject("lavaKill"); kz.transform.SetParent(transform, false);
         kz.transform.position = new Vector3((x0 + x1) * 0.5f, top - 0.35f - 1.5f, 0f);
@@ -41,7 +42,7 @@ public class LavaPool : MonoBehaviour
         if (!_live) return;
         var cam = Camera.main;
         bool vis = cam == null || (cam.transform.position.x > x0 - 22f && cam.transform.position.x < x1 + 22f);
-        if (_glow != null && vis && !Opts.ReduceMotion) _glow.color = new Color(1f, 0.45f, 0.1f, 0.26f + 0.08f * Mathf.Sin(Time.time * 2.3f));
+        if (_glow != null && vis && !Opts.ReduceMotion && !water) _glow.color = new Color(1f, 0.45f, 0.1f, 0.26f + 0.08f * Mathf.Sin(Time.time * 2.3f));
         for (int i = 0; i < _bub.Count; i++)
         {
             var b = _bub[i]; if (b.t == null) continue;

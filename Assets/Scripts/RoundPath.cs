@@ -75,6 +75,7 @@ public class RoundPath : MonoBehaviour
         if (string.IsNullOrEmpty(map)) return "";
         if (RU && map == "Hanami Festival") return "Фестиваль ханами";
         if (RU && map == "Boulder Mountain") return "Валун горы";
+        if (RU && map == "Hanami Shrine") return "Храм ханами";
         if (RU && map == "Oni Forge") return "Кузница они";
         if (RU && map == "Flip Courtyard") return "Двор-перевёртыш";
         if (RU && map == "Tengu Trail") return "Тропа тэнгу";

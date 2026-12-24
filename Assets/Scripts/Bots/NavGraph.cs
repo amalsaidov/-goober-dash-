@@ -41,7 +41,7 @@ public class NavGraph
             var h = _buf[i];
             if (h == null || h == ignoreA || h == ignoreB || h.isTrigger) continue;
             if (h.GetComponentInParent<RacePlayer>() != null) continue;
-            if (h.GetComponent<StartGate>() != null) continue;   // M7: closed during the build, open at GO
+            if (h.GetComponent<StartGate>() != null || h.GetComponent<NavSkip>() != null) continue;   // M7: closed during the build, open at GO
             return true;
         }
         return false;
@@ -137,6 +137,7 @@ public class NavGraph
             if (c.GetComponentInParent<RacePlayer>() != null) continue;
             if (c.GetComponent<StepPlatform>() != null) continue;   // U70: moves every beat → not a fixed surface
             if (c.GetComponent<StartGate>() != null) continue;
+            if (c.GetComponent<NavSkip>() != null) continue;      // T60: cabins / trapdoor — moving or vanishing
             var bb = c.bounds;
             if (bb.size.x < 0.6f) continue;                         // too thin to stand on
             var s = new Surface { id = surfaces.Count, x0 = bb.min.x + halfW * 0.6f, x1 = bb.max.x - halfW * 0.6f, y = bb.max.y, col = c };

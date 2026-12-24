@@ -24,7 +24,7 @@ public class RaceProgressBar : MonoBehaviour
     // reads the bots' route instead — "x" = -(seconds to the finish) × run speed, finish = 0. Updated only with the feet on
     // a surface (mid-air Remaining snaps to whatever is nearest, see BoulderChase BAG2).
     readonly Dictionary<RacePlayer, float> _route = new Dictionary<RacePlayer, float>();
-    static bool RouteMode => NavGraph.Current != null && !NavGraph.Building && CustomMapRace.Current != null && CustomMapRace.Current.name == "Boulder Mountain";
+    static bool RouteMode => NavGraph.Current != null && !NavGraph.Building && CustomMapRace.Current != null && (CustomMapRace.Current.name == "Boulder Mountain" || CustomMapRace.Current.name == "Hanami Shrine");
     float X(RacePlayer p)
     {
         if (!RouteMode) return p.transform.position.x;

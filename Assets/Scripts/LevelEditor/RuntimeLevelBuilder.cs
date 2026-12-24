@@ -569,6 +569,7 @@ public static class RuntimeLevelBuilder
                 go.transform.position = Vector3.zero;
                 var lp = go.AddComponent<LavaPool>();
                 lp.x0 = b.x - b.w * 0.5f; lp.x1 = b.x + b.w * 0.5f; lp.y0 = b.y - b.h * 0.5f; lp.top = b.y + b.h * 0.5f;
+                lp.water = b.colorHex == "water";
                 lp.Init(interactive);
                 break;
             }
@@ -609,6 +610,38 @@ public static class RuntimeLevelBuilder
                 var gf = go.AddComponent<GravFlip>();
                 gf.x0 = b.x - b.w * 0.5f; gf.x1 = b.x + b.w * 0.5f; gf.floorY = b.y - b.h * 0.5f; gf.ceilY = b.y + b.h * 0.5f;
                 if (!interactive) gf.enabled = false;
+                break;
+            }
+            case BlockType.Trapdoor:   // T60 N1
+                go = Solid(parent, b, new Color(0.55f, 0.33f, 0.2f), true);
+                if (interactive) go.AddComponent<TrapdoorStart>().Init(b.w, b.h);
+                break;
+            case BlockType.Bumper:     // T60 N9
+            {
+                go = new GameObject("Bumper"); go.transform.SetParent(parent, false); go.transform.position = b.Pos;
+                var tb = go.AddComponent<TaikoBumper>(); tb.Init(b.w);
+                if (!interactive) tb.enabled = false;
+                break;
+            }
+            case BlockType.Wheel:      // T60 N2
+            {
+                go = new GameObject("Wheel"); go.transform.SetParent(parent, false); go.transform.position = b.Pos;
+                var fw2 = go.AddComponent<FerrisWheel>();
+                fw2.radius = Mathf.Max(4f, b.w * 0.5f);
+                fw2.period = Mathf.Abs(b.speed) >= 4f ? b.speed : 14f;
+                fw2.cabins = b.distance >= 3f && b.distance <= 12f ? Mathf.RoundToInt(b.distance) : 6;
+                fw2.Init(interactive);
+                if (!interactive) fw2.enabled = false;
+                break;
+            }
+            case BlockType.SpinBlock:  // T60 N3
+                go = Solid(parent, b, new Color(0.8f, 0.2f, 0.2f), true);
+                if (interactive) go.AddComponent<SpinBlock>().Init(Mathf.Min(b.w, b.h), b.speed >= 0f ? 1 : -1);
+                break;
+            case BlockType.Conveyor:   // T60
+            {
+                go = Solid(parent, b, new Color(0.3f, 0.2f, 0.22f), true);
+                if (interactive) { var cv = go.AddComponent<Conveyor>(); cv.speed = Mathf.Abs(b.speed) > 0.1f ? b.speed : 2.5f; cv.Init(b.w, b.h); }
                 break;
             }
             case BlockType.Finish:

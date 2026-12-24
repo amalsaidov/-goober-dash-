@@ -18,7 +18,7 @@ public class BoulderChase : MonoBehaviour
         if (round != 1 || RaceManager.Mode != RaceManager.MatchMode.Elimination) return false;
         if (BotSim.Active || LevelSession.LevelToPlay != null || CaptureMode.ElimTest) return false;
         if (RaceManager.SurvivalOn || RaceManager.ClimbFinal) return false;
-        if (CustomMapRace.Current != null && (CustomMapRace.Current.name == "Oni Forge" || CustomMapRace.Current.name == "Flip Courtyard" || CustomMapRace.Current.name == "Tengu Trail")) return false;   // CV2 trials A / B / E have no boulder (their own rooms)
+        if (CustomMapRace.Current != null && (CustomMapRace.Current.name == "Oni Forge" || CustomMapRace.Current.name == "Flip Courtyard" || CustomMapRace.Current.name == "Tengu Trail" || CustomMapRace.Current.name == "Hanami Shrine")) return false;   // CV2 trials A / B / E have no boulder (their own rooms)
         return !(Application.absoluteURL ?? "").Contains("boulder=0");
     }
 

@@ -59,6 +59,11 @@ public static class EditorCatalog
             new Field("Speed", "Скорость", 0, 0.2f, 10f, 0.2f), new Field("Travel (u)", "Ход (кл.)", 1, 0.5f, 20f, 0.5f));
         E(BlockType.StepPlat, Cat.Movers, "Step", "Шагалка", 3f, 0.42f, Resize.Width, new Color(0.4f, 0.75f, 0.95f), 4f, 1f, true,
             new Field("Tiles", "Шагов", 0, 1f, 12f, 1f, true), new Field("Tile length", "Длина шага", 1, 0.5f, 4f, 0.5f));
+        E(BlockType.Wheel,    Cat.Movers, "Ferris wheel", "Колесо обозрения", 24f, 24f, Resize.Width, new Color(0.9f, 0.3f, 0.3f), 14f, 6f, true,
+            new Field("Turn (s)", "Оборот (с)", 0, 6f, 30f, 1f, true), new Field("Cabins", "Кабинок", 1, 3f, 10f, 1f));
+        E(BlockType.SpinBlock,Cat.Movers, "Spin block", "Кубик-вертушка", 2.6f, 2.6f, Resize.Width, new Color(0.85f, 0.25f, 0.3f), 1f, 0f, true);
+        E(BlockType.Conveyor, Cat.Movers, "Conveyor", "Конвейер", 8f, 1f, Resize.Width, new Color(0.35f, 0.25f, 0.3f), 2.5f, 0f, true,
+            new Field("Belt speed", "Скорость ленты", 0, 0.5f, 6f, 0.5f, true));
         E(BlockType.Seesaw,   Cat.Movers, "Seesaw", "Качели", 5.6f, 0.35f, Resize.Width, Wood);
         E(BlockType.Barrier,  Cat.Movers, "Boom", "Шлагбаум", 5f, 0.4f, Resize.Width, new Color(0.9f, 0.3f, 0.3f), 1f, 2.4f, true,
             new Field("Snap every (s)", "Взмах каждые (с)", 1, 1.2f, 8f, 0.6f));
@@ -85,6 +90,7 @@ public static class EditorCatalog
         E(BlockType.Fireworks,Cat.Hazards, "Fireworks", "Салют", 24f, 8f, Resize.Both, new Color(1f, 0.5f, 0.8f), 4f, 3.2f, false,
             new Field("Seed", "Вариант", 0, 0f, 99f, 1f));
         // 4 Travel
+        E(BlockType.Bumper,   Cat.Travel, "Taiko bumper", "Барабан-отбойник", 1.8f, 1.8f, Resize.Width, new Color(0.95f, 0.85f, 0.7f));
         E(BlockType.Bounce,   Cat.Travel, "Bounce", "Батут", 2f, 0.3f, Resize.Width, Purple);
         E(BlockType.Speed,    Cat.Travel, "Speed", "Ускорялка", 4f, 0.22f, Resize.Width, Orange);
         E(BlockType.Wind,     Cat.Travel, "Updraft", "Поток вверх", 1.6f, 11f, Resize.Both, Mint, 13f, 3.2f, false,
@@ -97,6 +103,7 @@ public static class EditorCatalog
         // 5 Race
         E(BlockType.Checkpoint, Cat.Race, "Checkpoint", "Чекпоинт", 0.4f, 5f, Resize.Height, Gold);
         E(BlockType.Finish,   Cat.Race, "Finish", "Финиш", 0.5f, 6f, Resize.Height, Green);
+        E(BlockType.Trapdoor, Cat.Race, "Trapdoor start", "Люк-старт", 24f, 0.5f, Resize.Width, new Color(0.55f, 0.33f, 0.2f));
         E(BlockType.Gate,     Cat.Race, "Start gate", "Ворота старта", 1f, 3.8f, Resize.Height, new Color(0.8f, 0.7f, 0.6f));
         E(BlockType.Coin,     Cat.Race, "Coin", "Монета", 0.8f, 0.8f, Resize.None, new Color(1f, 0.80f, 0.25f));
         E(BlockType.Shield,   Cat.Race, "Shield", "Щит", 1f, 1f, Resize.None, new Color(0.45f, 0.90f, 1f));

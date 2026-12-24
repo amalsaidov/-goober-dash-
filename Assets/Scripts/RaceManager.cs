@@ -1013,10 +1013,13 @@ public class RaceManager : MonoBehaviour
         if (!_firstFinishCut && !BotSim.Active && !Training)
         {
             _firstFinishCut = true;
-            if (timer > 25f) timer = 25f;
+            // T60: long maps (the 100-s flagship) spread the field wider → the rest get 40 % of par, at least 25 s
+            var cutLvl = CustomMapRace.Current ?? LevelSession.LevelToPlay;
+            float cut = Mathf.Round(Mathf.Max(25f, cutLvl != null && cutLvl.parSeconds > 0f ? cutLvl.parSeconds * 0.4f : 25f) / 5f) * 5f;
+            if (timer > cut) timer = cut;
             var hum = players.Find(p => p.isHuman);
             if (hum != null && !hum.hasFinished)
-                UIManager.Instance?.ShowMessage((LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? "ОСТАЛОСЬ 25 СЕК!" : "25 SECONDS LEFT!", new Color(1f, 0.35f, 0.35f), true);
+                UIManager.Instance?.ShowMessage((LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? $"ОСТАЛОСЬ {cut:0} СЕК!" : $"{cut:0} SECONDS LEFT!", new Color(1f, 0.35f, 0.35f), true);
         }
         UIManager.Instance?.ShowQualified(finished.Count, toAdvance, IsFinal);
         if (finished.Count >= toAdvance)

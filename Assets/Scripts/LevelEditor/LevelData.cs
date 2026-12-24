@@ -47,7 +47,12 @@ public enum BlockType
     Oni = 34,         // CV2 oni guardian «freeze while it looks»: block = watched floor x0..x1 (y0 = floor), mask hangs at y1; moving while the eyes are open = back to the checkpoint
     Crown = 35,       // CV2 crown pedestal: block = pedestal (top centre = where the crown waits); speed = order (1 = first crown); any crown on a map = hold-the-crown round (timer, top half by crown seconds)
     GravFlip = 36,    // CV2 gravity flip: block = x0..x1 over an abyss, y0 = floor top (up-pad at x0), y1 = the ceiling's underside (down-pad at x1)
-    Fireworks = 37    // CV2 fireworks square: block = x0..x1 floor stretch (y0 = floor top), y1 = the lantern string; a ring marks where a shell lands, the blast throws you; speed = seed
+    Fireworks = 37,   // CV2 fireworks square: block = x0..x1 floor stretch (y0 = floor top), y1 = the lantern string; a ring marks where a shell lands, the blast throws you; speed = seed
+    Trapdoor = 38,    // T60 N1 start balcony floor: solid through GET READY 3-2-1, drops away on GO
+    Bumper = 39,      // T60 N9 taiko bumper: w = diameter; touch = flung ~6 u away from its centre
+    Wheel = 40,       // T60 N2 lantern Ferris wheel: centre = hub, w = diameter, speed = s per turn (+ CCW), distance = cabins
+    SpinBlock = 41,   // T60 N3 solid box that snaps +90 deg every beat (speed sign = turn direction)
+    Conveyor = 42     // T60 belt floor: speed = u/s carried (+ right / - left)
 }
 
 /// <summary>
