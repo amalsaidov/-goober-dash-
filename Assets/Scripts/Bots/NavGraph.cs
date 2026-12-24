@@ -181,6 +181,7 @@ public class NavGraph
         }
 
         LinkChimneys(edges);
+        LinkWings(edges);
 
         // Dijkstra backwards from goal surfaces
         foreach (var s in surfaces) if (s.goal) s.cost = 0f;
@@ -233,6 +234,25 @@ public class NavGraph
             if (d < bd) { bd = d; best = s; }
         }
         return best;
+    }
+
+    /// CV2 wing gates: the take-off floor (ends at the first arch) links to the landing floor past the water — a "walk off"
+    /// edge (the bot just runs into the arch; WingGate flies it across). Kind 0 so AIPlayer runs off the edge.
+    void LinkWings(List<Edge> edges)
+    {
+        foreach (var wg in WingGate.All)
+        {
+            if (wg == null) continue;
+            Surface from = null, to = null;
+            foreach (var s in surfaces)
+            {
+                if (Mathf.Abs(s.y - wg.floorY) > 0.6f) continue;
+                if (s.x0 < wg.x0 && s.x1 >= wg.x0 - 1.5f && s.x1 <= wg.x0 + 3f && (from == null || s.x1 > from.x1)) from = s;
+                if (s.x0 >= wg.x1 - 3f && s.x0 <= wg.x1 + 3f && (to == null || s.x0 < to.x0)) to = s;
+            }
+            if (from == null || to == null) { Debug.LogWarning($"[NavGraph] wing gate {wg.x0:F1}..{wg.x1:F1}: no floor pair"); continue; }
+            edges.Add(new Edge { from = from, to = to, kind = 0, dir = 1, takeoffX = from.x1, landX = to.x0 + 1.2f, time = (to.x0 - from.x1) / runSpeed * 1.1f });
+        }
     }
 
     void LinkChimneys(List<Edge> edges)

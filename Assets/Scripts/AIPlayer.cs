@@ -598,6 +598,7 @@ public class AIPlayer : MonoBehaviour
     void Update()
     {
         if (!canMove) return;
+        if (WingGate.IsFlying(rb)) { _navDir = 1; return; }   // CV2: the wing gate flies the bot (flaps), it just keeps heading on
         if (NavGraph.Building) { return; }   // route map still being computed (first moments of a race)
         if (!NavActive && (waypoints == null || waypoints.Length == 0)) return;
 

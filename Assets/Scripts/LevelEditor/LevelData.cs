@@ -38,7 +38,11 @@ public enum BlockType
     SawArm = 25,      // M15c saw blades on a rotating arm (centre = hub, w = diameter, speed = rad/s (+ CCW), distance = blades 1..3)
     SawRail = 26,     // M15c saw riding a rail (block = rail, long side = axis, |speed| = period s, distance = phase s); beat "stepN" = U70 steps N tiles, one per beat
     Blink = 27,       // U70 blink platform: solid on alternating bars (distance = group 0/1, speed = bars per state, default 1), 1-beat flicker warning
-    StepPlat = 28     // U70 step platform: moves one tile per beat (block = platform at its start; speed = tiles, sign = direction (+ right/up); distance = tile length (default 1); beat "v" = vertical)
+    StepPlat = 28,    // U70 step platform: moves one tile per beat (block = platform at its start; speed = tiles, sign = direction (+ right/up); distance = tile length (default 1); beat "v" = vertical)
+    Crate = 29,       // CV2 wooden crate on the floor: solid, jump it; a dash or the boulder smashes it
+    Pendulum = 30,    // CV2 swinging log (block = pivot at top-centre down to the log: h = rope length, w = log length; speed = period s, distance = phase 0..1); a hit bats you away (no death)
+    WingGate = 31,    // CV2 wing gate: block = flight zone x0..x1 (take-off arch at x0, landing arch at x1), y0 = floor top, y1 = ceiling; inside you fly, jump = flap
+    WingPillar = 32   // CV2 lantern pillar inside a wing gate: block = the OPEN gap (pillar above and below it); touching it knocks you out of the flight
 }
 
 /// <summary>
@@ -91,6 +95,7 @@ public class LevelData
     public float startX = -12f;   // where players spawn
     public float startY = -2f;
     public float parSeconds = 0f;  // hand maps: fastest-bot time ×1.15 (BotSim); 0 = unknown → estimate
+    public float startSpan = 0f;   // CV2: how far (u) around the start the line-up may spread (0 = default 8, gate maps 32)
     public string theme = "";      // backdrop mood: night / sunset / dawn / mist / oni (empty = night)
     public List<BlockData> blocks = new List<BlockData>();
     public List<ZoneData> zones = new List<ZoneData>();   // locations along the route (backdrop / tileset per zone)

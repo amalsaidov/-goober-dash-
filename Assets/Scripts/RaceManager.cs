@@ -788,7 +788,7 @@ public class RaceManager : MonoBehaviour
         if (!racing || p == null || p.hasFinished || !players.Contains(p)) return false;
         p.KnockToCheckpoint();
         Debug.Log($"[Boulder] knocked {p.name} t={Time.time - _raceStart:F1} -> checkpoint");
-        if (p.isHuman)
+        if (p.isHuman && !CamReview.On)
             UIManager.Instance?.ShowMessage(LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian
                 ? "ВАЛУН СБИЛ! НА ЧЕКПОИНТ" : "BOULDER HIT! BACK TO CHECKPOINT", new Color(1f, 0.82f, 0.25f), true);
         return true;

@@ -18,7 +18,7 @@ public class Onboarding : MonoBehaviour
         bool force = u.Contains("onboard=1");
         if (!force)
         {
-            if (PlayerPrefs.GetInt(KEY, 0) == 1 || u.Contains("screen=") || u.Contains("onboard=0")) return;
+            if (PlayerPrefs.GetInt(KEY, 0) == 1 || u.Contains("screen=") || u.Contains("onboard=0") || u.Contains("trial=")) return;
             bool veteran = !string.IsNullOrWhiteSpace(PlayerPrefs.GetString("PlayerNickname", "")) || MatchLog.All().Count > 0;
             if (veteran) { PlayerPrefs.SetInt(KEY, 1); PlayerPrefs.Save(); return; }
         }

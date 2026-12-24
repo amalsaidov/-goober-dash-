@@ -249,6 +249,29 @@ public static class DefaultLevels
         return L;
     }
 
+    // ── CONTENT-v2 (test build /preview/): the hand-made set «Ночь фонарей» (Docs/handmaps/cv2_*.py → Resources/Maps/trial_*.json).
+    // ?trial=C opens that trial straight away; on this branch PLAY runs the set's first ready trial.
+    public const string PREVIEW_TRIAL = "C";
+    static readonly Dictionary<string, LevelData> _trials = new Dictionary<string, LevelData>();
+    public static LevelData Trial(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        id = id.Trim().ToUpperInvariant();
+        if (_trials.TryGetValue(id, out var have)) return have;
+        var ta = Resources.Load<TextAsset>("Maps/trial_" + id.ToLowerInvariant());
+        LevelData lv = ta != null ? JsonUtility.FromJson<LevelData>(ta.text) : null;
+        _trials[id] = lv;
+        return lv;
+    }
+    /// ?trial=X from the page URL (null when absent)
+    public static string UrlTrial()
+    {
+        var u = Application.absoluteURL ?? ""; int i = u.IndexOf("trial=");
+        if (i < 0) return null;
+        string v = u.Substring(i + 6); int amp = v.IndexOfAny(new[] { '&', '#' }); if (amp >= 0) v = v.Substring(0, amp);
+        return v.Length > 0 ? v : null;
+    }
+
     public struct ParkourMap { public LevelData level; public MapGen.Diff diff; }
     /// M16b: the menus list only the round-1 map. M16c (Kris 09:53): rounds still rotate — R2/R3 use their own maps (RaceManager.MatchMap).
     /// The other hand maps stay in Parkour() (files kept; review aids ?map=… / ?allmaps=1 still reach them).

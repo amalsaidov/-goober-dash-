@@ -34,6 +34,16 @@ public class BoulderChase : MonoBehaviour
     /// round ended with the boulder still on screen: it stops rolling and fades out (no more catches)
     public static void Halt() { if (Inst != null) Inst._halted = true; }
 
+    bool _splashed, _splashFx; float _sinkV, _splashY;
+    void Splash()
+    {
+        Vector2 p = _body.position;
+        for (int k = 0; k < 18; k++)
+            Puff(new Vector2(p.x + Random.Range(-R, R), _splashY + 0.3f), new Vector2(Random.Range(-3f, 3f), Random.Range(5f, 11f)),
+                 new Color(0.65f, 0.85f, 1f, 0.9f), 0.35f, 0.9f, 0.9f, true);
+        var cam = Camera.main;
+        if (cam != null && Vector2.Distance(cam.transform.position, p) < 20f) { CameraFollow.Instance?.Shake(0.25f, 0.25f); Sfx.Play("bonk", 0.8f); }
+    }
     const float R = 2.7f;           // world radius (racer ≈ 1.4 tall)
     const float GRACE = 2.2f;       // s after GO before it starts rolling
     const float START_BEHIND = 3.6f;// route-seconds behind the start
@@ -95,7 +105,12 @@ public class BoulderChase : MonoBehaviour
         // lead-in: off-screen to the left of the start
         float tx0 = s.best != null ? s.best.takeoffX : g.finishX;
         int dir0 = tx0 >= x ? 1 : -1;
-        Add(new Vector2(x - dir0 * 9f, s.y), s.cost + Mathf.Abs(x - tx0) / rs + 9f / rs);
+        // CV2: lead-in behind the REARMOST racer too (an open start field spreads the line ~26 u: 9 u behind the average
+        // put the stone on top of the back row)
+        float rear = x;
+        foreach (var p in rm.GetActivePlayers()) if (p != null && p.isActiveAndEnabled) rear = dir0 > 0 ? Mathf.Min(rear, p.transform.position.x) : Mathf.Max(rear, p.transform.position.x);
+        float lead = dir0 > 0 ? Mathf.Min(x - 9f, rear - 7f) : Mathf.Max(x + 9f, rear + 7f);
+        Add(new Vector2(lead, s.y), s.cost + Mathf.Abs(x - tx0) / rs + Mathf.Abs(x - lead) / rs);
         var seen = new HashSet<NavGraph.Surface>();
         while (s != null && seen.Add(s))
         {
@@ -149,6 +164,14 @@ public class BoulderChase : MonoBehaviour
         if (!RaceManager.GateClosed && !RaceManager.FeetLocked) _t += dt;   // the clock starts when the start gate opens
         if (_halted || rm == null || !rm.IsRacing)
         {
+            if (_splashed)
+            {   // CV2: it rolled off the wing-gate ledge → falls into the water, sinks
+                _sinkV += 30f * dt;
+                _body.position += new Vector3(2.5f * dt, -_sinkV * dt, 0f);
+                _body.localRotation = Quaternion.Euler(0, 0, _roll -= 120f * dt);
+                if (_ssr != null) _ssr.enabled = false;
+                if (!_splashFx && _body.position.y < _splashY) { _splashFx = true; Splash(); }
+            }
             _fade = Mathf.MoveTowards(_fade, 0f, dt * 1.2f);
             _sr.color = new Color(1, 1, 1, _fade); _ssr.color = new Color(0.1f, 0.05f, 0.12f, 0.45f * _fade);
             if (_au != null) _au.volume = Mathf.MoveTowards(_au.volume, 0f, dt);
@@ -179,6 +202,14 @@ public class BoulderChase : MonoBehaviour
 
         // ── catches: overtaken on the route for 0.2 s, or crushed by the stone itself
         Vector2 at = PointAt(_T), c = at + Vector2.up * R;
+        // CV2: crates in its way burst into splinters; a wing gate's water stops it (it can't fly) — «ПЛЮХ!»
+        if (TrialCrate.All.Count > 0) TrialCrate.SmashNear(c, R);
+        if (WingGate.All.Count > 0 && WingGate.OverWater(at.x))
+        {
+            _splashed = true; _halted = true; _sinkV = 0f; _splashY = at.y - 1.6f;
+            Debug.Log($"[Boulder] fell into the water at x={at.x:F1}");
+            return;
+        }
         for (int i = alive.Count - 1; i >= 0 && _t > GRACE + 0.8f; i--)
         {
             var p = alive[i];

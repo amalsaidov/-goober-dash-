@@ -192,8 +192,8 @@ public class LobbyHud : MonoBehaviour
     {
         var u = Application.absoluteURL ?? "";
         int k = u.IndexOf("screen=");
-        if (k < 0) yield break;
-        var sc = u.Substring(k + 7).Split('&')[0];
+        if (k < 0 && !u.Contains("trial=")) yield break;
+        var sc = k >= 0 ? u.Substring(k + 7).Split('&')[0] : "race";   // CV2: ?trial=X alone = straight into that trial
         // U76: after the splash has really finished (a fixed 2.5 s lost the race on a loaded machine → the menu reveal hid the screen)
         float t0 = Time.unscaledTime;
         while (!SplashController.Done && Time.unscaledTime - t0 < 20f) yield return null;

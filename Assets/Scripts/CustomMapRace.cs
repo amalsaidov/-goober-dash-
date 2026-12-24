@@ -59,7 +59,7 @@ public class CustomMapRace : MonoBehaviour
         System.Array.Sort(racers, (a, b) => a.isHuman.CompareTo(b.isHuman));
         Vector3 s = level.StartPos;
         // M7: a map with a start-zone gate spawns everybody across its wide deck (32 racers need ~26 u)
-        _scan = level.blocks.Exists(b => b.Type == BlockType.Gate) ? 32f : SCAN;
+        _scan = level.startSpan > 0f ? level.startSpan : level.blocks.Exists(b => b.Type == BlockType.Gate) ? 32f : SCAN;
         // M9: a map whose every gate is LEFT of the start runs leftwards → the line faces left (human in front = leftmost)
         _faceLeft = level.blocks.Exists(b => b.Type == BlockType.Gate) && level.blocks.TrueForAll(b => b.Type != BlockType.Gate || b.x < s.x);
         if (!LineUp(racers, s))

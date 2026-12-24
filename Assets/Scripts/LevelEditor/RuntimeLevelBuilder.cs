@@ -522,6 +522,40 @@ public static class RuntimeLevelBuilder
                 }
                 break;
             }
+            case BlockType.Crate:   // CV2: solid crate; a dash or the boulder smashes it
+            {
+                go = Solid(parent, b, new Color(0.66f, 0.42f, 0.23f), true);
+                if (interactive) { go.GetComponent<SpriteRenderer>().enabled = false; go.AddComponent<TrialCrate>().Init(b.w, b.h); }
+                break;
+            }
+            case BlockType.Pendulum:   // CV2: swinging log; block = pivot (top centre) down to the log
+            {
+                go = new GameObject("Pendulum"); go.transform.SetParent(parent, false);
+                go.transform.position = new Vector3(b.x, b.y + b.h * 0.5f, 0f);
+                var pl = go.AddComponent<PendulumLog>();
+                pl.L = Mathf.Max(2f, b.h - 0.4f); pl.logW = Mathf.Clamp(b.w, 1.2f, 5f);
+                pl.period = Beat.QPeriod(Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f);
+                pl.phase = b.distance >= 0f && b.distance < 1f ? b.distance : 0f;
+                pl.Init();
+                if (!interactive) pl.enabled = false; else AccessFx.Hazard(go);
+                break;
+            }
+            case BlockType.WingGate:   // CV2: flight zone between two arches
+            {
+                go = new GameObject("WingGate"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;   // its parts are placed in world coordinates
+                var wg = go.AddComponent<WingGate>();
+                wg.x0 = b.x - b.w * 0.5f; wg.x1 = b.x + b.w * 0.5f; wg.floorY = b.y - b.h * 0.5f; wg.ceilY = b.y + b.h * 0.5f;
+                if (!interactive) wg.enabled = false;
+                break;
+            }
+            case BlockType.WingPillar:   // CV2: block = the open gap of a lantern pillar (drawn by its WingGate)
+            {
+                go = new GameObject("WingPillar"); go.transform.SetParent(parent, false);
+                go.transform.position = b.Pos;
+                go.AddComponent<WingPillar>().gap = new Rect(b.x - b.w * 0.5f, b.y - b.h * 0.5f, b.w, b.h);
+                break;
+            }
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
