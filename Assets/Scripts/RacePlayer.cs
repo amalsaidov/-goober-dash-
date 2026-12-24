@@ -16,6 +16,7 @@ public class RacePlayer : MonoBehaviour
         var sr        = GetComponent<SpriteRenderer>();
         if (sr) originalColor = sr.color;
         if (GetComponent<ContactShadow>() == null) gameObject.AddComponent<ContactShadow>();   // S1 graphics ▸ shadows
+        if (isHuman && GetComponent<PlayerRing>() == null) gameObject.AddComponent<PlayerRing>();   // task 46: gold ring under YOUR feet
     }
 
     /// Move the racer's start (used when a community map replaces the built-in track).

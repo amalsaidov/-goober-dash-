@@ -88,7 +88,10 @@ public class PlayerNameTag : MonoBehaviour
         }
         if (!alive) return;
         // S1 large font: bigger nicknames
-        float cs = Opts.On("a_font") ? 0.07f : 0.055f;
+        // Task 46: bot names quieter (smaller, 55 % alpha) so YOUR gold tag + ring stand out in a crowd of 32
+        bool me = _target.name == "Player";
+        float cs = (Opts.On("a_font") ? 0.07f : 0.055f) * (me ? 1f : 0.82f);
+        if (_tm != null && !me) { var tc = _tm.color; if (tc.a > 0.56f) { tc.a = 0.55f; _tm.color = tc; if (_shadow != null) { var sc = _shadow.color; sc.a = 0.5f; _shadow.color = sc; } } }
         if (_tm != null && !Mathf.Approximately(_tm.characterSize, cs)) { _tm.characterSize = cs; if (_shadow != null) _shadow.characterSize = cs; }
         // Sit ABOVE the head (old tags were under the feet, hidden in the platform)
         if (_targetR == null || !_targetR.enabled || !_targetR.gameObject.activeInHierarchy)
