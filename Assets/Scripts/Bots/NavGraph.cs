@@ -182,6 +182,7 @@ public class NavGraph
 
         LinkChimneys(edges);
         LinkWings(edges);
+        LinkFlips(edges);
 
         // Dijkstra backwards from goal surfaces
         foreach (var s in surfaces) if (s.goal) s.cost = 0f;
@@ -252,6 +253,24 @@ public class NavGraph
             }
             if (from == null || to == null) { Debug.LogWarning($"[NavGraph] wing gate {wg.x0:F1}..{wg.x1:F1}: no floor pair"); continue; }
             edges.Add(new Edge { from = from, to = to, kind = 0, dir = 1, takeoffX = from.x1, landX = to.x0 + 1.2f, time = (to.x0 - from.x1) / runSpeed * 1.1f });
+        }
+    }
+
+    /// CV2 gravity flip: the floor with the up-pad links to the floor past the abyss (GravFlip carries the bot over the ceiling)
+    void LinkFlips(List<Edge> edges)
+    {
+        foreach (var gf in GravFlip.All)
+        {
+            if (gf == null) continue;
+            Surface from = null, to = null;
+            foreach (var s in surfaces)
+            {
+                if (Mathf.Abs(s.y - gf.floorY) > 0.6f) continue;
+                if (s.x0 <= gf.x0 && s.x1 >= gf.x0 && (from == null || s.x1 > from.x1)) from = s;
+                if (s.x0 > gf.x0 + 3f && s.x0 <= gf.x1 + 1f && s.x1 >= gf.x1 - 1f && (to == null || s.x0 < to.x0)) to = s;
+            }
+            if (from == null || to == null) { Debug.LogWarning($"[NavGraph] gravity flip {gf.x0:F1}..{gf.x1:F1}: no floor pair"); continue; }
+            edges.Add(new Edge { from = from, to = to, kind = 0, dir = 1, takeoffX = from.x1, landX = gf.x1 + 0.5f, time = (gf.x1 - gf.x0) / runSpeed * 1.3f });
         }
     }
 

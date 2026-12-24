@@ -331,7 +331,14 @@ public static class RuntimeLevelBuilder
                     cracks.transform.localPosition = new Vector3(0, 0, -0.06f);
                     cracks.transform.localScale = new Vector3(1f, 4f, 1f);   // sprite is 1 x 0.25 → fill the plank's height
                     var csr = cracks.AddComponent<SpriteRenderer>(); csr.sprite = CrackSprite; csr.sortingOrder = 1;
-                    go.AddComponent<CrumblePlatform>();
+                    var crp = go.AddComponent<CrumblePlatform>();
+                    // CV2: beat "cr:<delay>:<down>" = own timing (trial E bridge: shakes 1.0 s, back after 1.2 s)
+                    if (!string.IsNullOrEmpty(b.beat) && b.beat.StartsWith("cr:"))
+                    {
+                        var pp = b.beat.Split(':'); var ic = System.Globalization.CultureInfo.InvariantCulture;
+                        if (pp.Length > 1 && float.TryParse(pp[1], System.Globalization.NumberStyles.Float, ic, out var dl)) crp.delay = dl;
+                        if (pp.Length > 2 && float.TryParse(pp[2], System.Globalization.NumberStyles.Float, ic, out var dn)) crp.downTime = dn;
+                    }
                 }
                 break;
             case BlockType.Coin:
@@ -572,6 +579,24 @@ public static class RuntimeLevelBuilder
                 var og = go.AddComponent<OniGuardian>();
                 og.x0 = b.x - b.w * 0.5f; og.x1 = b.x + b.w * 0.5f; og.floorY = b.y - b.h * 0.5f; og.maskY = b.y + b.h * 0.5f;
                 if (!interactive) og.enabled = false;
+                break;
+            }
+            case BlockType.Crown:   // CV2 trial E: a crown pedestal (TrialCrown runs the round)
+            {
+                go = new GameObject("Crown"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;
+                var cp = go.AddComponent<CrownPedestal>();
+                cp.top = new Vector2(b.x, b.y - b.h * 0.5f); cp.order = Mathf.RoundToInt(b.speed);
+                if (interactive) cp.Init(); else cp.enabled = false;
+                break;
+            }
+            case BlockType.GravFlip:   // CV2 trial E: gravity flip over an abyss
+            {
+                go = new GameObject("GravFlip"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;
+                var gf = go.AddComponent<GravFlip>();
+                gf.x0 = b.x - b.w * 0.5f; gf.x1 = b.x + b.w * 0.5f; gf.floorY = b.y - b.h * 0.5f; gf.ceilY = b.y + b.h * 0.5f;
+                if (!interactive) gf.enabled = false;
                 break;
             }
             case BlockType.Finish:

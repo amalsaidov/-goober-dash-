@@ -190,6 +190,7 @@ public class AIPlayer : MonoBehaviour
     private bool   isDashing;
     public  bool   IsDashing  => isDashing;   // read by CharacterRunner (pose sprites)
     public  bool   IsGrounded => isGrounded;
+    bool _crownChase;
     private bool   jumpQueued;
     private float  jumpQueueTimer;
 
@@ -599,7 +600,8 @@ public class AIPlayer : MonoBehaviour
     void Update()
     {
         if (!canMove) return;
-        if (WingGate.IsFlying(rb)) { _navDir = 1; return; }   // CV2: the wing gate flies the bot (flaps), it just keeps heading on
+        if (WingGate.IsFlying(rb)) { _navDir = 1; return; }
+        if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(rb)) { _navDir = 1; return; }   // CV2: on the ceiling GravFlip jumps the holes, the bot runs on   // CV2: the wing gate flies the bot (flaps), it just keeps heading on
         if (NavGraph.Building) { return; }   // route map still being computed (first moments of a race)
         if (!NavActive && (waypoints == null || waypoints.Length == 0)) return;
 
@@ -626,6 +628,22 @@ public class AIPlayer : MonoBehaviour
 
         jumpCooldown      -= Time.deltaTime;
         dashCooldownTimer -= Time.deltaTime;
+
+        // CV2 trial E bridge: standing on solid ground before crumble tiles that shake / are gone → wait for them to come back
+        if (CrumblePlatform.All.Count > 0 && isGrounded && !isDashing && RaceManager.Instance != null && RaceManager.Instance.IsRacing && CrumbleAheadUnsafe()) { _navDir = 0; return; }
+
+        // CV2 trial E: a crown holder close by → dash into it (steal); within 8 u on the same floor → go after it
+        if (TrialCrown.Active && isGrounded && !isDashing && RaceManager.Instance != null && RaceManager.Instance.IsRacing)
+        {
+            if (_rp == null) _rp = GetComponent<RacePlayer>();
+            int dd = TrialCrown.BotDashDir(_rp);
+            if (dd != 0 && dashCooldownTimer <= 0f) { _navDir = dd; StartCoroutine(DoDash()); return; }
+            int fd = TrialCrown.BotFleeDir(_rp);
+            if (fd != 0) { _navDir = fd; ExecuteQueuedJump(); return; }
+            int cd = TrialCrown.BotChaseDir(_rp);
+            if (cd != 0) { _crownChase = true; _navDir = cd; ExecuteQueuedJump(); return; }
+            _crownChase = false;
+        }
 
         if (NavActive)
         {
@@ -708,6 +726,25 @@ public class AIPlayer : MonoBehaviour
 
         ExecuteQueuedJump();
         StuckCheck();
+    }
+
+    bool CrumbleAheadUnsafe()
+    {
+        Vector2 p = transform.position; float fy = p.y - 0.69f;
+        foreach (var c in CrumblePlatform.All)
+        {
+            if (c == null) continue;
+            var h = c.Home; if (Mathf.Abs(h.y - fy) > 0.8f) continue;
+            if (Mathf.Abs(h.x - p.x) < 1.4f) return false;   // already on the bridge: keep running
+        }
+        foreach (var c in CrumblePlatform.All)
+        {
+            if (c == null || c.Danger < 0.45f) continue;
+            var h = c.Home; if (Mathf.Abs(h.y - fy) > 0.8f) continue;
+            float dx = h.x - p.x;
+            if (dx > 0.8f && dx < 3.6f + (GetInstanceID() & 3) * 0.4f) return true;
+        }
+        return false;
     }
 
     void ExecuteQueuedJump()

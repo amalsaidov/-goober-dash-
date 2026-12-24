@@ -711,6 +711,7 @@ public class RaceManager : MonoBehaviour
             : ClimbFinal ? (ruR ? "Финал · кто первый наверх" : "Final · first to the top")
             : round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
             : Training ? (ruR ? "Тренировка" : "Training") : OneRound ? (ruR ? "Быстрый забег" : "Quick race")
+            : TrialCrown.Inst != null ? (ruR ? $"Испытание {RoundPath.TrialNo(round, players.Count)} · схватка" : $"Trial {RoundPath.TrialNo(round, players.Count)} · crown brawl")
             : (ruR ? $"Испытание {RoundPath.TrialNo(round, players.Count)} · {RoundPath.TrialType(RoundPath.TrialNo(round, players.Count)).ToLowerInvariant()}" : $"Trial {RoundPath.TrialNo(round, players.Count)} · {RoundPath.TrialType(RoundPath.TrialNo(round, players.Count)).ToLowerInvariant()}"));
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
@@ -839,6 +840,7 @@ public class RaceManager : MonoBehaviour
             t = Mathf.Clamp(Mathf.Ceil(lvl.parSeconds * 2.2f / 5f) * 5f, 90f, 480f);
         else if (lvl != null)
             t = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(lvl) * 1.6f + 30f) / 15f) * 15f);
+        if (lvl != null && lvl.blocks != null && lvl.blocks.Exists(b => b.Type == BlockType.Crown) && !BotSim.Active) t = TrialCrown.ROUND_TIME;   // CV2 trial E
         if (CaptureMode.ElimTest) t = 6f;
         return t;
     }
@@ -961,6 +963,7 @@ public class RaceManager : MonoBehaviour
             int pos = 1;
             float hp = Progress(human);
             if (human.hasFinished) pos = finished.IndexOf(human) + 1;   // finished → your real finishing place
+            else if (TrialCrown.Active) pos = TrialCrown.Rank(human, players);
             else
             foreach (var p in players)
                 if (_caught.Contains(p)) continue;
@@ -976,6 +979,7 @@ public class RaceManager : MonoBehaviour
     public void PlayerFinished(RacePlayer player)
     {
         if (!racing || player == null || player.hasFinished || _caught.Contains(player)) return;
+        if (TrialCrown.Active) return;   // CV2 trial E: a crown round has no finish — the timer ends it
         player.hasFinished = true;
         finished.Add(player); Debug.Log($"[Finish] {player.name} t={Time.time - _raceStart:F1}");
         FinishFeed.OnFinish(player, finished.Count);   // C3 feed + C4 "+10" popup
@@ -1034,6 +1038,9 @@ public class RaceManager : MonoBehaviour
         var runners = new List<RacePlayer>();
         foreach (var p in players) if (!p.hasFinished && !_caught.Contains(p)) runners.Add(p);
         runners.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
+        // CV2 trial E: crown round → by crown seconds (the one who got further wins a tie)
+        if (TrialCrown.Active) runners.Sort((a, b) => { int c = TrialCrown.Score(b).CompareTo(TrialCrown.Score(a)); return c != 0 ? c : Progress(b).CompareTo(Progress(a)); });
+        if (TrialCrown.Active) { string top = ""; for (int k = 0; k < runners.Count && k < 6; k++) top += $" {runners[k].name}={TrialCrown.Score(runners[k]):F1}"; Debug.Log($"[Crown] end:{top}"); }
         ranking.AddRange(runners);
         for (int ci = _caught.Count - 1; ci >= 0; ci--) if (_caught[ci] != null && players.Contains(_caught[ci])) ranking.Add(_caught[ci]);   // SH2: caught last first
         if (OutMe && CaptureMode.ElimTest) { int h = ranking.FindIndex(q => q != null && q.isHuman); if (h >= 0) { var hp = ranking[h]; ranking.RemoveAt(h); ranking.Insert(Mathf.Min(ranking.Count, ToKeep(players.Count) + 1), hp); } }

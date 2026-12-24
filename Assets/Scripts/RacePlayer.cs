@@ -137,6 +137,7 @@ public class RacePlayer : MonoBehaviour
         // E3 survival final: any death (lava, saw, spikes, falling out) knocks you out instead of respawning
         if (RaceManager.Instance != null && RaceManager.Instance.SurvivalKill(this)) return;
         if (isHuman) MatchLog.Fall();
+        GravFlip.Clear(GetComponent<Rigidbody2D>());   // CV2 trial E: a fall ends the gravity flip
         if (isHuman) Debug.Log($"[Respawn] human died at ({transform.position.x:F1},{transform.position.y:F1})");
         if (BotSim.Active) Debug.Log($"[Fall] {name} died at ({transform.position.x:F1},{transform.position.y:F1}) t={Time.time:F1} -> {(_hasCheckpoint ? _checkpoint : spawnPoint)}");
         lastRespawnTime = Time.time;
@@ -145,7 +146,10 @@ public class RacePlayer : MonoBehaviour
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
         ClearMotion();
+        Respawned?.Invoke(this);
     }
+    /// CV2 trial E: the crown drops when its holder falls
+    public static event System.Action<RacePlayer> Respawned;
 
     /// FIX1: boulder hit = back to the last checkpoint (like a fall) + a little upward shove; bots re-plan their route.
     public void KnockToCheckpoint()

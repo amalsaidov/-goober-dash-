@@ -440,21 +440,28 @@ public class CamReview : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Hook()
     {
-        if (!(Application.absoluteURL ?? "").Contains("follow=bot") && !(Application.absoluteURL ?? "").Contains("follow=lead")) return;
+        if (!(Application.absoluteURL ?? "").Contains("follow=bot") && !(Application.absoluteURL ?? "").Contains("follow=lead") && !(Application.absoluteURL ?? "").Contains("follow=crown")) return;
         On = true;
         var go = new GameObject("CamReview"); DontDestroyOnLoad(go); go.AddComponent<CamReview>();
     }
     public static bool On;
-    RacePlayer _cur; float _next;
+    RacePlayer _cur; float _next, _crownSwitch; bool _crownCam;
     void Update()
     {
         var rm = RaceManager.Instance; var cam = CameraFollow.Instance;
         if (rm == null || cam == null || !rm.IsRacing || Time.time < _next) return;
         _next = Time.time + 0.5f;
+        if (_crownCam && TrialCrown.Active && !TrialCrown.Holds(_cur)) { var hb = TrialCrown.BotHolder(); if (hb != null && Time.time > _crownSwitch) { _cur = hb; _crownSwitch = Time.time + 2.5f; cam.SetTarget(_cur.transform); return; } }
         if (_cur != null && _cur.isActiveAndEnabled && !_cur.hasFinished) { if (cam.target != _cur.transform) cam.SetTarget(_cur.transform); return; }
         var c = rm.SpectateCandidates(); if (c.Count == 0) return;
         // ?follow=lead: start on the 4th-placed bot (goes the whole route without finishing in the first seconds)
         bool lead = (Application.absoluteURL ?? "").Contains("follow=lead");
+        // ?follow=crown (trial E): the camera rides with a bot holding a crown
+        if ((Application.absoluteURL ?? "").Contains("follow=crown") && TrialCrown.Active)
+        {
+            var hb = TrialCrown.BotHolder();
+            if (hb != null) { _cur = hb; cam.SetTarget(_cur.transform); _crownCam = true; return; }
+        }
         _cur = c[_cur == null ? (lead ? Mathf.Min(3, c.Count - 1) : c.Count / 2) : 0];
         cam.SetTarget(_cur.transform);
     }

@@ -75,6 +75,14 @@ public class CrumblePlatform : MonoBehaviour
     public float delay = 0.55f, downTime = 2.6f;
     Collider2D _col; SpriteRenderer[] _srs; Color[] _base;
     float _t = -1f; Vector3 _home; bool _down;
+    public static readonly System.Collections.Generic.List<CrumblePlatform> All = new System.Collections.Generic.List<CrumblePlatform>();
+    void OnEnable() { All.Add(this); }
+    void OnDisable() { All.Remove(this); }
+    /// CV2 bots: shaking or gone → wait at the edge instead of running onto it
+    public bool Unsafe => _down || _t >= 0f;
+    /// 0 = whole, 0..1 = shaking (how far along), 1 = gone
+    public float Danger => _down ? 1f : _t >= 0f ? Mathf.Clamp01(_t / Mathf.Max(0.05f, delay)) : 0f;
+    public Vector3 Home => _home;
 
     void Awake()
     {
