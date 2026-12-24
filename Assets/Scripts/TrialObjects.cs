@@ -433,14 +433,14 @@ public class WingGate : MonoBehaviour
     }, new Vector2(0.5f, 0.5f), 14);
 }
 
-/// CV2 review aid ?follow=bot: once the race runs, the camera follows a mid-pack bot (re-picks when it finishes) —
+/// CV2 review aid ?follow=bot (or follow=lead): once the race runs, the camera follows a mid-pack bot (re-picks when it finishes) —
 /// screencasts of a whole trial without a scripted human.
 public class CamReview : MonoBehaviour
 {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Hook()
     {
-        if (!(Application.absoluteURL ?? "").Contains("follow=bot")) return;
+        if (!(Application.absoluteURL ?? "").Contains("follow=bot") && !(Application.absoluteURL ?? "").Contains("follow=lead")) return;
         On = true;
         var go = new GameObject("CamReview"); DontDestroyOnLoad(go); go.AddComponent<CamReview>();
     }
@@ -453,7 +453,9 @@ public class CamReview : MonoBehaviour
         _next = Time.time + 0.5f;
         if (_cur != null && _cur.isActiveAndEnabled && !_cur.hasFinished) { if (cam.target != _cur.transform) cam.SetTarget(_cur.transform); return; }
         var c = rm.SpectateCandidates(); if (c.Count == 0) return;
-        _cur = c[_cur == null ? c.Count / 2 : 0];
+        // ?follow=lead: start on the 4th-placed bot (goes the whole route without finishing in the first seconds)
+        bool lead = (Application.absoluteURL ?? "").Contains("follow=lead");
+        _cur = c[_cur == null ? (lead ? Mathf.Min(3, c.Count - 1) : c.Count / 2) : 0];
         cam.SetTarget(_cur.transform);
     }
 }

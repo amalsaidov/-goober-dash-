@@ -39,21 +39,29 @@ ground(41.5, 47.5, F1)
 pit_kill(47.5, 53)
 ground(53, 58, F1)
 ground(58, 64, F1 + 2.2)                          # stair: 12.2 / 14.4 / 16.6, then the row-2 ledge at 19
-ground(64, 69, F1 + 4.4)
-ground(69, 74, F1 + 6.6)
+ground(64, 68, F1 + 4.4)                          # (no ledge above steps 2 and 3: full jumps fit)
+ground(68, 74, F1 + 6.6)
 # ── ROW 2 ← (top 19): back over the start, 4 crates, a hole in the ledge ─────────────────────────────────
 CW, CH = 1.4, 1.3
 crates = [57.5, 49.0, 46.3, 39.0]
 HOLE2 = (27.0, 30.6)
-ledge(HOLE2[1], 66, F2)
-ledge(-9, HOLE2[0], F2)
-for c in crates: B(CRATE, c - CW / 2, c + CW / 2, F2, F2 + CH)
-ground(-9, 7, F2 + 2.2, F2)                       # stair up the left cliff: 21.2 / 23.4 / 25.6, then row 3 at 28
-ground(-9, 1, F2 + 4.4, F2)
-ground(-9, -4, F2 + 6.6, F2)
+# (NavGraph drops a surface that has a block standing on it → the ledge is split under each crate and at the stair,
+#  and the stair steps stand side by side, each from the ledge underside, never stacked)
+B2 = F2 - SLAB
+x = 64.0
+for c in crates:                                  # right → left
+    ledge(c + CW / 2, x, F2)
+    ledge(c - CW / 2, c + CW / 2, F2)             # the ledge under the crate
+    B(CRATE, c - CW / 2, c + CW / 2, F2, F2 + CH)
+    x = c - CW / 2
+ledge(HOLE2[1], x, F2)
+ledge(7, HOLE2[0], F2)
+ground(1, 7, F2 + 2.2, B2)                        # stair up the left cliff: 21.2 / 23.4 / 25.6, then row 3 at 28
+ground(-3, 1, F2 + 4.4, B2)
+ground(-9, -3, F2 + 6.6, B2)
 # ── ROW 3 → (top 28): a hole, two swinging logs, the mountain top ─────────────────────────────────────────
 HOLE3 = (16.0, 19.6)
-ledge(-1, HOLE3[0], F3)
+ledge(1, HOLE3[0], F3)
 ledge(HOLE3[1], 74, F3)
 L = 9.2; PIV = F3 + 1.0 + (L - 0.4)              # log centre 1 u above the floor at the bottom of the swing
 for px, ph in ((36.0, 0.2), (53.0, 0.65)):
