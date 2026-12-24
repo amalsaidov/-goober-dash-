@@ -19,7 +19,7 @@ public class TouchControlsOverlay : MonoBehaviour
     // ── Raw button state (set by EventTrigger callbacks) ──────────────────
     bool _moveLeft, _moveRight;
     bool _jumpHeld;
-    bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf, _dashHeld, _dashHeldPtr;
+    bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf, _dashHeld, _dashHeldPtr, _jumpUpNext;
     bool _prevJumpHeld;
 
     GameObject _controls;   // the on-screen buttons — shown only during gameplay
@@ -298,7 +298,19 @@ public class TouchControlsOverlay : MonoBehaviour
         bool stickHeld = false;
         foreach (var t in ts.touches)
         {
-            if (!t.press.isPressed) continue;
+            // task 44 (G4c): query wasPressedThisFrame for EVERY slot first — Input System 1.17 then tracks presses per
+            // state event, so a quick thumb tap that went down AND up between two frames (30-80 ms taps at 30 fps) still counts
+            bool tapNow = t.press.wasPressedThisFrame;
+            if (!t.press.isPressed)
+            {
+                if (tapNow)
+                {
+                    int q = Which(J, D, t.position.ReadValue());
+                    if (q == 1) { _jumpDownBuf = true; _jumpUpNext = true; Haptics.Buzz(0); JumpTaps++; }   // release lands next frame → short hop still applies
+                    else if (q == 2) { _dashDownBuf = true; Haptics.Buzz(1); DashTaps++; }
+                }
+                continue;
+            }
             Vector2 p = t.position.ReadValue();
             // P0 (Kris 21:51): a finger SLIDING onto Jump/Dash (held, not lifted) presses it, like a fresh tap
             int id = t.touchId.ReadValue(); _seen.Add(id);
@@ -432,6 +444,7 @@ public class TouchControlsOverlay : MonoBehaviour
         _jumpDownBuf = false;
         _jumpUpBuf   = false;
         _dashDownBuf = false;
+        if (_jumpUpNext) { _jumpUpNext = false; _jumpUpBuf = true; }   // task 44: same-frame tap → its release next frame
     }
 
     // ── Canvas + button construction ──────────────────────────────────────

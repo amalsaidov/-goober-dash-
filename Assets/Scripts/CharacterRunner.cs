@@ -498,9 +498,30 @@ public class CharacterRunner : MonoBehaviour
         if (_t == null) return;
         ApplyScale();
         if (!Ghost) ApplyStyle();
+        DeathBeatVisual();
         // PlayerController re-tints the root box every frame (BaseColor, wall/jump flashes),
         // which restores its alpha -> a coloured square behind the art. Keep it hidden.
         if (_root != null && _root.color.a > 0f) { var c = _root.color; c.a = 0f; _root.color = c; }
+    }
+
+    // task 49 (G9): human respawn beat — hidden under the poof, pop in (0.6 → 1.1 → 1), then a short blink = grace
+    bool _beatOn;
+    void DeathBeatVisual()
+    {
+        if (_race == null || !_race.isHuman || _sr == null) return;
+        float dt = Time.time - _race.beatT;
+        const float H = RacePlayer.BEAT_HOLD, P = RacePlayer.BEAT_POP, G = RacePlayer.BEAT_GRACE;
+        if (dt < 0f || dt >= H + P + G) { if (_beatOn) { _beatOn = false; _sr.enabled = true; } return; }
+        _beatOn = true;
+        if (dt < H) { _sr.enabled = false; return; }
+        float k = dt - H;
+        if (k < P)
+        {
+            _sr.enabled = true;
+            float u = k / P, s = Opts.ReduceMotion ? 1f : (u < 0.6f ? Mathf.Lerp(0.6f, 1.1f, u / 0.6f) : Mathf.Lerp(1.1f, 1f, (u - 0.6f) / 0.4f));
+            _t.localScale = Vector3.Scale(_t.localScale, new Vector3(s, s, 1f));
+        }
+        else _sr.enabled = Opts.ReduceMotion || Mathf.Repeat(k * 10f, 1f) < 0.65f;
     }
 
     // Body language on top of the sprite: run bob + lean, idle breathing/sway, victory hop.

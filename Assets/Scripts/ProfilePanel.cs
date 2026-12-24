@@ -19,8 +19,20 @@ public partial class ProfilePanel : MonoBehaviour
     // ── nickname (shared with the lobby pill) ──────────────────────────────
     public static string Nick
     {
-        get { var n = PlayerPrefs.GetString("PlayerNickname", ""); return string.IsNullOrWhiteSpace(n) ? "Amal" : n; }
+        get { var n = PlayerPrefs.GetString("PlayerNickname", ""); return string.IsNullOrWhiteSpace(n) ? AutoNick : n; }
         set { if (string.IsNullOrWhiteSpace(value)) return; PlayerPrefs.SetString("PlayerNickname", value.Trim()); PlayerPrefs.Save(); }
+    }
+
+    /// Task 45 (G5): a fresh player gets a random festival name (e.g. «LuckyKoi42»), generated once and kept under its own key,
+    /// so "PlayerNickname" stays empty until the player picks a name (Onboarding's veteran check relies on that).
+    public static string AutoNick
+    {
+        get
+        {
+            var a = PlayerPrefs.GetString("AutoNick", "");
+            if (string.IsNullOrWhiteSpace(a)) { a = Onboarding.RandomNick(); PlayerPrefs.SetString("AutoNick", a); PlayerPrefs.Save(); }
+            return a;
+        }
     }
 
     public static void Show(int tab = 0)

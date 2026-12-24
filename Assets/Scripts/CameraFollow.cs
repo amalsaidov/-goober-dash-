@@ -63,6 +63,10 @@ public class CameraFollow : MonoBehaviour
         var d = target.position + offset; _camY = _camTargetY = d.y; _camYVel = 0f; _vel = Vector3.zero; _look = 0f;
         _base = new Vector3(d.x, d.y, d.z); _hasBase = true; transform.position = _base;
     }   // set by RuntimeLevelBuilder for the current map
+    /// task 49 (G9): after a far respawn the view stays on the death spot (poof) for a beat, then CUTS to the checkpoint —
+    /// no 30 u whip-pan across the map
+    public void HoldThenSnap(float t) { _holdUntil = Time.time + t; }
+    float _holdUntil;
     Vector3 _vel; float _look; float _camY = float.MinValue, _camTargetY, _camYVel;
     float _smoothSpeed;
     PlayerController _pc;
@@ -70,6 +74,7 @@ public class CameraFollow : MonoBehaviour
     void LateUpdate()
     {
         if (target == null) return;
+        if (_holdUntil > 0f) { if (Time.time < _holdUntil) return; _holdUntil = 0f; Snap(); return; }
 
         if (targetRb == null)
             targetRb = target.GetComponent<Rigidbody2D>();

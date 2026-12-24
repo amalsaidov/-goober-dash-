@@ -62,6 +62,27 @@ public class DashFx : MonoBehaviour
         }
     }
 
+    /// task 49 (G9): the human's death = a puff of smoke + sakura petals at the spot (death has a beat, not a teleport)
+    public static void DeathPoof(Vector2 center, int sortOrder)
+    {
+        if (!OnScreen(center)) return;
+        var fx = Inst; bool calm = Opts.ReduceMotion;
+        for (int i = 0; i < 8; i++)   // smoke ring
+        {
+            float a = (i + Random.Range(0f, 0.6f)) / 8f * Mathf.PI * 2f;
+            var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            fx.Spawn(center + d * 0.25f, d * (calm ? 1.2f : Random.Range(3f, 4.6f)), new Color(0.96f, 0.95f, 0.97f, 0.85f),
+                     Random.Range(0.42f, 0.55f), Random.Range(1.1f, 1.45f), 0.5f, sortOrder + 1);
+        }
+        if (calm) return;
+        for (int i = 0; i < 6; i++)   // petals
+        {
+            float a = Random.Range(0f, Mathf.PI * 2f);
+            fx.Spawn(center, new Vector2(Mathf.Cos(a), Mathf.Sin(a) + 0.6f) * Random.Range(3.5f, 6f), new Color(1f, 0.62f, 0.78f, 0.95f),
+                     Random.Range(0.16f, 0.22f), 0.08f, Random.Range(0.55f, 0.75f), sortOrder + 2);
+        }
+    }
+
     /// thin streaks left behind the body while the dash is fast
     public static void Streak(Vector2 center, int dir, int sortOrder)
     {
