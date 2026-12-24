@@ -62,7 +62,7 @@ B(SAWRAIL, 20, 34, R2, R2 + 0.3, speed=3.6, distance=0)
 cp(15, R2)
 # R3 ← two low prayer wheels sweeping the floor
 ground(6, 66, R3)
-B(GROUND, 66, 67.5, R3 - 1.2, R2 - 1.2)          # R3 is closed on the right (no jumping off to the pond)
+B(GROUND, 66, 67.5, R3 - 1.2, R1 - 1.2)          # R3 is closed on the right up to R1 (its top was a stepping stone from R2 to the pond)
 B(WINDMILL, 48 - 2.3, 48 + 2.3, R3 + 2.55 - 0.2, R3 + 2.55 + 0.2, speed=1.7, distance=2)
 B(WINDMILL, 28 - 2.3, 28 + 2.3, R3 + 2.55 - 0.2, R3 + 2.55 + 0.2, speed=-1.7, distance=2)
 cp(59, R3)

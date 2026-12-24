@@ -91,24 +91,26 @@ static class HanamiArt
     }, new Vector2(0.5f, 0.5f), 24);
     /// belt tile 1 x 1 u: dark rubber with gold chevrons pointing right; 8 frames shifted 2 px each (the belt crawls)
     static Sprite[] _beltF;
-    public static Sprite BeltFrame(int f)
+    /// left = chevrons point left and crawl left (a tiled SpriteRenderer ignores flipX)
+    public static Sprite BeltFrame(int f, bool left = false)
     {
         if (_beltF == null)
         {
-            _beltF = new Sprite[8];
-            for (int i = 0; i < 8; i++)
+            _beltF = new Sprite[16];
+            for (int i = 0; i < 16; i++)
             {
-                int sh = i * 2;
+                int sh = (i % 8) * 2; bool lf = i >= 8;
                 _beltF[i] = Contraption.Tex(16, 16, (x, y) =>
                 {
                     if (y > 13) return GoldD;
                     if (y < 2) return Ink;
-                    int k = ((x - sh) - Mathf.Abs(y - 8) + 64) & 15;
+                    int xx = lf ? x : 15 - x;                       // apex of the chevron toward the travel direction
+                    int k = ((xx + sh) - Mathf.Abs(y - 8) + 64) & 15;   // and the pattern crawls that way as sh grows
                     return k < 4 ? Gold : new Color(0.24f, 0.16f, 0.2f);
                 }, new Vector2(0.5f, 0.5f), 16);
             }
         }
-        return _beltF[((f % 8) + 8) % 8];
+        return _beltF[((f % 8) + 8) % 8 + (left ? 8 : 0)];
     }
     /// trapdoor pad tile 1 x 1: dark wood pad with a gold hinge line
     public static Sprite Trap => _trap ??= Contraption.Tex(16, 16, (x, y) =>
@@ -340,8 +342,8 @@ public class Conveyor : MonoBehaviour
         var sr = GetComponent<SpriteRenderer>(); if (sr != null) sr.enabled = false;
         var b = new GameObject("belt"); b.transform.SetParent(transform.parent, false);
         b.transform.position = new Vector3(transform.position.x, transform.position.y, -0.02f);
-        _belt = b.AddComponent<SpriteRenderer>(); _belt.sprite = HanamiArt.BeltFrame(0); _belt.drawMode = SpriteDrawMode.Tiled;
-        _belt.size = new Vector2(w, h); _belt.flipX = speed < 0f; _belt.sortingOrder = 2;
+        _belt = b.AddComponent<SpriteRenderer>(); _belt.sprite = HanamiArt.BeltFrame(0, speed < 0f); _belt.drawMode = SpriteDrawMode.Tiled;
+        _belt.size = new Vector2(w, h); _belt.sortingOrder = 2;
         _c = transform.position; _w = w;
     }
     Vector2 _c; float _w; int _f = -1;
@@ -349,7 +351,7 @@ public class Conveyor : MonoBehaviour
     {
         if (_belt == null || !BeatCull.Visible(_c, _w * 0.5f + 1f)) return;
         int f = Mathf.FloorToInt(Time.time * Mathf.Abs(speed) * 8f);   // 8 frames per 1 u of belt travel
-        if (f != _f) { _f = f; _belt.sprite = HanamiArt.BeltFrame(f); }
+        if (f != _f) { _f = f; _belt.sprite = HanamiArt.BeltFrame(f, speed < 0f); }
     }
     void FixedUpdate()
     {
