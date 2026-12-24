@@ -113,8 +113,17 @@ public partial class LobbyV2
         }
         _hiddenForModes.Clear(); _lastW = -1f;
     }
-    /// Enter on the lobby: first press opens the modes, second finds a match.
-    public void PlayPressed() { if (ModesOpen) FindMatch(); else OpenModes(); }
+    /// Enter on the lobby / PLAY: task 43 (GAPS G3) — starts the mode the widget shows right away (1 tap); with the mode
+    /// screen open it is FIND MATCH. The mode tabs and the map chip still open CHOOSE MODE.
+    public void PlayPressed() { QuickPlay(); }
+    public void QuickPlay()
+    {
+        if (!_built) return;
+        if (ModesOpen) { FindMatch(); return; }
+        RaceManager.Mode = (RaceManager.MatchMode)LobbyMode;
+        Debug.Log("[Modes] quick play: " + RaceManager.Mode);
+        MainMenuManager.Instance?.OnPlay();
+    }
 
     void FindMatch()
     {
@@ -224,7 +233,7 @@ public partial class LobbyV2
             case 3: ci = new[] { "friends", "users", "star" }; ct = new[] { L("room code", "код комнаты"), L("2–32 players", "2–32 игрока"), L("no rewards", "без наград") }; break;
             case 4: ci = new[] { "user", "clock", "map", "star" }; ct = new[] { L("solo", "соло"), L("stopwatch", "секундомер"), L("Hanami", "Ханами"), L("no rewards", "без наград") }; break;
             case 5: ci = new[] { "clock", "star" }; ct = new[] { EventLeft(), L("special prize", "особый приз") }; break;
-            default: ci = new[] { "users", "clock", "flag", "star" }; ct = new[] { L("32 players", "32 игрока"), L("~5 min", "~5 мин"), L("4 trials", "4 испытания"), L("up to 80 coins", "до 80 монет") }; break;
+            default: ci = new[] { "users", "clock", "flag", "star" }; ct = new[] { L("32 players", "32 игрока"), L("4-6 min", "4-6 мин"), L("4 trials", "4 испытания"), L("up to 80 coins", "до 80 монет") }; break;
         }
         float cx = 0f;
         for (int c = 0; c < ci.Length; c++)

@@ -162,7 +162,7 @@ public partial class LobbyV2
         for (int i = 0; i < 5; i++) { int k = i; Hit(mw, "mw", _R["tab" + i], "Tab" + i, () => OpenModes(k)); }   // D3
         _mapHit = Hit(mw, "mw", _R["chmap"], "Map", () => OpenModes());
         var play = Go("C3_play", mw.transform, typeof(RawImage), typeof(Button)); var pri = play.GetComponent<RawImage>(); pri.texture = Tx("play");
-        var pbtn = play.GetComponent<Button>(); pbtn.targetGraphic = pri; pbtn.transition = Selectable.Transition.None; Click(pbtn, () => OpenModes());
+        var pbtn = play.GetComponent<Button>(); pbtn.targetGraphic = pri; pbtn.transition = Selectable.Transition.None; Click(pbtn, () => QuickPlay());   // task 43: 1 tap = match
         Sub(play, mw.rectTransform, _P["mw"], _P["play"]);
         ApplyModeWidget();
 
