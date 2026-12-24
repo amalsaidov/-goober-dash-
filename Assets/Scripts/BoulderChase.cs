@@ -18,6 +18,7 @@ public class BoulderChase : MonoBehaviour
         if (round != 1 || RaceManager.Mode != RaceManager.MatchMode.Elimination) return false;
         if (BotSim.Active || LevelSession.LevelToPlay != null || CaptureMode.ElimTest) return false;
         if (RaceManager.SurvivalOn || RaceManager.ClimbFinal) return false;
+        if (CustomMapRace.Current != null && CustomMapRace.Current.name == "Oni Forge") return false;   // CV2 trial B has no boulder (its own rooms)
         return !(Application.absoluteURL ?? "").Contains("boulder=0");
     }
 

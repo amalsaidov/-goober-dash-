@@ -556,6 +556,24 @@ public static class RuntimeLevelBuilder
                 go.AddComponent<WingPillar>().gap = new Rect(b.x - b.w * 0.5f, b.y - b.h * 0.5f, b.w, b.h);
                 break;
             }
+            case BlockType.Lava:   // CV2: lava pool (visual + kill strip under the surface)
+            {
+                go = new GameObject("Lava"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;
+                var lp = go.AddComponent<LavaPool>();
+                lp.x0 = b.x - b.w * 0.5f; lp.x1 = b.x + b.w * 0.5f; lp.y0 = b.y - b.h * 0.5f; lp.top = b.y + b.h * 0.5f;
+                lp.Init(interactive);
+                break;
+            }
+            case BlockType.Oni:   // CV2: the oni mask watching a stretch of floor
+            {
+                go = new GameObject("Oni"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;
+                var og = go.AddComponent<OniGuardian>();
+                og.x0 = b.x - b.w * 0.5f; og.x1 = b.x + b.w * 0.5f; og.floorY = b.y - b.h * 0.5f; og.maskY = b.y + b.h * 0.5f;
+                if (!interactive) og.enabled = false;
+                break;
+            }
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;

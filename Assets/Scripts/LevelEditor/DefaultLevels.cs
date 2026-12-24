@@ -251,7 +251,15 @@ public static class DefaultLevels
 
     // ── CONTENT-v2 (test build /preview/): the hand-made set «Ночь фонарей» (Docs/handmaps/cv2_*.py → Resources/Maps/trial_*.json).
     // ?trial=C opens that trial straight away; on this branch PLAY runs the set's first ready trial.
-    public const string PREVIEW_TRIAL = "C";
+    public const string PREVIEW_TRIAL = "B";
+    /// trials built so far, newest first: PLAY on the preview walks through them (newest first, then the next one each PLAY)
+    public static readonly string[] READY_TRIALS = { "B", "C" };
+    public static string PreviewTrial()
+    {
+        int k = PlayerPrefs.GetInt("cv2_play", 0);
+        PlayerPrefs.SetInt("cv2_play", k + 1);
+        return READY_TRIALS[((k % READY_TRIALS.Length) + READY_TRIALS.Length) % READY_TRIALS.Length];
+    }
     static readonly Dictionary<string, LevelData> _trials = new Dictionary<string, LevelData>();
     public static LevelData Trial(string id)
     {

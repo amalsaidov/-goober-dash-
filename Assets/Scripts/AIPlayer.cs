@@ -238,6 +238,7 @@ public class AIPlayer : MonoBehaviour
     }
 
     // ── Route-following (NavGraph) ────────────────────────────────────────
+    float _oniReact = -1f;      // CV2: reaction time (beat-s into the oni's warning) before this bot freezes
     int   _navDir = 1;           // desired horizontal direction this frame (-1, 0, 1)
     NavGraph.Edge _flight;       // edge we're currently flying along
     bool  _airJumpUsed;
@@ -615,6 +616,13 @@ public class AIPlayer : MonoBehaviour
         // Reset jumps only on the landing edge (not every grounded frame) — otherwise a bot
         // regains its double-jump for a frame or two right after launch.
         if (!wasGrounded && isGrounded) jumpsRemaining = 2;
+
+        // CV2 trial B: the oni mask is waking / watching → a grounded bot holds still (own reaction time; airborne bots land first)
+        if (OniGuardian.All.Count > 0 && isGrounded && !isDashing)
+        {
+            if (_oniReact < 0f) _oniReact = Random.value < 0.12f ? Random.Range(0.45f, 0.62f) : Random.Range(0.04f, 0.36f);
+            if (OniGuardian.Freeze(transform.position.x, _oniReact)) { _navDir = 0; _idleUntil = Mathf.Max(_idleUntil, Time.time + 0.05f); return; }
+        }
 
         jumpCooldown      -= Time.deltaTime;
         dashCooldownTimer -= Time.deltaTime;

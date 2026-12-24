@@ -42,7 +42,9 @@ public enum BlockType
     Crate = 29,       // CV2 wooden crate on the floor: solid, jump it; a dash or the boulder smashes it
     Pendulum = 30,    // CV2 swinging log (block = pivot at top-centre down to the log: h = rope length, w = log length; speed = period s, distance = phase 0..1); a hit bats you away (no death)
     WingGate = 31,    // CV2 wing gate: block = flight zone x0..x1 (take-off arch at x0, landing arch at x1), y0 = floor top, y1 = ceiling; inside you fly, jump = flap
-    WingPillar = 32   // CV2 lantern pillar inside a wing gate: block = the OPEN gap (pillar above and below it); touching it knocks you out of the flight
+    WingPillar = 32,  // CV2 lantern pillar inside a wing gate: block = the OPEN gap (pillar above and below it); touching it knocks you out of the flight
+    Lava = 33,        // CV2 lava pool: block = pit area, its top = the lava surface; touching it = back to the checkpoint
+    Oni = 34          // CV2 oni guardian «freeze while it looks»: block = watched floor x0..x1 (y0 = floor), mask hangs at y1; moving while the eyes are open = back to the checkpoint
 }
 
 /// <summary>
