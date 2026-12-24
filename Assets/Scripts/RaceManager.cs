@@ -1329,6 +1329,7 @@ public class RaceManager : MonoBehaviour
         CustomMapRace.Apply(lvl);
         _r2On = true;
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+        if (!DefaultLevels.SetShow)   // set show: the trial card / final banner already name the map (the toast overlapped the card)
         UIManager.Instance?.ShowMessage(SetFinal != null ? (ru ? $"Финал · «{RoundPath.MapTitle(lvl.name)}»" : $"Final · {lvl.name}")
             : ClimbFinal ? (ru ? "Финал · «Сакура-шпиль»" : "Final · Sakura Spire")
             : (ru ? $"Испытание {round} · карта «{lvl.name}»" : $"Trial {round} · {lvl.name}"), new Color(1f, 0.86f, 0.45f), false);
