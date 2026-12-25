@@ -18,6 +18,7 @@ public class BoulderChase : MonoBehaviour
         if (round != 1 || RaceManager.Mode != RaceManager.MatchMode.Elimination) return false;
         if (BotSim.Active || LevelSession.LevelToPlay != null || CaptureMode.ElimTest) return false;
         if (RaceManager.SurvivalOn || RaceManager.ClimbFinal) return false;
+        if (SkillRating.Assist >= 2 && !(Application.absoluteURL ?? "").Contains("boulder=1")) return false;   // task 41: no boulder in the very first show
         return !(Application.absoluteURL ?? "").Contains("boulder=0");
     }
 

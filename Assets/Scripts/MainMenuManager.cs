@@ -126,6 +126,6 @@ public class MainMenuManager : MonoBehaviour
         }
         if (pick != null) { CustomMapRace.Apply(pick); PlayerPrefs.SetString("last_map", pick.name); }
         ui.HideMainMenu();
-        DifficultyManager.Instance?.Select((DifficultyManager.Diff)PlayerPrefs.GetInt("last_diff", 0));
+        DifficultyManager.Instance?.Select(SkillRating.Pick());   // task 47
     }
 }
