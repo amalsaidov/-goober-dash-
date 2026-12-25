@@ -187,10 +187,13 @@ public class MapSelectPanel : MonoBehaviour
 
         // slanted pink "PLAY" chip at the bottom (like the lobby's PLAY)
         var pl = UI("PlayChip", card.transform, typeof(Image)); pl.GetComponent<Image>().raycastTarget = false;
-        var plr = RT(pl); plr.anchorMin = plr.anchorMax = new Vector2(0.5f, 0); plr.pivot = new Vector2(0.5f, 0); plr.anchoredPosition = new Vector2(0, 26); plr.sizeDelta = new Vector2(250, 58);
+        var plr = RT(pl); plr.anchorMin = plr.anchorMax = new Vector2(0.5f, 0); plr.pivot = new Vector2(0.5f, 0); plr.anchoredPosition = new Vector2(0, 16); plr.sizeDelta = new Vector2(250, 56);
         Use(pl.GetComponent<Image>(), _sSel); pl.GetComponent<Image>().color = current ? Color.white : new Color(1, 1, 1, 0.85f);
         var go = Label(pl.transform, trialId != null ? "PLAY" : current ? "SELECTED" : "PLAY", 28, Color.white, TextAnchor.MiddleCenter);
         var grt = RT(go.gameObject); grt.anchorMin = Vector2.zero; grt.anchorMax = Vector2.one; grt.offsetMin = grt.offsetMax = Vector2.zero;
+
+        // KRIS 21:36: your stars for this map + tap to rate (own button, the card itself still plays)
+        if (level != null && !string.IsNullOrEmpty(level.name)) MapRating.CardRow(card.transform, level.name, new Vector2(28, -430), 364);
 
         if (trialId != null)
         {

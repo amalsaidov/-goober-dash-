@@ -319,6 +319,11 @@ public class ResultsPanel : MonoBehaviour
         Btn(root, L("res.home"), false, new Vector2(-140, -452), new Vector2(300, 96), () => { Hide(); RaceManager.Instance?.ReturnToMainMenu(); }, 30);
         Btn(root, L("res.again"), true, new Vector2(400, -452), new Vector2(520, 110), () => { Hide(); RaceManager.Instance?.PlayAgain(); }, 40);
 
+        // KRIS 21:36: rate the maps of this show (stars + comment), top-right under the coin pill
+        var rmaps = new List<string>();
+        foreach (var rr in e.rounds) if (rr != null && !string.IsNullOrEmpty(rr.map)) { rmaps.Remove(rr.map); rmaps.Add(rr.map); }
+        MapRating.Chip(root, new Vector2(600, 345), rmaps);
+
         Tick(0f);
     }
 
@@ -402,7 +407,7 @@ public class ResultsPanel : MonoBehaviour
     void EscCheck()
     {
         var kb = Keyboard.current;
-        if (kb == null || LevelUpMoment.IsOpen) return;
+        if (kb == null || LevelUpMoment.IsOpen || MapRating.IsOpen) return;
         if (kb.enterKey.wasPressedThisFrame) { Hide(); RaceManager.Instance?.PlayAgain(); }
         else if (kb.escapeKey.wasPressedThisFrame) { Hide(); RaceManager.Instance?.ReturnToMainMenu(); }
     }
