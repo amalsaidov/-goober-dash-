@@ -30,6 +30,8 @@ public static class ZoneDressing
             else if (e.name == "beam_h") pivot = new Vector2(0.5f, 1f);
             _spr[e.name] = Sprite.Create(tex, new Rect(e.x, e.y, e.w, e.h), pivot, PPU, 0, SpriteMeshType.FullRect);
         }
+        HanamiDress.AddSprites(_spr, PPU);
+        ZoneDressingSprites.Map = _spr;
     }
     [System.Serializable] class Entry { public string name; public int x, y, w, h; }
     [System.Serializable] class Manifest { public Entry[] sprites; }
@@ -37,7 +39,7 @@ public static class ZoneDressing
     static int CapBody(string n)
     {
         if (n.StartsWith("cap_sakura") || n.StartsWith("cap_snow") || n.StartsWith("cap_moss")) return 5;
-        if (n.StartsWith("cap_crimson") || n.StartsWith("cap_roof")) return 4;
+        if (n.StartsWith("cap_crimson") || n.StartsWith("cap_roof") || n.StartsWith("cap_vermilion")) return 4;
         return 3;
     }
 
@@ -54,6 +56,7 @@ public static class ZoneDressing
             case "cave": return "cave";
             case "roofs": return "roof";
             case "sakura": case "town": case "shrine": return "sakura";
+            case "hanami": return "vermilion";
         }
         return null;
     }
@@ -147,6 +150,8 @@ public static class ZoneDressing
         var holder = new GameObject("ZoneDressing").transform;
         holder.SetParent(root, false);
 
+        HanamiDress.Active = false;
+        foreach (var z in zones) if (Family(z.theme) == "vermilion") HanamiDress.Active = true;
         BuildShade(holder);
         // platforms get caps too (thin wood planks in the grotto/ice read better with moss/snow)
         var plats = new List<BlockData>();
@@ -213,6 +218,7 @@ public static class ZoneDressing
                     case "cave": name = "hang_stalp_" + size; break;
                     case "mine": name = H(Mathf.RoundToInt(x), 7, 9) < 0.18f && clear > 3f ? "hang_lantern_0" : "hang_stal_" + size; break;
                     case "sakura": case "roof": if (H(Mathf.RoundToInt(x), 9, 9) > 0.35f || clear < 3.5f) continue; name = "hang_paper_0"; break;
+                    case "vermilion": if (H(Mathf.RoundToInt(x), 9, 9) > 0.55f || clear < 3f) continue; name = "hang_paper_0"; break;
                     default: continue;
                 }
                 if (Blocked(new Rect(x - 0.4f, bt.y - 1.5f, 0.8f, 1.5f))) continue;
@@ -247,6 +253,19 @@ public static class ZoneDressing
             }
         }
 
+        // vermilion shrine: red railings along open walkways (behind props and runners)
+        foreach (var t in tops)
+        {
+            if (Family(ThemeAt(zones, (t.x0 + t.x1) / 2, t.y - 0.1f)) != "vermilion") continue;
+            float s0 = -1f;
+            for (float x = Mathf.Ceil(t.x0 * 2f) / 2f; x <= t.x1; x += 0.5f)
+            {
+                bool ok = x + 0.5f <= t.x1 - 0.15f && AirBox(x, t.y + 0.2f, x + 0.5f, t.y + 2.3f) && !Blocked(new Rect(x - 0.2f, t.y - 0.1f, 0.9f, 1.6f));
+                if (ok && s0 < 0f) s0 = x;
+                if (!ok && s0 >= 0f) { if (x - s0 >= 2f) HanamiDress.Railing(holder, s0 + 0.15f, x - 0.15f, t.y); s0 = -1f; }
+            }
+        }
+
         // mine beams: posts + crossbar in low tunnels
         foreach (var t in tops)
         {
@@ -274,7 +293,7 @@ public static class ZoneDressing
 
     static float PropDensity(string fam)
     {
-        switch (fam) { case "sakura": return 0.42f; case "bamboo": return 0.6f; case "grotto": return 0.55f; case "roof": return 0.15f; case "mine": return 0.32f; default: return 0.4f; }
+        switch (fam) { case "sakura": return 0.42f; case "vermilion": return 0.5f; case "bamboo": return 0.6f; case "grotto": return 0.55f; case "roof": return 0.15f; case "mine": return 0.32f; default: return 0.4f; }
     }
 
     static string PickProp(string fam, string theme, float r, out float need, out float halfW, out Color glow)
@@ -287,6 +306,11 @@ public static class ZoneDressing
                 if (r < 0.40f) { need = 3.1f; halfW = 1.5f; return "tree_sakura_" + (r < 0.2f ? 0 : 1); }
                 if (r < 0.65f) { need = 1.7f; halfW = 0.5f; glow = new Color(1f, 0.8f, 0.45f, 0.35f); return "lantern_stone"; }
                 need = 0.7f; halfW = 0.65f; return "bush_" + (r < 0.82f ? 0 : 1);
+            case "vermilion":
+                if (r < 0.16f) { need = 2.4f; halfW = 1.4f; return "torii"; }
+                if (r < 0.50f) { need = 3.1f; halfW = 1.5f; return "tree_sakura_" + (r < 0.33f ? 0 : 1); }
+                if (r < 0.78f) { need = 1.7f; halfW = 0.5f; glow = new Color(1f, 0.8f, 0.45f, 0.35f); return "lantern_stone"; }
+                need = 0.7f; halfW = 0.65f; return "bush_" + (r < 0.9f ? 0 : 1);
             case "roof":
                 need = 1.7f; halfW = 0.5f; glow = new Color(1f, 0.8f, 0.45f, 0.35f); return "lantern_stone";
             case "ice":
@@ -362,6 +386,7 @@ public static class ZoneDressing
         tex.filterMode = FilterMode.Point; tex.wrapMode = TextureWrapMode.Clamp;
         var px = new Color32[W * Hh];
         int[] bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+        if (HanamiDress.Active) { HanamiDress.Shade(px, dist, _solid, W, Hh, _gx0, _gy0, PX); goto apply; }
         for (int y = 0; y < Hh; y++)
             for (int x = 0; x < W; x++)
             {
@@ -378,6 +403,7 @@ public static class ZoneDressing
                 a = lo + (frac > th ? step : 0f);
                 px[i] = new Color32(10, 6, 20, (byte)(a * 255));
             }
+        apply:
         tex.SetPixels32(px); tex.Apply(false, true);
         var go = new GameObject("RockShade");
         go.transform.SetParent(parent, false);

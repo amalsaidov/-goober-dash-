@@ -166,7 +166,7 @@ def split_pass():
 blocks[:] = split_pass()
 
 # ── look: dawn shrine (peach sky, vermilion, sakura) ───────────────────────────────────────────────────────
-zones.append(dict(theme="shrine", x0=-5, y0=-5, x1=205, y1=62))
+zones.append(dict(theme="hanami", x0=-5, y0=-5, x1=205, y1=62))
 D('trees_1', 4, R2, .7, .3); D('props_0', 30, R3, .45, .25); D('trees_3', 56, R4, .6, .3); D('props_1', 22, R1, .45, .25)
 D('trees_4', 30, BANK, .7, .3); D('props_1', 150, BANK, .45, .25); D('trees_2', 196, TOP, .7, .3)
 D('buildings_4', FINX - 2, RC, .8, .12); D('trees_0', 64, R1, .7, .35); D('trees_5', 172, TOP, .7, .3)

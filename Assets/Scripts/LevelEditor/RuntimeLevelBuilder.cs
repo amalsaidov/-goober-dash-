@@ -151,6 +151,7 @@ public static class RuntimeLevelBuilder
                     case "town": case "sakura": return "floor_town";
                     case "bamboo": case "grotto": return "floor_forest";
                     case "shrine": return "floor_shrine";
+                    case "hanami": return "floor_vermilion";   // KRIS 09:27 Hanami Shrine dressed like concept 1: lacquered vermilion beams
                     case "cave": case "cellar": return "floor_cave";
                 }
                 switch (ZoneDressing.Family(z.theme))
@@ -183,6 +184,7 @@ public static class RuntimeLevelBuilder
                     case "bamboo":  return new Color(0.66f, 0.84f, 0.66f);
                     case "cave":    return new Color(0.62f, 0.60f, 0.86f);
                     case "shrine":  return new Color(0.95f, 0.72f, 0.62f);
+                    case "hanami":  return new Color(0.95f, 0.40f, 0.36f);
                     case "roofs":   return new Color(0.86f, 0.62f, 0.66f);
                 }
         return TEX_STONE;
