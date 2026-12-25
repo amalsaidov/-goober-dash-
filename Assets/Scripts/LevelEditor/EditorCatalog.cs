@@ -64,6 +64,10 @@ public static class EditorCatalog
         E(BlockType.SpinBlock,Cat.Movers, "Spin block", "Кубик-вертушка", 2.6f, 2.6f, Resize.Width, new Color(0.85f, 0.25f, 0.3f), 1f, 0f, true);
         E(BlockType.Conveyor, Cat.Movers, "Conveyor", "Конвейер", 8f, 1f, Resize.Width, new Color(0.35f, 0.25f, 0.3f), 2.5f, 0f, true,
             new Field("Belt speed", "Скорость ленты", 0, 0.5f, 6f, 0.5f, true));
+        E(BlockType.IceSlide, Cat.Movers, "Ice luge", "Ледяной жёлоб", 10f, 1.4f, Resize.Width, new Color(0.55f, 0.8f, 0.96f), 4f, 0f, true,
+            new Field("Push (u/s)", "Толчок (кл./с)", 0, 0.5f, 8f, 0.5f, true));
+        E(BlockType.Fan,      Cat.Movers, "Snow blower", "Снегодув", 10f, 4f, Resize.Both, new Color(0.85f, 0.25f, 0.2f), -6f, 0f, true,
+            new Field("Push (u/s)", "Толчок (кл./с)", 0, 1f, 10f, 0.5f, true), new Field("Phase (s)", "Сдвиг (с)", 1, 0f, 6f, 0.3f));
         E(BlockType.Seesaw,   Cat.Movers, "Seesaw", "Качели", 5.6f, 0.35f, Resize.Width, Wood);
         E(BlockType.Barrier,  Cat.Movers, "Boom", "Шлагбаум", 5f, 0.4f, Resize.Width, new Color(0.9f, 0.3f, 0.3f), 1f, 2.4f, true,
             new Field("Snap every (s)", "Взмах каждые (с)", 1, 1.2f, 8f, 0.6f));

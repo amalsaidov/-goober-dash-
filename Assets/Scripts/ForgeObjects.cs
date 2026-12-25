@@ -8,6 +8,8 @@ using UnityEngine;
 public class Geyser : MovingHazard
 {
     public float x, baseY, height = 6f, halfW = 0.75f, period = 2.4f, phase;
+    /// T61 onsen launcher mode (colorHex "steam"): the eruption lifts racers to the top of the column instead of killing
+    public bool steam;
     const float ERUPT = Beat.LEN * 1.5f, WIND = Beat.LEN, RISE = 0.12f, FALL = 0.18f;
     Transform _jet, _cap; SpriteRenderer _jetSr, _capSr, _glow, _spark;
     readonly SpriteRenderer[] _pops = new SpriteRenderer[4];
@@ -18,15 +20,15 @@ public class Geyser : MovingHazard
         transform.position = new Vector3(x, baseY, 0f);
         _glow = Contraption.Part(transform, "glow", GlowDot, new Vector3(0f, 0.1f, 0.2f), new Vector3(halfW * 4.2f, 1.6f, 1f), -2);
         _glow.color = new Color(1f, 0.45f, 0.1f, 0.25f);
-        _jetSr = Contraption.Part(transform, "jet", JetSprite, new Vector3(0f, -0.2f, 0.1f), new Vector3(halfW * 2f, 0.01f, 1f), 6);
+        _jetSr = Contraption.Part(transform, "jet", steam ? SteamJet : JetSprite, new Vector3(0f, -0.2f, 0.1f), new Vector3(halfW * 2f, 0.01f, 1f), 6);
         _jet = _jetSr.transform;
-        _capSr = Contraption.Part(transform, "cap", CapSprite, Vector3.zero, Vector3.one * (halfW * 2.6f), 7);
+        _capSr = Contraption.Part(transform, "cap", steam ? SteamCap : CapSprite, Vector3.zero, Vector3.one * (halfW * 2.6f), 7);
         _cap = _capSr.transform; _capSr.enabled = false;
         _spark = Contraption.Part(transform, "spark", GlowDot, Vector3.zero, Vector3.one * (halfW * 5f), 5);
         _spark.color = new Color(1f, 0.6f, 0.15f, 0f);
         for (int i = 0; i < _pops.Length; i++)
         {
-            _pops[i] = Contraption.Part(transform, "pop", CapSprite, new Vector3((i - 1.5f) * halfW * 0.5f, 0f, 0.05f), Vector3.one * 0.35f, 6);
+            _pops[i] = Contraption.Part(transform, "pop", steam ? SteamCap : CapSprite, new Vector3((i - 1.5f) * halfW * 0.5f, 0f, 0.05f), Vector3.one * 0.35f, 6);
             _pops[i].enabled = false;
         }
         if (!interactive) { enabled = false; Pose(0f, false, 0f); }
@@ -54,9 +56,17 @@ public class Geyser : MovingHazard
         _cap.localPosition = new Vector3(0f, h, 0f);
         _cap.localScale = Vector3.one * (halfW * (2.3f + 0.4f * Mathf.Sin(t * 31f)));
         _spark.transform.localPosition = new Vector3(0f, h, 0.1f);
-        _spark.color = new Color(1f, 0.6f, 0.15f, 0.45f * e);
         float wk = wind ? Mathf.Clamp01((Cyc(t) - (period - WIND)) / WIND) : 0f;
-        _glow.color = new Color(1f, 0.45f + 0.3f * wk, 0.1f, 0.22f + 0.5f * Mathf.Max(wk, e));
+        if (steam)
+        {
+            _spark.color = new Color(1f, 1f, 1f, 0.35f * e);
+            _glow.color = new Color(0.85f, 0.95f, 1f, 0.18f + 0.45f * Mathf.Max(wk, e));
+        }
+        else
+        {
+            _spark.color = new Color(1f, 0.6f, 0.15f, 0.45f * e);
+            _glow.color = new Color(1f, 0.45f + 0.3f * wk, 0.1f, 0.22f + 0.5f * Mathf.Max(wk, e));
+        }
         _glow.transform.localScale = new Vector3(halfW * (4.2f + 1.5f * wk), 1.6f + 1.2f * wk, 1f);
         for (int i = 0; i < _pops.Length; i++)
         {
@@ -98,6 +108,18 @@ public class Geyser : MovingHazard
             if (p.x + Contraption.HALF_W < lo || p.x - Contraption.HALF_W > hi) continue;
             if (p.y - Contraption.HALF_H > top || p.y + Contraption.HALF_H < baseY - 0.5f) continue;
             var rp = r.GetComponent<RacePlayer>(); if (rp == null || rp.hasFinished) continue;
+            if (steam)
+            {
+                var rb = r.Rb; if (rb == null || rb.bodyType != RigidbodyType2D.Dynamic) continue;
+                float g = -Physics2D.gravity.y * Mathf.Max(0.1f, rb.gravityScale);
+                float need = Mathf.Sqrt(2f * g * Mathf.Max(0.5f, baseY + height + 0.6f - (p.y - Contraption.HALF_H)));
+                if (rb.linearVelocity.y < need - 0.5f)
+                {
+                    if (rb.linearVelocity.y < need * 0.5f && (r.IsHuman || (Application.absoluteURL ?? "").Contains("botlog=1"))) Debug.Log($"[Geyser] {r.name} launched at ({p.x:F1},{p.y:F1}) vy={need:F1}");
+                    rb.linearVelocity = new Vector2(rb.linearVelocity.x, need);
+                }
+                continue;
+            }
             if (r.IsHuman || (Application.absoluteURL ?? "").Contains("botlog=1")) Debug.Log($"[Geyser] {r.name} burnt at ({p.x:F1},{p.y:F1})");
             rp.Why = "geyser"; rp.Respawn();
         }
@@ -106,7 +128,7 @@ public class Geyser : MovingHazard
     bool Box(Vector2 p, float rad) => !(p.x + rad < x - halfW || p.x - rad > x + halfW || p.y + rad < baseY - 0.5f || p.y - rad > baseY + height);
     public override bool Danger(Vector2 p, float rad, float horizon)
     {
-        if (!Box(p, rad)) return false;
+        if (steam || !Box(p, rad)) return false;
         for (float t = 0f; t <= horizon; t += 0.05f)
         {
             float tt = Beat.Ahead(t);
@@ -116,7 +138,7 @@ public class Geyser : MovingHazard
     }
     public override bool HitAt(Vector2 p, float rad, float t)
     {
-        if (!Box(p, rad)) return false;
+        if (steam || !Box(p, rad)) return false;
         float tt = Beat.Ahead(t);
         if (Winding(tt)) return true;   // about to blow: count it
         float e = Ext(tt); return e > 0f && p.y - rad < baseY + height * e;
@@ -134,6 +156,24 @@ public class Geyser : MovingHazard
         c.a = u > 0.85f ? Mathf.Lerp(1f, 0f, (u - 0.85f) / 0.13f) : 1f;
         return c;
     }, new Vector2(0.5f, 0f), 16);
+    static Sprite _sjet, _scap;
+    static Sprite SteamJet => _sjet ??= Contraption.Tex(16, 64, (px, py) =>
+    {
+        float u = Mathf.Abs(px - 7.5f) / 8f;
+        if (u > 0.98f) return Contraption.C;
+        Color core = new Color(1f, 1f, 1f), rim = new Color(0.72f, 0.86f, 0.98f);
+        Color c = Color.Lerp(core, rim, u);
+        if (((py + px / 3) % 7) == 0 && u > 0.2f) c = Color.Lerp(c, Color.white, 0.7f);
+        c.a = (u > 0.6f ? Mathf.Lerp(0.85f, 0f, (u - 0.6f) / 0.38f) : 0.85f) * (0.75f + 0.25f * Mathf.Sin(py * 0.7f + px));
+        return c;
+    }, new Vector2(0.5f, 0f), 16);
+    static Sprite SteamCap => _scap ??= Contraption.Tex(16, 16, (px, py) =>
+    {
+        float dx = px - 7.5f, dy = py - 7.5f, r = Mathf.Sqrt(dx * dx + dy * dy) / 8f;
+        if (r > 1f) return Contraption.C;
+        Color c = Color.Lerp(Color.white, new Color(0.78f, 0.9f, 1f), r);
+        c.a = r > 0.7f ? (1f - r) / 0.3f * 0.9f : 0.9f; return c;
+    }, new Vector2(0.5f, 0.5f), 16);
     static Sprite CapSprite => _capS ??= Contraption.Tex(16, 16, (px, py) =>
     {
         float dx = px - 7.5f, dy = py - 7.5f, r = Mathf.Sqrt(dx * dx + dy * dy) / 8f;

@@ -253,7 +253,7 @@ public static class DefaultLevels
     // ?trial=C opens that trial straight away; on this branch PLAY runs the set's first ready trial.
     public const string PREVIEW_TRIAL = "B";
     /// trials built so far, newest first: PLAY on the preview walks through them (newest first, then the next one each PLAY)
-    public static readonly string[] READY_TRIALS = { "F", "H", "A", "E", "B", "C" };
+    public static readonly string[] READY_TRIALS = { "O", "F", "H", "A", "E", "B", "C" };
     public static string PreviewTrial()
     {
         int k = PlayerPrefs.GetInt("cv2_play", 0);

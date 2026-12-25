@@ -182,6 +182,7 @@ public class CustomMapRace : MonoBehaviour
             case "dawn": col = new Color(1.0f, 0.80f, 0.92f); break;
             case "mist": col = new Color(0.62f, 0.86f, 0.84f); break;
             case "oni":  col = new Color(1.0f, 0.50f, 0.50f); break;
+            case "snow": col = new Color(0.80f, 0.90f, 1.0f); break;
         }
         sr.sprite = spr; sr.color = col;
     }

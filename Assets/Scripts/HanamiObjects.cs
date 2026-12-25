@@ -208,6 +208,7 @@ public class TaikoBumper : MonoBehaviour
             if (_cd.TryGetValue(r, out var until) && Time.time < until) continue;
             Vector2 d = p.sqrMagnitude > 0.0004f ? p.normalized : Vector2.up;
             if (Mathf.Abs(d.y) < 0.25f) d.y = 0.25f;      // never a flat sideways shove: always a little hop
+            if (d.y > 0.85f) d.x = (Mathf.Abs(p.x) > 0.02f ? Mathf.Sign(p.x) : (r.GetInstanceID() & 1) == 0 ? 1f : -1f) * 0.55f;   // T61: landed on top → off to a side (bots bounced on the onsen snowmen forever)
             d.Normalize();
             Contraption.Fling(r, d.x * power, Mathf.Max(d.y * power, d.y > 0f ? 7f : d.y * power), false);
             _cd[r] = Time.time + 0.35f; _hitT = Time.time;

@@ -314,14 +314,18 @@ public class NavGraph
             { edges.Add(new Edge { from = a, to = b, takeoffX = dir > 0 ? a.x1 : a.x0, dir = dir, kind = 0, landX = dir > 0 ? b.x0 + 0.3f : b.x1 - 0.3f, time = Mathf.Max(gap, 0f) / runSpeed }); return; }
         }
         // overlapping horizontally & b higher → can jump straight up onto it from under its edge
-        if (LinkDir(a, b, dir, edges)) return;
+        if (LinkDir(a, b, dir, edges, false)) return;
         // M8: a lower surface that runs under a (tunnels below pens/floors) can also be reached off the OTHER edge —
         // the centres alone pick the wrong side when the drop is at the far end (twin-gate start zones).
         // Only tried when the usual side has no move at all, so existing maps keep exactly their old links.
-        if (b.y < a.y - 0.5f && b.x0 < a.x1 && b.x1 > a.x0) LinkDir(a, b, -dir, edges);
+        bool under = b.y < a.y - 0.5f && b.x0 < a.x1 && b.x1 > a.x0;
+        if (under && LinkDir(a, b, -dir, edges, false)) return;
+        // T61: a wide floor (50 u pit) sampled every ~8 u misses the take-off spot just beside a narrow ledge above it.
+        // Only when nothing at all was found: retry from points 0.5–2.5 u outside b's ends (old links stay identical).
+        if (a.x1 - a.x0 > 6f && b.y > a.y + 0.3f) LinkDir(a, b, dir, edges, true);
     }
 
-    bool LinkDir(Surface a, Surface b, int dir, List<Edge> edges)
+    bool LinkDir(Surface a, Surface b, int dir, List<Edge> edges, bool fine)
     {
         for (int kind = 0; kind <= 2; kind++)
         {
@@ -330,8 +334,17 @@ public class NavGraph
             // and the stepped samples didn't always land on it)
             float stp = Mathf.Max(0.6f, (a.x1 - a.x0) / 6f);
             var txs = new List<float>();
-            for (float t0 = a.x0; t0 < a.x1 - 0.05f; t0 += stp) txs.Add(t0);
-            txs.Add(a.x1);
+            if (fine)
+            {
+                foreach (float o in new[] { 0.5f, 1f, 1.5f, 2f, 2.5f, -0.5f })
+                    foreach (float tx0 in new[] { b.x0 - o, b.x1 + o })
+                        if (tx0 > a.x0 + 0.05f && tx0 < a.x1 - 0.05f) txs.Add(tx0);
+            }
+            else
+            {
+                for (float t0 = a.x0; t0 < a.x1 - 0.05f; t0 += stp) txs.Add(t0);
+                txs.Add(a.x1);
+            }
             foreach (float tx in txs)
             {
                 float edgeX = dir > 0 ? a.x1 : a.x0;

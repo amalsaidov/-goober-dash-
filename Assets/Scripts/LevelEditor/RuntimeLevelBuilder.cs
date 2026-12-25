@@ -661,8 +661,26 @@ public static class RuntimeLevelBuilder
                 gy.x = b.x; gy.baseY = b.y - b.h * 0.5f; gy.height = Mathf.Max(1f, b.h); gy.halfW = Mathf.Clamp(b.w * 0.375f, 0.4f, 1.5f);
                 gy.period = Beat.QPeriod(b.speed >= 1.2f ? b.speed : 2.4f);
                 gy.phase = Beat.QPhase(b.distance >= 0f && b.distance < 30f ? b.distance : 0f);
+                gy.steam = b.colorHex == "steam";
                 gy.Init(interactive);
-                if (interactive) AccessFx.Hazard(go);
+                if (interactive && !gy.steam) AccessFx.Hazard(go);
+                break;
+            }
+            case BlockType.IceSlide:   // T61 onsen ice luge
+            {
+                go = Solid(parent, b, new Color(0.55f, 0.8f, 0.96f), true);
+                if (interactive) { var ic = go.AddComponent<IceSlide>(); ic.speed = Mathf.Abs(b.speed) > 0.1f ? b.speed : 4f; ic.Init(b.w, b.h); }
+                break;
+            }
+            case BlockType.Fan:   // T61 snow blower wind zone
+            {
+                go = new GameObject("Fan"); go.transform.SetParent(parent, false);
+                var sf = go.AddComponent<SnowFan>();
+                sf.x0 = b.x - b.w * 0.5f; sf.x1 = b.x + b.w * 0.5f; sf.y0 = b.y - b.h * 0.5f; sf.y1 = b.y + b.h * 0.5f;
+                sf.speed = Mathf.Abs(b.speed) > 0.1f ? b.speed : -6f;
+                sf.phase = Beat.QPhase(b.distance >= 0f && b.distance < 30f ? b.distance : 0f);
+                sf.pattern = b.beat ?? "";
+                sf.Init(interactive);
                 break;
             }
             case BlockType.Finish:
@@ -843,6 +861,11 @@ public static class RuntimeLevelBuilder
             case "cog":   k = new Color(1f, 0.80f, 0.42f); break;
             case "anvil": k = new Color(0.62f, 0.62f, 0.70f); break;
             case "iron":  k = new Color(0.66f, 0.66f, 0.74f); break;
+            case "gondola":  k = new Color(1f, 0.45f, 0.42f); break;      // T61 onsen skins
+            case "paddle":   k = new Color(0.80f, 0.92f, 1f); break;
+            case "plough":   k = new Color(1f, 0.72f, 0.35f); break;
+            case "icicle":   k = new Color(0.75f, 0.92f, 1f); break;
+            case "snowman": case "snowball": k = new Color(1f, 1f, 1.1f); break;
             default: return;
         }
         foreach (var sr in go.GetComponentsInChildren<SpriteRenderer>(true)) { var c = sr.color; sr.color = new Color(c.r * k.r, c.g * k.g, c.b * k.b, c.a); }
@@ -890,6 +913,8 @@ public static class RuntimeLevelBuilder
             case BlockType.SawRail:  return new Vector2(6f, 0.3f);
             case BlockType.Sign:     return new Vector2(2.4f, 1.7f);
             case BlockType.Geyser:   return new Vector2(2f, 6f);
+            case BlockType.IceSlide: return new Vector2(10f, 1.4f);
+            case BlockType.Fan:      return new Vector2(10f, 4f);
         }
         return new Vector2(2f, 1f);
     }
