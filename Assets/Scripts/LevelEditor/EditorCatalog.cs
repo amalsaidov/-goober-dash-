@@ -94,6 +94,10 @@ public static class EditorCatalog
             new Field("Period (s)", "Период (с)", 0, 1.2f, 8f, 0.6f, true), new Field("Phase (s)", "Сдвиг (с)", 1, 0f, 8f, 0.3f));
         E(BlockType.Pendulum, Cat.Hazards, "Log swing", "Бревно", 2.6f, 8.8f, Resize.Both, new Color(0.6f, 0.42f, 0.25f), 2.2f, 0f, false,
             new Field("Period (s)", "Период (с)", 0, 1f, 6f, 0.2f), new Field("Phase (0-1)", "Сдвиг (0-1)", 1, 0f, 0.95f, 0.05f));
+        E(BlockType.GiantBell, Cat.Hazards, "Giant bell", "Гигантский колокол", 3.2f, 7f, Resize.Both, new Color(0.25f, 0.45f, 0.38f), 4.8f, 0f, false,   // T6
+            new Field("Swing (s)", "Качание (с)", 0, 2.4f, 9.6f, 1.2f), new Field("Phase (0-1)", "Сдвиг (0-1)", 1, 0f, 0.95f, 0.05f));
+        E(BlockType.GiantMallet, Cat.Hazards, "Giant mallet", "Гигантский молот", 5f, 8f, Resize.Both, new Color(0.85f, 0.62f, 0.35f), 4f, 0f, false,   // T6
+            new Field("Beats per slam", "Битов на удар", 0, 3f, 8f, 1f), new Field("Phase (beats)", "Сдвиг (биты)", 1, 0f, 7f, 1f));
         E(BlockType.Lava,     Cat.Hazards, "Lava", "Лава", 6f, 3f, Resize.Both, new Color(1f, 0.35f, 0.08f));
         E(BlockType.Geyser,   Cat.Hazards, "Lava geyser", "Лавовый гейзер", 2f, 6f, Resize.Height, new Color(1f, 0.55f, 0.1f), 2.4f, 0f, false,
             new Field("Cycle (s)", "Цикл (с)", 0, 1.2f, 6f, 0.6f), new Field("Phase (s)", "Сдвиг (с)", 1, 0f, 6f, 0.3f));

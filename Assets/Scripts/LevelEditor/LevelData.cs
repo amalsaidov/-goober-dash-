@@ -60,7 +60,9 @@ public enum BlockType
     SnapMill = 47,    // T52 N4 lantern carousel: centre = hub, w = diameter (tray slots at the 4 arm tips), speed = beats per +90° snap (sign = turn direction, - = clockwise)
     RotorBar = 48,    // T52 N5 solid beam turning round its centre: w x h = beam, speed = beats per turn (sign = direction), distance 1 = spikes on one face
     TiltBlock = 49,   // T52 N6 solid plank rocking ±distance deg (default 30, >= 180 = full turns): speed = beats per cycle (sign = start side)
-    OneWay = 50       // T52 N7 thin plank you jump up through from below and stand on
+    OneWay = 50,      // T52 N7 thin plank you jump up through from below and stand on
+    GiantBell = 51,   // T6 giant temple bell on a gantry: block = pivot (top centre) down to the bell bottom (h), w = bell width; speed = s per swing (default 8 beats), distance = phase 0..1; bats you along its swing (no death)
+    GiantMallet = 52  // T6 giant mochi-mallet press: block = column (x = centre, y0 = floor top, y1 = gantry beam), w = head width; speed = beats per slam (default 4), distance = phase beats; squash = spat sideways, slam shockwave throws neighbours (no death)
 }
 
 /// <summary>

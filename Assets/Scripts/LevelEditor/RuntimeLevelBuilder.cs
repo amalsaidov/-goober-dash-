@@ -714,6 +714,30 @@ public static class RuntimeLevelBuilder
                 if (interactive && kr.spikes) AccessFx.Hazard(go);
                 break;
             }
+            case BlockType.GiantBell:   // T6 giant bell
+            {
+                go = new GameObject("GiantBell"); go.transform.SetParent(parent, false);
+                go.transform.position = new Vector3(b.x, b.y + b.h * 0.5f, 0f);
+                var gb = go.AddComponent<GiantBell>();
+                gb.reach = Mathf.Max(4.5f, b.h); gb.bellW = Mathf.Clamp(b.w, 2f, 5f);
+                gb.period = Beat.QPeriod(Mathf.Abs(b.speed) >= 2f ? Mathf.Abs(b.speed) : 4.8f);
+                gb.phase = b.distance >= 0f && b.distance < 1f ? b.distance : 0f;
+                gb.Init(interactive);
+                if (interactive) AccessFx.Hazard(go);
+                break;
+            }
+            case BlockType.GiantMallet: // T6 giant mallet press
+            {
+                go = new GameObject("GiantMallet"); go.transform.SetParent(parent, false);
+                go.transform.position = new Vector3(b.x, b.y - b.h * 0.5f, 0f);
+                var gm = go.AddComponent<GiantMallet>();
+                gm.headW = Mathf.Clamp(b.w, 3f, 7f); gm.floorY = b.y - b.h * 0.5f; gm.beamY = b.y + b.h * 0.5f;
+                gm.beats = Mathf.Abs(b.speed) >= 3f ? Mathf.Round(Mathf.Abs(b.speed)) : 4f;
+                gm.phaseBeats = b.distance >= 0f && b.distance < 16f ? b.distance : 0f;
+                gm.Init(interactive);
+                if (interactive) AccessFx.Hazard(go);
+                break;
+            }
             case BlockType.OneWay:     // T52 N7 bamboo plank: jump up through it
             {
                 go = Solid(parent, b, new Color(0.62f, 0.78f, 0.36f), true);
@@ -972,6 +996,8 @@ public static class RuntimeLevelBuilder
             case BlockType.RotorBar: return new Vector2(10f, 0.6f);
             case BlockType.TiltBlock:return new Vector2(5f, 0.6f);
             case BlockType.OneWay:   return new Vector2(3.5f, 0.35f);
+            case BlockType.GiantBell:  return new Vector2(3.2f, 7f);
+            case BlockType.GiantMallet:return new Vector2(5f, 8f);
         }
         return new Vector2(2f, 1f);
     }
