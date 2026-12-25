@@ -256,17 +256,17 @@ public class MapRating : MonoBehaviour
         for (int k = _tabs.childCount - 1; k >= 0; k--) Destroy(_tabs.GetChild(k).gameObject);
         if (_maps.Count > 1)
         {
-            float w = Mathf.Min(260f, 1080f / _maps.Count - 12f);
+            float w = Mathf.Min(420f, 1080f / _maps.Count - 12f);
             for (int k = 0; k < _maps.Count; k++)
             {
                 int kk = k; bool on = k == i;
                 var t = UI("Tab" + k, _tabs, typeof(Image), typeof(Button));
-                Place(t, new Vector2(0.5f, 0.5f), new Vector2((k - (_maps.Count - 1) / 2f) * (w + 12f), 0), new Vector2(w, 52));
+                Place(t, new Vector2(0.5f, 0.5f), new Vector2((k - (_maps.Count - 1) / 2f) * (w + 12f), 0), new Vector2(w, 58));
                 UIKit.Rounded(t.GetComponent<Image>(), on ? Gold : new Color(1f, 1f, 1f, 0.10f));
                 string nm = RoundPath.MapTitle(_maps[k]);
                 int st = Stars(_maps[k]);
-                var tt = Txt(t.transform, nm + (st > 0 ? "  " + st + "/5" : ""), 22, on ? UIKit.Ink : UIKit.Cream, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(w - 16, 48));
-                tt.resizeTextForBestFit = true; tt.resizeTextMinSize = 14; tt.resizeTextMaxSize = 22;
+                var tt = Txt(t.transform, nm + (st > 0 ? "  " + st + "/5" : ""), 28, on ? UIKit.Ink : UIKit.Cream, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(w - 24, 50));
+                tt.resizeTextForBestFit = true; tt.resizeTextMinSize = 18; tt.resizeTextMaxSize = 28; tt.verticalOverflow = VerticalWrapMode.Truncate;
                 t.GetComponent<Button>().onClick.AddListener(() => { Sfx.Play("click", 0.6f); Select(kk); });
             }
         }
