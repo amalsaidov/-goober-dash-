@@ -885,6 +885,13 @@ public class RaceManager : MonoBehaviour
         finished.Clear(); FinishFeed.Clear(); if (round <= 1) { RacerBody.Bonks = RacerBody.Bonked = 0; _resultGranted = false; ResetMatchMaps(); _outTitle = _outSub = ""; }
         foreach (var p in players) p.OnRaceStart();
         if (round <= 1 && !BotSim.Active && !Training && players.Exists(q => q != null && q.isHuman)) MatchLog.Begin(CharacterRunner.PlayerChoice, players.Count);   // U3
+        if (round <= 1)
+        {   // task 41: new-player assist for this show (decided before MatchLog counts this show)
+            bool real = Mode == MatchMode.Elimination && !BotSim.Active && !Training && !CaptureMode.ElimTest && LevelSession.LevelToPlay == null && players.Exists(q => q != null && q.isHuman);
+            _assist = real ? SkillRating.Assist : 0;
+            Debug.Log(_assist > 0 ? $"[NewPlayer] assist on level {_assist} (shows {SkillRating.ShowsPlayed})" : "[NewPlayer] assist off");
+        }
+        _assistHoldOn = false; _assistAt = 0f;
         MatchLog.RoundStart();
         if (round <= 1 && (Application.absoluteURL ?? "").Contains("fintest=1")) StartCoroutine(FinTestWarp());
         if (SurvivalOn)
@@ -944,6 +951,37 @@ public class RaceManager : MonoBehaviour
         Debug.Log($"[FinishTest] human -> finish x={at.x:F1}");
     }
 
+    // ── tasks 41: new-player assist ────────────────────────────────────────
+    int _assist;              // 2 = first show, 1 = shows 2–3, 0 = off (SkillRating.Assist at round 1)
+    bool _assistHoldOn; float _assistAt;
+    bool AssistRound => _assist >= 2 ? round == 1 : _assist == 1 && round <= 2;
+
+    /// While only the last qualifying slot is left, bots close to the finish dawdle (stop, look around, hop) until the
+    /// human finishes — level 2 always, level 1 only while the human is itself near the finish.
+    void TickAssist(RacePlayer human)
+    {
+        if (Time.time < _assistAt) return;
+        _assistAt = Time.time + 0.2f;
+        var g = NavGraph.Current;
+        bool on = AssistRound && !IsFinal && g != null && human != null && !human.hasFinished && !_caught.Contains(human)
+                  && finished.Count >= ToKeep(players.Count) - 1;
+        float hr = on ? g.Remaining((Vector2)human.transform.position + Vector2.down * 0.5f) : 0f;
+        if (on && _assist == 1 && hr > 6f) on = false;
+        if (on != _assistHoldOn) Debug.Log($"[NewPlayer] hold {(on ? "on" : "off")} fin={finished.Count} human rem={hr:F1}s");
+        _assistHoldOn = on;
+        foreach (var p in players)
+        {
+            if (p == null || p.isHuman || p.hasFinished || !p.TryGetComponent<AIPlayer>(out var ai)) continue;
+            ai.AssistHold = on && g.Remaining((Vector2)p.transform.position + Vector2.down * 0.5f) < 2.6f;
+        }
+    }
+
+    void AssistHoldAll(bool v)
+    {
+        _assistHoldOn = v;
+        foreach (var p in players) if (p != null && p.TryGetComponent<AIPlayer>(out var ai)) ai.AssistHold = v;
+    }
+
     void Update()
     {
         if (racing && BotLog && Time.time >= _botXAt)
@@ -991,6 +1029,7 @@ public class RaceManager : MonoBehaviour
             if (OutMe && CaptureMode.ElimTest) pos = players.Count - 2;
             UIManager.Instance?.UpdatePosition(pos, players.Count, ToKeep(players.Count));
         }
+        if (_assist > 0) TickAssist(human);
 
         if (timer <= 0) StartCoroutine(EndRound());
     }
@@ -1067,6 +1106,12 @@ public class RaceManager : MonoBehaviour
         for (int ci = _caught.Count - 1; ci >= 0; ci--) if (_caught[ci] != null && players.Contains(_caught[ci])) ranking.Add(_caught[ci]);   // SH2: caught last first
         if (OutMe && CaptureMode.ElimTest) { int h = ranking.FindIndex(q => q != null && q.isHuman); if (h >= 0) { var hp = ranking[h]; ranking.RemoveAt(h); ranking.Insert(Mathf.Min(ranking.Count, ToKeep(players.Count) + 1), hp); } }
 
+        AssistHoldAll(false);
+        if (_assist >= 2 && round == 1 && !OneRound)
+        {   // task 41: the very first show always clears round 1 (a stuck newcomer goes through in the last slot)
+            int keep = ToKeep(players.Count), hi = ranking.FindIndex(q => q != null && q.isHuman);
+            if (hi >= keep && keep > 0) { var hp = ranking[hi]; ranking.RemoveAt(hi); ranking.Insert(keep - 1, hp); Debug.Log($"[NewPlayer] saved: {hi + 1} -> {keep}"); }
+        }
         { int hi = ranking.FindIndex(q => q != null && q.isHuman); if (hi >= 0) MatchLog.Round(round, CustomMapRace.Current != null ? CustomMapRace.Current.name : "", hi + 1, ranking.Count); }   // U3
         if (OneRound) { yield return StartCoroutine(OneRoundEnd(ranking)); yield break; }   // D3b
         int toKeep = ToKeep(players.Count);
@@ -1753,7 +1798,7 @@ public class RaceManager : MonoBehaviour
         // one-tap rematch: same map, same difficulty (the extra difficulty screen was a dead step)
         UIManager.Instance?.HideHUD();
         if (DifficultyManager.Instance != null)
-            DifficultyManager.Instance.Select((DifficultyManager.Diff)PlayerPrefs.GetInt("last_diff", 0));
+            DifficultyManager.Instance.Select(SkillRating.Pick());   // task 47: preset from the hidden skill rating
         else UIManager.Instance?.ShowDifficultyPanel();
     }
 

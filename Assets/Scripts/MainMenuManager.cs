@@ -130,6 +130,6 @@ public class MainMenuManager : MonoBehaviour
         if (mi < 0) { DefaultLevels.BeginSet(DefaultLevels.UrlTrial()); var tl = DefaultLevels.SetTrial(1); if (tl != null) { pick = tl; trial = true; } else DefaultLevels.SetShow = false; }
         if (pick != null) { CustomMapRace.Apply(pick); if (!trial) PlayerPrefs.SetString("last_map", pick.name); }
         ui.HideMainMenu();
-        DifficultyManager.Instance?.Select((DifficultyManager.Diff)PlayerPrefs.GetInt("last_diff", 0));
+        DifficultyManager.Instance?.Select(SkillRating.Pick());   // task 47
     }
 }

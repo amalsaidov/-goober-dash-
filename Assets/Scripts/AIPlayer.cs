@@ -156,6 +156,7 @@ public class AIPlayer : MonoBehaviour
     public LayerMask groundLayer;
     [HideInInspector] public bool  canMove  = false;
     [HideInInspector] public float speed    = 6f;
+    [HideInInspector] public bool AssistHold;   // task 41 (RaceManager.TickAssist)
     RacerBody _body;
     float _resetT; Vector3 _resetPos;
     [HideInInspector] public bool  isBoosted = false;
@@ -300,6 +301,12 @@ public class AIPlayer : MonoBehaviour
         }
         if (now < _idleUntil) { _navDir = 0; return; }
         if (now < _hesitateUntil) { _navDir = 0; return; }
+        if (AssistHold)
+        {   // task 41: waiting near the finish for a newcomer's last slot — stand, glance back, hop now and then
+            _navDir = 0;
+            if (isGrounded && !jumpQueued && Random.value < 0.5f * Time.deltaTime) { jumpQueued = true; jumpQueueTimer = 0f; }
+            return;
+        }
 
         // wall-jump chimney in progress
         if (_climb != null) { ClimbUpdate(feet, now); return; }
