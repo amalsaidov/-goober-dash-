@@ -255,6 +255,9 @@ public class Windmill : MonoBehaviour
 {
     public float radius = 2.6f, thick = 0.45f, omega = 2f;   // rad/s, + = counter-clockwise (the bottom moves right)
     public int arms = 2;
+    /// MAPS3 CrossMill (kappa whirlpool): snapBeats > 0 = hold, creak for the last beat, then snap +90° in 0.35 s every
+    /// snapBeats beats (snapPhase = offset in beats). Rest pose is always "+"; the swing during the snap knocks you off.
+    public float snapBeats, snapPhase;
     public static readonly List<Windmill> All = new List<Windmill>();
     void OnEnable() { All.Add(this); }
     void OnDisable() { All.Remove(this); }
@@ -283,7 +286,16 @@ public class Windmill : MonoBehaviour
         x < 2 || x > 5 ? Contraption.C : (x == 2 ? Contraption.WoodDark : (y % 4 == 0 ? Contraption.WoodDark : Contraption.Wood)),
         new Vector2(0.5f, 1f), 8);   // 1 x 1 u (0.5 u wide wood), pivot top → scaled down to the ground
 
-    float AngleAt(float t) => MusicSections.Spin(t) * omega * Mathf.Rad2Deg;   // U71: 1.5× in the drop
+    float AngleAt(float t)
+    {
+        if (snapBeats <= 0f) return MusicSections.Spin(t) * omega * Mathf.Rad2Deg;   // U71: 1.5× in the drop
+        float p = snapBeats * Beat.LEN, tt = t + snapPhase * Beat.LEN;
+        float n = Mathf.Floor(tt / p), ph = tt - n * p;
+        float k = Mathf.Clamp01(ph / (0.35f * Beat.BASE_K)); k = 1f - (1f - k) * (1f - k) * (1f - k);
+        float a = (n + k) * 90f * Mathf.Sign(omega);
+        if (ph > p - Beat.LEN) a += Mathf.Sin((ph - (p - Beat.LEN)) * 40f) * 4f;   // 1-beat creak wind-up
+        return a;
+    }
 
     // U74: off-screen = no transform work (hits are computed from the angle maths in FixedUpdate, not the sprites)
     void Update() { if (_rotor != null && BeatCull.Visible(_c, radius + 1f)) _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(Beat.T)); }

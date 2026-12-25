@@ -433,6 +433,12 @@ public static class RuntimeLevelBuilder
                 wm.omega = Mathf.Abs(b.speed) > 0.2f ? b.speed : 2f;
                 wm.arms = b.distance >= 2f && b.distance <= 4.5f ? Mathf.RoundToInt(b.distance) : 2;
                 wm.omega = Beat.QOmega(wm.omega, wm.arms);
+                if (!string.IsNullOrEmpty(b.beat) && b.beat.StartsWith("snap"))   // MAPS3 CrossMill: "snap:<beats>:<phase>"
+                {
+                    var sp = b.beat.Split(':');
+                    wm.snapBeats = sp.Length > 1 && float.TryParse(sp[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sb) ? Mathf.Max(1f, sb) : 4f;
+                    wm.snapPhase = sp.Length > 2 && float.TryParse(sp[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sph) ? sph : 0f;
+                }
                 wm.Init();
                 if (!interactive) wm.enabled = false;
                 break;
@@ -902,6 +908,16 @@ public static class RuntimeLevelBuilder
             case "plough":   k = new Color(1f, 0.72f, 0.35f); break;
             case "icicle":   k = new Color(0.75f, 0.92f, 1f); break;
             case "snowman": case "snowball": k = new Color(1f, 1f, 1.1f); break;
+            // MAPS3 skins (lantern L / kappa R / sky S): tints on the existing art
+            case "pinwheel": k = new Color(1f, 0.78f, 0.92f); break;
+            case "lantern": case "drum": case "taiko": k = new Color(1f, 0.62f, 0.50f); break;
+            case "firework": case "prayer": case "bell": k = new Color(1f, 0.86f, 0.45f); break;
+            case "dragon":  k = new Color(1f, 0.55f, 0.45f); break;
+            case "bamboo": case "vine": case "cucumber": case "lily": k = new Color(0.66f, 1f, 0.55f); break;
+            case "kappa":   k = new Color(0.55f, 0.95f, 0.75f); break;
+            case "waterwheel": case "log": case "chestnut": k = new Color(0.92f, 0.74f, 0.55f); break;
+            case "current": case "updraft": case "tile": case "chime": k = new Color(0.72f, 0.90f, 1f); break;
+            case "kite": case "tengu": k = new Color(1f, 0.66f, 0.58f); break;
             default: return;
         }
         foreach (var sr in go.GetComponentsInChildren<SpriteRenderer>(true)) { var c = sr.color; sr.color = new Color(c.r * k.r, c.g * k.g, c.b * k.b, c.a); }
