@@ -1448,6 +1448,7 @@ public class RaceManager : MonoBehaviour
     IEnumerator SurvivalHumanOut(RacePlayer h)
     {
         _survHumanOut = true;
+        UIManager.Instance?.ShowOut();   // task 30: OUT at once, not the old place for 2 s
         int place = players.Count + 1;
         MatchResult(false, place, out _outTitle, out _outSub, out _);
         yield return new WaitForSeconds(2.2f);

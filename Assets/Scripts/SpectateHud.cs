@@ -59,8 +59,15 @@ public class SpectateHud : MonoBehaviour
         s.ApplyCompact(0f);
         s.Layout();
         s.Refresh();
-        if (!s.WatchIndex(0)) { End(true); return; }
-        Debug.Log("[Spectate] begin, watching " + PlayerNameTag.NameOf(s._watch.transform) + (outMode ? " (out)" : ""));
+        if (outMode) UIManager.Instance?.ShowOut();   // task 30: OUT chip at once (the old place stayed up)
+        if (!s.WatchIndex(0))
+        {
+            // task 29 / G32: out at the cut → everyone left has finished, nobody to watch yet. Stay in the show and pick
+            // the leader as soon as the next round's racers exist (Update retries every frame).
+            if (!outMode) { End(true); return; }
+            s._watch = null; s.SetName();
+        }
+        Debug.Log("[Spectate] begin, watching " + (s._watch != null ? PlayerNameTag.NameOf(s._watch.transform) : "(next round)") + (outMode ? " (out)" : ""));
         // Kris 00:25: remember the last choice (watch vs ghost)
         if (PlayerPrefs.GetInt(PREF_GHOST, 0) == 1) s.SetGhost(true, false);
     }
@@ -230,7 +237,12 @@ public class SpectateHud : MonoBehaviour
             else if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame) Cycle(-1);
         }
         // watched racer crossed the line / was removed → jump to the leader still running (camera stays if nobody is)
-        if (!Ghosting && (_watch == null || !_watch.gameObject.activeInHierarchy || _watch.hasFinished)) WatchIndex(0);
+        if (!Ghosting && (_watch == null || !_watch.gameObject.activeInHierarchy || _watch.hasFinished))
+        {
+            bool had = _watch != null;
+            if (!WatchIndex(0) && had) { _watch = null; SetName(); }
+            else if (!had && _watch != null) Debug.Log("[Spectate] now watching " + PlayerNameTag.NameOf(_watch.transform));
+        }
         // review-2 R2: out → full result for 2.5 s, then it shrinks into a top strip so the race you watch stays clear
         if (Out && _outT < COMPACT_AT + COMPACT_DUR)
         {
@@ -301,7 +313,13 @@ public class SpectateHud : MonoBehaviour
     {
         if (_name == null) return;
         var L = LocalizationManager.Instance;
-        string who = _watch != null ? PlayerNameTag.NameOf(_watch.transform) : "";
+        if (_watch == null)
+        {   // task 29: between rounds nobody is running yet
+            bool ru = L != null && L.Current == LocalizationManager.Lang.Russian;
+            _name.text = ru ? "СЛЕДУЮЩИЙ РАУНД..." : "NEXT ROUND...";
+            return;
+        }
+        string who = PlayerNameTag.NameOf(_watch.transform);
         _name.text = string.Format(L != null ? L.Get("spectate.watching.fmt") : "WATCHING {0}", "<color=#FFD54A>" + who + "</color>");
     }
 

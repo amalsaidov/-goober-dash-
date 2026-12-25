@@ -399,6 +399,13 @@ public class UIManager : MonoBehaviour
         positionText.transform.parent.localScale = Vector3.zero;
         SetMark(positionText.transform.parent, 0);
     }
+    /// task 30: called the moment the human is out (lava / cut) — the chip switches to OUT right away
+    public void ShowOut()
+    {
+        if (!positionText) return;
+        _lastPos = -2; _pendPos = -1; ShowToCut(0);
+        ShowOutChip();
+    }
     /// review-2 R2: the eliminated spectator sees a grey OUT / ВЫБЫЛ chip instead of "– / 8"
     void ShowOutChip()
     {

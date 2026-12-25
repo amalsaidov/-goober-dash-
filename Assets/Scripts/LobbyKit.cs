@@ -29,10 +29,10 @@ public partial class LobbyV2
         {
             if (coins != null) coins.text = Num(CoinHud.Coins);
             if (gems != null) gems.text = Num(PlayerPrefs.GetInt("gems", 0));
-            home.gameObject.SetActive(wallet); coin.gameObject.SetActive(wallet); gem.gameObject.SetActive(wallet);
+            home.gameObject.SetActive(wallet); coin.gameObject.SetActive(wallet); gem.gameObject.SetActive(wallet && LobbyV2.GemsLive);
             float x = -48 - 88 - 16;
             float gw = 82 + gems.preferredWidth + 16 + 56 + 10, cw = 82 + coins.preferredWidth + 16 + 56 + 10;
-            gem.sizeDelta = new Vector2(gw, 88); gem.anchoredPosition = new Vector2(x, -96); x -= gw + 16;
+            if (LobbyV2.GemsLive) { gem.sizeDelta = new Vector2(gw, 88); gem.anchoredPosition = new Vector2(x, -96); x -= gw + 16; }
             coin.sizeDelta = new Vector2(cw, 88); coin.anchoredPosition = new Vector2(x, -96); x -= cw + 16;
             Left = wallet ? x : -48;
         }

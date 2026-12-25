@@ -143,6 +143,11 @@ public partial class LobbyV2
         _coinPill.anchoredPosition += new Vector2(_coinPill.sizeDelta.x * 0.5f, -_coinPill.sizeDelta.y * 0.5f);
         var gem = Piece(_right, "gem", TR, true, () => Soon(L("Gem shop", "Магазин самоцветов")));
         _gems = Val(gem, "gem", "gem", XBold, 36, Txt, _R["gemplus"].x - _T["gem"].x - 6f);
+        if (!GemsLive)
+        {   // task 50: no gems in the game yet → the gem pill goes, coins take its place next to the mail
+            gem.gameObject.SetActive(false);
+            _coinPill.anchoredPosition += new Vector2(_P["gem"].xMax - _P["coin"].xMax, 0f);
+        }
         Piece(_right, "mail", TR, true, () => OpenStub("mail"));
         _mailBadge = Piece(_right, "mailbadge", TR).gameObject;
         Piece(_right, "gear", TR, true, () => MainMenuManager.Instance?.OnSettings());
@@ -176,6 +181,7 @@ public partial class LobbyV2
             () => { PassMark(); OpenStub("pass"); }, () => FriendsPanel.Show(), () => OpenStub("club") };
         for (int k = 0; k < 6; k++)
         {
+            if (k == 5) continue;   // task 50: CLAN is not real yet → hidden (5 tiles)
             var tile = Go("Nav_" + k, _nav, typeof(Image), typeof(Button)); var im = tile.GetComponent<Image>();
             im.sprite = bgSpr; im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 2f;
             var b = tile.GetComponent<Button>(); b.targetGraphic = im; b.transition = Selectable.Transition.None; var a = acts[k]; Click(b, () => a());
@@ -212,10 +218,10 @@ public partial class LobbyV2
     {
         if (_safe == null || _nav == null) return;
         float W = _safe.rect.width; if (W <= 0f) return;
-        float tw = (W - 96f - 12f * 5f) / 6f;
+        int nt = Mathf.Max(1, _tiles.Count); float tw = (W - 96f - 12f * (nt - 1)) / nt;
         for (int i = 0; i < _tiles.Count; i++) { var r = _tiles[i]; r.anchoredPosition = new Vector2(i * (tw + 12f), 0); r.sizeDelta = new Vector2(tw, 0); }
         // friends chip keeps its mockup spot; on narrower canvases (16:10) it shrinks to fit before the coins, else hides
-        float coinsLeft = W - (RW - _P["coin"].x), room = coinsLeft - 16f - _P["frc"].x;
+        float coinsLeft = W - (RW - (GemsLive ? _P["coin"].x : _P["coin"].x + _P["gem"].xMax - _P["coin"].xMax)), room = coinsLeft - 16f - _P["frc"].x;
         float s = Mathf.Min(1f, room / _P["frc"].width);
         _friends.localScale = Vector3.one * Mathf.Max(0.01f, s);
         if (!ModesOpen) _friends.gameObject.SetActive(s >= 0.62f);
@@ -240,7 +246,7 @@ public partial class LobbyV2
         var fl = FriendsPanel.Friends(); int n = fl.Count;
         for (int i = 0; i < 3; i++)
             _frAva[i].texture = i < n ? Ava(Mathf.Abs((fl[i] ?? "").GetHashCode())) : Resources.Load<Texture2D>("UI2/ava_" + FrDefault[i]);
-        Set(_frText, n == 0 ? L("Play with friends", "Играй с друзьями") : n + " " + (Ru ? Plural(n, "друг", "друга", "друзей") + " онлайн" : (n == 1 ? "friend online" : "friends online")));
+        Set(_frText, n == 0 ? L("Play with friends", "Играй с друзьями") : n + " " + (Ru ? Plural(n, "друг", "друга", "друзей") : (n == 1 ? "friend" : "friends")));   // task 50: no presence yet → no "online"
         _friendsBadge.SetActive(n > 0); Set(_frBadgeT, n.ToString());
         // NEW = a skin in the shop not looked at yet
         bool shopNew = false;

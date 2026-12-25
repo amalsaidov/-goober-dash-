@@ -105,6 +105,7 @@ public partial class LobbyV2
     {
         _shopBody = body; _sheet = null;
         string[] tabs = { L("Featured", "Рекомендуем"), L("Outfits", "Наряды"), L("Dash trails", "Следы рывка"), L("Ghost halos", "Нимбы призрака"), L("Frames", "Рамки"), L("Currency", "Валюта") };
+        if (!GemsLive) Array.Resize(ref tabs, 5);   // task 50: no gems yet → no currency tab
         for (int i = 0; i < tabs.Length; i++)
         {
             int k = i; bool sel = i == _shopTab;
