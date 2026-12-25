@@ -53,6 +53,7 @@ public class BoulderChase : MonoBehaviour
 
     readonly List<Vector2> _pts = new List<Vector2>();
     readonly List<float> _rem = new List<float>();
+    float _scale = 1f;
     float _T, _t, _rate, _slow, _roll, _shakeT, _dustT, _fade = 1f, _lastX;
     bool _ready, _halted, _hurry;
     readonly Dictionary<RacePlayer, float> _behind = new Dictionary<RacePlayer, float>();
@@ -133,7 +134,12 @@ public class BoulderChase : MonoBehaviour
         }
         if (worst + START_BEHIND > _rem[0]) { _rem[0] = worst + START_BEHIND + 0.5f; }
         _T = worst + START_BEHIND;
-        Debug.Log($"[Boulder] route {_pts.Count} pts, start T={_T:F1} worst={worst:F1} lead={_rem[0]:F1}, finish at {_pts[_pts.Count - 1].x:F1},{_pts[_pts.Count - 1].y:F1}");
+        // T53: route-seconds (graph estimate) run faster than real bots on climbs (plank ladders, columns): on the v3 snake the
+        // stone caught the leaders 20 s before the finish. Scale by graph time / par (bot time) — Boulder Mountain only.
+        _scale = 1f;
+        var lvNow = CustomMapRace.Current;
+        if (lvNow != null && lvNow.name == "Boulder Mountain" && lvNow.parSeconds > 1f) _scale = Mathf.Clamp(_T / lvNow.parSeconds, 0.55f, 1f);
+        Debug.Log($"[Boulder] scale={_scale:F2} route {_pts.Count} pts, start T={_T:F1} worst={worst:F1} lead={_rem[0]:F1}, finish at {_pts[_pts.Count - 1].x:F1},{_pts[_pts.Count - 1].y:F1}");
         return true;
     }
     void Add(Vector2 p, float r)
@@ -199,7 +205,7 @@ public class BoulderChase : MonoBehaviour
             if (tail > float.MinValue && _T > tail + TAIL_LEASH) _rate *= Mathf.Lerp(1.3f, 1.9f, Mathf.Clamp01((_T - tail - TAIL_LEASH) / 6f));
             if (_hurry) _rate *= 1.6f;
             if (_slow > 0f) { _slow -= dt; _rate *= 0.35f; }
-            _T = Mathf.Max(0f, _T - _rate * dt);
+            _T = Mathf.Max(0f, _T - _rate * _scale * dt);
         }
 
         // ── catches: overtaken on the route for 0.2 s, or crushed by the stone itself

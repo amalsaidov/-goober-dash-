@@ -26,11 +26,20 @@ SIGNS = {
         (130.0, 31.80, 180, 0.95),  # row 30 runs left
         (121.0, 17.80, 180, 0.95),  # the finish is inside, to the left
     ],
-    'trial_c': [
-        (62.0, 20.80, 180, 0.95),   # top of the steps: the snake turns back left
-        (4.0, 29.80, 0, 0.95),      # top tier runs right
-        (96.0, 29.80, 315, 0.95),   # drops down-right to the gorge
+    'trial_c': [                    # v3 snake (task 53)
+        (13.5, 48.30, 315, 0.95),   # start shelf: drop into the shaft
+        (25.5, 9.80, 0, 0.95),      # shaft bottom: right, under the wall
+        (40.3, 9.80, 90, 0.95),     # wind lift up (or the bamboo ladder)
+        (40.3, 43.40, 315, 0.95),   # ladder top: over the wall, down
+        (77.0, 9.80, 90, 0.95),     # climb the ledge column (or ride the wheel)
+        (88.5, 48.30, 0, 0.95),     # top tier runs right
+        (110.0, 35.80, 0, 0.95),    # middle tier: right, then the steps up
+        (160.8, 48.30, 270, 0.95),  # top tier ends: drop
+        (163.0, 22.80, 180, 0.95),  # lower tier runs back left
+        (101.8, 22.80, 270, 0.95),  # drop to the finish row
+        (95.0, 9.80, 0, 0.95),      # finish to the right, over the pond
     ],
+
     'trial_e': [
         (16.5, 11.80, 90, 0.95),    # gravity flip ahead: you fall UP
     ],
