@@ -683,6 +683,42 @@ public static class RuntimeLevelBuilder
                 sf.Init(interactive);
                 break;
             }
+            case BlockType.SnapMill:   // T52 N4
+            {
+                go = new GameObject("SnapMill"); go.transform.SetParent(parent, false); go.transform.position = b.Pos;
+                var sm = go.AddComponent<SnapMill>();
+                sm.radius = Mathf.Max(3f, b.w * 0.5f);
+                sm.beats = Mathf.Abs(b.speed) >= 2f ? Mathf.Abs(b.speed) : 4f; sm.dir = b.speed > 0f ? 1 : -1;
+                sm.Init(interactive);
+                if (!interactive) sm.enabled = false;
+                break;
+            }
+            case BlockType.RotorBar:   // T52 N5
+            case BlockType.TiltBlock:  // T52 N6
+            {
+                go = new GameObject(b.Type.ToString()); go.transform.SetParent(parent, false); go.transform.position = b.Pos;
+                var kr = go.AddComponent<KitRotor>();
+                kr.tilt = b.Type == BlockType.TiltBlock;
+                kr.len = Mathf.Max(1.5f, b.w); kr.thick = Mathf.Clamp(b.h, 0.3f, 1.5f);
+                kr.beats = Mathf.Abs(b.speed) >= 2f ? Mathf.Abs(b.speed) : (kr.tilt ? 8f : 12f); kr.dir = b.speed < 0f ? -1 : 1;
+                kr.maxDeg = kr.tilt ? (b.distance >= 5f ? b.distance : 30f) : 360f;
+                kr.spikes = !kr.tilt && b.distance >= 0.5f && b.distance < 1.5f;
+                kr.Init(interactive);
+                if (interactive && kr.spikes) AccessFx.Hazard(go);
+                break;
+            }
+            case BlockType.OneWay:     // T52 N7 bamboo plank: jump up through it
+            {
+                go = Solid(parent, b, new Color(0.62f, 0.78f, 0.36f), true);
+                var osr = go.GetComponent<SpriteRenderer>(); if (osr != null) osr.enabled = false;
+                var bc1 = go.GetComponent<BoxCollider2D>(); bc1.usedByEffector = true;
+                var pe = go.AddComponent<PlatformEffector2D>(); pe.useOneWay = true; pe.surfaceArc = 170f;
+                var art = new GameObject("bamboo"); art.transform.SetParent(parent, false);
+                art.transform.position = new Vector3(b.x, b.y, -0.02f);
+                var asr = art.AddComponent<SpriteRenderer>(); asr.sprite = KitArt.Bamboo; asr.drawMode = SpriteDrawMode.Tiled;
+                asr.size = new Vector2(b.w, Mathf.Max(0.3f, b.h)); asr.sortingOrder = 3;
+                break;
+            }
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -915,6 +951,10 @@ public static class RuntimeLevelBuilder
             case BlockType.Geyser:   return new Vector2(2f, 6f);
             case BlockType.IceSlide: return new Vector2(10f, 1.4f);
             case BlockType.Fan:      return new Vector2(10f, 4f);
+            case BlockType.SnapMill: return new Vector2(9f, 9f);
+            case BlockType.RotorBar: return new Vector2(10f, 0.6f);
+            case BlockType.TiltBlock:return new Vector2(5f, 0.6f);
+            case BlockType.OneWay:   return new Vector2(3.5f, 0.35f);
         }
         return new Vector2(2f, 1f);
     }

@@ -48,6 +48,7 @@ public static class EditorCatalog
         E(BlockType.Ground,   Cat.Terrain, "Ground", "Земля", 6f, 1f, Resize.Both, Earth);
         E(BlockType.Platform, Cat.Terrain, "Plank", "Доска", 3.5f, 0.42f, Resize.Width, Wood);
         E(BlockType.Wall,     Cat.Terrain, "Wall", "Стена", 0.6f, 4f, Resize.Height, Stone);
+        E(BlockType.OneWay,   Cat.Terrain, "Pass-through plank", "Сквозная доска", 3.5f, 0.35f, Resize.Width, new Color(0.62f, 0.78f, 0.36f));   // T52 N7
         E(BlockType.Crumble,  Cat.Terrain, "Crumble", "Хрупкая", 3f, 0.5f, Resize.Width, Sand);
         E(BlockType.Blink,    Cat.Terrain, "Blink", "Мигалка", 3f, 0.42f, Resize.Width, new Color(0.55f, 0.8f, 1f), 1f, 0f, false,
             new Field("Group (A/B)", "Группа (A/B)", 1, 0f, 1f, 1f), new Field("Bars per state", "Тактов на фазу", 0, 1f, 4f, 1f));
@@ -68,6 +69,12 @@ public static class EditorCatalog
             new Field("Push (u/s)", "Толчок (кл./с)", 0, 0.5f, 8f, 0.5f, true));
         E(BlockType.Fan,      Cat.Movers, "Snow blower", "Снегодув", 10f, 4f, Resize.Both, new Color(0.85f, 0.25f, 0.2f), -6f, 0f, true,
             new Field("Push (u/s)", "Толчок (кл./с)", 0, 1f, 10f, 0.5f, true), new Field("Phase (s)", "Сдвиг (с)", 1, 0f, 6f, 0.3f));
+        E(BlockType.SnapMill, Cat.Movers, "Snap carousel", "Карусель-рывок", 9f, 9f, Resize.Width, new Color(0.9f, 0.3f, 0.3f), -4f, 0f, true,   // T52 N4
+            new Field("Beats per snap", "Битов на рывок", 0, 2f, 8f, 1f, true));
+        E(BlockType.RotorBar, Cat.Movers, "Rotor beam", "Балка-вертушка", 10f, 0.6f, Resize.Width, new Color(0.86f, 0.2f, 0.2f), 12f, 0f, true,   // T52 N5
+            new Field("Beats per turn", "Битов на оборот", 0, 4f, 32f, 1f, true), new Field("Spikes (0/1)", "Шипы (0/1)", 1, 0f, 1f, 1f));
+        E(BlockType.TiltBlock,Cat.Movers, "Tilt plank", "Качалка", 5f, 0.6f, Resize.Width, Wood, 8f, 30f, true,   // T52 N6
+            new Field("Beats per swing", "Битов на качание", 0, 4f, 24f, 1f, true), new Field("Angle", "Угол", 1, 10f, 45f, 5f));
         E(BlockType.Seesaw,   Cat.Movers, "Seesaw", "Качели", 5.6f, 0.35f, Resize.Width, Wood);
         E(BlockType.Barrier,  Cat.Movers, "Boom", "Шлагбаум", 5f, 0.4f, Resize.Width, new Color(0.9f, 0.3f, 0.3f), 1f, 2.4f, true,
             new Field("Snap every (s)", "Взмах каждые (с)", 1, 1.2f, 8f, 0.6f));

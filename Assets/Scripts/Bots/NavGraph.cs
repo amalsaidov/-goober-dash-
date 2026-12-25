@@ -7,7 +7,7 @@ using UnityEngine;
 /// Dijkstra from the finish gives every surface its best next move → bots find their way on ANY map.
 public class NavGraph
 {
-    public class Surface { public int id; public float x0, x1, y; public Collider2D col; public bool goal; public float cost = float.MaxValue; public Edge best; public Edge alt; public float altCost; }
+    public class Surface { public int id; public float x0, x1, y; public Collider2D col; public bool goal; public bool oneWay; public float cost = float.MaxValue; public Edge best; public Edge alt; public float altCost; }
     public class Edge
     {
         public Surface from, to;
@@ -28,6 +28,7 @@ public class NavGraph
     public float runSpeed = 7f, jumpV = 14f, airJumpV = 14f * 0.88f, gravity = 9.81f * 3.6f, halfH = 0.69f, halfW = 0.44f;
 
     int _groundMask;
+    bool _rising;   // T52: Flight is moving up (one-way planks let you through)
     readonly List<Bounds> _kills = new List<Bounds>();
 
     // Solid (non-trigger) ground geometry only — triggers (checkpoints, finish, kill floors) share the Ground layer.
@@ -42,6 +43,7 @@ public class NavGraph
             if (h == null || h == ignoreA || h == ignoreB || h.isTrigger) continue;
             if (h.GetComponentInParent<RacePlayer>() != null) continue;
             if (h.GetComponent<StartGate>() != null || h.GetComponent<NavSkip>() != null) continue;   // M7: closed during the build, open at GO
+            if (_rising && h.usedByEffector && h.TryGetComponent<PlatformEffector2D>(out var pe) && pe.useOneWay) continue;   // T52: jump up through one-way planks
             return true;
         }
         return false;
@@ -159,12 +161,24 @@ public class NavGraph
                 }
                 pieces = next;
             }
+            bool ow = c.usedByEffector && c.TryGetComponent<PlatformEffector2D>(out var cpe) && cpe.useOneWay;
             foreach (var pc in pieces)
             {
-                var piece = new Surface { id = surfaces.Count, x0 = pc.x, x1 = pc.y, y = s.y, col = c };
+                var piece = new Surface { id = surfaces.Count, x0 = pc.x, x1 = pc.y, y = s.y, col = c, oneWay = ow };
                 piece.goal = s.goal && finishX >= pc.x - 1.5f && finishX <= pc.y + 1.5f;
                 surfaces.Add(piece);
             }
+        }
+
+        // T52: rest poses of moving kit pieces (carousel slots, tilt planks) — fixed surfaces between their moves
+        foreach (var np in Object.FindObjectsByType<NavProxy>(FindObjectsSortMode.None))
+        {
+            if (np == null || !np.gameObject.activeInHierarchy) continue;
+            float p0 = np.x0 + halfW * 0.6f, p1 = np.x1 - halfW * 0.6f;
+            if (p1 - p0 < 0.3f) continue;
+            var ps = new Surface { id = surfaces.Count, x0 = p0, x1 = p1, y = np.y, col = null };
+            ps.goal = fin != null && finishX >= np.x0 - 1.5f && finishX <= np.x1 + 1.5f && ps.y <= finishY1 + 0.5f && ps.y >= finishY0 - 3f;
+            surfaces.Add(ps);
         }
 
         var edges = new List<Edge>();
@@ -390,7 +404,7 @@ public class NavGraph
             if (b.y < a.y - 0.5f && y - halfH > b.y + 0.1f)
                 tgt = dir > 0 ? Mathf.Max(tgt, a.x1 + halfW + 0.5f) : Mathf.Min(tgt, a.x0 - halfW - 0.5f);
             // while still below the target's top, wait at its lip instead of running under it (you can't jump up through a platform)
-            if (y - halfH < b.y + 0.1f) { float lip = dir > 0 ? b.x0 - halfW - 0.45f : b.x1 + halfW + 0.45f; tgt = dir > 0 ? Mathf.Min(tgt, lip) : Mathf.Max(tgt, lip); }
+            if (y - halfH < b.y + 0.1f && !b.oneWay) { float lip = dir > 0 ? b.x0 - halfW - 0.45f : b.x1 + halfW + 0.45f; tgt = dir > 0 ? Mathf.Min(tgt, lip) : Mathf.Max(tgt, lip); }
             float vx = Mathf.Abs(tgt - x) < 0.05f ? 0f : Mathf.Sign(tgt - x) * runSpeed;
             if (!usedAir && vy < 1.5f) { vy = airJumpV; usedAir = true; }
             vy -= gravity * dt; vy = Mathf.Max(vy, -24f);
@@ -401,8 +415,10 @@ public class NavGraph
             // the source/target colliders are only ignored while the body is at/above their top —
             // a thick rock block must not be fallen THROUGH (hand-made cave maps)
             float feet = y - halfH;
+            _rising = vy > 0f;
             if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.95f), feet > a.y - 1.2f ? a.col : null, feet > b.y - 1.2f ? b.col : null)) { LastWhy = Trace ? $"solid@({x:F1},{y - halfH:F1})" : "solid"; return false; }
-            if ((prev.y - halfH) < b.y - 0.15f && (y - halfH) < b.y - 0.15f && b.col != null && b.col.bounds.Intersects(new Bounds(new Vector3(x, y, b.col.bounds.center.z), new Vector3(halfW * 1.8f, halfH * 1.85f, 10f)))) { LastWhy = Trace ? $"under-b@({x:F1},{y - halfH:F1})" : "under-b"; return false; }
+            _rising = false;
+            if (!b.oneWay && (prev.y - halfH) < b.y - 0.15f && (y - halfH) < b.y - 0.15f && b.col != null && b.col.bounds.Intersects(new Bounds(new Vector3(x, y, b.col.bounds.center.z), new Vector3(halfW * 1.8f, halfH * 1.85f, 10f)))) { LastWhy = Trace ? $"under-b@({x:F1},{y - halfH:F1})" : "under-b"; return false; }
             if (_kills.Count > 0 && HitsKill(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.9f))) { LastWhy = Trace ? $"kill@({x:F1},{y - halfH:F1})" : "kill"; return false; }
             if (vy <= 0f && y - halfH <= b.y + 0.05f && prev.y - halfH >= b.y - 0.05f)
             {

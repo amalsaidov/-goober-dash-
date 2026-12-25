@@ -56,7 +56,11 @@ public enum BlockType
     Sign = 43,        // KRIS 09:26 way-sign (decor): x,y = board centre, w×h = board, speed = arrow angle deg (0 → 90 ↑ 180 ← 270 ↓), distance = post length (0 = none)
     Geyser = 44,      // KRIS 09:27 (3) Oni Forge lava geyser: block = jet column (x ± w/2, y0 = base on the lava, y1 = jet top), speed = cycle beat-s (2.4 = 4 beats), distance = phase beat-s; colorHex "steam" = T61 onsen launcher (lifts, never kills)
     IceSlide = 45,    // T61 onsen ice luge slab (solid): speed = constant downhill push u/s while standing on it (+ right / - left)
-    Fan = 46          // T61 snow blower wind zone (block = zone, y0 = floor): speed = sideways push u/s, distance = phase beat-s, beat = on/off per beat ("xx..")
+    Fan = 46,         // T61 snow blower wind zone (block = zone, y0 = floor): speed = sideways push u/s, distance = phase beat-s, beat = on/off per beat ("xx..")
+    SnapMill = 47,    // T52 N4 lantern carousel: centre = hub, w = diameter (tray slots at the 4 arm tips), speed = beats per +90° snap (sign = turn direction, - = clockwise)
+    RotorBar = 48,    // T52 N5 solid beam turning round its centre: w x h = beam, speed = beats per turn (sign = direction), distance 1 = spikes on one face
+    TiltBlock = 49,   // T52 N6 solid plank rocking ±distance deg (default 30, >= 180 = full turns): speed = beats per cycle (sign = start side)
+    OneWay = 50       // T52 N7 thin plank you jump up through from below and stand on
 }
 
 /// <summary>

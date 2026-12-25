@@ -392,7 +392,7 @@ public partial class LevelEditorController
     static readonly (string file, string en, string ru)[] BuiltIns =
     {
         ("hanami", "Hanami Festival", "Ханами"), ("pilgrimage", "Sakura Pilgrimage", "Паломничество"), ("castle", "Oni Castle", "Замок они"),
-        ("caverns", "Sakura Caverns", "Пещеры"), ("harbor", "Harbor", "Гавань"), ("trial_h", "Hanami Shrine", "Храм ханами"), ("trial_f", "Oni Forge Volcano", "Вулкан-кузница"), ("trial_o", "Snowy Onsen Mountain", "Снежный онсэн"), ("trial_c", "Boulder Mountain", "Валун горы"),
+        ("caverns", "Sakura Caverns", "Пещеры"), ("harbor", "Harbor", "Гавань"), ("trial_h", "Hanami Shrine", "Храм ханами"), ("trial_f", "Oni Forge Volcano", "Вулкан-кузница"), ("trial_o", "Snowy Onsen Mountain", "Снежный онсэн"), ("trial_c", "Boulder Mountain", "Валун горы"), ("trial_k", "Mechanism Yard", "Двор механизмов"),
         ("trial_b", "Oni Forge", "Кузница они"), ("trial_e", "Flip Courtyard", "Двор-перевёртыш"), ("trial_a", "Tengu Trail", "Тропа тэнгу"),
     };
 
