@@ -84,6 +84,8 @@ public static class EditorCatalog
         E(BlockType.Pendulum, Cat.Hazards, "Log swing", "Бревно", 2.6f, 8.8f, Resize.Both, new Color(0.6f, 0.42f, 0.25f), 2.2f, 0f, false,
             new Field("Period (s)", "Период (с)", 0, 1f, 6f, 0.2f), new Field("Phase (0-1)", "Сдвиг (0-1)", 1, 0f, 0.95f, 0.05f));
         E(BlockType.Lava,     Cat.Hazards, "Lava", "Лава", 6f, 3f, Resize.Both, new Color(1f, 0.35f, 0.08f));
+        E(BlockType.Geyser,   Cat.Hazards, "Lava geyser", "Лавовый гейзер", 2f, 6f, Resize.Height, new Color(1f, 0.55f, 0.1f), 2.4f, 0f, false,
+            new Field("Cycle (s)", "Цикл (с)", 0, 1.2f, 6f, 0.6f), new Field("Phase (s)", "Сдвиг (с)", 1, 0f, 6f, 0.3f));
         E(BlockType.Flood,    Cat.Hazards, "Flood", "Потоп", 8f, 20f, Resize.Both, new Color(0.95f, 0.35f, 0.10f), 1.6f, 0f, false,
             new Field("Rise (u/s)", "Подъём (кл./с)", 0, 0.2f, 6f, 0.2f), new Field("Lava 1 / water 0", "Лава 1 / вода 0", 1, 0f, 1f, 1f));
         E(BlockType.Oni,      Cat.Hazards, "Oni eyes", "Глаза они", 24f, 6f, Resize.Both, new Color(0.6f, 0.2f, 0.5f));

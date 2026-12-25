@@ -53,7 +53,8 @@ public enum BlockType
     Wheel = 40,       // T60 N2 lantern Ferris wheel: centre = hub, w = diameter, speed = s per turn (+ CCW), distance = cabins
     SpinBlock = 41,   // T60 N3 solid box that snaps +90 deg every beat (speed sign = turn direction)
     Conveyor = 42,    // T60 belt floor: speed = u/s carried (+ right / - left)
-    Sign = 43         // KRIS 09:26 way-sign (decor): x,y = board centre, w×h = board, speed = arrow angle deg (0 → 90 ↑ 180 ← 270 ↓), distance = post length (0 = none)
+    Sign = 43,        // KRIS 09:26 way-sign (decor): x,y = board centre, w×h = board, speed = arrow angle deg (0 → 90 ↑ 180 ← 270 ↓), distance = post length (0 = none)
+    Geyser = 44       // KRIS 09:27 (3) Oni Forge lava geyser: block = jet column (x ± w/2, y0 = base on the lava, y1 = jet top), speed = cycle beat-s (2.4 = 4 beats), distance = phase beat-s
 }
 
 /// <summary>

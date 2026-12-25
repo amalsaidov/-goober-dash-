@@ -64,9 +64,27 @@ public class AIPlayer : MonoBehaviour
     }
     // U72: free flight (launched by a piston, a hop, a shove): steer so the landing is not on spikes
     float _airAt = -1f; int _airDir;
+    /// T54: airborne without a plan (start drop through a trapdoor, a bumper toss): head for the takeoff of the surface
+    /// we will land on, not toward the finish's x — on snake maps (Oni Forge Volcano) the finish lies right of the start
+    /// while the route goes left, and 31 bots piled up against the right chute wall.
+    int AirPref(NavGraph g, Vector2 feet)
+    {
+        NavGraph.Surface below = null;
+        var all = g.surfaces;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var su = all[i];
+            if (su.y > feet.y + 0.1f || feet.x < su.x0 - 0.6f || feet.x > su.x1 + 0.6f) continue;
+            if (below == null || su.y > below.y) below = su;
+        }
+        if (below != null && !below.goal && below.best != null && below.cost < float.MaxValue && Mathf.Abs(below.best.takeoffX - feet.x) > 0.3f)
+            return below.best.takeoffX > feet.x ? 1 : -1;
+        return g.finishX >= feet.x ? 1 : -1;
+    }
+
     int AirSteer(NavGraph g, Vector2 feet)
     {
-        int pref = g.finishX >= feet.x ? 1 : -1;
+        int pref = AirPref(g, feet);
         if (!g.KillsNear(feet.x, 12f)) return pref;
         if (Time.time < _airAt) return _airDir;
         _airAt = Time.time + 0.08f;

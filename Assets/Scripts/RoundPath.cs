@@ -77,6 +77,7 @@ public class RoundPath : MonoBehaviour
         if (RU && map == "Boulder Mountain") return "Валун горы";
         if (RU && map == "Hanami Shrine") return "Храм ханами";
         if (RU && map == "Oni Forge") return "Кузница они";
+        if (RU && map == "Oni Forge Volcano") return "Вулкан-кузница они";
         if (RU && map == "Flip Courtyard") return "Двор-перевёртыш";
         if (RU && map == "Tengu Trail") return "Тропа тэнгу";
         return map;

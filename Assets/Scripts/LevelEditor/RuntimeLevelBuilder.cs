@@ -648,7 +648,23 @@ public static class RuntimeLevelBuilder
             }
             case BlockType.Sign:   // KRIS 09:26: big way-sign on the map (decor only, no collider)
                 go = SignPost.Create(parent, b.Pos, b.w, b.h, b.speed, b.distance, interactive);
+                if (b.colorHex == "risky" || b.colorHex == "safe")   // maps2: RISKY red board / SAFE green board at forks
+                {
+                    var bd = go.transform.Find("board"); var bsr = bd != null ? bd.GetComponent<SpriteRenderer>() : null;
+                    if (bsr != null) bsr.color = b.colorHex == "risky" ? new Color(1f, 0.52f, 0.46f) : new Color(0.62f, 1f, 0.6f);
+                }
                 break;
+            case BlockType.Geyser:   // KRIS 09:27 (3) Oni Forge: timed lava jet
+            {
+                go = new GameObject("Geyser"); go.transform.SetParent(parent, false);
+                var gy = go.AddComponent<Geyser>();
+                gy.x = b.x; gy.baseY = b.y - b.h * 0.5f; gy.height = Mathf.Max(1f, b.h); gy.halfW = Mathf.Clamp(b.w * 0.375f, 0.4f, 1.5f);
+                gy.period = Beat.QPeriod(b.speed >= 1.2f ? b.speed : 2.4f);
+                gy.phase = Beat.QPhase(b.distance >= 0f && b.distance < 30f ? b.distance : 0f);
+                gy.Init(interactive);
+                if (interactive) AccessFx.Hazard(go);
+                break;
+            }
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -657,6 +673,7 @@ public static class RuntimeLevelBuilder
                 break;
         }
         if (go != null) go.name = b.Type.ToString();
+        if (go != null) ForgeSkin(go, b.colorHex);
         return go;
     }
 
@@ -816,6 +833,21 @@ public static class RuntimeLevelBuilder
         return t;
     }
 
+    /// maps2 Oni Forge skins on existing objects (same mechanics): cog = brass gears (Wheel/Windmill), anvil = dark iron
+    /// (Bumper/Bounce), iron = forge hammers (Pendulum). A tint over the object's own art.
+    static void ForgeSkin(GameObject go, string skin)
+    {
+        Color k;
+        switch (skin)
+        {
+            case "cog":   k = new Color(1f, 0.80f, 0.42f); break;
+            case "anvil": k = new Color(0.62f, 0.62f, 0.70f); break;
+            case "iron":  k = new Color(0.66f, 0.66f, 0.74f); break;
+            default: return;
+        }
+        foreach (var sr in go.GetComponentsInChildren<SpriteRenderer>(true)) { var c = sr.color; sr.color = new Color(c.r * k.r, c.g * k.g, c.b * k.b, c.a); }
+    }
+
     static Color Col(BlockData b, Color fallback)
     {
         if (!string.IsNullOrEmpty(b.colorHex) &&
@@ -857,6 +889,7 @@ public static class RuntimeLevelBuilder
             case BlockType.SawArm:   return new Vector2(4.8f, 1f);
             case BlockType.SawRail:  return new Vector2(6f, 0.3f);
             case BlockType.Sign:     return new Vector2(2.4f, 1.7f);
+            case BlockType.Geyser:   return new Vector2(2f, 6f);
         }
         return new Vector2(2f, 1f);
     }
