@@ -124,7 +124,11 @@ public class MainMenuManager : MonoBehaviour
             string id = u.Substring(mi + 4); int amp = id.IndexOf('&'); if (amp >= 0) id = id.Substring(0, amp); id = id.ToLower();
             foreach (var m in DefaultLevels.Parkour()) if (id.Length > 2 && m.level.name.ToLower().Contains(id)) { pick = m.level; break; }
         }
-        if (pick != null) { CustomMapRace.Apply(pick); PlayerPrefs.SetString("last_map", pick.name); }
+        // CONTENT-v2 preview: ?trial=X (or by default the set's first trial) unless a ?map= review link asked for a built-in
+        bool trial = false;
+        DefaultLevels.SetShow = false;
+        if (mi < 0) { DefaultLevels.BeginSet(DefaultLevels.UrlTrial()); var tl = DefaultLevels.SetTrial(1); if (tl != null) { pick = tl; trial = true; } else DefaultLevels.SetShow = false; }
+        if (pick != null) { CustomMapRace.Apply(pick); if (!trial) PlayerPrefs.SetString("last_map", pick.name); }
         ui.HideMainMenu();
         DifficultyManager.Instance?.Select(SkillRating.Pick());   // task 47
     }

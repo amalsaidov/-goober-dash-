@@ -312,8 +312,8 @@ public class SawArm : MovingHazard
         if (_rotor == null) return;
         _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(Beat.T));   // blades carry the kill colliders → always placed
         if (!BeatCull.Visible(_c, radius + blade)) return;                 // U74: cosmetic blade spin only on screen
-        float spin = -720f * Time.deltaTime;
-        for (int i = 0; i < _blades.Count; i++) _blades[i].Rotate(0, 0, spin);
+        float spin = -720f * Time.deltaTime; var sc = Vector3.one * (blade * BeatClock.Punch);   // T57: blades pump on the downbeat
+        for (int i = 0; i < _blades.Count; i++) { _blades[i].Rotate(0, 0, spin); _blades[i].localScale = sc; }
     }
 
     public override bool Danger(Vector2 p, float rad, float horizon)
@@ -387,7 +387,7 @@ public class SawRail : MovingHazard
     {
         if (_saw == null) return;
         _saw.position = At(Beat.T);                                        // kill collider → always placed
-        if (BeatCull.Visible(_saw.position, blade)) _saw.Rotate(0, 0, -720f * Time.deltaTime);   // U74: spin only on screen
+        if (BeatCull.Visible(_saw.position, blade)) { _saw.Rotate(0, 0, -720f * Time.deltaTime); _saw.localScale = Vector3.one * (blade * BeatClock.Punch); }   // U74: spin only on screen; T57 downbeat pump
     }
 
     public override bool Danger(Vector2 p, float rad, float horizon)

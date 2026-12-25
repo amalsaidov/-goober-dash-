@@ -39,7 +39,30 @@ public enum BlockType
     SawRail = 26,     // M15c saw riding a rail (block = rail, long side = axis, |speed| = period s, distance = phase s); beat "stepN" = U70 steps N tiles, one per beat
     Blink = 27,       // U70 blink platform: solid on alternating bars (distance = group 0/1, speed = bars per state, default 1), 1-beat flicker warning
     StepPlat = 28,    // U70 step platform: moves one tile per beat (block = platform at its start; speed = tiles, sign = direction (+ right/up); distance = tile length (default 1); beat "v" = vertical)
-    Sign = 43         // KRIS 09:26 way-sign (decor): x,y = board centre, w×h = board, speed = arrow angle deg (0 → 90 ↑ 180 ← 270 ↓), distance = post length (0 = none); 29–42 = content-v2 types
+    Crate = 29,       // CV2 wooden crate on the floor: solid, jump it; a dash or the boulder smashes it
+    Pendulum = 30,    // CV2 swinging log (block = pivot at top-centre down to the log: h = rope length, w = log length; speed = period s, distance = phase 0..1); a hit bats you away (no death)
+    WingGate = 31,    // CV2 wing gate: block = flight zone x0..x1 (take-off arch at x0, landing arch at x1), y0 = floor top, y1 = ceiling; inside you fly, jump = flap
+    WingPillar = 32,  // CV2 lantern pillar inside a wing gate: block = the OPEN gap (pillar above and below it); touching it knocks you out of the flight
+    Lava = 33,        // CV2 lava pool: block = pit area, its top = the lava surface; touching it = back to the checkpoint
+    Oni = 34,         // CV2 oni guardian «freeze while it looks»: block = watched floor x0..x1 (y0 = floor), mask hangs at y1; moving while the eyes are open = back to the checkpoint
+    Crown = 35,       // CV2 crown pedestal: block = pedestal (top centre = where the crown waits); speed = order (1 = first crown); any crown on a map = hold-the-crown round (timer, top half by crown seconds)
+    GravFlip = 36,    // CV2 gravity flip: block = x0..x1 over an abyss, y0 = floor top (up-pad at x0), y1 = the ceiling's underside (down-pad at x1)
+    Fireworks = 37,   // CV2 fireworks square: block = x0..x1 floor stretch (y0 = floor top), y1 = the lantern string; a ring marks where a shell lands, the blast throws you; speed = seed
+    Trapdoor = 38,    // T60 N1 start balcony floor: solid through GET READY 3-2-1, drops away on GO
+    Bumper = 39,      // T60 N9 taiko bumper: w = diameter; touch = flung ~6 u away from its centre
+    Wheel = 40,       // T60 N2 lantern Ferris wheel: centre = hub, w = diameter, speed = s per turn (+ CCW), distance = cabins
+    SpinBlock = 41,   // T60 N3 solid box that snaps +90 deg every beat (speed sign = turn direction)
+    Conveyor = 42,    // T60 belt floor: speed = u/s carried (+ right / - left)
+    Sign = 43,        // KRIS 09:26 way-sign (decor): x,y = board centre, w×h = board, speed = arrow angle deg (0 → 90 ↑ 180 ← 270 ↓), distance = post length (0 = none)
+    Geyser = 44,      // KRIS 09:27 (3) Oni Forge lava geyser: block = jet column (x ± w/2, y0 = base on the lava, y1 = jet top), speed = cycle beat-s (2.4 = 4 beats), distance = phase beat-s; colorHex "steam" = T61 onsen launcher (lifts, never kills)
+    IceSlide = 45,    // T61 onsen ice luge slab (solid): speed = constant downhill push u/s while standing on it (+ right / - left)
+    Fan = 46,         // T61 snow blower wind zone (block = zone, y0 = floor): speed = sideways push u/s, distance = phase beat-s, beat = on/off per beat ("xx..")
+    SnapMill = 47,    // T52 N4 lantern carousel: centre = hub, w = diameter (tray slots at the 4 arm tips), speed = beats per +90° snap (sign = turn direction, - = clockwise)
+    RotorBar = 48,    // T52 N5 solid beam turning round its centre: w x h = beam, speed = beats per turn (sign = direction), distance 1 = spikes on one face
+    TiltBlock = 49,   // T52 N6 solid plank rocking ±distance deg (default 30, >= 180 = full turns): speed = beats per cycle (sign = start side)
+    OneWay = 50,      // T52 N7 thin plank you jump up through from below and stand on
+    GiantBell = 51,   // T6 giant temple bell on a gantry: block = pivot (top centre) down to the bell bottom (h), w = bell width; speed = s per swing (default 8 beats), distance = phase 0..1; bats you along its swing (no death)
+    GiantMallet = 52  // T6 giant mochi-mallet press: block = column (x = centre, y0 = floor top, y1 = gantry beam), w = head width; speed = beats per slam (default 4), distance = phase beats; squash = spat sideways, slam shockwave throws neighbours (no death)
 }
 
 /// <summary>
@@ -92,6 +115,7 @@ public class LevelData
     public float startX = -12f;   // where players spawn
     public float startY = -2f;
     public float parSeconds = 0f;  // hand maps: fastest-bot time ×1.15 (BotSim); 0 = unknown → estimate
+    public float startSpan = 0f;   // CV2: how far (u) around the start the line-up may spread (0 = default 8, gate maps 32)
     public string theme = "";      // backdrop mood: night / sunset / dawn / mist / oni (empty = night)
     public List<BlockData> blocks = new List<BlockData>();
     public List<ZoneData> zones = new List<ZoneData>();   // locations along the route (backdrop / tileset per zone)

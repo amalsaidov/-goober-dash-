@@ -75,6 +75,13 @@ public class MapSelectPanel : MonoBehaviour
         var bfill = back.transform.Find("Fill")?.GetComponent<Image>(); if (bfill) bfill.color = new Color(1, 1, 1, 0.001f);   // keep as tap target, invisible
         back.GetComponent<Button>().onClick.AddListener(() => { if (MenuAnimator.Instance != null) MenuAnimator.Instance.PanelOut(_root); else _root.SetActive(false); UIManager.Instance?.ShowMainMenu(); });
 
+        // task 58: BUILD YOUR OWN → the map editor (top-right, mirrors BACK)
+        var build = UI("Build", transform, typeof(Image), typeof(Button));
+        var bdr = RT(build); bdr.anchorMin = bdr.anchorMax = new Vector2(1, 1); bdr.pivot = new Vector2(1, 1); bdr.anchoredPosition = new Vector2(-40, -40); bdr.sizeDelta = new Vector2(300, 80);
+        var bdl = Label(build.transform, L("BUILD A MAP", "СВОЯ КАРТА"), 30, UIKit.Ink, TextAnchor.MiddleCenter); var bdlr = RT(bdl.gameObject); bdlr.anchorMin = Vector2.zero; bdlr.anchorMax = Vector2.one; bdlr.offsetMin = bdlr.offsetMax = Vector2.zero;
+        UIKit.StyleButton(build, true);
+        build.GetComponent<Button>().onClick.AddListener(EditorDeepLink.Open);
+
         // horizontal scroller
         var view = UI("View", transform, typeof(Image), typeof(Mask), typeof(ScrollRect));
         var vrt = RT(view); vrt.anchorMin = new Vector2(0, 0); vrt.anchorMax = new Vector2(1, 1); vrt.offsetMin = new Vector2(40, 60); vrt.offsetMax = new Vector2(-40, -210);

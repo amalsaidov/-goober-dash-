@@ -42,7 +42,7 @@ public class RaceManager : MonoBehaviour
 
     void Awake()
     {
-        Gathering = false; PreStart = false; SurvivalOn = false; ClimbFinal = false;
+        Gathering = false; PreStart = false; SurvivalOn = false; ClimbFinal = false; SetFinal = null;
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
     }
@@ -692,6 +692,17 @@ public class RaceManager : MonoBehaviour
             }
         }
         // E3: the final of 4 is a survival match in the hand-made crater arena (Resources/Levels/final_arena.json)
+        if (IsFinal && !_arenaOn && !ClimbFinal && !BotSim.Active && DefaultLevels.SetShow && DefaultLevels.SetTrial(4) != null)
+        {
+            UIManager.Instance?.ShowLoading();
+            yield return null;
+            SetFinal = DefaultLevels.SetTrial(4);
+            ClimbFinal = true;
+            EnterRoundMap(SetFinal);
+            Debug.Log($"[SetShow] final in: trial {DefaultLevels.SetId(4)} {SetFinal.name}, {players.Count} racers");
+            yield return new WaitForSecondsRealtime(0.6f);
+            UIManager.Instance?.HideLoading();
+        }
         if (IsFinal && !_arenaOn && !ClimbFinal && !BotSim.Active)
         {
             int mode = PickFinalMode();
@@ -708,9 +719,11 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.SetRaceChips(true);
         bool ruR = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         UIManager.Instance?.ShowRoundText(SurvivalOn ? (SawFinal ? (ruR ? "Финал · пилорама" : "Final · saw dodge") : (ruR ? "Финал · выживание" : "Final · survival"))
+            : SetFinal != null ? (ruR ? $"Финал · {RoundPath.MapTitle(SetFinal.name)}" : $"Final · {SetFinal.name}")
             : ClimbFinal ? (ruR ? "Финал · кто первый наверх" : "Final · first to the top")
             : round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
             : Training ? (ruR ? "Тренировка" : "Training") : OneRound ? (ruR ? "Быстрый забег" : "Quick race")
+            : TrialCrown.Inst != null ? (ruR ? $"Испытание {RoundPath.TrialNo(round, players.Count)} · схватка" : $"Trial {RoundPath.TrialNo(round, players.Count)} · crown brawl")
             : (ruR ? $"Испытание {RoundPath.TrialNo(round, players.Count)} · {RoundPath.TrialType(RoundPath.TrialNo(round, players.Count)).ToLowerInvariant()}" : $"Trial {RoundPath.TrialNo(round, players.Count)} · {RoundPath.TrialType(RoundPath.TrialNo(round, players.Count)).ToLowerInvariant()}"));
         UIManager.Instance?.UpdatePlayerCount(players.Count);
 
@@ -793,7 +806,7 @@ public class RaceManager : MonoBehaviour
         if (!racing || p == null || p.hasFinished || !players.Contains(p)) return false;
         p.KnockToCheckpoint();
         Debug.Log($"[Boulder] knocked {p.name} t={Time.time - _raceStart:F1} -> checkpoint");
-        if (p.isHuman)
+        if (p.isHuman && !CamReview.On)
             UIManager.Instance?.ShowMessage(LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian
                 ? "ВАЛУН СБИЛ! НА ЧЕКПОИНТ" : "BOULDER HIT! BACK TO CHECKPOINT", new Color(1f, 0.82f, 0.25f), true);
         return true;
@@ -844,6 +857,7 @@ public class RaceManager : MonoBehaviour
             t = Mathf.Clamp(Mathf.Ceil(lvl.parSeconds * 2.2f / 5f) * 5f, 90f, 480f);
         else if (lvl != null)
             t = Mathf.Max(roundDuration, Mathf.Ceil((MapGen.EstimateSeconds(lvl) * 1.6f + 30f) / 15f) * 15f);
+        if (lvl != null && lvl.blocks != null && lvl.blocks.Exists(b => b.Type == BlockType.Crown) && !BotSim.Active) t = TrialCrown.ROUND_TIME;   // CV2 trial E
         if (CaptureMode.ElimTest) t = 6f;
         return t;
     }
@@ -896,6 +910,8 @@ public class RaceManager : MonoBehaviour
         if (ClimbFinal)
         {
             bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+            if (SetFinal != null) UIManager.Instance?.ShowMessage(ru ? "ФИНАЛ!\nПЕРВЫЙ НА ФИНИШЕ ПОБЕЖДАЕТ" : "FINAL!\nFIRST TO THE FINISH WINS", new Color(1f, 0.78f, 0.35f), true);
+            else
             UIManager.Instance?.ShowMessage(ru ? "ВВЕРХ!\nПЕРВЫЙ НА ВЕРШИНЕ ПОБЕЖДАЕТ" : "CLIMB!\nFIRST TO THE TOP WINS", new Color(1f, 0.78f, 0.35f), true);
             Debug.Log($"[Climb] start, {players.Count} racers");
             if ((Application.absoluteURL ?? "").Contains("finishtest=1")) StartCoroutine(FinishTest());
@@ -1004,6 +1020,7 @@ public class RaceManager : MonoBehaviour
             int pos = 1;
             float hp = Progress(human);
             if (human.hasFinished) pos = finished.IndexOf(human) + 1;   // finished → your real finishing place
+            else if (TrialCrown.Active) pos = TrialCrown.Rank(human, players);
             else
             foreach (var p in players)
                 if (_caught.Contains(p)) continue;
@@ -1020,6 +1037,7 @@ public class RaceManager : MonoBehaviour
     public void PlayerFinished(RacePlayer player)
     {
         if (!racing || player == null || player.hasFinished || _caught.Contains(player)) return;
+        if (TrialCrown.Active) return;   // CV2 trial E: a crown round has no finish — the timer ends it
         player.hasFinished = true;
         finished.Add(player); Debug.Log($"[Finish] {player.name} t={Time.time - _raceStart:F1}");
         FinishFeed.OnFinish(player, finished.Count);   // C3 feed + C4 "+10" popup
@@ -1039,10 +1057,13 @@ public class RaceManager : MonoBehaviour
         if (!_firstFinishCut && !BotSim.Active && !Training)
         {
             _firstFinishCut = true;
-            if (timer > 25f) timer = 25f;
+            // T60: long maps (the 100-s flagship) spread the field wider → the rest get 40 % of par, at least 25 s
+            var cutLvl = CustomMapRace.Current ?? LevelSession.LevelToPlay;
+            float cut = Mathf.Round(Mathf.Max(25f, cutLvl != null && cutLvl.parSeconds > 0f ? cutLvl.parSeconds * 0.4f : 25f) / 5f) * 5f;
+            if (timer > cut) timer = cut;
             var hum = players.Find(p => p.isHuman);
             if (hum != null && !hum.hasFinished)
-                UIManager.Instance?.ShowMessage((LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? "ОСТАЛОСЬ 25 СЕК!" : "25 SECONDS LEFT!", new Color(1f, 0.35f, 0.35f), true);
+                UIManager.Instance?.ShowMessage((LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? $"ОСТАЛОСЬ {cut:0} СЕК!" : $"{cut:0} SECONDS LEFT!", new Color(1f, 0.35f, 0.35f), true);
         }
         UIManager.Instance?.ShowQualified(finished.Count, toAdvance, IsFinal);
         if (finished.Count >= toAdvance)
@@ -1078,6 +1099,9 @@ public class RaceManager : MonoBehaviour
         var runners = new List<RacePlayer>();
         foreach (var p in players) if (!p.hasFinished && !_caught.Contains(p)) runners.Add(p);
         runners.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
+        // CV2 trial E: crown round → by crown seconds (the one who got further wins a tie)
+        if (TrialCrown.Active) runners.Sort((a, b) => { int c = TrialCrown.Score(b).CompareTo(TrialCrown.Score(a)); return c != 0 ? c : Progress(b).CompareTo(Progress(a)); });
+        if (TrialCrown.Active) { string top = ""; for (int k = 0; k < runners.Count && k < 6; k++) top += $" {runners[k].name}={TrialCrown.Score(runners[k]):F1}"; Debug.Log($"[Crown] end:{top}"); }
         ranking.AddRange(runners);
         for (int ci = _caught.Count - 1; ci >= 0; ci--) if (_caught[ci] != null && players.Contains(_caught[ci])) ranking.Add(_caught[ci]);   // SH2: caught last first
         if (OutMe && CaptureMode.ElimTest) { int h = ranking.FindIndex(q => q != null && q.isHuman); if (h >= 0) { var hp = ranking[h]; ranking.RemoveAt(h); ranking.Insert(Mathf.Min(ranking.Count, ToKeep(players.Count) + 1), hp); } }
@@ -1271,7 +1295,7 @@ public class RaceManager : MonoBehaviour
         }
         if (first && !BotSim.Active)   // U3 match history
             MatchLog.End(playerWon, place, round, SurvivalOn || ClimbFinal || IsFinal,
-                SurvivalOn ? (SawFinal ? "Pilorama" : "Lava Crater") : ClimbFinal ? "Sakura Spire" : (CustomMapRace.Current != null ? CustomMapRace.Current.name : ""));
+                SurvivalOn ? (SawFinal ? "Pilorama" : "Lava Crater") : SetFinal != null ? SetFinal.name : ClimbFinal ? "Sakura Spire" : (CustomMapRace.Current != null ? CustomMapRace.Current.name : ""));
         col = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
     }
 
@@ -1319,6 +1343,12 @@ public class RaceManager : MonoBehaviour
     LevelData MatchMap(int r)
     {
         if (_matchMaps.TryGetValue(r, out var have)) return have;
+        if (DefaultLevels.SetShow && r >= 2 && r <= 3 && DefaultLevels.SetTrial(r) != null)
+        {
+            var st = DefaultLevels.SetTrial(r); _matchMaps[r] = st; _matchUsed.Add(st);
+            Debug.Log($"[Rotation] set show: round {r} -> trial {DefaultLevels.SetId(r)} {st.name}");
+            return st;
+        }
         if (_matchUsed.Count == 0) _matchUsed.Add(_r2On ? _r2RaceMap : CustomMapRace.Current);   // round 1 = the player's map
         var pool = RoundPool(r);
         var fresh = pool.FindAll(l => !_matchUsed.Exists(u => MapKey(u) == MapKey(l)));
@@ -1352,8 +1382,9 @@ public class RaceManager : MonoBehaviour
         CustomMapRace.Apply(lvl);
         _r2On = true;
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-        if (ClimbFinal || OneRound)   // task 48: race rounds get the trial card with the map now (no flyover) — the toast overlapped it
-        UIManager.Instance?.ShowMessage(ClimbFinal ? (ru ? "Финал · «Сакура-шпиль»" : "Final · Sakura Spire")
+        if (!DefaultLevels.SetShow && (ClimbFinal || OneRound || SetFinal != null))   // task 48 + set show: the trial card / final banner already name the map (the toast overlapped the card)
+        UIManager.Instance?.ShowMessage(SetFinal != null ? (ru ? $"Финал · «{RoundPath.MapTitle(lvl.name)}»" : $"Final · {lvl.name}")
+            : ClimbFinal ? (ru ? "Финал · «Сакура-шпиль»" : "Final · Sakura Spire")
             : (ru ? $"Испытание {round} · карта «{lvl.name}»" : $"Trial {round} · {lvl.name}"), new Color(1f, 0.86f, 0.45f), false);
         Debug.Log($"[Round2] map in: {lvl.name}, round {round}, {players.Count} racers, home map={(_r2RaceMap != null ? _r2RaceMap.name : "classic")}");
     }
@@ -1415,6 +1446,8 @@ public class RaceManager : MonoBehaviour
     // ── M20: «Кто первый наверх» — the final of 4 as a vertical race on Levels/final_climb («Сакура-шпиль»):
     // a normal race (NavGraph bots, checkpoints, start gates); ToKeep(4) = 1 → the first one on the summit ends it.
     public static bool ClimbFinal;
+    /// CV2 step 5: the set show's final map (trial 4) while it runs, else null
+    public static LevelData SetFinal;
     static LevelData _climbLevel;
     static LevelData ClimbLevel()
     {
@@ -1801,7 +1834,7 @@ public class RaceManager : MonoBehaviour
         if (_hubOn) LeaveHub();   // quit / restart mid-hub: race map + theme back
         if (_arenaOn) LeaveArena();   // E3: survival arena → race map back
         if (_r2On) LeaveRound2();     // F2: round-2 tower → race map back
-        ClimbFinal = false;
+        ClimbFinal = false; SetFinal = null;
         PodiumHud.Close();
         UIManager.Instance?.HideLoading();
         SpectateHud.End();

@@ -64,9 +64,27 @@ public class AIPlayer : MonoBehaviour
     }
     // U72: free flight (launched by a piston, a hop, a shove): steer so the landing is not on spikes
     float _airAt = -1f; int _airDir;
+    /// T54: airborne without a plan (start drop through a trapdoor, a bumper toss): head for the takeoff of the surface
+    /// we will land on, not toward the finish's x — on snake maps (Oni Forge Volcano) the finish lies right of the start
+    /// while the route goes left, and 31 bots piled up against the right chute wall.
+    int AirPref(NavGraph g, Vector2 feet)
+    {
+        NavGraph.Surface below = null;
+        var all = g.surfaces;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var su = all[i];
+            if (su.y > feet.y + 0.1f || feet.x < su.x0 - 0.6f || feet.x > su.x1 + 0.6f) continue;
+            if (below == null || su.y > below.y) below = su;
+        }
+        if (below != null && !below.goal && below.best != null && below.cost < float.MaxValue && Mathf.Abs(below.best.takeoffX - feet.x) > 0.3f)
+            return below.best.takeoffX > feet.x ? 1 : -1;
+        return g.finishX >= feet.x ? 1 : -1;
+    }
+
     int AirSteer(NavGraph g, Vector2 feet)
     {
-        int pref = g.finishX >= feet.x ? 1 : -1;
+        int pref = AirPref(g, feet);
         if (!g.KillsNear(feet.x, 12f)) return pref;
         if (Time.time < _airAt) return _airDir;
         _airAt = Time.time + 0.08f;
@@ -191,6 +209,7 @@ public class AIPlayer : MonoBehaviour
     private bool   isDashing;
     public  bool   IsDashing  => isDashing;   // read by CharacterRunner (pose sprites)
     public  bool   IsGrounded => isGrounded;
+    bool _crownChase;
     private bool   jumpQueued;
     private float  jumpQueueTimer;
 
@@ -239,6 +258,7 @@ public class AIPlayer : MonoBehaviour
     }
 
     // ── Route-following (NavGraph) ────────────────────────────────────────
+    float _oniReact = -1f;      // CV2: reaction time (beat-s into the oni's warning) before this bot freezes
     int   _navDir = 1;           // desired horizontal direction this frame (-1, 0, 1)
     NavGraph.Edge _flight;       // edge we're currently flying along
     bool  _airJumpUsed;
@@ -605,6 +625,8 @@ public class AIPlayer : MonoBehaviour
     void Update()
     {
         if (!canMove) return;
+        if (WingGate.IsFlying(rb)) { _navDir = 1; return; }
+        if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(rb)) { _navDir = GravFlip.DirOf(rb); return; }   // CV2: on the ceiling GravFlip jumps the holes, the bot runs on   // CV2: the wing gate flies the bot (flaps), it just keeps heading on
         if (NavGraph.Building) { return; }   // route map still being computed (first moments of a race)
         if (!NavActive && (waypoints == null || waypoints.Length == 0)) return;
 
@@ -622,8 +644,31 @@ public class AIPlayer : MonoBehaviour
         // regains its double-jump for a frame or two right after launch.
         if (!wasGrounded && isGrounded) jumpsRemaining = 2;
 
+        // CV2 trial B: the oni mask is waking / watching → a grounded bot holds still (own reaction time; airborne bots land first)
+        if (OniGuardian.All.Count > 0 && isGrounded && !isDashing)
+        {
+            if (_oniReact < 0f) _oniReact = Random.value < 0.12f ? Random.Range(0.45f, 0.62f) : Random.Range(0.04f, 0.36f);
+            if (OniGuardian.Freeze(transform.position.x, _oniReact)) { _navDir = 0; _idleUntil = Mathf.Max(_idleUntil, Time.time + 0.05f); return; }
+        }
+
         jumpCooldown      -= Time.deltaTime;
         dashCooldownTimer -= Time.deltaTime;
+
+        // CV2 trial E bridge: standing on solid ground before crumble tiles that shake / are gone → wait for them to come back
+        if (CrumblePlatform.All.Count > 0 && isGrounded && !isDashing && RaceManager.Instance != null && RaceManager.Instance.IsRacing && CrumbleAheadUnsafe()) { _navDir = 0; return; }
+
+        // CV2 trial E: a crown holder close by → dash into it (steal); within 8 u on the same floor → go after it
+        if (TrialCrown.Active && isGrounded && !isDashing && RaceManager.Instance != null && RaceManager.Instance.IsRacing)
+        {
+            if (_rp == null) _rp = GetComponent<RacePlayer>();
+            int dd = TrialCrown.BotDashDir(_rp);
+            if (dd != 0 && dashCooldownTimer <= 0f) { _navDir = dd; StartCoroutine(DoDash()); return; }
+            int fd = TrialCrown.BotFleeDir(_rp);
+            if (fd != 0) { _navDir = fd; ExecuteQueuedJump(); return; }
+            int cd = TrialCrown.BotChaseDir(_rp);
+            if (cd != 0) { _crownChase = true; _navDir = cd; ExecuteQueuedJump(); return; }
+            _crownChase = false;
+        }
 
         if (NavActive)
         {
@@ -706,6 +751,25 @@ public class AIPlayer : MonoBehaviour
 
         ExecuteQueuedJump();
         StuckCheck();
+    }
+
+    bool CrumbleAheadUnsafe()
+    {
+        Vector2 p = transform.position; float fy = p.y - 0.69f;
+        foreach (var c in CrumblePlatform.All)
+        {
+            if (c == null) continue;
+            var h = c.Home; if (Mathf.Abs(h.y - fy) > 0.8f) continue;
+            if (Mathf.Abs(h.x - p.x) < 1.4f) return false;   // already on the bridge: keep running
+        }
+        foreach (var c in CrumblePlatform.All)
+        {
+            if (c == null || c.Danger < 0.45f) continue;
+            var h = c.Home; if (Mathf.Abs(h.y - fy) > 0.8f) continue;
+            float dx = h.x - p.x;
+            if (dx > 0.8f && dx < 3.6f + (GetInstanceID() & 3) * 0.4f) return true;
+        }
+        return false;
     }
 
     void ExecuteQueuedJump()

@@ -70,11 +70,21 @@ public class WindColumn : MonoBehaviour
 }
 
 /// Platform that cracks when stood on and falls apart after `delay`, then comes back.
+/// T57: the collapse lands ON a beat of the music grid (the beat nearest to `delay`, never sooner than 70 % of it) and it
+/// comes back on a beat too — a row of tiles breaks in rhythm under the crowd instead of a ragged clatter.
 public class CrumblePlatform : MonoBehaviour
 {
     public float delay = 0.55f, downTime = 2.6f;
     Collider2D _col; SpriteRenderer[] _srs; Color[] _base;
-    float _t = -1f; Vector3 _home; bool _down;
+    float _t = -1f, _dly = 0.55f; Vector3 _home; bool _down; static int _logN;
+    public static readonly System.Collections.Generic.List<CrumblePlatform> All = new System.Collections.Generic.List<CrumblePlatform>();
+    void OnEnable() { All.Add(this); }
+    void OnDisable() { All.Remove(this); }
+    /// CV2 bots: shaking or gone → wait at the edge instead of running onto it
+    public bool Unsafe => _down || _t >= 0f;
+    /// 0 = whole, 0..1 = shaking (how far along), 1 = gone
+    public float Danger => _down ? 1f : _t >= 0f ? Mathf.Clamp01(_t / Mathf.Max(0.05f, _dly)) : 0f;
+    public Vector3 Home => _home;
 
     void Awake()
     {
@@ -91,7 +101,7 @@ public class CrumblePlatform : MonoBehaviour
     {
         if (_t >= 0f || _down) return;
         if (c.rigidbody == null || GhostFly.IsPhys(c.rigidbody)) return;   // M1: a ghost's weight breaks nothing
-        foreach (var ct in c.contacts) if (ct.normal.y < -0.5f) { _t = 0f; return; }   // something is standing on top
+        foreach (var ct in c.contacts) if (ct.normal.y < -0.5f) { _t = 0f; _dly = OnBeatDelay(delay); return; }   // something is standing on top
     }
 
     void Update()
@@ -101,29 +111,40 @@ public class CrumblePlatform : MonoBehaviour
             // E3 final: broken tiers come back only after a long while (P1: never-coming-back tiers cut every path up)
             if (RaceManager.SurvivalOn && _home.y < RisingHazard.SurvivalLevel + 0.5f) return;   // drowned: stays gone
             _t += Time.deltaTime;
-            if (_t >= (RaceManager.SurvivalOn ? 6.5f : downTime))
+            float back = RaceManager.SurvivalOn ? 6.5f : downTime;
+            if (_t >= back && (BeatClock.OnBeat || _t >= back + Beat.LEN / Beat.K + 0.05f))   // T57: back on a beat
             {
                 _down = false; _t = -1f; _col.enabled = true; transform.position = _home;
                 for (int i = 0; i < _srs.Length; i++) _srs[i].color = _base[i];
             }
             else if (_t > (RaceManager.SurvivalOn ? 6.5f : downTime) - 0.4f)
             {
-                float a = (_t - ((RaceManager.SurvivalOn ? 6.5f : downTime) - 0.4f)) / 0.4f;
+                float a = Mathf.Min(1f, (_t - ((RaceManager.SurvivalOn ? 6.5f : downTime) - 0.4f)) / 0.4f);
                 for (int i = 0; i < _srs.Length; i++) { var c = _base[i]; c.a *= a * 0.6f; _srs[i].color = c; }
             }
             return;
         }
         if (_t < 0f) return;
         _t += Time.deltaTime;
-        float k = _t / delay;
+        float k = Mathf.Min(1f, _t / _dly);
         transform.position = _home + new Vector3(Mathf.Sin(_t * 70f) * 0.05f * k, 0f, 0f);   // shiver harder as it gives
         for (int i = 0; i < _srs.Length; i++) _srs[i].color = Color.Lerp(_base[i], new Color(1f, 0.6f, 0.55f, _base[i].a), k * 0.6f);
-        if (_t >= delay)
+        if (_t >= _dly)
         {
             _down = true; _t = 0f; _col.enabled = false; transform.position = _home;
             for (int i = 0; i < _srs.Length; i++) { var c = _base[i]; c.a = 0f; _srs[i].color = c; }
             CrumbleBits(transform.position, transform.lossyScale); Sfx.Play("crumble", 0.8f);
+            if (_logN < 6) { _logN++; Debug.Log($"[T57] crumble beat-phase={Beat.Phase:F2} wait={_dly:F2}s"); }
         }
+    }
+
+    /// T57: real seconds from now to the beat nearest `d` seconds ahead (at least 0.7 d away)
+    static float OnBeatDelay(float d)
+    {
+        float k = Mathf.Max(0.1f, Beat.K), now = Beat.T, target = now + d * k;
+        float snap = Mathf.Round(target / Beat.LEN) * Beat.LEN;
+        if (snap < now + 0.7f * d * k) snap += Beat.LEN;
+        return (snap - now) / k;
     }
 
     static void CrumbleBits(Vector3 p, Vector3 size)

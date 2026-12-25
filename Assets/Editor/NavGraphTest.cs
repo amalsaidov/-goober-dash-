@@ -52,7 +52,8 @@ public static class NavGraphTest
     /// Hand-made maps: ~/goober-diag/handmaps/*.json → reachability + path.
     public static void HandMaps()
     {
-        string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "goober-diag/handmaps");
+        string dir = System.Environment.GetEnvironmentVariable("HANDDIR");
+        if (string.IsNullOrEmpty(dir)) dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "goober-diag/handmaps");
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json"))
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

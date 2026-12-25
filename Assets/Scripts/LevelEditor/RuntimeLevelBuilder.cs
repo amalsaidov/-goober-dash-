@@ -151,6 +151,7 @@ public static class RuntimeLevelBuilder
                     case "town": case "sakura": return "floor_town";
                     case "bamboo": case "grotto": return "floor_forest";
                     case "shrine": return "floor_shrine";
+                    case "hanami": return "floor_vermilion";   // KRIS 09:27 Hanami Shrine dressed like concept 1: lacquered vermilion beams
                     case "cave": case "cellar": return "floor_cave";
                 }
                 switch (ZoneDressing.Family(z.theme))
@@ -183,6 +184,7 @@ public static class RuntimeLevelBuilder
                     case "bamboo":  return new Color(0.66f, 0.84f, 0.66f);
                     case "cave":    return new Color(0.62f, 0.60f, 0.86f);
                     case "shrine":  return new Color(0.95f, 0.72f, 0.62f);
+                    case "hanami":  return new Color(0.95f, 0.40f, 0.36f);
                     case "roofs":   return new Color(0.86f, 0.62f, 0.66f);
                 }
         return TEX_STONE;
@@ -331,7 +333,14 @@ public static class RuntimeLevelBuilder
                     cracks.transform.localPosition = new Vector3(0, 0, -0.06f);
                     cracks.transform.localScale = new Vector3(1f, 4f, 1f);   // sprite is 1 x 0.25 → fill the plank's height
                     var csr = cracks.AddComponent<SpriteRenderer>(); csr.sprite = CrackSprite; csr.sortingOrder = 1;
-                    go.AddComponent<CrumblePlatform>();
+                    var crp = go.AddComponent<CrumblePlatform>();
+                    // CV2: beat "cr:<delay>:<down>" = own timing (trial E bridge: shakes 1.0 s, back after 1.2 s)
+                    if (!string.IsNullOrEmpty(b.beat) && b.beat.StartsWith("cr:"))
+                    {
+                        var pp = b.beat.Split(':'); var ic = System.Globalization.CultureInfo.InvariantCulture;
+                        if (pp.Length > 1 && float.TryParse(pp[1], System.Globalization.NumberStyles.Float, ic, out var dl)) crp.delay = dl;
+                        if (pp.Length > 2 && float.TryParse(pp[2], System.Globalization.NumberStyles.Float, ic, out var dn)) crp.downTime = dn;
+                    }
                 }
                 break;
             case BlockType.Coin:
@@ -424,6 +433,12 @@ public static class RuntimeLevelBuilder
                 wm.omega = Mathf.Abs(b.speed) > 0.2f ? b.speed : 2f;
                 wm.arms = b.distance >= 2f && b.distance <= 4.5f ? Mathf.RoundToInt(b.distance) : 2;
                 wm.omega = Beat.QOmega(wm.omega, wm.arms);
+                if (!string.IsNullOrEmpty(b.beat) && b.beat.StartsWith("snap"))   // MAPS3 CrossMill: "snap:<beats>:<phase>"
+                {
+                    var sp = b.beat.Split(':');
+                    wm.snapBeats = sp.Length > 1 && float.TryParse(sp[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sb) ? Mathf.Max(1f, sb) : 4f;
+                    wm.snapPhase = sp.Length > 2 && float.TryParse(sp[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sph) ? sph : 0f;
+                }
                 wm.Init();
                 if (!interactive) wm.enabled = false;
                 break;
@@ -522,9 +537,219 @@ public static class RuntimeLevelBuilder
                 }
                 break;
             }
+            case BlockType.Crate:   // CV2: solid crate; a dash or the boulder smashes it
+            {
+                go = Solid(parent, b, new Color(0.66f, 0.42f, 0.23f), true);
+                if (interactive) { go.GetComponent<SpriteRenderer>().enabled = false; go.AddComponent<TrialCrate>().Init(b.w, b.h); }
+                break;
+            }
+            case BlockType.Pendulum:   // CV2: swinging log; block = pivot (top centre) down to the log
+            {
+                go = new GameObject("Pendulum"); go.transform.SetParent(parent, false);
+                go.transform.position = new Vector3(b.x, b.y + b.h * 0.5f, 0f);
+                var pl = go.AddComponent<PendulumLog>();
+                pl.L = Mathf.Max(2f, b.h - 0.4f); pl.logW = Mathf.Clamp(b.w, 1.2f, 5f);
+                pl.period = Beat.QPeriod(Mathf.Abs(b.speed) >= 1.2f ? Mathf.Abs(b.speed) : 2.4f);
+                pl.phase = b.distance >= 0f && b.distance < 1f ? b.distance : 0f;
+                pl.Init();
+                if (!interactive) pl.enabled = false; else AccessFx.Hazard(go);
+                break;
+            }
+            case BlockType.WingGate:   // CV2: flight zone between two arches
+            {
+                go = new GameObject("WingGate"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;   // its parts are placed in world coordinates
+                var wg = go.AddComponent<WingGate>();
+                wg.x0 = b.x - b.w * 0.5f; wg.x1 = b.x + b.w * 0.5f; wg.floorY = b.y - b.h * 0.5f; wg.ceilY = b.y + b.h * 0.5f;
+                if (!interactive) wg.enabled = false;
+                break;
+            }
+            case BlockType.WingPillar:   // CV2: block = the open gap of a lantern pillar (drawn by its WingGate)
+            {
+                go = new GameObject("WingPillar"); go.transform.SetParent(parent, false);
+                go.transform.position = b.Pos;
+                go.AddComponent<WingPillar>().gap = new Rect(b.x - b.w * 0.5f, b.y - b.h * 0.5f, b.w, b.h);
+                break;
+            }
+            case BlockType.Lava:   // CV2: lava pool (visual + kill strip under the surface)
+            {
+                go = new GameObject("Lava"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;
+                var lp = go.AddComponent<LavaPool>();
+                lp.x0 = b.x - b.w * 0.5f; lp.x1 = b.x + b.w * 0.5f; lp.y0 = b.y - b.h * 0.5f; lp.top = b.y + b.h * 0.5f;
+                lp.water = b.colorHex == "water";
+                lp.Init(interactive);
+                break;
+            }
+            case BlockType.Oni:   // CV2: the oni mask watching a stretch of floor
+            {
+                go = new GameObject("Oni"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;
+                var og = go.AddComponent<OniGuardian>();
+                og.x0 = b.x - b.w * 0.5f; og.x1 = b.x + b.w * 0.5f; og.floorY = b.y - b.h * 0.5f; og.maskY = b.y + b.h * 0.5f;
+                if (b.beat == "tengu") og.SetTengu();   // CV2 trial A: the red tengu on a quicker cycle
+                if (!interactive) og.enabled = false;
+                break;
+            }
+            case BlockType.Crown:   // CV2 trial E: a crown pedestal (TrialCrown runs the round)
+            {
+                go = new GameObject("Crown"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;
+                var cp = go.AddComponent<CrownPedestal>();
+                cp.top = new Vector2(b.x, b.y - b.h * 0.5f); cp.order = Mathf.RoundToInt(b.speed);
+                if (interactive) cp.Init(); else cp.enabled = false;
+                break;
+            }
+            case BlockType.Fireworks:   // CV2 trial A: festival shells rain on a square (ring = where it lands, the blast throws you)
+            {
+                go = new GameObject("Fireworks"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;
+                var fw = go.AddComponent<FireworksSquare>();
+                fw.x0 = b.x - b.w * 0.5f; fw.x1 = b.x + b.w * 0.5f; fw.floorY = b.y - b.h * 0.5f; fw.skyY = b.y + b.h * 0.5f;
+                fw.seed = Mathf.RoundToInt(b.speed);
+                fw.Init(interactive);
+                if (!interactive) fw.enabled = false;
+                break;
+            }
+            case BlockType.GravFlip:   // CV2 trial E: gravity flip over an abyss
+            {
+                go = new GameObject("GravFlip"); go.transform.SetParent(parent, false);
+                go.transform.position = Vector3.zero;
+                var gf = go.AddComponent<GravFlip>();
+                gf.x0 = b.x - b.w * 0.5f; gf.x1 = b.x + b.w * 0.5f; gf.floorY = b.y - b.h * 0.5f; gf.ceilY = b.y + b.h * 0.5f;
+                gf.dir = b.speed < 0f ? -1 : 1;   // T55: speed < 0 = mirrored (run ← on the ceiling)
+                if (!interactive) gf.enabled = false;
+                break;
+            }
+            case BlockType.Trapdoor:   // T60 N1
+                go = Solid(parent, b, new Color(0.55f, 0.33f, 0.2f), true);
+                if (interactive) go.AddComponent<TrapdoorStart>().Init(b.w, b.h);
+                break;
+            case BlockType.Bumper:     // T60 N9
+            {
+                go = new GameObject("Bumper"); go.transform.SetParent(parent, false); go.transform.position = b.Pos;
+                var tb = go.AddComponent<TaikoBumper>(); tb.Init(b.w);
+                if (!interactive) tb.enabled = false;
+                break;
+            }
+            case BlockType.Wheel:      // T60 N2
+            {
+                go = new GameObject("Wheel"); go.transform.SetParent(parent, false); go.transform.position = b.Pos;
+                var fw2 = go.AddComponent<FerrisWheel>();
+                fw2.radius = Mathf.Max(4f, b.w * 0.5f);
+                fw2.period = Mathf.Abs(b.speed) >= 4f ? b.speed : 14f;
+                fw2.cabins = b.distance >= 3f && b.distance <= 12f ? Mathf.RoundToInt(b.distance) : 6;
+                fw2.Init(interactive);
+                if (!interactive) fw2.enabled = false;
+                break;
+            }
+            case BlockType.SpinBlock:  // T60 N3
+                go = Solid(parent, b, new Color(0.8f, 0.2f, 0.2f), true);
+                if (interactive) go.AddComponent<SpinBlock>().Init(Mathf.Min(b.w, b.h), b.speed >= 0f ? 1 : -1);
+                break;
+            case BlockType.Conveyor:   // T60
+            {
+                go = Solid(parent, b, new Color(0.3f, 0.2f, 0.22f), true);
+                if (interactive) { var cv = go.AddComponent<Conveyor>(); cv.speed = Mathf.Abs(b.speed) > 0.1f ? b.speed : 2.5f; cv.Init(b.w, b.h); }
+                break;
+            }
             case BlockType.Sign:   // KRIS 09:26: big way-sign on the map (decor only, no collider)
                 go = SignPost.Create(parent, b.Pos, b.w, b.h, b.speed, b.distance, interactive);
+                if (b.colorHex == "risky" || b.colorHex == "safe")   // maps2: RISKY red board / SAFE green board at forks
+                {
+                    var bd = go.transform.Find("board"); var bsr = bd != null ? bd.GetComponent<SpriteRenderer>() : null;
+                    if (bsr != null) bsr.color = b.colorHex == "risky" ? new Color(1f, 0.52f, 0.46f) : new Color(0.62f, 1f, 0.6f);
+                }
                 break;
+            case BlockType.Geyser:   // KRIS 09:27 (3) Oni Forge: timed lava jet
+            {
+                go = new GameObject("Geyser"); go.transform.SetParent(parent, false);
+                var gy = go.AddComponent<Geyser>();
+                gy.x = b.x; gy.baseY = b.y - b.h * 0.5f; gy.height = Mathf.Max(1f, b.h); gy.halfW = Mathf.Clamp(b.w * 0.375f, 0.4f, 1.5f);
+                gy.period = Beat.QPeriod(b.speed >= 1.2f ? b.speed : 2.4f);
+                gy.phase = Beat.QPhase(b.distance >= 0f && b.distance < 30f ? b.distance : 0f);
+                gy.steam = b.colorHex == "steam";
+                gy.Init(interactive);
+                if (interactive && !gy.steam) AccessFx.Hazard(go);
+                break;
+            }
+            case BlockType.IceSlide:   // T61 onsen ice luge
+            {
+                go = Solid(parent, b, new Color(0.55f, 0.8f, 0.96f), true);
+                if (interactive) { var ic = go.AddComponent<IceSlide>(); ic.speed = Mathf.Abs(b.speed) > 0.1f ? b.speed : 4f; ic.Init(b.w, b.h); }
+                break;
+            }
+            case BlockType.Fan:   // T61 snow blower wind zone
+            {
+                go = new GameObject("Fan"); go.transform.SetParent(parent, false);
+                var sf = go.AddComponent<SnowFan>();
+                sf.x0 = b.x - b.w * 0.5f; sf.x1 = b.x + b.w * 0.5f; sf.y0 = b.y - b.h * 0.5f; sf.y1 = b.y + b.h * 0.5f;
+                sf.speed = Mathf.Abs(b.speed) > 0.1f ? b.speed : -6f;
+                sf.phase = Beat.QPhase(b.distance >= 0f && b.distance < 30f ? b.distance : 0f);
+                sf.pattern = b.beat ?? "";
+                sf.Init(interactive);
+                break;
+            }
+            case BlockType.SnapMill:   // T52 N4
+            {
+                go = new GameObject("SnapMill"); go.transform.SetParent(parent, false); go.transform.position = b.Pos;
+                var sm = go.AddComponent<SnapMill>();
+                sm.radius = Mathf.Max(3f, b.w * 0.5f);
+                sm.beats = Mathf.Abs(b.speed) >= 2f ? Mathf.Abs(b.speed) : 4f; sm.dir = b.speed > 0f ? 1 : -1;
+                sm.Init(interactive);
+                if (!interactive) sm.enabled = false;
+                break;
+            }
+            case BlockType.RotorBar:   // T52 N5
+            case BlockType.TiltBlock:  // T52 N6
+            {
+                go = new GameObject(b.Type.ToString()); go.transform.SetParent(parent, false); go.transform.position = b.Pos;
+                var kr = go.AddComponent<KitRotor>();
+                kr.tilt = b.Type == BlockType.TiltBlock;
+                kr.len = Mathf.Max(1.5f, b.w); kr.thick = Mathf.Clamp(b.h, 0.3f, 1.5f);
+                kr.beats = Mathf.Abs(b.speed) >= 2f ? Mathf.Abs(b.speed) : (kr.tilt ? 8f : 12f); kr.dir = b.speed < 0f ? -1 : 1;
+                kr.maxDeg = kr.tilt ? (b.distance >= 5f ? b.distance : 30f) : 360f;
+                kr.spikes = !kr.tilt && b.distance >= 0.5f && b.distance < 1.5f;
+                kr.Init(interactive);
+                if (interactive && kr.spikes) AccessFx.Hazard(go);
+                break;
+            }
+            case BlockType.GiantBell:   // T6 giant bell
+            {
+                go = new GameObject("GiantBell"); go.transform.SetParent(parent, false);
+                go.transform.position = new Vector3(b.x, b.y + b.h * 0.5f, 0f);
+                var gb = go.AddComponent<GiantBell>();
+                gb.reach = Mathf.Max(4.5f, b.h); gb.bellW = Mathf.Clamp(b.w, 2f, 5f);
+                gb.period = Beat.QPeriod(Mathf.Abs(b.speed) >= 2f ? Mathf.Abs(b.speed) : 4.8f);
+                gb.phase = b.distance >= 0f && b.distance < 1f ? b.distance : 0f;
+                gb.Init(interactive);
+                if (interactive) AccessFx.Hazard(go);
+                break;
+            }
+            case BlockType.GiantMallet: // T6 giant mallet press
+            {
+                go = new GameObject("GiantMallet"); go.transform.SetParent(parent, false);
+                go.transform.position = new Vector3(b.x, b.y - b.h * 0.5f, 0f);
+                var gm = go.AddComponent<GiantMallet>();
+                gm.headW = Mathf.Clamp(b.w, 3f, 7f); gm.floorY = b.y - b.h * 0.5f; gm.beamY = b.y + b.h * 0.5f;
+                gm.beats = Mathf.Abs(b.speed) >= 3f ? Mathf.Round(Mathf.Abs(b.speed)) : 4f;
+                gm.phaseBeats = b.distance >= 0f && b.distance < 16f ? b.distance : 0f;
+                gm.Init(interactive);
+                if (interactive) AccessFx.Hazard(go);
+                break;
+            }
+            case BlockType.OneWay:     // T52 N7 bamboo plank: jump up through it
+            {
+                go = Solid(parent, b, new Color(0.62f, 0.78f, 0.36f), true);
+                var osr = go.GetComponent<SpriteRenderer>(); if (osr != null) osr.enabled = false;
+                var bc1 = go.GetComponent<BoxCollider2D>(); bc1.usedByEffector = true;
+                var pe = go.AddComponent<PlatformEffector2D>(); pe.useOneWay = true; pe.surfaceArc = 170f;
+                var art = new GameObject("bamboo"); art.transform.SetParent(parent, false);
+                art.transform.position = new Vector3(b.x, b.y, -0.02f);
+                var asr = art.AddComponent<SpriteRenderer>(); asr.sprite = KitArt.Bamboo; asr.drawMode = SpriteDrawMode.Tiled;
+                asr.size = new Vector2(b.w, Mathf.Max(0.3f, b.h)); asr.sortingOrder = 3;
+                break;
+            }
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -533,6 +758,7 @@ public static class RuntimeLevelBuilder
                 break;
         }
         if (go != null) go.name = b.Type.ToString();
+        if (go != null) ForgeSkin(go, b.colorHex);
         return go;
     }
 
@@ -692,6 +918,36 @@ public static class RuntimeLevelBuilder
         return t;
     }
 
+    /// maps2 Oni Forge skins on existing objects (same mechanics): cog = brass gears (Wheel/Windmill), anvil = dark iron
+    /// (Bumper/Bounce), iron = forge hammers (Pendulum). A tint over the object's own art.
+    static void ForgeSkin(GameObject go, string skin)
+    {
+        Color k;
+        switch (skin)
+        {
+            case "cog":   k = new Color(1f, 0.80f, 0.42f); break;
+            case "anvil": k = new Color(0.62f, 0.62f, 0.70f); break;
+            case "iron":  k = new Color(0.66f, 0.66f, 0.74f); break;
+            case "gondola":  k = new Color(1f, 0.45f, 0.42f); break;      // T61 onsen skins
+            case "paddle":   k = new Color(0.80f, 0.92f, 1f); break;
+            case "plough":   k = new Color(1f, 0.72f, 0.35f); break;
+            case "icicle":   k = new Color(0.75f, 0.92f, 1f); break;
+            case "snowman": case "snowball": k = new Color(1f, 1f, 1.1f); break;
+            // MAPS3 skins (lantern L / kappa R / sky S): tints on the existing art
+            case "pinwheel": k = new Color(1f, 0.78f, 0.92f); break;
+            case "lantern": case "drum": case "taiko": k = new Color(1f, 0.62f, 0.50f); break;
+            case "firework": case "prayer": case "bell": k = new Color(1f, 0.86f, 0.45f); break;
+            case "dragon":  k = new Color(1f, 0.55f, 0.45f); break;
+            case "bamboo": case "vine": case "cucumber": case "lily": k = new Color(0.66f, 1f, 0.55f); break;
+            case "kappa":   k = new Color(0.55f, 0.95f, 0.75f); break;
+            case "waterwheel": case "log": case "chestnut": k = new Color(0.92f, 0.74f, 0.55f); break;
+            case "current": case "updraft": case "tile": case "chime": k = new Color(0.72f, 0.90f, 1f); break;
+            case "kite": case "tengu": k = new Color(1f, 0.66f, 0.58f); break;
+            default: return;
+        }
+        foreach (var sr in go.GetComponentsInChildren<SpriteRenderer>(true)) { var c = sr.color; sr.color = new Color(c.r * k.r, c.g * k.g, c.b * k.b, c.a); }
+    }
+
     static Color Col(BlockData b, Color fallback)
     {
         if (!string.IsNullOrEmpty(b.colorHex) &&
@@ -733,6 +989,15 @@ public static class RuntimeLevelBuilder
             case BlockType.SawArm:   return new Vector2(4.8f, 1f);
             case BlockType.SawRail:  return new Vector2(6f, 0.3f);
             case BlockType.Sign:     return new Vector2(2.4f, 1.7f);
+            case BlockType.Geyser:   return new Vector2(2f, 6f);
+            case BlockType.IceSlide: return new Vector2(10f, 1.4f);
+            case BlockType.Fan:      return new Vector2(10f, 4f);
+            case BlockType.SnapMill: return new Vector2(9f, 9f);
+            case BlockType.RotorBar: return new Vector2(10f, 0.6f);
+            case BlockType.TiltBlock:return new Vector2(5f, 0.6f);
+            case BlockType.OneWay:   return new Vector2(3.5f, 0.35f);
+            case BlockType.GiantBell:  return new Vector2(3.2f, 7f);
+            case BlockType.GiantMallet:return new Vector2(5f, 8f);
         }
         return new Vector2(2f, 1f);
     }

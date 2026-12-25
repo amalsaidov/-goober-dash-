@@ -215,6 +215,10 @@ public class PlayerController : MonoBehaviour
         // ── Jump input (keyboard or touch) ───────────────────────────────────
         bool jumpPressed  = (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) || TouchInput.jumpDown;
         bool jumpReleased = (keyboard != null && keyboard.spaceKey.wasReleasedThisFrame) || TouchInput.jumpUp;
+        // CV2 wing gate: in flight every jump press is a flap (no jump count, no wall kicks)
+        if (WingGate.IsFlying(rb)) { if (jumpPressed) WingGate.Flap(rb); jumpBufferTimer = 0f; _djPending = false; UpdateVisuals(); return; }
+        // CV2 gravity flip: on the ceiling a jump pushes «down», away from it (GravFlip counts the jumps)
+        if (GravFlip.IsFlipped(rb)) { if (jumpPressed) GravFlip.Jump(rb); jumpBufferTimer = 0f; _djPending = false; UpdateVisuals(); return; }
 
         // ── Jump buffer ──────────────────────────────────────────────────────
         if (jumpPressed) jumpBufferTimer = jumpBufferTime * Opts.JumpBufMul;

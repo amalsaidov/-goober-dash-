@@ -22,7 +22,7 @@ public class CameraBackdrop : MonoBehaviour
     const int O_SKY = -80, O_MOON = -79, O_CLOUD = -78, O_MOUNT = -77, O_FOG = -76, O_DECOR = -75;
 
     static Dictionary<string, Sprite> _spr;
-    static Sprite _sky, _moon, _fogSpr, _skirtSpr, _dawnSky, _dawnFog;
+    static Sprite _sky, _moon, _fogSpr, _skirtSpr, _dawnSky, _dawnFog, _dawnHills, _sun;
     /// Level theme (set by CustomMapRace.ApplyTheme). "dawn" = warm sunrise sky, low pink sun, rose fog.
     public static string Theme = "";
     string _appliedTheme;
@@ -94,7 +94,8 @@ public class CameraBackdrop : MonoBehaviour
         kt.Apply();
         // P4 dawn: no stars, deep violet top → rose → warm peach horizon (screen-fixed like the night sky)
         var dt = new Texture2D(1, 128) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-        Color dTop = new Color(0.17f, 0.12f, 0.30f), dMid = new Color(0.55f, 0.27f, 0.44f), dLow = new Color(0.96f, 0.56f, 0.42f), dHor = new Color(1f, 0.78f, 0.55f);
+        // KRIS 09:27 concept 1: bright peach-gold morning (was violet dusk)
+        Color dTop = new Color(0.97f, 0.66f, 0.68f), dMid = new Color(0.99f, 0.76f, 0.70f), dLow = new Color(1f, 0.85f, 0.66f), dHor = new Color(1f, 0.91f, 0.72f);
         for (int y = 0; y < 128; y++)
         {
             float v = y / 127f;   // 0 bottom … 1 top
@@ -111,11 +112,28 @@ public class CameraBackdrop : MonoBehaviour
         {
             float k = 1f - y / 63f;
             float a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k / 0.45f));
-            var c = Color.Lerp(new Color(0.78f, 0.45f, 0.55f), new Color(0.22f, 0.12f, 0.19f), Mathf.Clamp01((k - 0.3f) / 0.7f));
-            c.a = a; df.SetPixel(0, y, c);
+            var c = Color.Lerp(new Color(0.99f, 0.80f, 0.82f), new Color(0.93f, 0.63f, 0.72f), Mathf.Clamp01((k - 0.3f) / 0.7f));
+            c.a = a * 0.92f; df.SetPixel(0, y, c);
         }
         df.Apply();
         _dawnFog = Sprite.Create(df, new Rect(0, 0, 1, 64), new Vector2(0.5f, 1f), 64f, 0, SpriteMeshType.FullRect);
+        // dawn hills: pastel mountains + pagoda + sakura groves (gpt-image, chroma-keyed, mirrored → seamless tile)
+        var ht = Resources.Load<Texture2D>("Backgrounds/Kit/bg_dawn_hills");
+        if (ht != null) { ht.filterMode = FilterMode.Point; ht.wrapMode = TextureWrapMode.Clamp; _dawnHills = Sprite.Create(ht, new Rect(0, 0, ht.width, ht.height), new Vector2(0.5f, 0f), PPU, 0, SpriteMeshType.FullRect); }
+        // dawn sun: plain pale-gold disc + soft round glow fading to 0 at the edge (the moon's craters / square halo read as night)
+        var su = new Texture2D(128, 128) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        for (int y = 0; y < 128; y++)
+            for (int x = 0; x < 128; x++)
+            {
+                float r = Mathf.Sqrt((x - 63.5f) * (x - 63.5f) + (y - 63.5f) * (y - 63.5f));
+                Color c;
+                if (r < 26f) c = Color.Lerp(new Color(1f, 0.98f, 0.82f), new Color(1f, 0.93f, 0.66f), r / 26f);
+                else if (r < 27.5f) c = new Color(1f, 0.95f, 0.75f, 1f - (r - 26f) / 1.5f * 0.6f);
+                else { float k = Mathf.Clamp01(1f - (r - 27.5f) / 36f); c = new Color(1f, 0.92f, 0.70f, 0.35f * k * k); }
+                su.SetPixel(x, y, c);
+            }
+        su.Apply();
+        _sun = Sprite.Create(su, new Rect(0, 0, 128, 128), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
         _skirtSpr = Sprite.Create(kt, new Rect(0, 0, 8, 32), new Vector2(0.5f, 0.5f), 8f, 0, SpriteMeshType.FullRect);   // 1 x 4 u
     }
     [System.Serializable] class Entry { public string name; public int x, y, w, h; }
@@ -178,14 +196,15 @@ public class CameraBackdrop : MonoBehaviour
     struct Deco { public Transform t, skirt; public float x, y, d; }
     readonly List<Deco> _decor = new List<Deco>();
     readonly List<GameObject> _pool = new List<GameObject>();
-    List<DecorData> _decorSrc; bool _decorBuilt; Color _tint = Color.white; float _decorBg = 1f;
+    List<DecorData> _decorSrc; bool _decorBuilt, _decorDawn; Color _tint = Color.white; float _decorBg = 1f;
 
     void SyncDecor()
     {
         var src = RuntimeLevelBuilder.CurrentDecor;
         Color tint = _sr != null ? _sr.color : Color.white;
-        if (_decorBuilt && src == _decorSrc && tint == _tint && _decorBg == AccessFx.BgMul) return;
-        _decorBuilt = true; _decorSrc = src; _tint = tint; _decorBg = AccessFx.BgMul;
+        if (_decorBuilt && src == _decorSrc && tint == _tint && _decorBg == AccessFx.BgMul && _decorDawn == Dawn) return;
+        _decorBuilt = true; _decorSrc = src; _tint = tint; _decorBg = AccessFx.BgMul; _decorDawn = Dawn;
+        if (Dawn) src = null;   // night-painted kit pieces read as dark blots on the bright dawn sky (the dawn hills carry pagoda / torii)
         _decor.Clear();
         int used = 0;
         if (src != null)
@@ -241,6 +260,10 @@ public class CameraBackdrop : MonoBehaviour
             _appliedTheme = Theme;
             _skyR.sprite = Dawn && _dawnSky != null ? _dawnSky : _sky;
             _fogR.sprite = Dawn && _dawnFog != null ? _dawnFog : _fogSpr;
+            _spr.TryGetValue("mountains", out var nightM);
+            var ms0 = Dawn && _dawnHills != null ? _dawnHills : nightM;
+            for (int i = 0; i < _mount.Length; i++) _mount[i].sprite = ms0;
+            _moonR.sprite = Dawn && _sun != null ? _sun : _moon;
             _lastDark = -1f;   // re-tint (the map tint changed with the theme)
         }
         SyncDecor();
@@ -264,11 +287,10 @@ public class CameraBackdrop : MonoBehaviour
         // moon: one, upper right, barely moves
         if (_moon != null)
         {
-            float ms = h * 0.36f / _moon.bounds.size.y;
+            float ms = h * (Dawn ? 0.42f : 0.36f) / _moonR.sprite.bounds.size.y;
             _moonR.transform.localScale = new Vector3(ms, ms, 1f);
             float mx = Mathf.Clamp(-(p.x - _origin.x) * 0.004f, -w * 0.08f, w * 0.08f);
-            float my = Dawn ? hh * 0.12f : hh * 0.52f;   // dawn: low rising sun-moon just over the mountains
-            if (Dawn) { ms *= 1.15f; _moonR.transform.localScale = new Vector3(ms, ms, 1f); }
+            float my = Dawn ? hh * 0.40f : hh * 0.52f;   // dawn: the morning sun over the hills
             _moonR.transform.position = new Vector3(p.x + w * 0.27f + mx, p.y + my + oy * 0.3f, Z + 0.4f);
         }
         // clouds: wrap band 1.8 screens wide, drift + slight parallax
@@ -287,8 +309,9 @@ public class CameraBackdrop : MonoBehaviour
         if (_mount[0].sprite != null)
         {
             Vector2 mb = _mount[0].sprite.bounds.size;
-            float ms = Mathf.Max(h * 0.46f / mb.y, 0.01f), tw = mb.x * ms;
-            float baseY = p.y - hh + h * 0.26f + oy;
+            bool hills = Dawn && _dawnHills != null;
+            float ms = Mathf.Max(h * (hills ? 0.52f : 0.46f) / mb.y, 0.01f), tw = mb.x * ms;
+            float baseY = p.y - hh + h * (hills ? 0.12f : 0.26f) + oy;
             float off = Mathf.Repeat(par > 0 ? -(p.x - _origin.x) * 0.08f : 0f, tw);
             float x0 = p.x - w * 0.5f - tw + off + tw * 0.5f;
             int need = Mathf.Min(_mount.Length, Mathf.CeilToInt(w / tw) + 2);
@@ -300,7 +323,7 @@ public class CameraBackdrop : MonoBehaviour
                 m.transform.localScale = new Vector3(ms * 1.003f, ms, 1f);
                 m.transform.position = new Vector3(x0 + i * tw, baseY, Z + 0.2f);
             }
-            mTop = baseY + mb.y * ms * 0.42f;   // fog starts over the forest line
+            mTop = baseY + mb.y * ms * (hills ? 0.16f : 0.42f);   // fog starts over the forest line (dawn: only a haze at the blossom canopy's foot)
             // fog band: from the forest line down past the screen bottom
             float fogH = mTop - (p.y - hh) + 2f;
             _fogR.transform.position = new Vector3(p.x, mTop, Z + 0.1f);
@@ -332,9 +355,9 @@ public class CameraBackdrop : MonoBehaviour
         _skyR.color = C(k);
         if (Dawn)
         {
-            _moonR.color = new Color(1f, 0.80f, 0.62f, Mathf.Lerp(0.15f, 1f, (k - 0.4f) / 0.6f));   // warm sun-moon
-            for (int i = 0; i < _clouds.Length; i++) _clouds[i].color = W(new Color(1f, 0.70f, 0.78f), 0.95f * k, 0.9f);   // sunlit pink clouds
-            for (int i = 0; i < _mount.Length; i++) _mount[i].color = W(new Color(0.95f, 0.70f, 0.82f), 0.85f * k);        // rose-lit ridges
+            _moonR.color = new Color(1f, 1f, 1f, Mathf.Lerp(0.15f, 1f, (k - 0.4f) / 0.6f));   // the sun texture carries its colour
+            for (int i = 0; i < _clouds.Length; i++) _clouds[i].color = new Color(1f, 1f, 1f, 0f);   // night cloud art can't be tinted light → clear morning sky
+            for (int i = 0; i < _mount.Length; i++) _mount[i].color = _dawnHills != null ? W(Color.white, k) : W(new Color(0.95f, 0.70f, 0.82f), 0.85f * k);
         }
         else
         {

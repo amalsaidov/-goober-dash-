@@ -443,6 +443,12 @@ public class UIManager : MonoBehaviour
         _cutN = -1;
         if (_lastPos > 0) _lastPos = -1;   // U29: the place chip re-renders too ("3rd / 16" ↔ "3 / 16")
     }
+    /// CV2 crown round: the qualify chip shows the rule instead of «0 / 16 QUALIFIED»
+    public void SetQualText(string s)
+    {
+        var t = QualChip(); if (t == null || t.text == s) return;
+        _qualLast = s; t.text = s; t.color = AccessFx.Ui(new Color(1f, 0.85f, 0.3f)); SetMark(t.transform.parent, 0);
+    }
     public void ShowQualified(int done, int keep, bool final)
     {
         var t = QualChip(); if (t == null) return;

@@ -142,6 +142,7 @@ public class RacePlayer : MonoBehaviour
         if (isHuman && InGrace && !why.Contains("y-12") && (transform.position - (_hasCheckpoint ? _checkpoint : spawnPoint)).sqrMagnitude < 9f)
         { Debug.Log($"[Death] grace: ignored {why}"); return; }
         if (isHuman) MatchLog.Fall();
+        GravFlip.Clear(GetComponent<Rigidbody2D>());   // CV2 trial E: a fall ends the gravity flip
         if (isHuman) Debug.Log($"[Respawn] human died at ({transform.position.x:F1},{transform.position.y:F1})");
         if (BotSim.Active) Debug.Log($"[Fall] {name} died at ({transform.position.x:F1},{transform.position.y:F1}) t={Time.time:F1} -> {(_hasCheckpoint ? _checkpoint : spawnPoint)}");
         lastRespawnTime = Time.time;
@@ -150,7 +151,10 @@ public class RacePlayer : MonoBehaviour
         var rb = GetComponent<Rigidbody2D>();
         if (rb) rb.linearVelocity = Vector2.zero;
         ClearMotion();
+        Respawned?.Invoke(this);
     }
+    /// CV2 trial E: the crown drops when its holder falls
+    public static event System.Action<RacePlayer> Respawned;
 
     // ── task 49 (G9): death beat for the human only (bots keep the instant respawn) ──────────────────────────
     public const float BEAT_HOLD = 0.22f, BEAT_POP = 0.2f, BEAT_GRACE = 0.6f;

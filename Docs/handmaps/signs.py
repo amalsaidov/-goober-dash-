@@ -26,13 +26,42 @@ SIGNS = {
         (130.0, 31.80, 180, 0.95),  # row 30 runs left
         (121.0, 17.80, 180, 0.95),  # the finish is inside, to the left
     ],
-    'trial_c': [
-        (62.0, 20.80, 180, 0.95),   # top of the steps: the snake turns back left
-        (4.0, 29.80, 0, 0.95),      # top tier runs right
-        (96.0, 29.80, 315, 0.95),   # drops down-right to the gorge
+    'trial_c': [                    # v3 snake (task 53)
+        (13.5, 48.30, 315, 0.95),   # start shelf: drop into the shaft
+        (25.5, 9.80, 0, 0.95),      # shaft bottom: right, under the wall
+        (40.3, 9.80, 90, 0.95),     # wind lift up (or the bamboo ladder)
+        (40.3, 43.40, 315, 0.95),   # ladder top: over the wall, down
+        (77.0, 9.80, 90, 0.95),     # climb the ledge column (or ride the wheel)
+        (88.5, 48.30, 0, 0.95),     # top tier runs right
+        (110.0, 35.80, 0, 0.95),    # middle tier: right, then the steps up
+        (160.8, 48.30, 270, 0.95),  # top tier ends: drop
+        (163.0, 22.80, 180, 0.95),  # lower tier runs back left
+        (101.8, 22.80, 270, 0.95),  # drop to the finish row
+        (95.0, 9.80, 0, 0.95),      # finish to the right, over the pond
     ],
-    'trial_e': [
-        (16.5, 11.80, 90, 0.95),    # gravity flip ahead: you fall UP
+
+    'trial_m': [                    # task 56 Hanami Matsuri
+        (12.5, 43.80, 0, 0.95),     # funnel exit: run right
+        (22.0, 43.80, 270, 0.95),   # shelf ends: drop through the roofs
+        (27.5, 7.80, 0, 0.95),      # roofs bottom: right, under the wall
+        (39.5, 7.80, 90, 0.95),     # chimney / ladder up
+        (49.5, 27.80, 315, 0.95),   # deck: drop (or swing the ropes)
+        (55.0, 7.80, 0, 0.95),      # log shaft bottom: right
+        (91.5, 7.80, 90, 0.95),     # climb the column (or ride the wheel)
+        (103.5, 43.80, 0, 0.95),    # top street runs right
+        (174.0, 43.80, 270, 0.95),  # top ends: drop
+        (187.0, 21.80, 180, 0.95),  # lower tier runs back left
+        (116.5, 21.80, 270, 0.95),  # drop to the finish row
+        (110.5, 7.80, 0, 0.95),     # finish to the right
+    ],
+    'trial_e': [                    # v2 (task 55)
+        (12.5, 47.80, 0, 0.95),     # funnel exit: the top tier runs right
+        (24.5, 47.80, 90, 0.95),    # gravity flip ahead: you fall UP (the slot drops to the ropes)
+        (82.5, 47.80, 0, 0.95),     # T2 runs right
+        (139.5, 47.80, 270, 0.95),  # top tier ends: drop down the shaft
+        (151.5, 25.80, 180, 0.95),  # middle tier runs back left
+        (126.5, 25.80, 90, 0.95),   # flip B: you fall UP, run left on the ceiling
+        (60.5, 25.80, 270, 0.95),   # drop into the courtyard
     ],
 }
 def apply(name, signs):

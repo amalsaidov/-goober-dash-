@@ -285,6 +285,7 @@ public class CharacterRunner : MonoBehaviour
 
     bool Grounded()
     {
+        if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb)) return GravFlip.OnCeiling(_rb);   // CV2: running on the ceiling
         if (_pc != null) return _pc.IsGrounded;
         if (_ai != null) return _ai.IsGrounded;
         return _rb == null || Mathf.Abs(_rb.linearVelocity.y) < 0.05f;
@@ -550,6 +551,7 @@ public class CharacterRunner : MonoBehaviour
             sy = 1f + Mathf.Sin(t * 2.2f) * _style.breathe;
             rot = Mathf.Sin(t * 1.3f) * _style.sway;
         }
+        if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb)) { y = -y; rot = -rot; }   // CV2: upside down on the ceiling (feet up)
         _t.localPosition = new Vector3(0f, y, 0f);
         _t.localRotation = Quaternion.Euler(0f, 0f, rot);
         if (sy != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x, ls.y * sy, ls.z); }
@@ -562,6 +564,6 @@ public class CharacterRunner : MonoBehaviour
         float dx = _baseScale.x != 0 ? rx / _baseScale.x : 1f;
         float dy = _baseScale.y != 0 ? ry / _baseScale.y : 1f;
         float kx = Mathf.Lerp(1f, dx, squashKeep), ky = Mathf.Lerp(1f, dy, squashKeep);
-        _t.localScale = new Vector3(_face * kx / rx, ky / ry, 1f);
+        _t.localScale = new Vector3(_face * kx / rx, ky / ry * (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb) ? -1f : 1f), 1f);
     }
 }

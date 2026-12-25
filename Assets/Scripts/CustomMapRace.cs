@@ -58,8 +58,13 @@ public class CustomMapRace : MonoBehaviour
         RuntimeLevelBuilder.Build(level, true, "CustomTrack");
         System.Array.Sort(racers, (a, b) => a.isHuman.CompareTo(b.isHuman));
         Vector3 s = level.StartPos;
+        // review aid ?startat=x,y (T60): start the line-up somewhere else on the map (test a late section without the full run)
+        { var u = Application.absoluteURL ?? ""; int ai = u.IndexOf("startat=");
+          if (ai >= 0) { var v = u.Substring(ai + 8); int amp = v.IndexOf('&'); if (amp >= 0) v = v.Substring(0, amp); var xy = v.Split(',');
+            if (xy.Length == 2 && float.TryParse(xy[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ax)
+                && float.TryParse(xy[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ay)) s = new Vector3(ax, ay, 0f); } }
         // M7: a map with a start-zone gate spawns everybody across its wide deck (32 racers need ~26 u)
-        _scan = level.blocks.Exists(b => b.Type == BlockType.Gate) ? 32f : SCAN;
+        _scan = level.startSpan > 0f ? level.startSpan : level.blocks.Exists(b => b.Type == BlockType.Gate) ? 32f : SCAN;
         // M9: a map whose every gate is LEFT of the start runs leftwards → the line faces left (human in front = leftmost)
         _faceLeft = level.blocks.Exists(b => b.Type == BlockType.Gate) && level.blocks.TrueForAll(b => b.Type != BlockType.Gate || b.x < s.x);
         if (!LineUp(racers, s))
@@ -177,6 +182,7 @@ public class CustomMapRace : MonoBehaviour
             case "dawn": col = new Color(1.0f, 0.80f, 0.92f); break;
             case "mist": col = new Color(0.62f, 0.86f, 0.84f); break;
             case "oni":  col = new Color(1.0f, 0.50f, 0.50f); break;
+            case "snow": col = new Color(0.80f, 0.90f, 1.0f); break;
         }
         sr.sprite = spr; sr.color = col;
     }

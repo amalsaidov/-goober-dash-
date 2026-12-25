@@ -42,7 +42,10 @@ public class RoundPath : MonoBehaviour
     public const int TRIALS = 4;
     public static int TrialNo(int round, int field) => round > 1 && field <= 4 ? TRIALS : Mathf.Clamp(round, 1, TRIALS - 1);
     /// type of the trial as it is played today (trials 2–3 are races until SH3/SH4 arenas land)
-    public static string TrialType(int no) => no >= TRIALS ? (RU ? "ФИНАЛ" : "FINAL") : no == 1 && BoulderChase.WillRun(1) ? (RU ? "ВАЛУН" : "BOULDER") : (RU ? "ЗАБЕГ" : "RACE");
+    public static string TrialType(int no) => no >= TRIALS ? (RU ? "ФИНАЛ" : "FINAL")
+        : DefaultLevels.SetShow && DefaultLevels.SetId(no) == "E" ? (RU ? "СХВАТКА" : "CROWN BRAWL")
+        : DefaultLevels.SetShow && DefaultLevels.SetId(no) == "C" ? (RU ? "ВАЛУН" : "BOULDER")
+        : no == 1 && BoulderChase.WillRun(1) ? (RU ? "ВАЛУН" : "BOULDER") : (RU ? "ЗАБЕГ" : "RACE");
 
     /// SH1 trial card before every race trial: «ИСПЫТАНИЕ 2 ИЗ 4», 4 pips, the map name, [ЗАБЕГ] chip + the funnel/rule.
     public static IEnumerator Trial(int round, int field, int keep, string map, float hold = 2.1f)
@@ -71,6 +74,13 @@ public class RoundPath : MonoBehaviour
     {
         if (string.IsNullOrEmpty(map)) return "";
         if (RU && map == "Hanami Festival") return "Фестиваль ханами";
+        if (RU && map == "Boulder Mountain") return "Валун горы";
+        if (RU && map == "Hanami Shrine") return "Храм ханами";
+        if (RU && map == "Hanami Matsuri") return "Ханами-мацури";
+        if (RU && map == "Oni Forge") return "Кузница они";
+        if (RU && map == "Oni Forge Volcano") return "Вулкан-кузница они";
+        if (RU && map == "Flip Courtyard") return "Двор-перевёртыш";
+        if (RU && map == "Tengu Trail") return "Тропа тэнгу";
         return map;
     }
 
