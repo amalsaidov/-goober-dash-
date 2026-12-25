@@ -12,7 +12,9 @@ public class LevelUpMoment : MonoBehaviour
     static LevelUpMoment _inst;
     public static bool IsOpen => _inst != null;
 
-    class Unlock { public int lv; public string kind, id, en, ru; }
+    internal class Unlock { public int lv; public string kind, id, en, ru; }
+    /// task 50: the PASS page lists these as the free level-reward track
+    internal static Unlock[] Track => UNLOCKS;
     static readonly Unlock[] UNLOCKS =
     {
         new Unlock { lv = 3,  kind = "frame", id = "sakura", en = "Sakura frame",  ru = "Рамка «Сакура»" },

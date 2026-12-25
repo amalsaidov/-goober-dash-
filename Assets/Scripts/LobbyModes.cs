@@ -128,7 +128,7 @@ public partial class LobbyV2
     void FindMatch()
     {
         var lk = MLock(_modeSel);
-        if (lk != null && _modeSel == 2) { OpenStub("ranked"); return; }   // D4: locked modes lead to their preview screen
+        // task 50: locked Ranked no longer opens a wireframe mockup — the toast below says from which level
         if (lk != null && _modeSel == 5) { OpenStub("events"); return; }
         if (lk != null) { Toast(MName(_modeSel) + " · " + (_modeSel == 2 && CoinHud.Level < RankedLevel ? L("from level " + RankedLevel, "с " + RankedLevel + " уровня") : L("coming soon", "скоро"))); return; }
         SaveMode(_modeSel);

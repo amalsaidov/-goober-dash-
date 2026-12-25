@@ -137,8 +137,8 @@ public partial class LobbyV2
         var back = Panel(_stubSafe, "StubBack", Btn, 12, true); Place(back.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(48, -96), new Vector2(88, 88));
         Click(back.GetComponent<Button>(), () => CloseStub());
         Icon(back.transform, "back", 44, Txt);
-        var cap = T(_stubSafe, key == "shop" ? L("COSMETICS · FOR COINS", "КОСМЕТИКА · ЗА МОНЕТЫ") : key == "quests" ? L("DAILY · WEEKLY CHESTS", "ДЕНЬ · НЕДЕЛЬНЫЕ СУНДУКИ") : L("PREVIEW · COMING SOON", "МАКЕТ · СКОРО"), 22, Yel, Bold); Place(cap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(160, -62), new Vector2(500, 28));
-        var ttl = T(_stubSafe, StubTitle(key), 64, Txt, Heavy); Place(ttl.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(156, -110), new Vector2(900, 76));
+        var cap = T(_stubSafe, IsInfoPage(key) ? InfoCaption(key) : key == "shop" ? L("COSMETICS · FOR COINS", "КОСМЕТИКА · ЗА МОНЕТЫ") : key == "quests" ? L("DAILY · WEEKLY CHESTS", "ДЕНЬ · НЕДЕЛЬНЫЕ СУНДУКИ") : L("PREVIEW · COMING SOON", "МАКЕТ · СКОРО"), 22, Yel, Bold); Place(cap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(160, -62), new Vector2(500, 28));
+        var ttl = T(_stubSafe, IsInfoPage(key) ? InfoTitle(key) : StubTitle(key), 64, Txt, Heavy); Place(ttl.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(156, -110), new Vector2(900, 76));
 
         var home = Panel(_stubSafe, "Home", Btn, 12, true); Place(home.gameObject, new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-48, -96), new Vector2(88, 88));
         Click(home.GetComponent<Button>(), () => CloseStub(true));
@@ -148,7 +148,8 @@ public partial class LobbyV2
         var coin = StubChip("Coins", "UI/ic_coin", Color.white, out _stubCoins, () => { if (_stubKey != "shop") PushStub("shop"); });
         _stubGems.text = Num(PlayerPrefs.GetInt("gems", 0)); _stubCoins.text = Num(CoinHud.Coins);
         float gw = 82 + _stubGems.preferredWidth + 16 + 56 + 10, cw = 82 + _stubCoins.preferredWidth + 16 + 56 + 10;
-        gem.sizeDelta = new Vector2(gw, 88); gem.anchoredPosition = new Vector2(x, -96); x -= gw + 16;
+        if (GemsLive) { gem.sizeDelta = new Vector2(gw, 88); gem.anchoredPosition = new Vector2(x, -96); x -= gw + 16; }
+        else gem.gameObject.SetActive(false);   // task 50: no gems in the game yet
         coin.sizeDelta = new Vector2(cw, 88); coin.anchoredPosition = new Vector2(x, -96);
 
         // body: the wireframe's boxes, wf space x 20..1900, y 130..1070 → the area under the header
@@ -161,6 +162,7 @@ public partial class LobbyV2
         _stubTabs.Clear();
         if (key == "shop") { BuildShop(body); _toast.SetAsLastSibling(); return; }   // U38–U40: the real shop
         if (key == "quests") { BuildQuests(body); _toast.SetAsLastSibling(); return; }   // U14: real missions
+        if (IsInfoPage(key)) { BuildInfo(body, key); _toast.SetAsLastSibling(); return; }   // task 50: real pass / mail / event pages
         var items = _stubData[key];
         foreach (var it in items) StubBox(body, key, it, items);
         _toast.SetAsLastSibling();
