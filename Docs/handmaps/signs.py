@@ -40,6 +40,20 @@ SIGNS = {
         (95.0, 9.80, 0, 0.95),      # finish to the right, over the pond
     ],
 
+    'trial_m': [                    # task 56 Hanami Matsuri
+        (12.5, 43.80, 0, 0.95),     # funnel exit: run right
+        (22.0, 43.80, 270, 0.95),   # shelf ends: drop through the roofs
+        (27.5, 7.80, 0, 0.95),      # roofs bottom: right, under the wall
+        (39.5, 7.80, 90, 0.95),     # chimney / ladder up
+        (49.5, 27.80, 315, 0.95),   # deck: drop (or swing the ropes)
+        (55.0, 7.80, 0, 0.95),      # log shaft bottom: right
+        (91.5, 7.80, 90, 0.95),     # climb the column (or ride the wheel)
+        (103.5, 43.80, 0, 0.95),    # top street runs right
+        (174.0, 43.80, 270, 0.95),  # top ends: drop
+        (187.0, 21.80, 180, 0.95),  # lower tier runs back left
+        (116.5, 21.80, 270, 0.95),  # drop to the finish row
+        (110.5, 7.80, 0, 0.95),     # finish to the right
+    ],
     'trial_e': [                    # v2 (task 55)
         (12.5, 47.80, 0, 0.95),     # funnel exit: the top tier runs right
         (24.5, 47.80, 90, 0.95),    # gravity flip ahead: you fall UP (the slot drops to the ropes)
