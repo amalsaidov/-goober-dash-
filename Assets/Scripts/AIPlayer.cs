@@ -626,7 +626,7 @@ public class AIPlayer : MonoBehaviour
     {
         if (!canMove) return;
         if (WingGate.IsFlying(rb)) { _navDir = 1; return; }
-        if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(rb)) { _navDir = 1; return; }   // CV2: on the ceiling GravFlip jumps the holes, the bot runs on   // CV2: the wing gate flies the bot (flaps), it just keeps heading on
+        if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(rb)) { _navDir = GravFlip.DirOf(rb); return; }   // CV2: on the ceiling GravFlip jumps the holes, the bot runs on   // CV2: the wing gate flies the bot (flaps), it just keeps heading on
         if (NavGraph.Building) { return; }   // route map still being computed (first moments of a race)
         if (!NavActive && (waypoints == null || waypoints.Length == 0)) return;
 

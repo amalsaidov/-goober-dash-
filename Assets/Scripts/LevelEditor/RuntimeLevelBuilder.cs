@@ -617,6 +617,7 @@ public static class RuntimeLevelBuilder
                 go.transform.position = Vector3.zero;
                 var gf = go.AddComponent<GravFlip>();
                 gf.x0 = b.x - b.w * 0.5f; gf.x1 = b.x + b.w * 0.5f; gf.floorY = b.y - b.h * 0.5f; gf.ceilY = b.y + b.h * 0.5f;
+                gf.dir = b.speed < 0f ? -1 : 1;   // T55: speed < 0 = mirrored (run ← on the ceiling)
                 if (!interactive) gf.enabled = false;
                 break;
             }

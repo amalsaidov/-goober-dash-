@@ -274,10 +274,25 @@ public class NavGraph
     /// CV2 gravity flip: the floor with the up-pad links to the floor past the abyss (GravFlip carries the bot over the ceiling)
     void LinkFlips(List<Edge> edges)
     {
-        foreach (var gf in GravFlip.All)
+        // T55: editor batch tests never run OnEnable → fall back to a scene search
+        var flips = GravFlip.All.Count > 0 ? new List<GravFlip>(GravFlip.All) : new List<GravFlip>(Object.FindObjectsByType<GravFlip>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+        foreach (var gf in flips)
         {
             if (gf == null) continue;
             Surface from = null, to = null;
+            if (gf.dir < 0)
+            {
+                // T55 mirrored flip: up-pad at x1 on the floor, run ← on the ceiling, down-pad at x0
+                foreach (var s in surfaces)
+                {
+                    if (Mathf.Abs(s.y - gf.floorY) > 0.6f) continue;
+                    if (s.x0 <= gf.x1 && s.x1 >= gf.x1 && (from == null || s.x0 < from.x0)) from = s;
+                    if (s.x1 < gf.x1 - 3f && s.x1 >= gf.x0 - 1f && s.x0 <= gf.x0 + 1f && (to == null || s.x1 > to.x1)) to = s;
+                }
+                if (from == null || to == null) { Debug.LogWarning($"[NavGraph] gravity flip ← {gf.x0:F1}..{gf.x1:F1}: no floor pair"); continue; }
+                edges.Add(new Edge { from = from, to = to, kind = 0, dir = -1, takeoffX = from.x0, landX = gf.x0 - 0.5f, time = (gf.x1 - gf.x0) / runSpeed * 1.3f });
+                continue;
+            }
             foreach (var s in surfaces)
             {
                 if (Mathf.Abs(s.y - gf.floorY) > 0.6f) continue;

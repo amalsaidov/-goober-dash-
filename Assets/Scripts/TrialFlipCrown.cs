@@ -13,6 +13,16 @@ using UnityEngine.UI;
 public class GravFlip : MonoBehaviour
 {
     public float x0, x1, floorY, ceilY;
+    /// T55: +1 = up-pad at x0, run → on the ceiling, down-pad at x1; -1 = mirrored (up-pad at x1, run ←, down-pad at x0)
+    public int dir = 1;
+    float UpX => dir > 0 ? x0 : x1 - PAD;      // left edge of the up-pad
+    float DownX => dir > 0 ? x1 - PAD : x0;    // left edge of the down-pad
+    public static int DirOf(Rigidbody2D rb)
+    {
+        if (rb == null) return 1;
+        for (int i = 0; i < All.Count; i++) if (All[i] != null && All[i]._flip.ContainsKey(rb)) return All[i].dir;
+        return 1;
+    }
     public static readonly List<GravFlip> All = new List<GravFlip>();
     void OnEnable() { All.Add(this); }
     void OnDisable() { All.Remove(this); }
@@ -68,11 +78,11 @@ public class GravFlip : MonoBehaviour
     void Start()
     {
         // pads: up-pad on the floor at x0, down-pad under the ceiling at x1
-        _padGlowA = Pad(x0 + PAD * 0.5f, floorY, true);
-        _padGlowB = Pad(x1 - PAD * 0.5f, ceilY, false);
+        _padGlowA = Pad(UpX + PAD * 0.5f, floorY, true);
+        _padGlowB = Pad(DownX + PAD * 0.5f, ceilY, false);
         for (int i = 0; i < 7; i++)
         {
-            var sr = Contraption.Part(transform, "streak", StreakSprite, new Vector3(x0 + 0.35f + i * 0.33f, floorY, 0.2f), new Vector3(1f, 1f, 1f), 0);
+            var sr = Contraption.Part(transform, "streak", StreakSprite, new Vector3(UpX + 0.35f + i * 0.33f, floorY, 0.2f), new Vector3(1f, 1f, 1f), 0);
             _streaks.Add((sr.transform, sr, i / 7f));
         }
     }
@@ -96,7 +106,7 @@ public class GravFlip : MonoBehaviour
         if (_padGlowA != null) _padGlowA.color = new Color(0.45f, 0.9f, 1f, a);
         if (_padGlowB != null) _padGlowB.color = new Color(0.45f, 0.9f, 1f, a);
         var cam = Camera.main;
-        bool vis = cam == null || Mathf.Abs(cam.transform.position.x - x0) < 25f;
+        bool vis = cam == null || Mathf.Abs(cam.transform.position.x - UpX) < 25f;
         float h = ceilY - floorY;
         foreach (var s in _streaks)
         {
@@ -117,7 +127,8 @@ public class GravFlip : MonoBehaviour
             if (r == null) continue;
             var rb = r.Rb; if (rb == null || _flip.ContainsKey(rb) || rb.bodyType != RigidbodyType2D.Dynamic) continue;
             Vector2 p = rb.position;
-            if (p.x < x0 || p.x > x0 + PAD + 0.3f || p.y < floorY - 0.2f || p.y > floorY + 3.5f) continue;
+            float ux = UpX;
+            if (p.x < ux - (dir > 0 ? 0f : 0.3f) || p.x > ux + PAD + (dir > 0 ? 0.3f : 0f) || p.y < floorY - 0.2f || p.y > floorY + 3.5f) continue;
             if (_noFlip.TryGetValue(rb, out var nf) && now < nf) continue;
             Begin(r, rb);
         }
@@ -128,7 +139,7 @@ public class GravFlip : MonoBehaviour
             if (rb == null || !rb.gameObject.activeInHierarchy) { _flip.Remove(rb); continue; }
             Vector2 p = rb.position;
             // the down-pad (or left the zone sideways) → gravity back
-            if (p.x > x1 - PAD || p.x < x0 - 6f) { End(rb, f, true); continue; }
+            if (dir > 0 ? (p.x > x1 - PAD || p.x < x0 - 6f) : (p.x < x0 + PAD || p.x > x1 + 6f)) { End(rb, f, true); continue; }
             bool onC = Touching(rb);
             if (onC) f.jumps = 2;
             var rp = rb.GetComponent<RacePlayer>();
@@ -160,11 +171,6 @@ public class GravFlip : MonoBehaviour
         if (pad && rb.TryGetComponent<RacePlayer>(out var rp) && rp.isHuman) Sfx.Play("bounce", 0.6f);
     }
 
-    void OnDestroy()
-    {
-        foreach (var kv in _flip) if (kv.Key != null) kv.Key.gravityScale = kv.Value.g0;
-        _flip.Clear();
-    }
 
     /// bots: on the ceiling, a hole just ahead → jump «down» across it (each with a little timing noise)
     void BotFlip(Rigidbody2D rb, Flip f, Vector2 p, bool onC)
@@ -172,11 +178,17 @@ public class GravFlip : MonoBehaviour
         if (!onC || Time.time - f.holeT < 0.5f) return;
         float look = 0.9f + (rb.GetInstanceID() & 7) * 0.06f;
         var m = LayerMask.GetMask("Ground");
-        var c = Physics2D.OverlapPoint(new Vector2(p.x + look, ceilY + 0.3f), m);
+        var c = Physics2D.OverlapPoint(new Vector2(p.x + look * dir, ceilY + 0.3f), m);
         if (c != null && !c.isTrigger) return;
-        if (p.x + look > x1 - PAD) return;   // past the last slab: the down-pad catches you
+        if (dir > 0 ? p.x + look > x1 - PAD : p.x - look < x0 + PAD) return;   // past the last slab: the down-pad catches you
         f.holeT = Time.time;
         Jump(rb);
+    }
+
+    void OnDestroy()
+    {
+        foreach (var kv in _flip) if (kv.Key != null) kv.Key.gravityScale = kv.Value.g0;
+        _flip.Clear();
     }
 
     static Sprite _plate, _arrow, _streak;
@@ -223,7 +235,7 @@ public class TrialCrown : MonoBehaviour
     /// after a crown changes hands it can't be stolen again for a moment (32 racers in one pile passed it every 0.8 s)
     public const float STEAL_GUARD = 2.2f;
 
-    class Crown { public float spanA, spanB, spanAt = -9f, progX, progT; public Transform t; public SpriteRenderer sr, glow; public RacePlayer holder; public Vector2 free; public float changedT = -9f; public RacePlayer lastHolder; public float lastHolderUntil; }
+    class Crown { public bool held; public float spanA, spanB, spanAt = -9f, progX, progT; public Transform t; public SpriteRenderer sr, glow; public RacePlayer holder; public Vector2 free; public float changedT = -9f; public RacePlayer lastHolder; public float lastHolderUntil; }
     readonly List<Crown> _crowns = new List<Crown>();
     readonly Dictionary<RacePlayer, float> _hold = new Dictionary<RacePlayer, float>();
     bool _racing, _started; float _hudAt;
@@ -248,7 +260,8 @@ public class TrialCrown : MonoBehaviour
         return r;
     }
 
-    void BeginRound() { Spawn(true); }
+    float _goT, _yardChk; bool _yardLogged;
+    void BeginRound() { Spawn(true); _goT = Time.time; _yardLogged = false; }
 
     /// the crowns wait on their pedestals already during GET READY; at GO the count is fixed by the field
     void Spawn(bool atGo)
@@ -290,6 +303,12 @@ public class TrialCrown : MonoBehaviour
         _started = true;
         float now = Time.time, dt = Time.fixedDeltaTime;
         var field = rm.GetActivePlayers();
+        if (!_yardLogged && now >= _yardChk)
+        {
+            _yardChk = now + 0.5f; int inY = 0;
+            foreach (var p in field) if (p != null && p.isActiveAndEnabled && InYard(p)) inY++;
+            if (inY > 0) { _yardLogged = true; Debug.Log($"[Crown] first racer in the courtyard {now - _goT:F1} s after GO"); }
+        }
         foreach (var c in _crowns)
         {
             if (c.holder != null && (!c.holder.isActiveAndEnabled || !In(field, c.holder))) Drop(c, c.holder.transform.position);
@@ -307,9 +326,9 @@ public class TrialCrown : MonoBehaviour
             }
             _hold[c.holder] = Score(c.holder) + dt;
             // no camping behind the field: a crown not carried forward for 10 s (outside the inner courtyard) flies there
-            float hx = c.holder.transform.position.x;
-            if (hx > c.progX + 3f) { c.progX = hx; c.progT = now; }
-            if (now - c.progT > 10f && hx < YardX)
+            float hx = c.holder.transform.position.x, hpg = Prog(c.holder);
+            if (hpg > c.progX + 3f) { c.progX = hpg; c.progT = now; }
+            if (now - c.progT > 10f && !InYard(c.holder))
             {
                 var camper = c.holder; Drop(c, CourtyardSpot(c)); c.lastHolderUntil = now + 4f;
                 if (camper.isHuman) { bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian; UIManager.Instance?.ShowMessage(ru ? "КОРОНА УЛЕТЕЛА ВО ДВОР — НЕСИ ЕЁ ВПЕРЁД!" : "THE CROWN FLEW AHEAD — CARRY IT FORWARD!", new Color(1f, 0.6f, 0.35f), true); }
@@ -353,6 +372,24 @@ public class TrialCrown : MonoBehaviour
         if (!_racing && _panel != null) _panel.gameObject.SetActive(false);
     }
 
+    /// T55: «carried forward» = along the route (the folded map runs ← too): NavGraph remaining time × run speed, else x
+    static float Prog(RacePlayer p)
+    {
+        var g = NavGraph.Current; Vector2 pos = p.transform.position;
+        if (g == null) return pos.x;
+        float r = g.Remaining(pos + Vector2.down * 0.5f);
+        return r == float.MaxValue ? pos.x : -r * g.runSpeed;
+    }
+    bool InYard(RacePlayer p)
+    {
+        var g = NavGraph.Current; Vector2 pos = p.transform.position;
+        if (g == null) return pos.x >= YardX;
+        // anywhere over the courtyard floor (the finish's surface), standing or jumping. Not «route time left < x»: a racer on
+        // the ceiling has no surface under the feet and Nearest() picked the flip landing next to the courtyard drop
+        foreach (var su in g.surfaces)
+            if (su.goal && pos.x >= su.x0 - 0.5f && pos.x <= su.x1 + 0.5f && pos.y >= su.y - 0.5f && pos.y <= su.y + 7f) return true;
+        return false;
+    }
     /// the inner courtyard starts 20 u before the (hidden) finish that steers the bots
     float YardX { get { if (_yardX == null) { var f = FindAnyObjectByType<FinishLine>(); _yardX = f != null ? f.transform.position.x - 20f : float.MaxValue; } return _yardX.Value; } }
     float? _yardX;
@@ -365,7 +402,10 @@ public class TrialCrown : MonoBehaviour
 
     void Give(Crown c, RacePlayer to, RacePlayer from)
     {
-        c.holder = to; c.changedT = Time.time; c.progX = to.transform.position.x; c.progT = Time.time;
+        c.holder = to; c.changedT = Time.time;
+        // T55: the camping clock belongs to the CROWN, not the holder: a crown juggled in one spot for 10 s (31 bots stealing it
+        // back and forth at a dead end all round) flies on to the courtyard too
+        if (!c.held) { c.held = true; c.progX = Prog(to); c.progT = Time.time; }
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         if (from != null)
         {
@@ -380,7 +420,7 @@ public class TrialCrown : MonoBehaviour
             UIManager.Instance?.ShowMessage(ru ? "КОРОНА ТВОЯ! УБЕГАЙ — КОПИ СЕКУНДЫ" : "THE CROWN IS YOURS! RUN — KEEP IT", new Color(1f, 0.85f, 0.3f), true);
         }
         else if (from != null && from.isHuman == false && IsNearHuman(to)) Sfx.Play("bonk", 0.5f, 0.1f, 0.1f);
-        Debug.Log($"[Crown] {(from != null ? PlayerNameTag.NameOf(from.transform) + " -> " : "picked by ")}{PlayerNameTag.NameOf(to.transform)} t={Time.time:F1}");
+        Debug.Log($"[Crown] {(from != null ? PlayerNameTag.NameOf(from.transform) + " -> " : "picked by ")}{PlayerNameTag.NameOf(to.transform)} t={Time.time:F1} #{_crowns.IndexOf(c) + 1} at {to.transform.position.x:F0},{to.transform.position.y:F0}");
     }
 
     static bool IsNearHuman(RacePlayer p)
@@ -455,6 +495,16 @@ public class TrialCrown : MonoBehaviour
     {
         if (Inst == null || me == null || Holds(me)) return 0;
         Vector2 p = me.transform.position;
+        // T55: a FREE crown on this floor first (3 crowns waited untouched while all 31 bots chased one holder in the yard)
+        float bestFree = 30f; int freeDir = 0;
+        foreach (var c in Inst._crowns)
+        {
+            if (c.holder != null || (c.lastHolder == me && Time.time < c.lastHolderUntil)) continue;
+            Vector2 d = c.free - p;
+            if (d.y < -0.6f || d.y > 2.2f || Mathf.Abs(d.x) >= bestFree || Mathf.Abs(d.x) < 0.3f) continue;
+            bestFree = Mathf.Abs(d.x); freeDir = d.x > 0 ? 1 : -1;
+        }
+        if (freeDir != 0) return freeDir;
         foreach (var c in Inst._crowns)
         {
             if (c.holder == null || c.holder == me) continue;

@@ -40,8 +40,14 @@ SIGNS = {
         (95.0, 9.80, 0, 0.95),      # finish to the right, over the pond
     ],
 
-    'trial_e': [
-        (16.5, 11.80, 90, 0.95),    # gravity flip ahead: you fall UP
+    'trial_e': [                    # v2 (task 55)
+        (12.5, 47.80, 0, 0.95),     # funnel exit: the top tier runs right
+        (24.5, 47.80, 90, 0.95),    # gravity flip ahead: you fall UP (the slot drops to the ropes)
+        (82.5, 47.80, 0, 0.95),     # T2 runs right
+        (139.5, 47.80, 270, 0.95),  # top tier ends: drop down the shaft
+        (151.5, 25.80, 180, 0.95),  # middle tier runs back left
+        (126.5, 25.80, 90, 0.95),   # flip B: you fall UP, run left on the ceiling
+        (60.5, 25.80, 270, 0.95),   # drop into the courtyard
     ],
 }
 def apply(name, signs):
