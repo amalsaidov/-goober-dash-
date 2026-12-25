@@ -89,11 +89,15 @@ public class BeatClock : MonoBehaviour
     /// ZoneDressing: register a lantern glow sprite
     public static void PulseGlow(SpriteRenderer sr) { if (sr != null) _glows.Add(new G { sr = sr, a = sr.color.a }); }
     float _pulse;
+    /// T57: scale factor for beat-locked hazards (saw blades) — 1.09 right on the downbeat (every beat in the drop), easing back
+    /// to 1 within a quarter second; exactly 1 with Reduce motion / «Пульс в такт» off
+    public static float Punch => I == null ? 1f : 1f + 0.09f * I._pulse * I._pulse;
 
     void LateUpdate()
     {
         bool calm = Opts.ReduceMotion || !Opts.BeatPulse;   // U73 «Пульс в такт» off
-        if ((OnDownbeat || (OnBeat && MusicSections.Drop)) && !calm) _pulse = OnDownbeat ? 1f : 0.7f;   // U71: every beat in the drop else _pulse = Mathf.Max(0f, _pulse - Time.deltaTime * 4f);
+        if ((OnDownbeat || (OnBeat && MusicSections.Drop)) && !calm) _pulse = OnDownbeat ? 1f : 0.7f;   // U71: every beat in the drop
+        else _pulse = Mathf.Max(0f, _pulse - Time.deltaTime * 4f);   // T57: this else had slipped into the comment → the pulse never decayed
         if (calm) _pulse = 0f;
         float k = _pulse * _pulse;
         for (int i = _glows.Count - 1; i >= 0; i--)

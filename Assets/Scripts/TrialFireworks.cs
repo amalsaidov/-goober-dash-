@@ -7,6 +7,8 @@ using UnityEngine;
 ///   stands inside the blast is thrown away from it (no death: you lose time, maybe land back where you came from).
 ///   Shells are aimed at the racers in the square (a little ahead of the runner), a few per second; nobody is safe standing still.
 ///   Bots treat a ring that is about to land just ahead as a hazard and wait; standing inside a ring they run on.
+///   T57: shells live on the music's beat grid — a new ring appears on a beat (every beat in a busy square, every 2nd when
+///   quiet) and its БАХ lands exactly on the beat ≥ TEL later (≈ 2 beats of warning), so the square booms in rhythm.
 public class FireworksSquare : MovingHazard
 {
     public float x0, x1, floorY, skyY;
@@ -18,7 +20,7 @@ public class FireworksSquare : MovingHazard
     readonly List<Shell> _shells = new List<Shell>();
     readonly List<Boom> _booms = new List<Boom>();
     readonly Dictionary<RacerBody, float> _cd = new Dictionary<RacerBody, float>();
-    System.Random _rnd; float _next; bool _live;
+    System.Random _rnd; float _next; bool _live; static int _logN;
     static readonly Color[] COLS = { new Color(0.92f, 0.24f, 0.36f), new Color(0.36f, 0.68f, 1f), new Color(1f, 0.64f, 0.16f), new Color(0.62f, 0.45f, 1f) };
 
     public void Init(bool interactive)
@@ -56,7 +58,7 @@ public class FireworksSquare : MovingHazard
     {
         if (!_live) return;
         var rm = RaceManager.Instance;
-        float now = Time.time;
+        float now = Beat.T;   // T57: beat-seconds
         // detonate
         for (int i = _shells.Count - 1; i >= 0; i--)
         {
@@ -75,14 +77,15 @@ public class FireworksSquare : MovingHazard
             cnt++; if (_rnd.Next(cnt) == 0) tg = r;
             if (r.IsHuman) human = r;
         }
-        if (tg == null) { _next = now + 0.25f; return; }
+        if (tg == null) { _next = NextBeat(now, 1); return; }
         if (human != null && _rnd.NextDouble() < 0.3) tg = human;
         float vx = tg.Rb != null ? tg.Rb.linearVelocity.x : 0f;
         float x = Mathf.Clamp(tg.transform.position.x + vx * TEL * 0.6f + (float)(_rnd.NextDouble() * 3.0 - 1.5), x0 + 1.4f, x1 - 1.4f);
-        Spawn(x, now + TEL);
-        float rate = Mathf.Lerp(0.8f, 0.38f, Mathf.Clamp01(cnt / 12f));            // a busier square → more shells
-        _next = now + rate * (0.85f + 0.3f * (float)_rnd.NextDouble());
+        Spawn(x, Mathf.Ceil((now + TEL * Beat.K) / Beat.LEN - 0.02f) * Beat.LEN);   // T57: БАХ on the beat ≥ TEL ahead
+        _next = NextBeat(now, cnt >= 12 ? 0.5f : cnt >= 6 ? 1f : 2f);             // a busier square → a shell every (half) beat
     }
+
+    static float NextBeat(float now, float beats) => (Mathf.Floor(now / (Beat.LEN * 0.5f) + 0.02f) + Mathf.Round(beats * 2f)) * Beat.LEN * 0.5f;
 
     void Spawn(float x, float land)
     {
@@ -99,6 +102,7 @@ public class FireworksSquare : MovingHazard
 
     void Detonate(Shell s)
     {
+        if (_logN < 6) { _logN++; Debug.Log($"[T57] boom beat-phase={Beat.Phase:F2} k={Beat.K:F3}"); }
         Destroy(s.ring.gameObject); Destroy(s.ring2.gameObject); Destroy(s.beam.gameObject); Destroy(s.ball.gameObject); Destroy(s.tail.gameObject);
         var cam = Camera.main;
         bool near = cam == null || Mathf.Abs(cam.transform.position.x - s.x) < 22f;
@@ -150,11 +154,11 @@ public class FireworksSquare : MovingHazard
     void Update()
     {
         if (!_live) return;
-        float now = Time.time; bool rm = Opts.ReduceMotion;
+        float now = Time.time, bt = Beat.T, ik = 1f / Mathf.Max(0.1f, Beat.K); bool rm = Opts.ReduceMotion;
         for (int i = 0; i < _shells.Count; i++)
         {
             var s = _shells[i];
-            float rem = s.land - now, k = 1f - Mathf.Clamp01(rem / TEL);          // 0 when it appears → 1 at impact
+            float rem = (s.land - bt) * ik, k = 1f - Mathf.Clamp01(rem / TEL);          // 0 when it appears → 1 at impact
             Color c = COLS[s.col];
             float blink = rm ? 1f : (0.65f + 0.35f * Mathf.Sin(now * Mathf.Lerp(10f, 34f, k)));
             float w = BR * 2f * Mathf.Lerp(1.35f, 1f, k);
@@ -212,10 +216,10 @@ public class FireworksSquare : MovingHazard
     public override bool Danger(Vector2 p, float rad, float horizon)
     {
         if (p.x < x0 - 3f || p.x > x1 + 3f || p.y > floorY + 4f) return false;
-        float now = Time.time;
+        float now = Beat.T, ik = 1f / Mathf.Max(0.1f, Beat.K);
         for (int i = 0; i < _shells.Count; i++)
         {
-            var s = _shells[i]; float rem = s.land - now;
+            var s = _shells[i]; float rem = (s.land - now) * ik;   // real seconds
             if (rem < 0f || rem > horizon) continue;
             if (Mathf.Abs(p.x - s.x) < BR + rad) return true;
         }

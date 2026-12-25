@@ -2,6 +2,8 @@ using UnityEngine;
 
 /// Oscillating platform. Kinematic Rigidbody2D moved in FixedUpdate so physics sees the motion,
 /// and anything standing on top is carried along (riders used to slide off / get tunneled).
+/// T57: runs on Beat time (music grid) — `speed` (rad/s, sign = start direction) is snapped to a whole, even number of beats
+/// per swing, so the turn-arounds land on the beat (half-beats at worst) and every platform on a map shares the grid.
 [RequireComponent(typeof(Collider2D))]
 public class MovingPlatform : MonoBehaviour
 {
@@ -27,9 +29,18 @@ public class MovingPlatform : MonoBehaviour
         _lastPos = _rb.position;
     }
 
+    /// T57: angular speed in rad per beat-second, period = an even number of beats (≥ 2) closest to the old 2π/speed seconds
+    public static float BeatOmega(float speed)
+    {
+        if (Mathf.Abs(speed) < 1e-4f) return 0f;
+        float beats = 2f * Mathf.PI / Mathf.Abs(speed) * Beat.BASE_K / Beat.LEN;
+        beats = Mathf.Max(2f, Mathf.Round(beats * 0.5f) * 2f);
+        return Mathf.Sign(speed) * 2f * Mathf.PI / (beats * Beat.LEN);
+    }
+
     void FixedUpdate()
     {
-        float offset = Mathf.Sin(Time.time * speed) * distance;
+        float offset = Mathf.Sin(Beat.T * BeatOmega(speed)) * distance;
         Vector2 target = (Vector2)startPos + (vertical ? new Vector2(0, offset) : new Vector2(offset, 0));
         Vector2 delta = target - _rb.position;
         _rb.MovePosition(target);
