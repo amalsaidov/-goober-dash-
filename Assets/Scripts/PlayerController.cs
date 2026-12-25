@@ -20,7 +20,7 @@ public class PlayerController : MonoBehaviour
     const float DASH_RAMP = 0.06f; const int DASH_CHARGES = 2; const float DASH_CHAIN_MIN = 0.08f;
     float _charges = DASH_CHARGES, _dashElapsed, _dashV0, _curDashV;
     // A6c (Kris 19:28): HOLD dash = one BIG accelerated slide that spends both charges; jumping out of it = higher, farther arc
-    const float HOLD_T = 0.14f, HOLD_T_TOUCH = 0.24f, BIG_PEAK = 28f, BIG_ACC = 0.2f, BIG_CRUISE = 0.08f, BIG_EASE = 0.3f, BIG_VY_MAX = 1.46f, BIG_TAU = 0.26f;
+    const float HOLD_T = 0.14f, HOLD_T_TOUCH = 0.24f, BIG_PEAK = 28f, BIG_ACC = 0.2f, BIG_CRUISE = 0.08f, BIG_EASE = 0.3f, BIG_VY_MAX = 1.25f, BIG_TAU = 0.12f;   // KRIS 22:18 halved with the super jump
     bool _bigDash, _dashHeldSinceStart; float _bigT, _bigV0, _holdT = HOLD_T;
     public bool IsBigDash => isDashing && _bigDash;
     /// 0..2 charges (HUD pips on the dash button)
@@ -29,9 +29,12 @@ public class PlayerController : MonoBehaviour
     // P0 (Kris 21:51) dash-jump keeps its INERTIA: the slide velocity is carried into the air and decays exponentially (tau)
     // toward the player's air speed, so the path bends into an arc instead of a straight diagonal.
     // P5 balance: top multiplier 1.47 -> 1.42 (peak ≈6.5 u = 2.1x a plain jump; 7 u steps are no longer skipped)
-    const float COMBO_WINDOW = 0.12f, SUPER_VY_MIN = 1.12f, SUPER_VY_MAX = 1.42f, SUPER_TAU = 0.22f, CARRY_MAX_T = 1.2f;
+    // KRIS 22:18 («летит слишком далеко, могу читерить»): the EXTRA distance a dash-jump gains over a plain jump is cut in
+    // half — vy 1.12–1.42 → 1.06–1.24, carry tau 0.22 → 0.10, apex hang 0.22/0.38 → 0.12/0.20 s. Flat ground, run 8:
+    // plain 7.5 u; super at the slide peak 15.7 → 11.7 u, mid-slide 14.4 → 11.0 u (sim + ?dashlog=1 measurement).
+    const float COMBO_WINDOW = 0.12f, SUPER_VY_MIN = 1.06f, SUPER_VY_MAX = 1.24f, SUPER_TAU = 0.10f, CARRY_MAX_T = 1.2f;
     float _carryTau = SUPER_TAU;
-    const float HANG_VY = 3.2f, HANG_G = 0.3f, HANG_T = 0.22f, HANG_T_HELD = 0.38f;
+    const float HANG_VY = 3.2f, HANG_G = 0.3f, HANG_T = 0.12f, HANG_T_HELD = 0.20f;
     bool _comboUsed, _superAir, _jumpHeldNow, _hangStarted; float _dashEndTimer, _dashDir = 1f, _facing = 1f, _superT, _superVx, _hangT;
     public bool IsSuperJumping => _superAir;
     static bool _dashLog;
@@ -301,14 +304,14 @@ public class PlayerController : MonoBehaviour
         // ?dashlog=1 review aid: jump apex above the floor it left from (logged on landing)
         if (_dashLog)
         {
-            if (!wasGrounded && isGrounded) Debug.Log($"[DashLog] land peak={_peakY - _takeoffY:F2} super={_lastWasSuper}");
-            if (isGrounded && Time.time - _jumpT > 0.12f) { _takeoffY = transform.position.y; _peakY = _takeoffY; }
+            if (!wasGrounded && isGrounded) Debug.Log($"[DashLog] land peak={_peakY - _takeoffY:F2} super={_lastWasSuper} x={transform.position.x:F2} dx={transform.position.x - _takeoffX:F2}");
+            if (isGrounded && Time.time - _jumpT > 0.12f) { _takeoffY = transform.position.y; _takeoffX = transform.position.x; _peakY = _takeoffY; }
             else _peakY = Mathf.Max(_peakY, transform.position.y);
             if (!isGrounded) _lastWasSuper = _superAir;
         }
         if (transform.position.y < -12f) { if (TryGetComponent<RacePlayer>(out var why)) why.Why = "fell below y-12"; Respawn(); }
     }
-    float _peakY, _takeoffY; bool _lastWasSuper;
+    float _peakY, _takeoffY, _takeoffX; bool _lastWasSuper;
 
     // task 44: held-press state + contact prediction for the jump buffer
     bool _djPending; float _lastKickT = -9f;
@@ -330,7 +333,7 @@ public class PlayerController : MonoBehaviour
             || Physics2D.Raycast(o - Vector2.up * 0.25f, Vector2.right * dir, dist, groundLayer);
     }
 
-    float _lastAirVy;
+    float _lastAirVy, _padK = 1f;
     float _slideVx; bool _onIce, _iceAir; float _iceT;
     bool OnIce()
     {
@@ -388,7 +391,10 @@ public class PlayerController : MonoBehaviour
                 rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
             else
             {
-                float ivx = moveInput * CurrentSpeed;
+                // KRIS 22:18: speed-pad / boost-orb bonus counts only HALF in the air (eased over ~0.1 s after take-off),
+                // so a boosted jump gains half the extra distance it used to (run 13.5: 12.7 → 10.1 u; plain 7.5 u)
+                _padK = isGrounded ? 1f : Mathf.MoveTowards(_padK, 0.5f, 5f * Time.fixedDeltaTime);
+                float ivx = moveInput * Mathf.Min(moveSpeed + (padBonus + orbBonus) * _padK, 13.5f);
                 if (!isGrounded) ivx *= AIR_CARRY;   // Kris 2026-12-19: jumps reach a bit farther (air speed, not height)
                 // ICE zone: on the ground you don't stop or turn instantly — you slide (top speed unchanged)
                 if (isGrounded && OnIce()) { _slideVx = Mathf.MoveTowards(_slideVx, ivx, (Mathf.Abs(ivx) > 0.1f && Mathf.Sign(ivx) == Mathf.Sign(_slideVx) ? 26f : 12f) * Time.fixedDeltaTime); ivx = _slideVx; }
