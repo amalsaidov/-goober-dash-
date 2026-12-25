@@ -103,6 +103,8 @@ public static class EditorCatalog
         // 5 Race
         E(BlockType.Checkpoint, Cat.Race, "Checkpoint", "Чекпоинт", 0.4f, 5f, Resize.Height, Gold);
         E(BlockType.Finish,   Cat.Race, "Finish", "Финиш", 0.5f, 6f, Resize.Height, Green);
+        E(BlockType.Sign,     Cat.Race, "Arrow sign", "Знак-стрелка", 2.4f, 1.7f, Resize.Both, new Color(0.95f, 0.85f, 0.65f), 0f, 0.95f, false,   // KRIS 09:26
+            new Field("Arrow angle (0 right, 90 up)", "Угол стрелки (0 вправо, 90 вверх)", 0, 0f, 315f, 45f), new Field("Post (u)", "Столбик (кл.)", 1, 0f, 4f, 0.25f));
         E(BlockType.Trapdoor, Cat.Race, "Trapdoor start", "Люк-старт", 24f, 0.5f, Resize.Width, new Color(0.55f, 0.33f, 0.2f));
         E(BlockType.Gate,     Cat.Race, "Start gate", "Ворота старта", 1f, 3.8f, Resize.Height, new Color(0.8f, 0.7f, 0.6f));
         E(BlockType.Coin,     Cat.Race, "Coin", "Монета", 0.8f, 0.8f, Resize.None, new Color(1f, 0.80f, 0.25f));

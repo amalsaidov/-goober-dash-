@@ -644,6 +644,9 @@ public static class RuntimeLevelBuilder
                 if (interactive) { var cv = go.AddComponent<Conveyor>(); cv.speed = Mathf.Abs(b.speed) > 0.1f ? b.speed : 2.5f; cv.Init(b.w, b.h); }
                 break;
             }
+            case BlockType.Sign:   // KRIS 09:26: big way-sign on the map (decor only, no collider)
+                go = SignPost.Create(parent, b.Pos, b.w, b.h, b.speed, b.distance, interactive);
+                break;
             case BlockType.Finish:
                 go = Trigger(parent, b, Color.white);
                 go.GetComponent<SpriteRenderer>().sprite = Checker;
@@ -851,6 +854,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Crusher:  return new Vector2(1.6f, 4.5f);
             case BlockType.SawArm:   return new Vector2(4.8f, 1f);
             case BlockType.SawRail:  return new Vector2(6f, 0.3f);
+            case BlockType.Sign:     return new Vector2(2.4f, 1.7f);
         }
         return new Vector2(2f, 1f);
     }
