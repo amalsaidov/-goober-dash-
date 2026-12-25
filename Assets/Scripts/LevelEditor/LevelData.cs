@@ -38,7 +38,8 @@ public enum BlockType
     SawArm = 25,      // M15c saw blades on a rotating arm (centre = hub, w = diameter, speed = rad/s (+ CCW), distance = blades 1..3)
     SawRail = 26,     // M15c saw riding a rail (block = rail, long side = axis, |speed| = period s, distance = phase s); beat "stepN" = U70 steps N tiles, one per beat
     Blink = 27,       // U70 blink platform: solid on alternating bars (distance = group 0/1, speed = bars per state, default 1), 1-beat flicker warning
-    StepPlat = 28     // U70 step platform: moves one tile per beat (block = platform at its start; speed = tiles, sign = direction (+ right/up); distance = tile length (default 1); beat "v" = vertical)
+    StepPlat = 28,    // U70 step platform: moves one tile per beat (block = platform at its start; speed = tiles, sign = direction (+ right/up); distance = tile length (default 1); beat "v" = vertical)
+    Sign = 43         // KRIS 09:26 way-sign (decor): x,y = board centre, w×h = board, speed = arrow angle deg (0 → 90 ↑ 180 ← 270 ↓), distance = post length (0 = none); 29–42 = content-v2 types
 }
 
 /// <summary>

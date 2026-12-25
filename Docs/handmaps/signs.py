@@ -1,0 +1,47 @@
+"""KRIS 25.12 09:26: big way-signs ON the maps (BlockType 43 = Sign) at forks, turns and non-obvious spots.
+Idempotent: removes the map's old signs, then adds the list below.  python3 Docs/handmaps/signs.py [map ...]
+Sign: (x, y, angle, post) -> board centre x,y (board 2.4 x 1.7), arrow angle deg (0 right, 90 up, 180 left, 270 down),
+post length under the board (0 = hung). Board centre on a floor at top Y with post P: y = Y + P + 0.85."""
+import json, os, sys
+MAPS = os.path.join(os.path.dirname(__file__), '..', '..', 'Assets', 'Resources', 'Maps')
+SIGNS = {
+    'hanami': [
+        (-50.0, 7.30, 0, 0.95),     # left gate drop: turn back right along the low floor
+        (-14.5, 7.30, 180, 0.95),   # right gate: the ledge is a dead end at the wall -> go back left (newcomers stuck here 80 s)
+        (-30.6, 7.30, 270, 0.95),   # ... and drop off its left end to the floor below
+        (221.4, 11.80, 90, 0.95),   # wall-jump chimney up
+        (258.3, 29.80, 315, 0.95),  # top tier ends: drop down-right
+    ],
+    # preview (content-v2) maps
+    'trial_h': [
+        (92.0, 39.80, 180, 0.95),   # trapdoor landing: the conveyors run left
+        (16.5, 31.80, 0, 0.95),     # off the conveyor: row 30 runs right
+        (55.0, 31.80, 270, 0.95),   # row 30 ends: drop
+        (55.5, 23.80, 180, 0.95),   # row 22 runs back left
+        (11.0, 15.80, 0, 0.95),     # row 14 runs right (crumbles)
+        (57.0, 15.80, 315, 0.95),   # drop into the koi pond
+        (181.5, 5.80, 90, 0.95),    # climb the ledge column (or ride the wheel)
+        (186.0, 52.60, 180, 0.95),  # top: back left over the ropes
+        (131.5, 52.30, 270, 0.95),  # zigzag down behind the hall
+        (130.0, 31.80, 180, 0.95),  # row 30 runs left
+        (121.0, 17.80, 180, 0.95),  # the finish is inside, to the left
+    ],
+    'trial_c': [
+        (62.0, 20.80, 180, 0.95),   # top of the steps: the snake turns back left
+        (4.0, 29.80, 0, 0.95),      # top tier runs right
+        (96.0, 29.80, 315, 0.95),   # drops down-right to the gorge
+    ],
+    'trial_e': [
+        (16.5, 11.80, 90, 0.95),    # gravity flip ahead: you fall UP
+    ],
+}
+def apply(name, signs):
+    p = os.path.join(MAPS, name + '.json'); d = json.load(open(p))
+    d['blocks'] = [b for b in d['blocks'] if b['type'] != 43]
+    for x, y, a, post in signs:
+        d['blocks'].append({'type': 43, 'x': x, 'y': y, 'w': 2.4, 'h': 1.7, 'speed': float(a), 'distance': post, 'colorHex': '', 'beat': ''})
+    json.dump(d, open(p, 'w'))
+    print(name, len(signs), 'signs')
+if __name__ == '__main__':
+    for n in (sys.argv[1:] or SIGNS.keys()):
+        if os.path.exists(os.path.join(MAPS, n + '.json')): apply(n, SIGNS[n])

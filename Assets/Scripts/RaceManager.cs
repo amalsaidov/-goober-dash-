@@ -878,7 +878,6 @@ public class RaceManager : MonoBehaviour
             Debug.Log(_assist > 0 ? $"[NewPlayer] assist on level {_assist} (shows {SkillRating.ShowsPlayed})" : "[NewPlayer] assist off");
         }
         _assistHoldOn = false; _assistAt = 0f;
-        _guideStart = true;   // task 42: route hint resets each round
         MatchLog.RoundStart();
         if (round <= 1 && (Application.absoluteURL ?? "").Contains("fintest=1")) StartCoroutine(FinTestWarp());
         if (SurvivalOn)
@@ -937,7 +936,6 @@ public class RaceManager : MonoBehaviour
     }
 
     // ── tasks 41: new-player assist ────────────────────────────────────────
-    bool _guideStart;
     int _assist;              // 2 = first show, 1 = shows 2–3, 0 = off (SkillRating.Assist at round 1)
     bool _assistHoldOn; float _assistAt;
     bool AssistRound => _assist >= 2 ? round == 1 : _assist == 1 && round <= 2;
@@ -1015,7 +1013,6 @@ public class RaceManager : MonoBehaviour
             UIManager.Instance?.UpdatePosition(pos, players.Count, ToKeep(players.Count));
         }
         if (_assist > 0) TickAssist(human);
-        RouteGuide.Tick(human != null && !_caught.Contains(human) && !BotSim.Active ? human : null, _guideStart); _guideStart = false;   // task 42
 
         if (timer <= 0) StartCoroutine(EndRound());
     }
