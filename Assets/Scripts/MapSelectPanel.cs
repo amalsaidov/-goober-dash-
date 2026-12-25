@@ -111,10 +111,13 @@ public class MapSelectPanel : MonoBehaviour
         var green = new Color(0.30f, 0.85f, 0.45f); var blue = new Color(0.45f, 0.75f, 1f); var orange = new Color(1f, 0.6f, 0.2f); var red = new Color(1f, 0.35f, 0.35f); var pink = new Color(1f, 0.45f, 0.7f);
 
         var purple = new Color(0.75f, 0.4f, 1f);
-        foreach (var m in DefaultLevels.Visible())
+        // KRIS 21:28: every new map in one place — tap a card = play it now with bots (PLAY keeps rotating them)
+        string next = DefaultLevels.NextPlayTrial(false);
+        foreach (var id in DefaultLevels.PICKER)
         {
-            var col = m.diff == MapGen.Diff.Easy ? green : m.diff == MapGen.Diff.Normal ? blue : m.diff == MapGen.Diff.Hard ? red : purple;
-            Card(m.level.name, CardTag(m), col, m.level, null);
+            var lv = DefaultLevels.Trial(id); if (lv == null) continue;
+            var col = id == "E" ? purple : id == "H" || id == "M" ? pink : id == "F" ? orange : id == "O" || id == "S" ? blue : id == "C" ? red : green;
+            Card(RoundPath.MapTitle(lv.name), id == "E" ? L("CROWN BRAWL", "СХВАТКА ЗА КОРОНЫ") : id == "H" ? L("MAIN MAP  ·  RACE", "ГЛАВНАЯ  ·  ЗАБЕГ") : L("RACE  ·  BOTS", "ЗАБЕГ  ·  БОТЫ"), col, lv, null, id, id == next);
         }
 
         Repos.Maps.List(list =>
@@ -153,10 +156,10 @@ public class MapSelectPanel : MonoBehaviour
     }
     static void Use(Image im, Sprite sp) { if (im != null && sp != null) { im.sprite = sp; im.type = Image.Type.Simple; } }
 
-    void Card(string name, string tag, Color accent, LevelData level, Action extra)
+    void Card(string name, string tag, Color accent, LevelData level, Action extra, string trialId = null, bool isNext = false)
     {
         if (_sCard == null) { _sCard = Spr("hud_herocard"); _sPara = Spr("hud_swatch"); _sSel = Spr("hud_sel"); _sChip = Spr("hud_chip"); }
-        bool current = CustomMapRace.Current == null ? level == null : (level != null && CustomMapRace.Current.name == level.name);
+        bool current = trialId != null ? isNext : CustomMapRace.Current == null ? level == null : (level != null && CustomMapRace.Current.name == level.name);
         var card = UI("Card_" + name, _content, typeof(Image), typeof(Button), typeof(LayoutElement));
         var le = card.GetComponent<LayoutElement>(); le.preferredWidth = 420; le.preferredHeight = 560;
         UIKit.Rounded(card.GetComponent<Image>(), current ? UIKit.Pink : new Color(accent.r, accent.g, accent.b, 0.55f));
@@ -186,11 +189,23 @@ public class MapSelectPanel : MonoBehaviour
         var pl = UI("PlayChip", card.transform, typeof(Image)); pl.GetComponent<Image>().raycastTarget = false;
         var plr = RT(pl); plr.anchorMin = plr.anchorMax = new Vector2(0.5f, 0); plr.pivot = new Vector2(0.5f, 0); plr.anchoredPosition = new Vector2(0, 26); plr.sizeDelta = new Vector2(250, 58);
         Use(pl.GetComponent<Image>(), _sSel); pl.GetComponent<Image>().color = current ? Color.white : new Color(1, 1, 1, 0.85f);
-        var go = Label(pl.transform, current ? "SELECTED" : "PLAY", 28, Color.white, TextAnchor.MiddleCenter);
+        var go = Label(pl.transform, trialId != null ? "PLAY" : current ? "SELECTED" : "PLAY", 28, Color.white, TextAnchor.MiddleCenter);
         var grt = RT(go.gameObject); grt.anchorMin = Vector2.zero; grt.anchorMax = Vector2.one; grt.offsetMin = grt.offsetMax = Vector2.zero;
 
+        if (trialId != null)
+        {
+            card.GetComponent<Button>().onClick.AddListener(() =>
+            {
+                Debug.Log("[MapPick] " + trialId + " " + level.name);
+                DefaultLevels.PickedTrial = trialId;
+                _root.SetActive(false);
+                MainMenuManager.QuickRace();
+            });
+            return;
+        }
         card.GetComponent<Button>().onClick.AddListener(() =>
         {
+            DefaultLevels.SetShow = false;
             CustomMapRace.Apply(level);
             if (level != null) PlayerPrefs.SetString("last_map", level.name);
             _root.SetActive(false);
@@ -230,27 +245,65 @@ public class MapSelectPanel : MonoBehaviour
             var tr = RT(ti.gameObject); tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one; tr.offsetMin = tr.offsetMax = Vector2.zero;
             return;
         }
+        {
+            var ri = UI("Thumb", parent, typeof(RawImage)).GetComponent<RawImage>(); ri.texture = RenderThumb(level, accent); ri.raycastTarget = false;
+            var rr = RT(ri.gameObject); rr.anchorMin = Vector2.zero; rr.anchorMax = Vector2.one; rr.offsetMin = rr.offsetMax = Vector2.zero;
+            return;
+        }
+    }
+
+    static readonly Dictionary<string, Texture2D> _thumbs = new Dictionary<string, Texture2D>();
+    static Color ThemeSky(string theme, bool top)
+    {
+        switch (theme)
+        {
+            case "dawn": return top ? new Color(0.98f, 0.72f, 0.55f) : new Color(1f, 0.88f, 0.70f);
+            case "sunset": return top ? new Color(0.55f, 0.25f, 0.45f) : new Color(0.98f, 0.55f, 0.35f);
+            case "oni": return top ? new Color(0.20f, 0.05f, 0.06f) : new Color(0.55f, 0.15f, 0.08f);
+            case "mist": return top ? new Color(0.35f, 0.45f, 0.55f) : new Color(0.62f, 0.72f, 0.78f);
+            default: return top ? new Color(0.05f, 0.06f, 0.18f) : new Color(0.22f, 0.15f, 0.38f);
+        }
+    }
+    /// the whole map drawn into one small texture (sky gradient by theme + blocks by type)
+    static Texture2D RenderThumb(LevelData level, Color accent)
+    {
+        string key = level.name ?? "";
+        if (_thumbs.TryGetValue(key, out var have) && have != null) return have;
+        const int W = 384, H = 280;
+        var px = new Color32[W * H];
+        Color top = ThemeSky(level.theme, true), bot = ThemeSky(level.theme, false);
+        for (int y = 0; y < H; y++) { Color32 c = Color.Lerp(bot, top, y / (float)(H - 1)); for (int x = 0; x < W; x++) px[y * W + x] = c; }
         float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
         foreach (var b in level.blocks)
         {
-            if (b.Type == BlockType.Kill) continue;
+            if (b.Type == BlockType.Kill || b.Type == BlockType.Checkpoint || (int)b.Type == 43) continue;
             x0 = Mathf.Min(x0, b.x - b.w / 2); x1 = Mathf.Max(x1, b.x + b.w / 2);
             y0 = Mathf.Min(y0, b.y - b.h / 2); y1 = Mathf.Max(y1, b.y + b.h / 2);
         }
-        x0 = Mathf.Min(x0, level.startX - 1); y0 -= 1; y1 += 1;
-        float sc = Mathf.Min((size.x - 24) / Mathf.Max(1, x1 - x0), (size.y - 24) / Mathf.Max(1, y1 - y0));
-        Vector2 off = new Vector2(-(x0 + x1) / 2f, -(y0 + y1) / 2f);
+        if (x1 <= x0) { x0 = 0; x1 = 1; y0 = 0; y1 = 1; }
+        float sc = Mathf.Min((W - 16) / Mathf.Max(1, x1 - x0), (H - 16) / Mathf.Max(1, y1 - y0));
+        float ox = W / 2f - (x0 + x1) / 2f * sc, oy = H / 2f - (y0 + y1) / 2f * sc;
+        bool light = level.theme == "dawn" || level.theme == "mist";
+        Color stone = light ? new Color(0.36f, 0.22f, 0.22f) : Color.Lerp(new Color(0.55f, 0.50f, 0.70f), accent, 0.25f);
+        void Rect(float cx, float cy, float w, float h, Color32 c)
+        {
+            int ax = Mathf.Clamp(Mathf.FloorToInt(ox + (cx - w / 2) * sc), 0, W - 1), bx = Mathf.Clamp(Mathf.CeilToInt(ox + (cx + w / 2) * sc), ax + 1, W);
+            int ay = Mathf.Clamp(Mathf.FloorToInt(oy + (cy - h / 2) * sc), 0, H - 1), by = Mathf.Clamp(Mathf.CeilToInt(oy + (cy + h / 2) * sc), ay + 1, H);
+            for (int y = ay; y < by; y++) for (int x = ax; x < bx; x++) px[y * W + x] = c;
+        }
         foreach (var b in level.blocks)
         {
-            if (b.Type == BlockType.Kill || b.Type == BlockType.Checkpoint) continue;
-            var im = UI("b", parent, typeof(Image)).GetComponent<Image>(); im.raycastTarget = false;
-            im.color = BlockCol(b.Type, accent);
-            var r = RT(im.gameObject); r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
-            r.anchoredPosition = new Vector2((b.x + off.x) * sc, (b.y + off.y) * sc);
-            r.sizeDelta = new Vector2(Mathf.Max(3, b.w * sc), Mathf.Max(3, b.h * sc));
+            if (b.Type == BlockType.Checkpoint || (int)b.Type == 43) continue;
+            Color c = b.Type == BlockType.Kill ? new Color(0.9f, 0.2f, 0.25f) : BlockCol(b.Type, accent);
+            if (b.Type == BlockType.Ground || b.Type == BlockType.Platform) c = stone;
+            c.a = 1f;
+            if (b.Type == BlockType.Kill && b.w * b.h > 60f) continue;   // big kill floors would paint the whole sky red
+            Rect(b.x, b.y, b.w, b.h, c);
         }
-        var st = UI("start", parent, typeof(Image)).GetComponent<Image>(); st.color = UIKit.Pink; st.raycastTarget = false;
-        var sr = RT(st.gameObject); sr.anchorMin = sr.anchorMax = new Vector2(0.5f, 0.5f);
-        sr.anchoredPosition = new Vector2((level.startX + off.x) * sc, (level.startY + off.y) * sc); sr.sizeDelta = new Vector2(10, 14);
+        Rect(level.startX, level.startY, 1.2f / sc * 6f, 1.6f / sc * 6f, (Color32)UIKit.Pink);
+        var tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        tex.SetPixels32(px); tex.Apply(false, true);
+        _thumbs[key] = tex;
+        return tex;
     }
 }

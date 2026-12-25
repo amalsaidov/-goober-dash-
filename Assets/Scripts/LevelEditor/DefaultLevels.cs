@@ -265,20 +265,37 @@ public static class DefaultLevels
     /// stand-in until «Вершина фестиваля» D lands). ?trial=X starts the show at X and walks the set from there.
     /// Task 60 (Kris 01:41): the flagship «Hanami Shrine» (H) opens the show; C (boulder v2) stays reachable via ?trial=C
     public static readonly string[] SET = { "H", "F", "E", "A" };   // KRIS 09:27 (3): new Oni Forge Volcano (F) replaces the old forge B in the show
+    /// KRIS 21:28: all new maps live in the main game. PLAY rotates round 1 through the race maps (Hanami Shrine first);
+    /// round 2 = the next one in the rotation, round 3 = the crown brawl (E), final = Tengu Trail (A).
+    public static readonly string[] ROTATION = { "H", "F", "O", "L", "R", "S", "C", "M" };
+    /// map picker cards (menu): every new map, flagship first
+    public static readonly string[] PICKER = { "H", "F", "O", "L", "R", "S", "C", "E", "M" };
+    /// map picker choice for the next PLAY (one shot)
+    public static string PickedTrial;
+    /// the round-1 map of the next PLAY (advance = consume it)
+    public static string NextPlayTrial(bool advance)
+    {
+        if (!string.IsNullOrEmpty(PickedTrial)) { string p = PickedTrial; if (advance) PickedTrial = null; return p; }
+        int k = PlayerPrefs.GetInt("rot_play", 0);
+        if (advance) PlayerPrefs.SetInt("rot_play", k + 1);
+        return ROTATION[((k % ROTATION.Length) + ROTATION.Length) % ROTATION.Length];
+    }
     public static bool SetShow;
-    static int _setStart; static string _first;
+    static string[] _run = { "H", "F", "E", "A" };
     public static void BeginSet(string first)
     {
-        SetShow = true; _setStart = 0; _first = null;
-        if (!string.IsNullOrEmpty(first))
-        {
-            string id = first.Trim().ToUpperInvariant(); int i = System.Array.IndexOf(SET, id);
-            if (i >= 0) _setStart = i;
-            else if (Trial(id) != null) _first = id;   // a trial outside the set (?trial=C) = round 1, then the set from trial 2
-        }
+        SetShow = true;
+        string f = string.IsNullOrEmpty(first) ? ROTATION[0] : first.Trim().ToUpperInvariant();
+        if (Trial(f) == null) f = ROTATION[0];
+        int ri = System.Array.IndexOf(ROTATION, f);
+        int b = ri < 0 ? -1 : ri;
+        string r2 = ROTATION[(b + 1 + ROTATION.Length) % ROTATION.Length];
+        string r3 = f == "E" ? ROTATION[(b + 2 + ROTATION.Length) % ROTATION.Length] : "E";
+        _run = new[] { f, r2, r3, "A" };
+        Debug.Log($"[Rotation] show: {string.Join(" > ", _run)}");
     }
     /// trial id of show trial no (1..4)
-    public static string SetId(int no) => no <= 1 && _first != null ? _first : SET[(_setStart + Mathf.Clamp(no, 1, SET.Length) - 1) % SET.Length];
+    public static string SetId(int no) => _run[Mathf.Clamp(no, 1, _run.Length) - 1];
     public static LevelData SetTrial(int no) => SetShow ? Trial(SetId(no)) : null;
     static readonly Dictionary<string, LevelData> _trials = new Dictionary<string, LevelData>();
     public static LevelData Trial(string id)

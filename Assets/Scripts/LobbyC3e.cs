@@ -95,7 +95,16 @@ public partial class LobbyV2
         return Sub(g, (RectTransform)piece.transform, _P[pn], r);
     }
 
-    RawImage _mw; RectTransform _mapHit;
+    RawImage _mw; RectTransform _mapHit; Text _mapName;
+    void RefreshMapName()
+    {
+        if (_mapName == null) return;
+        var lv = DefaultLevels.Trial(DefaultLevels.NextPlayTrial(false));
+        string n = lv != null ? RoundPath.MapTitle(lv.name) : "";
+        _mapName.text = n; _mapName.fontSize = 22;
+        float w = _mapName.rectTransform.rect.width; if (w < 10f) w = 190f;
+        while (_mapName.fontSize > 13 && _mapName.preferredWidth > w) _mapName.fontSize--;
+    }
     /// D3b: the widget shows the saved mode — the mockup widget re-cut per playable mode (mw_m0 quick, mw = elimination,
     /// mw_m4 training: same piece, that tab lit, its title and chips), the map-chip hit box follows its chip.
     void ApplyModeWidget()
@@ -165,7 +174,14 @@ public partial class LobbyV2
         // ── one widget: mode tabs + mode info + PLAY
         var mw = Piece(_safe, "mw", BR); mw.raycastTarget = true; _mw = mw;
         for (int i = 0; i < 5; i++) { int k = i; Hit(mw, "mw", _R["tab" + i], "Tab" + i, () => OpenModes(k)); }   // D3
-        _mapHit = Hit(mw, "mw", _R["chmap"], "Map", () => OpenModes());
+        _mapHit = Hit(mw, "mw", _R["chmap"], "Map", () => MapSelectPanel.Show());   // KRIS 21:28: the map chip opens the map picker
+        {   // live map name over the baked "Hanami" chip text: the map the next PLAY races on
+            var mp = Go("MapName", _mapHit, typeof(Image)); var mpi = mp.GetComponent<Image>(); mpi.color = new Color32(18, 17, 26, 255); mpi.raycastTarget = true;
+            var mpr = (RectTransform)mp.transform; mpr.anchorMin = new Vector2(0, 0); mpr.anchorMax = new Vector2(0, 1); mpr.pivot = new Vector2(0, 0.5f);
+            mpr.offsetMin = new Vector2(38, 3); mpr.offsetMax = new Vector2(38 + 200, -3);
+            _mapName = T(mp.transform, "", 22, Txt, Heavy, TextAnchor.MiddleLeft); Stretch(_mapName.rectTransform);
+            _mapName.rectTransform.offsetMin = new Vector2(4, 0);
+        }
         var play = Go("C3_play", mw.transform, typeof(RawImage), typeof(Button)); var pri = play.GetComponent<RawImage>(); pri.texture = Tx("play");
         var pbtn = play.GetComponent<Button>(); pbtn.targetGraphic = pri; pbtn.transition = Selectable.Transition.None; Click(pbtn, () => QuickPlay());   // task 43: 1 tap = match
         Sub(play, mw.rectTransform, _P["mw"], _P["play"]);
@@ -231,6 +247,7 @@ public partial class LobbyV2
     void Refresh()
     {
         if (!_built || _name == null) return;
+        RefreshMapName();
         Set(_name, (ProfilePanel.Nick ?? "Player").ToUpperInvariant());
         _ava.texture = Customize.AvaTex();   // U9: chosen portrait (default = the hero you play)
         { string fr = Customize.FrameId; _avaFrame.gameObject.SetActive(fr != "basic"); if (fr != "basic") _avaFrame.texture = Customize.FrameTex(fr); }
