@@ -7,10 +7,10 @@ using UnityEngine;
 ///   Seesaw   (BlockType 21): a solid plank on a fulcrum; tilts under the riders' weight, springs back level; a hard
 ///                            landing on one end catapults the riders on the other end.
 ///   Windmill (BlockType 22): 2–4 lacquered arms turning around a hub (speed = rad/s, + = counter-clockwise);
-///                            an arm that hits you bats you along its swing (carries / knocks back, never kills).
+///                            solid beams: they block, shove you along the sweep, you can ride them (never kill).
 ///   Pusher   (BlockType 23): a piston in a housing that punches out on a rhythm (period + phase) and shoves whoever its
 ///                            head meets along the stroke; a row of them with stepped phases = a "ride the beat" alley.
-/// Barrier and Windmill have NO colliders (NavGraph routes over the floor under them, bots just get flung and re-plan);
+/// Barrier has NO collider; Windmill arms are solid kinematic beams (KRIS 22:18 B) marked NavSkip (the graph ignores them);
 /// the seesaw is a normal Ground-layer box that is level while the graph is built, so it's a plain surface for bots.
 /// Bot helper: Windmill.Danger (like SawBlade.Danger) — bots wait for a gap before jumping / walking into the arms.
 public static class Contraption
@@ -256,31 +256,94 @@ public class Windmill : MonoBehaviour
     public float radius = 2.6f, thick = 0.45f, omega = 2f;   // rad/s, + = counter-clockwise (the bottom moves right)
     public int arms = 2;
     /// MAPS3 CrossMill (kappa whirlpool): snapBeats > 0 = hold, creak for the last beat, then snap +90° in 0.35 s every
-    /// snapBeats beats (snapPhase = offset in beats). Rest pose is always "+"; the swing during the snap knocks you off.
+    /// snapBeats beats (snapPhase = offset in beats). Rest pose is always "+".
     public float snapBeats, snapPhase;
     public static readonly List<Windmill> All = new List<Windmill>();
     void OnEnable() { All.Add(this); }
     void OnDisable() { All.Remove(this); }
-    Transform _rotor; Vector2 _c;
-    readonly Dictionary<RacerBody, float> _cd = new Dictionary<RacerBody, float>();
+    Transform _rotor; Vector2 _c; bool _live;
+    // KRIS 22:18 (B): the arms are SOLID kinematic beams (Goober-Dash style) — they block you, shove you along their
+    // sweep, you can stand on them and ride; no knock-on-touch, no hurt. Squeezed against the floor/a wall by an arm =
+    // the arm lets you slip past (IgnoreCollision for a moment) and you get pushed out sideways.
+    Rigidbody2D _rb; readonly List<BoxCollider2D> _cols = new List<BoxCollider2D>();
+    readonly List<SpriteRenderer> _armSr = new List<SpriteRenderer>(), _ghost = new List<SpriteRenderer>();
+    readonly List<Color> _ghostC = new List<Color>();
+    readonly Dictionary<Collider2D, float> _ignored = new Dictionary<Collider2D, float>();
+    readonly List<Collider2D> _tmp = new List<Collider2D>();
+    readonly Dictionary<RacerBody, float> _shoveT = new Dictionary<RacerBody, float>(), _shoveLast = new Dictionary<RacerBody, float>();
+    float _prevAng, _angVel, _sfxT, _logT;
+    static readonly RaycastHit2D[] _rh = new RaycastHit2D[6];
+    const float BODY_HW = 0.44f, BODY_HH = 0.69f, ART_H = 0.25f, HUB_R = 1.0f;   // arm sprite = 1 u x 0.25 u
 
-    public void Init()
+    public void Init(bool interactive = false)
     {
-        _c = transform.position;
+        _c = transform.position; _live = interactive;
+        thick = Mathf.Clamp(thick * 1.9f, 0.8f, 1.1f);                 // thick, readable beams (was 0.4–0.5 u spars)
         _rotor = new GameObject("rotor").transform; _rotor.SetParent(transform, false);
         for (int i = 0; i < arms; i++)
         {
-            var arm = Contraption.Part(_rotor, "arm", ArmSprite, Vector3.zero, new Vector3(radius, thick / 0.4f, 1f), 4);
-            arm.transform.localRotation = Quaternion.Euler(0, 0, 360f / arms * i);
+            float rot = 360f / arms * i;
+            for (int g = 2; g >= 1; g--)   // motion ghosts behind the arm (alpha follows the turn speed)
+            {
+                var gh = Contraption.Part(_rotor, "ghost", ArmSprite, new Vector3(0, 0, 0.01f * g), new Vector3(radius, thick / ART_H, 1f), 3);
+                gh.transform.localRotation = Quaternion.Euler(0, 0, rot - Mathf.Sign(omega) * 9f * g);
+                gh.color = new Color(1f, 0.95f, 0.85f, 0f); _ghost.Add(gh); _ghostC.Add(new Color(1f, 0.95f, 0.85f, g == 1 ? 0.30f : 0.14f));
+            }
+            var arm = Contraption.Part(_rotor, "arm", ArmSprite, Vector3.zero, new Vector3(radius, thick / ART_H, 1f), 4);
+            arm.transform.localRotation = Quaternion.Euler(0, 0, rot);
+            _armSr.Add(arm);
         }
-        Contraption.Part(transform, "hub", HubSprite, new Vector3(0, 0, -0.01f), Vector3.one, 5);
+        Contraption.Part(transform, "hub", HubSprite, new Vector3(0, 0, -0.01f), Vector3.one * 1.6f, 5);
+        if (!interactive) { _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(0f)); return; }
+        int ground = LayerMask.NameToLayer("Ground");
+        _rb = _rotor.gameObject.AddComponent<Rigidbody2D>(); _rb.bodyType = RigidbodyType2D.Kinematic;
+        _rb.useFullKinematicContacts = true; _rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        for (int i = 0; i < arms; i++)
+        {
+            var cg = new GameObject("armcol"); cg.transform.SetParent(_rotor, false); cg.layer = ground < 0 ? 0 : ground;
+            cg.transform.localRotation = Quaternion.Euler(0, 0, 360f / arms * i);
+            var bc = cg.AddComponent<BoxCollider2D>(); cg.AddComponent<NavSkip>();
+            _cols.Add(bc);
+        }
+        SetRadius(radius);
+        _prevAng = AngleAt(Beat.T); _rb.rotation = _prevAng; _rotor.rotation = Quaternion.Euler(0, 0, _prevAng);
     }
+
+    void SetRadius(float r)
+    {
+        radius = r;
+        foreach (var s in _armSr) s.transform.localScale = new Vector3(r, thick / ART_H, 1f);
+        foreach (var s in _ghost) s.transform.localScale = new Vector3(r, thick / ART_H, 1f);
+        // the beam is solid from the hub rim (HUB_R) out to the tip; the axle itself is a background pin you can slip past
+        // when no arm is there (a jump line through the hub must stay threadable: Lantern Night x98 gap, cycle 2)
+        foreach (var bc in _cols) { bc.size = new Vector2(r - HUB_R, thick * 0.9f); bc.offset = new Vector2((r + HUB_R) * 0.5f, 0f); }
+    }
+
+    static bool StaticSolid(Collider2D c) => c != null && !c.isTrigger && c.GetComponent<NavSkip>() == null
+        && (c.attachedRigidbody == null || c.attachedRigidbody.bodyType == RigidbodyType2D.Static);
 
     void Start()
     {   // a wooden mast from the hub down to whatever ground is below (visual only; built after every block exists)
         float len = Contraption.GroundBelow(_c + Vector2.down * 0.3f, 14f) + 0.3f;
-        if (len > 0.5f) Contraption.Part(transform, "mast", MastSprite, Vector3.zero, new Vector3(1f, len, 1f), 1);
+        if (len > 0.5f) Contraption.Part(transform, "mast", MastSprite, Vector3.zero, new Vector3(1.4f, len, 1f), 1);
+        if (!_live) return;
+        // KRIS 22:18 (B) bigger arms: grow +15 % (min 3.2 u, max 4.2 u: a 2-arm mill = a 6.4–8.4 u bar) while the sweep stays clear of the level's solid geometry.
+        // A gap you could run under (>= 1.45 u) stays >= 1.6 u; a gap that already blocked may close to 0.2 u.
+        int mask = LayerMask.GetMask("Ground");
+        float r0 = radius, target = Mathf.Min(4.2f, Mathf.Max(r0 * 1.15f, 3.2f)), clear = r0;
+        if (r0 >= 2.9f) return;   // map mills of 3 u+ keep their size (bigger ones jammed the 4-arm lava row on Hanami Shrine); small ones grow
+        if (!Blocked(r0, mask)) while (clear < r0 + 6f && !Blocked(clear + 0.1f, mask)) clear += 0.1f;
+        float r = clear - r0 < 1.45f ? Mathf.Min(target, clear - 0.2f) : Mathf.Min(target, clear - 1.6f);
+        foreach (var w in All) if (w != null && w != this) r = Mathf.Min(r, Vector2.Distance(w._c, _c) * 0.5f - 0.25f);
+        if (r > r0 + 0.05f) SetRadius(r);
     }
+
+    bool Blocked(float r, int mask)
+    {
+        foreach (var c in Physics2D.OverlapCircleAll(_c, r, mask)) if (StaticSolid(c)) return true;
+        return false;
+    }
+
     static Sprite _mastS;
     static Sprite MastSprite => _mastS ??= Contraption.Tex(8, 8, (x, y) =>
         x < 2 || x > 5 ? Contraption.C : (x == 2 ? Contraption.WoodDark : (y % 4 == 0 ? Contraption.WoodDark : Contraption.Wood)),
@@ -297,41 +360,162 @@ public class Windmill : MonoBehaviour
         return a;
     }
 
-    // U74: off-screen = no transform work (hits are computed from the angle maths in FixedUpdate, not the sprites)
-    void Update() { if (_rotor != null && BeatCull.Visible(_c, radius + 1f)) _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(Beat.T)); }
+    void Update()
+    {
+        if (!BeatCull.Visible(_c, radius + 1f)) return;
+        if (!_live) { if (_rotor != null) _rotor.localRotation = Quaternion.Euler(0, 0, AngleAt(Beat.T)); return; }
+        float k = Mathf.Clamp01((Mathf.Abs(_angVel) - 40f) / 160f);   // deg/s → motion ghosts
+        for (int i = 0; i < _ghost.Count; i++) { var c = _ghostC[i]; var b = _ghost[i].color; _ghost[i].color = new Color(b.r, b.g, b.b, c.a * k); }
+    }
 
     void FixedUpdate()
     {
-        if (_rotor == null) return;
-        float a0 = AngleAt(Beat.T), reach = thick * 0.5f + 0.45f;
+        if (_rb == null) return;
+        float ang = AngleAt(Beat.T), dA = Mathf.DeltaAngle(_prevAng, ang);
+        _rb.MoveRotation(ang);
+        _angVel = dA / Time.fixedDeltaTime;
+        float r0 = _prevAng * Mathf.Deg2Rad, dr = dA * Mathf.Deg2Rad, sgn = Mathf.Sign(dA);
+        _prevAng = ang;
+        // release racers that were let through once they are clear of the arms
+        if (_ignored.Count > 0)
+        {
+            _tmp.Clear();
+            foreach (var kv in _ignored) if (Time.time > kv.Value) _tmp.Add(kv.Key);
+            foreach (var c in _tmp)
+            {
+                if (c != null && Near(c.bounds.center, 0.25f)) { _ignored[c] = Time.time + 0.15f; continue; }
+                if (c != null) foreach (var bc in _cols) Physics2D.IgnoreCollision(bc, c, false);
+                _ignored.Remove(c);
+            }
+        }
+        float reach = radius + 1.4f;
         foreach (var r in RacerBody.All)
         {
             if (r == null) continue;
-            Vector2 p = (Vector2)r.transform.position - _c;
-            if (p.sqrMagnitude > (radius + 1.2f) * (radius + 1.2f)) continue;
-            if (_cd.TryGetValue(r, out var until) && Time.time < until) continue;
+            var rr = r.Rb; if (rr == null || rr.bodyType != RigidbodyType2D.Dynamic) continue;
+            Vector2 pos = rr.position;
+            if ((pos - _c).sqrMagnitude > reach * reach) continue;
+            if (!r.TryGetComponent<Collider2D>(out var col) || _ignored.ContainsKey(col)) continue;
+            var bb = col.bounds; Vector2 mid = bb.center, feet = new Vector2(bb.center.x, bb.min.y);
             for (int i = 0; i < arms; i++)
             {
-                float a = (a0 + 360f / arms * i) * Mathf.Deg2Rad;
-                Vector2 u = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                float along = Vector2.Dot(p, u), perp = u.x * p.y - u.y * p.x;
-                if (along < 0.2f || along > radius + 0.25f || Mathf.Abs(perp) > reach + 0.25f) continue;
-                // swing direction at the contact point (tangent of the turning arm)
-                Vector2 tan = new Vector2(-u.y, u.x) * Mathf.Sign(omega);
-                float spd = Mathf.Clamp(4f + Mathf.Abs(omega) * along * 1.4f, 6f, 10f);
-                Vector2 v = tan * spd;
-                float vy = v.y > -2f ? Mathf.Max(v.y, 6f) : v.y;
-                Contraption.Fling(r, v.x * 0.85f, vy, true);
-                _cd[r] = Time.time + 0.45f;
+                float a = r0 + Mathf.PI * 2f / arms * i;
+                Vector2 u = new Vector2(Mathf.Cos(a), Mathf.Sin(a)), nUp = new Vector2(-u.y, u.x);
+                // riding: feet on the face that looks up → carried round with the turn, sliding down the slope
+                Vector2 n = nUp.y >= 0f ? nUp : -nUp;
+                if (n.y >= 0.35f)
+                {
+                    Vector2 qf = feet - _c; float al = Vector2.Dot(qf, u), pf = Vector2.Dot(qf, n);
+                    if (al > -0.2f && al < radius + 0.25f && pf > thick * 0.45f - 0.3f && pf < thick * 0.45f + 0.3f && Mathf.Abs(mid.x - feet.x) < 1f)
+                    {
+                        Vector2 rot = new Vector2(qf.x * Mathf.Cos(dr) - qf.y * Mathf.Sin(dr), qf.x * Mathf.Sin(dr) + qf.y * Mathf.Cos(dr));
+                        Vector2 delta = rot - qf;
+                        if (rr.linearVelocity.y - delta.y / Time.fixedDeltaTime > 3f) break;   // jumping off
+                        float slope = Mathf.Abs(u.y);
+                        if (slope > 0.1f) delta += (u.y > 0f ? -u : u) * (7f * slope * Time.fixedDeltaTime);
+                        rr.position += delta;
+                        if (r.IsHuman && Time.time > _logT) { _logT = Time.time + 1f; Debug.Log($"[Mill] ride ang={ang:F0} at ({feet.x:F1},{feet.y:F1})"); }
+                        break;
+                    }
+                }
+                // side contact: is this arm sweeping INTO the racer?
+                Vector2 q = mid - _c; float along = Vector2.Dot(q, u), perp = Vector2.Dot(q, nUp);
+                if (along < HUB_R - 0.5f || along > radius + 0.4f) continue;
+                float gap = Mathf.Abs(perp) - thick * 0.45f - Mathf.Abs(nUp.x) * BODY_HW - Mathf.Abs(nUp.y) * BODY_HH;
+                if (gap > 0.12f || Mathf.Abs(dA) < 0.01f) continue;
+                Vector2 push = nUp * Mathf.Sign(perp);
+                if (Mathf.Sign(perp) != sgn) continue;          // the arm is turning away from you: just a wall
+                float spd = Mathf.Abs(_angVel) * Mathf.Deg2Rad * Mathf.Clamp(along, 0.5f, radius);
+                if (push.y > 0.55f) break;                      // lifted from below: the solver carries you up onto it
+                // airborne contact: no pop (KRIS 12-27); a bot batted against its own way mid-air slips past instead (the 4-arm lava row on Hanami Shrine dropped them into the lava)
+                bool air = Contraption.GroundBelow(new Vector2(mid.x, bb.min.y + 0.05f), 0.3f) <= 0f;
+                if (air)
+                {
+                    float vxIn = rr.linearVelocity.x;
+                    if (!r.IsHuman && (push.y < -0.35f || (Mathf.Abs(vxIn) > 0.5f && Mathf.Sign(push.x) != Mathf.Sign(vxIn))))
+                    {
+                        foreach (var bc in _cols) Physics2D.IgnoreCollision(bc, col, true);
+                        _ignored[col] = Time.time + 0.35f;
+                        break;
+                    }
+                    // KRIS 12-27 01:06: no pop / twitch on touch — mid-air the beam is just a solid wall that moves
+                }
+                // squeezed? (pushed down onto the floor or into a wall) → let the arm pass, pop out sideways
+                bool squeezed = false;
+                Vector2 pd = push.y < -0.35f ? Vector2.down : new Vector2(Mathf.Sign(push.x), 0f);
+                int hn = Physics2D.RaycastNonAlloc(mid, pd, _rh, (pd.y != 0f ? BODY_HH : BODY_HW) + 0.2f, LayerMask.GetMask("Ground"));
+                for (int h = 0; h < hn; h++) if (StaticSolid(_rh[h].collider) || (_rh[h].collider != null && _rh[h].collider.attachedRigidbody != null && _rh[h].collider.attachedRigidbody != _rb && !_rh[h].collider.isTrigger && _rh[h].collider.attachedRigidbody.bodyType == RigidbodyType2D.Kinematic && !_cols.Contains(_rh[h].collider as BoxCollider2D))) { squeezed = true; break; }
+                if (squeezed)
+                {
+                    foreach (var bc in _cols) Physics2D.IgnoreCollision(bc, col, true);
+                    _ignored[col] = Time.time + 0.35f;
+                    float sx = u.x >= 0f ? 1f : -1f;   // slip out toward the arm's tip
+                    if (pd.y != 0f) r.ExtVx = Mathf.Clamp(sx * 5f, -6f, 6f);
+                    if (r.IsHuman) Debug.Log($"[Mill] squeeze → slip through ({mid.x:F1},{mid.y:F1})");
+                    break;
+                }
+                // a bot shoved by the beams for over 0.4 s (pinned in a corner, fighting the sweep) slips past instead of
+                // stalling the crowd; the human always gets the full physical push
+                if (!r.IsHuman)
+                {
+                    float last = _shoveLast.TryGetValue(r, out var l) ? l : -9f, acc = _shoveT.TryGetValue(r, out var ac) ? ac : 0f;
+                    acc = Time.time - last < 0.15f ? acc + Time.fixedDeltaTime : 0f;
+                    _shoveLast[r] = Time.time; _shoveT[r] = acc;
+                    if (acc > 0.4f)
+                    {
+                        foreach (var bc in _cols) Physics2D.IgnoreCollision(bc, col, true);
+                        _ignored[col] = Time.time + 0.45f; _shoveT[r] = 0f;
+                        break;
+                    }
+                }
+                // shoved along the sweep (no knockback trigger, no hurt): sideways speed of the beam at the contact
+                float vx = Mathf.Clamp(push.x * spd, -8f, 8f);
+                if (Mathf.Abs(vx) > Mathf.Abs(r.ExtVx)) r.ExtVx = vx;
+                if (push.y < -0.35f && rr.linearVelocity.y > -spd) rr.linearVelocity = new Vector2(rr.linearVelocity.x, Mathf.Min(rr.linearVelocity.y, -Mathf.Min(spd, 8f)));
+                if (r.IsHuman && Time.time > _sfxT) { _sfxT = Time.time + 0.6f; Sfx.Play("land", 0.55f, 0.1f, 0.1f); Debug.Log($"[Mill] shove vx={vx:F1} push=({push.x:F2},{push.y:F2})"); }
                 break;
             }
         }
+    }
+
+    bool Near(Vector2 p, float pad)
+    {
+        Vector2 d = p - _c; if (d.sqrMagnitude > (radius + 1.2f) * (radius + 1.2f)) return false;
+        for (int i = 0; i < arms; i++)
+        {
+            float a = (_prevAng + 360f / arms * i) * Mathf.Deg2Rad;
+            Vector2 u = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            float along = Vector2.Dot(d, u), perp = u.x * d.y - u.y * d.x;
+            if (along > -0.4f && along < radius + 0.5f && Mathf.Abs(perp) < thick * 0.5f + 0.75f + pad) return true;
+        }
+        return false;
     }
 
     /// Is p inside some windmill's sweep circle? (a bot already under the rotor keeps going instead of waiting in it)
     public static bool Inside(Vector2 p)
     {
         foreach (var w in All) if (w != null && (p - w._c).sqrMagnitude < (w.radius + 0.4f) * (w.radius + 0.4f)) return true;
+        return false;
+    }
+
+    /// Bots (exact): is some arm within `rad` of `p` at `t` seconds from now? (the beams are solid: a planned flight must
+    /// thread the gaps or the bot bonks and drops)
+    public static bool HitAt(Vector2 p, float rad, float t)
+    {
+        foreach (var w in All)
+        {
+            if (w == null || w._rotor == null) continue;
+            Vector2 d = p - w._c; float reach = w.radius + rad + w.thick * 0.5f;
+            if (d.sqrMagnitude > reach * reach) continue;
+            float a0 = w.AngleAt(Beat.Ahead(t));
+            for (int i = 0; i < w.arms; i++)
+            {
+                float a = (a0 + 360f / w.arms * i) * Mathf.Deg2Rad;
+                Vector2 u = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                float along = Mathf.Clamp(Vector2.Dot(d, u), HUB_R, w.radius);
+                if ((d - u * along).sqrMagnitude < (rad + w.thick * 0.5f) * (rad + w.thick * 0.5f)) return true;
+            }
+        }
         return false;
     }
 
@@ -344,7 +528,8 @@ public class Windmill : MonoBehaviour
             Vector2 d = p - w._c; float dist = d.magnitude;
             if (dist > w.radius + rad || dist < 0.01f) continue;
             float pa = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
-            float win = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp01((rad + w.thick * 0.5f) / Mathf.Max(dist, rad + 0.01f)));
+            // KRIS 22:18 (B): a beam now shoves instead of flinging → bots keep the old 0.45 u window (the thick art made them wait for ever)
+            float win = Mathf.Rad2Deg * Mathf.Asin(Mathf.Clamp01((rad + 0.225f) / Mathf.Max(dist, rad + 0.01f)));
             for (float t = 0f; t <= horizon; t += 0.05f)
             {
                 float a0 = w.AngleAt(Beat.Ahead(t));
@@ -356,17 +541,26 @@ public class Windmill : MonoBehaviour
     }
 
     static Sprite _armS, _hubS;
-    // arm: 1 u long from the hub, 0.4 u thick; wooden spar + red lacquer paddle on the outer half with a gold rim
-    static Sprite ArmSprite => _armS ??= Contraption.Tex(40, 16, (x, y) =>
+    // arm: 1 u long from the hub, 0.4 u thick (scaled), a full-height solid beam: dark ink outline, wooden inner half with
+    // grain + an iron band, red lacquer paddle on the outer half with a gold frame and a rounded tip
+    static Sprite ArmSprite => _armS ??= Contraption.Tex(64, 16, (x, y) =>
     {
-        bool spar = y >= 6 && y <= 9;
-        if (x >= 18)
+        float tipR = 7.5f, dx = x - (63 - tipR), dy = y - 7.5f;
+        if (dx > 0f && dx * dx + dy * dy > tipR * tipR + 2f) return Contraption.C;            // rounded tip
+        bool edge = y == 0 || y == 15 || (dx > 0f && dx * dx + dy * dy > (tipR - 1.2f) * (tipR - 1.2f));
+        if (edge) return KitArt.Ink;
+        if (x >= 30)
         {
-            if (x >= 38 || y == 0 || y == 15) return Contraption.Gold;
-            return y < 2 || y > 13 ? Contraption.LacquerDark : Contraption.Lacquer;
+            bool frame = y <= 2 || y >= 13 || x <= 32 || (dx > 0f && dx * dx + dy * dy > (tipR - 2.6f) * (tipR - 2.6f));
+            if (frame) return y == 1 || y == 14 ? Contraption.Gold : new Color(0.86f, 0.62f, 0.22f);
+            if (y >= 10) return new Color(0.92f, 0.30f, 0.28f);                                  // lacquer highlight
+            return (x - y) % 9 == 0 ? Contraption.LacquerDark : Contraption.Lacquer;
         }
-        return spar ? (y == 6 ? Contraption.WoodDark : Contraption.Wood) : Contraption.C;
-    }, new Vector2(0f, 0.5f), 40);
+        if (x >= 20 && x <= 23) return x == 20 || x == 23 ? KitArt.Ink : Contraption.Stone;      // iron band
+        if (y <= 2) return Contraption.WoodDark;
+        if (y >= 12) return new Color(0.74f, 0.53f, 0.33f);
+        return (y == 6 && x % 7 < 4) || (y == 9 && (x + 3) % 8 < 3) ? Contraption.WoodDark : Contraption.Wood;
+    }, new Vector2(0f, 0.5f), 64);
     static Sprite HubSprite => _hubS ??= Contraption.Tex(16, 16, (x, y) =>
     {
         float dx = x - 7.5f, dy = y - 7.5f, d2 = dx * dx + dy * dy;

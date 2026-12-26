@@ -439,7 +439,7 @@ public static class RuntimeLevelBuilder
                     wm.snapBeats = sp.Length > 1 && float.TryParse(sp[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sb) ? Mathf.Max(1f, sb) : 4f;
                     wm.snapPhase = sp.Length > 2 && float.TryParse(sp[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sph) ? sph : 0f;
                 }
-                wm.Init();
+                wm.Init(interactive);
                 if (!interactive) wm.enabled = false;
                 break;
             }

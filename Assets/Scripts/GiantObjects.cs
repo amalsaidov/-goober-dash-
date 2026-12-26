@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// Task 6 — GIANTS (design/giants/principles.md): huge movers 3–6× the hero that physically shove racers.
 /// The push never kills (the pit / lava behind you does); fixed beat-locked period; the whole body is on screen.
-///   GiantBell   (BlockType 51): temple bell on a gantry, swings ±45° in 8 beats; the bell bats you along its swing.
+///   GiantBell   (BlockType 51): temple bell on a gantry, swings ±45° in 8 beats; the bell is a SOLID swinging body: it blocks the road, pushes you along (KRIS 12-27).
 ///                               block = pivot (top centre) down to the bell's lowest point: h = pivot→bell bottom, w = bell width.
 ///   GiantMallet (BlockType 52): mochi-mallet press: a 5 u wooden head slams onto the floor every 4 beats (1 beat shake first);
 ///                               under it = spat out sideways, next to it = the shockwave throws you up and away.
@@ -62,7 +62,6 @@ public class GiantBell : MovingHazard
 {
     public float reach = 7f, bellW = 3.2f, amp = 0.78f, period = 4.6f, phase = 0f;
     Vector2 _piv; Transform _bell, _rope; float _bellH, _ropeLen;
-    readonly Dictionary<RacerBody, float> _cd = new Dictionary<RacerBody, float>();
     public static int Hits;   // [Giant] log
 
     float Th(float t) => amp * Mathf.Sin(2f * Mathf.PI * (t / period + phase));
@@ -116,24 +115,84 @@ public class GiantBell : MovingHazard
         return Mathf.Abs(l.x) < hw * taper;
     }
 
+    // KRIS 12-27 01:06 (B): the bell is SOLID — a kinematic tapered body that blocks the road. You time the gap under/
+    // past it or stand on its crown; it pushes you along its swing like a moving wall (no fling, no hurt, no twitch).
+    // Pressed into the floor/a wall by it = it lets you slip through for a moment (no crush).
+    Rigidbody2D _rb; PolygonCollider2D _col;
+    readonly Dictionary<Collider2D, float> _ign = new Dictionary<Collider2D, float>();
+    readonly Dictionary<RacerBody, float> _pushT = new Dictionary<RacerBody, float>(), _pushLast = new Dictionary<RacerBody, float>();
+    readonly List<Collider2D> _tmp = new List<Collider2D>();
+    static readonly RaycastHit2D[] _rh = new RaycastHit2D[6];
+    Vector2 _prevC; float _logT;
+
+    void MakeSolid()
+    {
+        var go = new GameObject("bellcol"); go.transform.SetParent(transform, false);
+        int ground = LayerMask.NameToLayer("Ground"); go.layer = ground < 0 ? 0 : ground;
+        go.AddComponent<NavSkip>();
+        _rb = go.AddComponent<Rigidbody2D>(); _rb.bodyType = RigidbodyType2D.Kinematic; _rb.useFullKinematicContacts = true;
+        _rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        _col = go.AddComponent<PolygonCollider2D>();
+        float hw = bellW * 0.42f, hh = _bellH * 0.38f;
+        _col.SetPath(0, new[] { new Vector2(-hw, -hh), new Vector2(hw, -hh), new Vector2(hw * 0.72f, hh), new Vector2(-hw * 0.72f, hh) });
+        _prevC = BodyAt(Beat.T, out float th);
+        _rb.position = _prevC; _rb.rotation = th * Mathf.Rad2Deg; go.transform.position = _prevC; go.transform.rotation = Quaternion.Euler(0, 0, th * Mathf.Rad2Deg);
+    }
+
     void FixedUpdate()
     {
         if (_bell == null) return;
+        if (_rb == null) MakeSolid();
         float t = Beat.T; Vector2 c = BodyAt(t, out float th);
-        float w = DTh(t);
+        _rb.MovePosition(c); _rb.MoveRotation(th * Mathf.Rad2Deg);
+        Vector2 vel = (c - _prevC) / Time.fixedDeltaTime; _prevC = c;
+        if (_ign.Count > 0)
+        {
+            _tmp.Clear();
+            foreach (var kv in _ign) if (Time.time > kv.Value) _tmp.Add(kv.Key);
+            foreach (var k in _tmp)
+            {
+                if (k != null && Touch(k.bounds.center, c, th, 0.3f)) { _ign[k] = Time.time + 0.15f; continue; }
+                if (k != null) Physics2D.IgnoreCollision(_col, k, false);
+                _ign.Remove(k);
+            }
+        }
+        int gmask = LayerMask.GetMask("Ground");
         foreach (var r in RacerBody.All)
         {
             if (r == null) continue;
-            Vector2 q = r.transform.position;
-            if (!Touch(q, c, th, 0f)) continue;
-            if (_cd.TryGetValue(r, out var until) && Time.time < until) continue;
-            float dir = w >= 0f ? 1f : -1f;                         // theta growing = the bell moves right
-            if (Mathf.Abs(w) < 0.3f) dir = q.x >= c.x ? 1f : -1f;   // end of a swing: off whichever side
-            float pow = Mathf.Lerp(8f, 12f, Mathf.Abs(w));
-            Contraption.Fling(r, dir * pow, 8.5f, true);
-            _cd[r] = Time.time + 0.7f;
+            var rr = r.Rb; if (rr == null || rr.bodyType != RigidbodyType2D.Dynamic) continue;
+            if (!r.TryGetComponent<Collider2D>(out var col) || _ign.ContainsKey(col)) continue;
+            Vector2 q = col.bounds.center;
+            if (!Touch(q, c, th, 0.12f)) continue;
+            Vector2 feet = new Vector2(q.x, col.bounds.min.y);
+            // standing on the crown: carried with the swing
+            Vector2 lf = Quaternion.Euler(0f, 0f, -th * Mathf.Rad2Deg) * (feet - c);
+            if (lf.y > _bellH * 0.38f - 0.25f && Mathf.Abs(lf.x) < bellW * 0.42f * 0.8f)
+            {
+                if (rr.linearVelocity.y - vel.y < 3f) rr.position += vel * Time.fixedDeltaTime;
+                continue;
+            }
+            float dir = Mathf.Abs(vel.x) > 0.3f ? Mathf.Sign(vel.x) : 0f;
+            bool into = dir != 0f && Mathf.Sign(q.x - c.x) == dir;   // the bell is swinging INTO this racer
+            if (!into) continue;                                     // swinging away / at the end of a swing: just a wall
+            // pressed against a wall or another solid → slip through (no crush)
+            bool squeezed = false;
+            int hn = Physics2D.RaycastNonAlloc(q, new Vector2(dir, 0f), _rh, Contraption.HALF_W + 0.25f, gmask);
+            for (int h = 0; h < hn; h++) { var hc = _rh[h].collider; if (hc != null && hc != _col && !hc.isTrigger && hc.GetComponent<NavSkip>() == null) { squeezed = true; break; } }
+            if (!squeezed && !r.IsHuman)
+            {   // a bot pinned by the swing for > 0.4 s slips past instead of stalling the crowd
+                float last = _pushLast.TryGetValue(r, out var l) ? l : -9f, acc = _pushT.TryGetValue(r, out var a) ? a : 0f;
+                acc = Time.time - last < 0.15f ? acc + Time.fixedDeltaTime : 0f;
+                _pushLast[r] = Time.time; _pushT[r] = acc;
+                if (acc > 0.4f) { squeezed = true; _pushT[r] = 0f; }
+            }
+            if (squeezed) { Physics2D.IgnoreCollision(_col, col, true); _ign[col] = Time.time + 0.4f; continue; }
+            // pushed along like by a moving wall: the bell's own sideways speed at the contact (no pop, no hurt)
+            float vx = Mathf.Clamp(vel.x * 1.05f, -8f, 8f);
+            if (Mathf.Abs(vx) > Mathf.Abs(r.ExtVx)) r.ExtVx = vx;
             Hits++;
-            if (r.IsHuman) { GiantArt.Thump(c, 0.18f); Debug.Log($"[Giant] bell hit human dir {dir:+0;-0} pow {pow:0.0}"); }
+            if (r.IsHuman && Time.time > _logT) { _logT = Time.time + 0.6f; Sfx.Play("land", 0.6f, 0.1f, 0.1f); Debug.Log($"[Giant] bell push human vx {vx:0.0}"); }
         }
     }
 

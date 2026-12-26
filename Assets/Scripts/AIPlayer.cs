@@ -44,6 +44,22 @@ public class AIPlayer : MonoBehaviour
                 if (MovingHazard.AnyExactHitAt(new Vector2(e.landX, y1 + 1.4f), 0.7f, Mathf.Max(0f, T + t))) return true;
         return false;
     }
+    float _millWait = -1f;
+    bool MillArcHit(NavGraph.Edge e, Vector2 feet)
+    {
+        var ng = NavGraph.Current;
+        float G = ng != null ? ng.gravity : 35f, v2 = ng != null ? ng.airJumpV : 12.3f;
+        float T = Mathf.Max(0.25f, e.time), y1 = e.to.y + 0.75f, dt = T / 14f, run = speed * Mathf.Max(1f, _speedMul);
+        float x = feet.x, y = feet.y + 0.75f, vy = jumpForce; bool dj = e.kind == 2;
+        for (int i = 1; i <= 14; i++)
+        {
+            vy -= G * dt; if (dj && vy < 1.5f) { vy = v2; dj = false; }
+            y += vy * dt; x = Mathf.MoveTowards(x, e.landX, run * dt);
+            if (i > 7) y = Mathf.Max(y, y1);
+            if (Windmill.HitAt(new Vector2(x, y), 0.5f, i * dt + 0.05f)) return true;
+        }
+        return false;
+    }
     bool RacerAt(Vector2 c, Vector2 size)
     {
         int n = Physics2D.OverlapBoxNonAlloc(c, size, 0f, _onBuf);
@@ -131,7 +147,9 @@ public class AIPlayer : MonoBehaviour
         Vector2 p0 = transform.position; float vx = rb.linearVelocity.x;
         for (float t = 0.08f; t <= 0.8f; t += 0.08f)
             if (MovingHazard.AnyExactHitAt(new Vector2(p0.x + vx * t, p0.y + jumpForce * t - 0.5f * G * t * t), 0.7f, t)) return true;
-        return false;
+        // KRIS 22:18 cycle check: a coarse hazard (Hanami Shrine saw arm over the x47 checkpoint) right above → no fun/rage hop
+        // (bots respawned under it and rage-hopped into it every 4 s: 290 deaths in one race)
+        return MovingHazard.AnyCoarseDanger(p0 + Vector2.up * 1.6f, 0.9f, 0.6f) || MovingHazard.AnyCoarseDanger(p0 + new Vector2(vx * 0.3f, 2.6f), 0.9f, 0.6f);
     }
     static readonly Collider2D[] _onBuf = new Collider2D[6];
     bool OnRacer(Vector2 feet)
@@ -424,12 +442,16 @@ public class AIPlayer : MonoBehaviour
                     { _navDir = LipNudge(s, feet); SetAct("wait-blade"); return; }
                 }
                 // M12: windmill arms sweeping through the jump path → wait for the gap
-                if (!jumpQueued && Windmill.All.Count > 0 && !Windmill.Inside(feet + Vector2.up * 0.7f))
+                // KRIS 22:18 (B): the arms are solid now → check the real flight against the arms at the time I'd be at each
+                // point (bonking a beam mid-jump drops you, e.g. into the Hanami Shrine lava row); give up waiting after 3 s
+                if (!jumpQueued && Windmill.All.Count > 0)
                 {
-                    float topY = Mathf.Max(e.from.y, e.to.y);
-                    var mid = new Vector2((feet.x + e.landX) * 0.5f, topY + 1.2f);
-                    if (Windmill.Danger(mid, 1.1f, 0.45f) || Windmill.Danger(new Vector2(feet.x + e.dir * 0.8f, feet.y + 0.9f), 0.9f, 0.3f))
-                    { _navDir = LipNudge(s, feet); SetAct("wait-mill"); return; }
+                    if (MillArcHit(e, feet))
+                    {
+                        if (_millWait < 0f) _millWait = now;
+                        if (now - _millWait < 3f) { _navDir = LipNudge(s, feet); SetAct("wait-mill"); return; }
+                    }
+                    else _millWait = -1f;
                 }
                 // M13: a piston about to punch through the jump path / the landing → wait for the beat
                 if (!jumpQueued && Pusher.All.Count > 0 && !Pusher.Inside(feet + Vector2.up * 0.7f))
@@ -462,8 +484,7 @@ public class AIPlayer : MonoBehaviour
                 _navDir = e.dir;
             }
             // M12: don't run into a windmill arm that's about to sweep the path ahead
-            if (!jumpQueued && _navDir != 0 && Windmill.All.Count > 0 && !Windmill.Inside(feet + Vector2.up * 0.7f) && Windmill.Danger(new Vector2(feet.x + _navDir * 1.0f, feet.y + 0.7f), 0.8f, 0.3f))
-            { _navDir = 0; return; }
+            // KRIS 22:18 (B): the arms are solid beams that shove, not knock → walk on into them (no wait on the ground run)
             // M13: don't run into a piston's stroke right before it punches (the head needs ~0.45 s of clear passage)
             if (!jumpQueued && _navDir != 0 && Pusher.All.Count > 0 && !Pusher.Inside(feet + Vector2.up * 0.7f)
                 && Pusher.Danger(new Vector2(feet.x + _navDir * 1.1f, feet.y + 0.7f), 0.6f, 0.5f))
