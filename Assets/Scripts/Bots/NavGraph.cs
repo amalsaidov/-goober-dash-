@@ -25,7 +25,12 @@ public class NavGraph
     public static bool Trace;   // detailed LastWhy strings (BotSim / debugging only: they were thousands of GC strings per build)
 
     // physics model (matches AIPlayer)
-    public float runSpeed = 7f, jumpV = 14f, airJumpV = 14f * 0.88f, gravity = 9.81f * 3.6f, halfH = 0.69f, halfW = 0.44f;
+    /// KRIS 12-27 (D): single jump only → no kind-2 (jump + double jump) links
+    public static int MaxKind = PlayerController.MAX_JUMPS > 1 ? 2 : 1;
+    /// bot jump launch speed (= AIPlayer.jumpForce)
+    public static float JumpV = 15f;   // KRIS 12-27 (D): bots jump like the player (15) now that nobody has a double jump
+    public List<Edge> allEdges;   // every link (editor audits)
+    public float runSpeed = 7f, jumpV = JumpV, airJumpV = JumpV * 0.88f, gravity = 9.81f * 3.6f, halfH = 0.69f, halfW = 0.44f;
 
     int _groundMask;
     bool _rising;   // T52: Flight is moving up (one-way planks let you through)
@@ -198,6 +203,7 @@ public class NavGraph
         LinkChimneys(edges);
         LinkWings(edges);
         LinkFlips(edges);
+        allEdges = edges;
 
         // Dijkstra backwards from goal surfaces
         foreach (var s in surfaces) if (s.goal) s.cost = 0f;
@@ -356,7 +362,7 @@ public class NavGraph
 
     bool LinkDir(Surface a, Surface b, int dir, List<Edge> edges, bool fine)
     {
-        for (int kind = 0; kind <= 2; kind++)
+        for (int kind = 0; kind <= MaxKind; kind++)
         {
             Edge bestE = null; float bestT = float.MaxValue;
             // takeoff samples across a, ALWAYS including both edges (a drop must leave from the edge,
@@ -392,7 +398,7 @@ public class NavGraph
     {
         var sb = new System.Text.StringBuilder();
         int dir = (b.x0 + b.x1) * 0.5f > (a.x0 + a.x1) * 0.5f ? 1 : -1;
-        for (int kind = 0; kind <= 2; kind++)
+        for (int kind = 0; kind <= MaxKind; kind++)
             for (float tx = a.x0; tx <= a.x1 + 0.01f; tx += Mathf.Max(0.6f, (a.x1 - a.x0) / 6f))
             {
                 float edgeX = dir > 0 ? a.x1 : a.x0;
@@ -404,6 +410,8 @@ public class NavGraph
         return sb.ToString();
     }
 
+    /// editor audits: one flight with its reason in LastWhy
+    public bool TryFlight(Surface a, Surface b, float tx, int dir, int kind) { LastWhy = "miss"; return Flight(a, b, tx, dir, kind, out _, out _); }
     bool Flight(Surface a, Surface b, float tx, int dir, int kind, out float time, out float landX)
     {
         time = 0; landX = 0;

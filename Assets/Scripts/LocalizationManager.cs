@@ -339,7 +339,7 @@ public class LocalizationManager : MonoBehaviour
         { "st.d.nick", new[] { "Change it in your profile", "Меняется в профиле" }},
         { "st.b.profile", new[] { "OPEN PROFILE", "ОТКРЫТЬ ПРОФИЛЬ" }},
         { "st.k.move", new[] { "Move", "Бег" }},
-        { "st.k.jump", new[] { "Jump  (x2 in air)", "Прыжок  (x2 в воздухе)" }},
+        { "st.k.jump", new[] { "Jump", "Прыжок" }},
         { "st.k.wall", new[] { "Wall jump", "Прыжок от стены" }},
         { "st.k.dash", new[] { "Dash  (x2 in air)", "Рывок  (x2 в воздухе)" }},
         { "st.k.space", new[] { "Space", "Пробел" }},

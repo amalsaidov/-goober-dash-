@@ -170,7 +170,7 @@ public class AIPlayer : MonoBehaviour
         if (now - _hzWaitSince > 4.5f) { _hzIgnoreUntil = now + 1.2f; _hzWaitSince = now; }
     }
 
-    public float jumpForce = 14f;
+    public float jumpForce = 15f;   // (D) = PlayerController.jumpForce
     public LayerMask groundLayer;
     [HideInInspector] public bool  canMove  = false;
     [HideInInspector] public float speed    = 6f;
@@ -203,7 +203,8 @@ public class AIPlayer : MonoBehaviour
     private float  jumpCooldown;
     private int    currentWaypoint = 0;
     private Vector3[] waypoints;
-    private int    jumpsRemaining = 2;
+    private int    jumpsRemaining = PlayerController.MAX_JUMPS;   // KRIS 12-27 (D): single jump only, like the player
+    float _groundT = -9f;   // last grounded time (coyote window for a queued jump)
     private float  reactionDelay  = 0.12f;
     private float  dashCooldownTimer;
     private bool   isDashing;
@@ -494,7 +495,7 @@ public class AIPlayer : MonoBehaviour
                 // rescue double jump only when NOT already over the target (else it fires a frame before touchdown → a 2nd hop)
                 bool need = _flight.kind == 2 || (feet.y < _flight.to.y + 0.2f && rb.linearVelocity.y < 0f
                                                   && (feet.x < _flight.to.x0 - 0.3f || feet.x > _flight.to.x1 + 0.3f));
-                if (need && !_airJumpUsed && (!_skipAirJump || (rb.linearVelocity.y < 0f && SkipIsFatal(g, feet))) && jumpsRemaining > 0 && rb.linearVelocity.y < 1.5f && !jumpQueued && !isGrounded)
+                if (PlayerController.MAX_JUMPS > 1 && need && !_airJumpUsed && (!_skipAirJump || (rb.linearVelocity.y < 0f && SkipIsFatal(g, feet))) && jumpsRemaining > 0 && rb.linearVelocity.y < 1.5f && !jumpQueued && !isGrounded)
                 {   // planned double jump fires exactly when the model said (same rule as NavGraph.Flight)
                     rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.88f);
                     jumpsRemaining--; _airJumpUsed = true; jumpCooldown = 0.2f;
@@ -602,7 +603,7 @@ public class AIPlayer : MonoBehaviour
         catchUpBoost1  = 1.00f;   // no rubber-banding — all equal
         catchUpBoost2  = 1.00f;
         leadBoost      = 1.00f;
-        jumpForce      = 14f;     // same jump as player
+        jumpForce      = 15f;     // same jump as player (PlayerController 15; was 14 = 2.78 u, now 3.0 u)
         maxVelocity    = 18f;     // same cap for everyone
 
         stuckTimer   = stuckRecoveryTime > 0 ? stuckRecoveryTime : float.MaxValue;
@@ -642,7 +643,9 @@ public class AIPlayer : MonoBehaviour
 
         // Reset jumps only on the landing edge (not every grounded frame) — otherwise a bot
         // regains its double-jump for a frame or two right after launch.
-        if (!wasGrounded && isGrounded) jumpsRemaining = 2;
+        if (!wasGrounded && isGrounded) jumpsRemaining = PlayerController.MAX_JUMPS;
+        if (isGrounded) _groundT = Time.time;
+        else if (PlayerController.MAX_JUMPS == 1 && Time.time - _groundT > 0.1f) jumpsRemaining = 0;   // (D) no air jump
 
         // CV2 trial B: the oni mask is waking / watching → a grounded bot holds still (own reaction time; airborne bots land first)
         if (OniGuardian.All.Count > 0 && isGrounded && !isDashing)
@@ -730,7 +733,7 @@ public class AIPlayer : MonoBehaviour
         // Mirrors the player: if still airborne with a jump left and a reason to
         // use it (gap ahead or need more height), queue a second jump.
         // Subject to the same mistake system as the ground jump.
-        if (!jumpQueued && jumpCooldown <= 0 && !isGrounded
+        if (PlayerController.MAX_JUMPS > 1 && !jumpQueued && jumpCooldown <= 0 && !isGrounded
             && jumpsRemaining > 0 && rb.linearVelocity.y < 1.5f)
         {
             bool gapStillAhead = !Physics2D.Raycast(

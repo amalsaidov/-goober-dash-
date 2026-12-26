@@ -32,7 +32,7 @@ public static class Achievements
         new Def("perfect", "star",    "Flawless",         "Безупречно",       "Win without a fall {0} times",     "Победи без падений: {0}",         1, 3, 10),
         new Def("dash",    "bolt",    "Dash After Dash",  "Рывок за рывком",  "Dash {0} times",                   "Сделай рывков: {0}",              100, 1000, 5000),
         new Def("jump",    "chev",    "Bouncy",           "Попрыгун",         "Jump {0} times",                   "Прыгни раз: {0}",                 200, 2000, 10000),
-        new Def("djump",   "chev",    "Double Up",        "Двойной прыжок",   "Double jump {0} times",            "Двойных прыжков: {0}",            50, 500, 2500),
+        new Def("hop",     "chev",    "Light Feet",       "Лёгкие ноги",      "Short hop {0} times",              "Низких прыжков: {0}",             50, 500, 2500),
         new Def("wall",    "swap",    "Wall Kicker",      "От стены",         "Kick off a wall {0} times",        "Прыжков от стены: {0}",           20, 200, 1000),
         new Def("super",   "bolt",    "Super Jump",       "Супер-прыжок",     "Dash + jump {0} times",            "Рывок + прыжок: {0}",             10, 100, 500),
         new Def("secret",  "search",  "Secret Seeker",    "Искатель тайн",    "Find {0} hub secrets",             "Найди тайников в хабе: {0}",      3, 15, 60),
@@ -76,7 +76,7 @@ public static class Achievements
     {
         _mem.Clear(); _dirty = false;
         foreach (var d in ALL) { PlayerPrefs.DeleteKey(K(d.id)); PlayerPrefs.DeleteKey("ach_t_" + d.id); PlayerPrefs.DeleteKey("ach_seen_" + d.id); }
-        foreach (var c in new[] { "dash", "jump", "djump", "wall", "super", "secret", "coin", "final", "round1", "perfect", "clean", "quick", "train", "sec", "days", "fall" }) PlayerPrefs.DeleteKey(K(c));
+        foreach (var c in new[] { "dash", "jump", "hop", "djump", "wall", "super", "secret", "coin", "final", "round1", "perfect", "clean", "quick", "train", "sec", "days", "fall" }) PlayerPrefs.DeleteKey(K(c));
         for (int h = 0; h < 16; h++) PlayerPrefs.DeleteKey("ach_top3_" + h);
         PlayerPrefs.DeleteKey("ach_ms"); PlayerPrefs.DeleteKey("ach_day"); PlayerPrefs.DeleteKey("ach_init");
     }

@@ -19,7 +19,7 @@ public class LoadingScreen : MonoBehaviour
     static readonly string[] TIPS_EN =
     {
         "Push off walls to climb shafts — jump again while sliding",
-        "Press JUMP again in the air for a double jump",
+        "One jump only — time it: a short tap hops low, hold for full height",
         "DASH works in the air too — use it to cross big gaps",
         "Only the front half of the field goes through each round",
         "Checkpoints keep your progress — a fall is not the end",
@@ -31,7 +31,7 @@ public class LoadingScreen : MonoBehaviour
     static readonly string[] TIPS_RU =
     {
         "Отталкивайся от стен, чтобы забираться в шахты — прыгай во время скольжения",
-        "Нажми ПРЫЖОК ещё раз в воздухе — будет двойной прыжок",
+        "Прыжок один — выбирай момент: короткий тап — низко, держи — в полную высоту",
         "РЫВОК работает и в воздухе — так перелетают большие пропасти",
         "В каждом раунде дальше проходит только первая половина",
         "Чекпоинты сохраняют прогресс — падение ещё не конец",

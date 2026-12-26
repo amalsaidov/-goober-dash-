@@ -153,4 +153,141 @@ public static class NavGraphTest
             System.IO.File.WriteAllText("/Users/mac/goober-diag/maps/" + pm.level.name.Replace(" ", "_") + ".json", JsonUtility.ToJson(pm.level));
         }
     }
+
+    /// KRIS 12-27 (D) single jump only: for every trial map, the double-jump graph's best route from the start; every
+    /// kind-2 link on it = a step a single jump can't do (rise / gap printed). TRIALS env = letters.
+    public static void SingleJumpAudit()
+    {
+        string ids = System.Environment.GetEnvironmentVariable("TRIALS");
+        if (string.IsNullOrEmpty(ids)) ids = "HFOLRSCMEABK";
+        var sb = new System.Text.StringBuilder();
+        System.Collections.Generic.List<(string a, string b, int dir, float tx, float lx, float time)> k2list = null;
+        string jvs = System.Environment.GetEnvironmentVariable("JV");
+        if (!string.IsNullOrEmpty(jvs)) NavGraph.JumpV = float.Parse(jvs, System.Globalization.CultureInfo.InvariantCulture);
+        sb.Append($"JV={NavGraph.JumpV}");
+        foreach (char ch in ids)
+        {
+            string id = ch.ToString();
+            var ta = Resources.Load<TextAsset>("Maps/trial_" + id.ToLowerInvariant());
+            if (ta == null) continue;
+            foreach (int mk in new[] { 2, 1 })
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var lv = JsonUtility.FromJson<LevelData>(ta.text);
+                RuntimeLevelBuilder.Build(lv, true, "CustomTrack");
+                // movers are somewhere else when the race builds its graph → not a fixed surface (match the game)
+                if (System.Environment.GetEnvironmentVariable("NOMOVERS") == "1") foreach (var mp in Object.FindObjectsByType<MovingPlatform>(FindObjectsSortMode.None)) mp.gameObject.SetActive(false);
+                Physics2D.SyncTransforms();
+                NavGraph.MaxKind = mk;
+                var g = NavGraph.Build(7f, 9.81f * 3.6f);
+                NavGraph.Surface st = null;
+                foreach (var su in g.surfaces)
+                    if (su.x0 - 0.5f <= lv.startX && lv.startX <= su.x1 + 0.5f && su.y <= lv.startY + 0.6f && (st == null || su.y > st.y)) st = su;
+                int reach = 0; foreach (var su in g.surfaces) if (su.cost < float.MaxValue) reach++;
+                sb.Append($"\n[SJ] {id} {lv.name} mk={mk} start=({lv.startX:F1},{lv.startY:F1}) surf={g.surfaces.Count} reach={reach} startOK={(st != null && st.cost < float.MaxValue)} cost={(st != null && st.cost < float.MaxValue ? st.cost : -1f):F1}");
+                if (mk == 1 && st != null && st.cost == float.MaxValue)
+                {   // forward set from the start vs the goal-connected set → nearest bridges
+                    var fw = new System.Collections.Generic.HashSet<NavGraph.Surface> { st }; var q = new System.Collections.Generic.Queue<NavGraph.Surface>(); q.Enqueue(st);
+                    while (q.Count > 0) { var u = q.Dequeue(); foreach (var e in g.allEdges) if (e.from == u && fw.Add(e.to)) q.Enqueue(e.to); }
+                    sb.Append($"\n   fwd={fw.Count}");
+                    var cands = new System.Collections.Generic.List<(float d, NavGraph.Surface a, NavGraph.Surface b)>();
+                    foreach (var a in fw) foreach (var b in g.surfaces)
+                    {
+                        if (b.cost == float.MaxValue) continue;
+                        float dx = Mathf.Max(0f, Mathf.Max(b.x0 - a.x1, a.x0 - b.x1)), dy = b.y - a.y;
+                        cands.Add((dx + Mathf.Max(0f, dy) * 1.5f + Mathf.Max(0f, -dy) * 0.2f, a, b));
+                    }
+                    cands.Sort((x, y) => x.d.CompareTo(y.d));
+                    for (int i = 0; i < Mathf.Min(6, cands.Count); i++)
+                    { var c = cands[i]; sb.Append($"\n   BRIDGE? {c.a.x0:F1}..{c.a.x1:F1}@{c.a.y:F2} -> {c.b.x0:F1}..{c.b.x1:F1}@{c.b.y:F2} rise={c.b.y - c.a.y:F2} | {g.Why(c.a, c.b)}"); }
+                    // furthest-forward surfaces (by the mk=2 cost) as a progress hint
+                }
+                string shw = System.Environment.GetEnvironmentVariable("SHOWX");
+                if (mk == 1 && !string.IsNullOrEmpty(shw))
+                {
+                    var w = System.Array.ConvertAll(shw.Split(','), v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture));
+                    foreach (var su in g.surfaces)
+                    {
+                        if (su.x1 < w[0] || su.x0 > w[1] || su.y < w[2] || su.y > w[3]) continue;
+                        sb.Append($"\n   SURF {su.x0:F1}..{su.x1:F1}@{su.y:F2} cost={(su.cost < float.MaxValue ? su.cost.ToString("F1") : "INF")} col={su.col.name}");
+                        foreach (var e in g.allEdges) if (e.from == su) sb.Append($"\n      -> k{e.kind} {e.to.x0:F1}..{e.to.x1:F1}@{e.to.y:F2}");
+                    }
+                }
+                string whp = System.Environment.GetEnvironmentVariable("WHYP");
+                if (mk == 1 && !string.IsNullOrEmpty(whp))
+                {
+                    var w = System.Array.ConvertAll(whp.Split(','), v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture));
+                    NavGraph.Surface sa = null, sb2 = null;
+                    foreach (var su in g.surfaces)
+                    {
+                        if (su.x0 - 0.3f <= w[0] && w[0] <= su.x1 + 0.3f && Mathf.Abs(su.y - w[1]) < 0.3f) sa = su;
+                        if (su.x0 - 0.3f <= w[2] && w[2] <= su.x1 + 0.3f && Mathf.Abs(su.y - w[3]) < 0.3f) sb2 = su;
+                    }
+                    if (sa == null || sb2 == null) sb.Append("\n   WHYP no surface " + (sa == null ? "a" : "b"));
+                    else
+                    {
+                        NavGraph.Trace = true;
+                        foreach (int dr in new[] { 1, -1 })
+                            for (float tx = Mathf.Max(sa.x0, Mathf.Min(sb2.x0, sb2.x1) - 6f); tx <= Mathf.Min(sa.x1, sb2.x1 + 6f); tx += 0.3f)
+                            { bool ok = g.TryFlight(sa, sb2, tx, dr, 1); sb.Append($"\n   WHYP d{dr} tx={tx:F1} {(ok ? "OK" : g.LastWhy)}"); }
+                        NavGraph.Trace = false;
+                    }
+                }
+                string Key(NavGraph.Surface q) => $"{q.x0:F1}..{q.x1:F1}@{q.y:F2}";
+                if (mk == 2)
+                {
+                    k2list = new System.Collections.Generic.List<(string a, string b, int dir, float tx, float lx, float time)>();
+                    foreach (var e in g.allEdges) if (e.kind == 2) k2list.Add((Key(e.from), Key(e.to), e.dir, e.takeoffX, e.landX, e.time));
+                    continue;
+                }
+                {   // fewest double-jump links: Dijkstra over the single-jump graph + the double-jump-only links (+1000 each)
+                    var byKey = new System.Collections.Generic.Dictionary<string, NavGraph.Surface>();
+                    foreach (var su in g.surfaces) byKey[Key(su)] = su;
+                    var all = new System.Collections.Generic.List<NavGraph.Edge>(g.allEdges);
+                    foreach (var k in k2list)
+                        if (byKey.TryGetValue(k.a, out var fa) && byKey.TryGetValue(k.b, out var fb))
+                            all.Add(new NavGraph.Edge { from = fa, to = fb, kind = 2, dir = k.dir, takeoffX = k.tx, landX = k.lx, time = k.time });
+                    var dist = new System.Collections.Generic.Dictionary<NavGraph.Surface, float>(); var prevE = new System.Collections.Generic.Dictionary<NavGraph.Surface, NavGraph.Edge>();
+                    var open = new System.Collections.Generic.List<NavGraph.Surface>();
+                    if (st != null) { dist[st] = 0f; open.Add(st); }
+                    NavGraph.Surface goal = null;
+                    while (open.Count > 0)
+                    {
+                        open.Sort((x, y) => dist[x].CompareTo(dist[y])); var u = open[0]; open.RemoveAt(0);
+                        if (u.goal) { goal = u; break; }
+                        foreach (var e in all)
+                        {
+                            if (e.from != u) continue;
+                            float nd = dist[u] + e.time + (e.kind == 2 ? 1000f : 0f);
+                            if (!dist.TryGetValue(e.to, out var od) || nd < od) { dist[e.to] = nd; prevE[e.to] = e; if (!open.Contains(e.to)) open.Add(e.to); }
+                        }
+                    }
+                    var path = new System.Collections.Generic.List<NavGraph.Edge>();
+                    for (var v = goal; v != null && prevE.TryGetValue(v, out var pe); v = pe.from) path.Insert(0, pe);
+                    int k2n = 0; foreach (var e in path) if (e.kind == 2) k2n++;
+                    sb.Append($"\n   MINPATH links={path.Count} needDouble={k2n}");
+                    foreach (var e in path) if (e.kind == 2)
+                    {
+                        var c0 = e.from; float gap = e.dir > 0 ? e.to.x0 - c0.x1 : c0.x0 - e.to.x1;
+                        sb.Append($"\n   FIX {c0.x0:F1}..{c0.x1:F1}@{c0.y:F2} -> {e.to.x0:F1}..{e.to.x1:F1}@{e.to.y:F2} rise={e.to.y - c0.y:F2} gap={gap:F1} d{e.dir} tx={e.takeoffX:F1} land={e.landX:F1} | {g.Why(c0, e.to)}");
+                    }
+                }
+                continue;
+                var cur = st; int n = 0;
+                while (cur != null && cur.best != null && n++ < 400)
+                {
+                    var e = cur.best;
+                    if (e.kind == 2)
+                    {
+                        float gap = e.dir > 0 ? e.to.x0 - cur.x1 : cur.x0 - e.to.x1;
+                        sb.Append($"\n   K2 {cur.x0:F1}..{cur.x1:F1}@{cur.y:F2} -> {e.to.x0:F1}..{e.to.x1:F1}@{e.to.y:F2} rise={e.to.y - cur.y:F2} gap={gap:F1} d{e.dir} tx={e.takeoffX:F1} | single: {g.Why(cur, e.to)}");
+                    }
+                    cur = e.to;
+                }
+            }
+        }
+        NavGraph.MaxKind = 1;
+        Debug.Log(sb.ToString());
+        System.IO.File.WriteAllText("/private/tmp/claude-502/s/474948488686/scratchpad/sj_audit.txt", sb.ToString());
+    }
 }

@@ -685,7 +685,7 @@ public partial class ProfilePanel : MonoBehaviour
     internal static void AchDemo()
     {
         if (PlayerPrefs.GetInt("ach_c_dash", 0) > 0) return;
-        Achievements.Bump("dash", 1240); Achievements.Bump("jump", 860); Achievements.Bump("djump", 120); Achievements.Bump("wall", 34);
+        Achievements.Bump("dash", 1240); Achievements.Bump("jump", 860); Achievements.Bump("hop", 120); Achievements.Bump("wall", 34);
         Achievements.Bump("super", 12); Achievements.Bump("secret", 4); Achievements.Bump("coin", 230); Achievements.Bump("round1", 2);
         Achievements.Bump("final", 1); Achievements.Bump("days", 3); Achievements.Bump("fall", 41); Achievements.Bump("sec", 1500);
         Achievements.Save();

@@ -77,7 +77,9 @@ public class PlayerController : MonoBehaviour
     private Vector3 originalScale;
     private bool isDashing;
     private Vector3 spawnPoint;
-    private int jumpsRemaining = 2;
+    /// KRIS 12-27 01:06 (D): single jump only — no double jump (1 = one ground/coyote jump; 2 would bring the air jump back)
+    public const int MAX_JUMPS = 1;
+    private int jumpsRemaining = MAX_JUMPS;
 
     // Wall
     private bool isWallLeft, isWallRight;
@@ -155,9 +157,11 @@ public class PlayerController : MonoBehaviour
         // so a fast second press re-granted a jump before the player left.
         // walked off a ledge (no jump): once coyote time is over you only keep the air jump (review: 2 air jumps)
         if (wasGrounded && !isGrounded && rb.linearVelocity.y <= 0.5f) _walkedOff = true;
-        if (_walkedOff && !isGrounded && coyoteTimer <= 0f) { if (jumpsRemaining > 1) jumpsRemaining = 1; _walkedOff = false; }
+        if (_walkedOff && !isGrounded && coyoteTimer <= 0f) { if (jumpsRemaining > MAX_JUMPS - 1) jumpsRemaining = MAX_JUMPS - 1; _walkedOff = false; }
+        // (D) however you left the ground (walk-off, spring, pad, knock), once coyote time is over there is no jump left in the air
+        if (MAX_JUMPS == 1 && !isGrounded && coyoteTimer <= 0f && jumpsRemaining > 0) jumpsRemaining = 0;
         if (!wasGrounded && isGrounded)
-        { jumpsRemaining = 2; _superAir = false; _hangT = 0f; _walkedOff = false; if (_dashLog && _djPending) Debug.Log("[DashLog] buffered press → ground jump"); if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
+        { jumpsRemaining = MAX_JUMPS; _superAir = false; _hangT = 0f; _walkedOff = false; if (_dashLog && _djPending) Debug.Log("[DashLog] buffered press → ground jump"); if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
         if (!isGrounded) _lastAirVy = rb.linearVelocity.y;
 
         _dashEndTimer -= Time.deltaTime;
@@ -246,7 +250,7 @@ public class PlayerController : MonoBehaviour
             rb.linearVelocity  = new Vector2(_kickVx, jumpForce);
             wallJumpLockTimer  = 0.22f;   // briefly override horizontal input
             _wallTouchT        = 0f;
-            jumpsRemaining     = 2;       // restore double jump after wall jump
+            jumpsRemaining     = MAX_JUMPS - 1;   // (D) a wall kick IS the jump: no extra air jump after it
             _walkedOff = false; _jumpT = Time.time; _cutPending = false;
             jumpBufferTimer    = 0f; _djPending = false; _lastKickT = Time.time;
             isWallSliding      = false;
@@ -271,11 +275,12 @@ public class PlayerController : MonoBehaviour
         // task 44 (G4a): a press just before landing (or just before a wall in a climb) is held as a buffered ground
         // jump / wall kick instead of being spent as a low double jump; if that contact never comes, the double jump
         // still fires when the buffer runs out (≤ 0.12 s late)
-        else if ((jumpPressed && (LandingSoon() || KickSoon(climbCtx))) || (_djPending && jumpBufferTimer > 0f && !isGrounded))
+        // (D) MAX_JUMPS = 1: no air jump at all — a press in the air just stays in the jump buffer (→ jump on landing / kick)
+        else if (MAX_JUMPS > 1 && ((jumpPressed && (LandingSoon() || KickSoon(climbCtx))) || (_djPending && jumpBufferTimer > 0f && !isGrounded)))
         {
             _djPending = true;
         }
-        else if ((jumpPressed || _djPending) && jumpsRemaining > 0 && !isGrounded && !isWallSliding)
+        else if (MAX_JUMPS > 1 && (jumpPressed || _djPending) && jumpsRemaining > 0 && !isGrounded && !isWallSliding)
         {
             if (_dashLog && _djPending) Debug.Log("[DashLog] late djump (held press, no contact came)");
             _djPending = false; jumpBufferTimer = 0f;
@@ -296,7 +301,7 @@ public class PlayerController : MonoBehaviour
         {
             _cutPending = false;
             if (rb.linearVelocity.y > 0 && !isWallSliding && wallJumpLockTimer <= 0f)
-                rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * 0.65f);
+                { rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * 0.65f); Achievements.Bump("hop"); }   // (D) short hop = hub tutorial step 2
         }
 
         UpdateVisuals();
@@ -595,7 +600,7 @@ public class PlayerController : MonoBehaviour
     public void TakeDamage() { }
     public void BounceUp() { rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.8f); }
     public void UpdateSpawnPoint(Vector3 pos) => spawnPoint = pos;
-    public void RefillAirJump() { jumpsRemaining = 1; }   // after letting go of a rope
+    public void RefillAirJump() { jumpsRemaining = Mathf.Max(jumpsRemaining, MAX_JUMPS - 1); }   // after letting go of a rope ((D): no air jump with MAX_JUMPS 1)
 
     void Respawn()
     {

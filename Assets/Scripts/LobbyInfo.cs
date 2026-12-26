@@ -111,10 +111,10 @@ public partial class LobbyV2
         Line(a.transform, L("FROM THE TEAM", "ОТ КОМАНДЫ"), 22, Yel, Bold, 36, 32, 700, 30);
         Line(a.transform, L("Welcome, ", "Привет, ") + nick + "!", 48, Txt, Heavy, 36, 70, 700, 64);
         Line(a.transform, L("Sakura Dash is a party race show: up to 32 runners, every round only the fastest go through, the last one standing wins.\n\n"
-                          + "Run with the arrows, jump (twice in the air), dash — dash then jump right away for a super jump. Push others off their line.\n\n"
+                          + "Run with the arrows, jump (one jump — time it), dash — dash then jump right away for a super jump. Push others off their line.\n\n"
                           + "Every match gives coins and XP: new outfits in the shop, frames and titles for levels. See you on the track!",
                             "Sakura Dash — гоночное шоу: до 32 бегунов, в каждом раунде проходят только самые быстрые, побеждает последний.\n\n"
-                          + "Беги стрелками, прыгай (в воздухе ещё раз), делай рывок — рывок и сразу прыжок = суперпрыжок. Толкай соперников.\n\n"
+                          + "Беги стрелками, прыгай (прыжок один — выбирай момент), делай рывок — рывок и сразу прыжок = суперпрыжок. Толкай соперников.\n\n"
                           + "За каждый матч — монеты и опыт: наряды в магазине, рамки и титулы за уровни. Увидимся на трассе!"),
              32, Txt, Semi, 36, 150, 700, 680, TextAnchor.UpperLeft);
 

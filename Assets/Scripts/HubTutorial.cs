@@ -2,21 +2,21 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// U55: hub tutorial path. While the player waits in the lobby hub, a small lacquer card on the left lists five moves:
-/// jump → double jump → dash ×2 → wall jump → dash+jump. Each move ticks when the human really does it (fed from
+/// jump → short hop (KRIS 12-27 D: no double jump) → dash ×2 → wall jump → dash+jump. Each move ticks when the human really does it (fed from
 /// Achievements.Bump, which only the human's PlayerController calls). All five → +30 coins, banner, never shown again.
 /// Progress is saved per step (tut_hub_*), the card never takes input (FORCE START / LEAVE stay free).
 /// Review: ?hubtut=1 resets the tutorial for this session start.
 public class HubTutorial : MonoBehaviour
 {
     const int REWARD = 30;
-    static readonly string[] KEYS = { "jump", "djump", "dash", "wall", "super" };
+    static readonly string[] KEYS = { "jump", "hop", "dash", "wall", "super" };
     static readonly int[] NEED = { 1, 1, 2, 1, 1 };
-    static readonly string[] EN = { "Jump", "Double jump", "Dash ×2", "Wall jump", "Dash + jump" };
-    static readonly string[] RU = { "Прыжок", "Двойной прыжок", "Рывок ×2", "Прыжок от стены", "Рывок + прыжок" };
-    static readonly string[] HINT_KB_EN = { "SPACE", "SPACE in the air", "SHIFT, twice", "jump at a wall", "SHIFT, then SPACE" };
-    static readonly string[] HINT_KB_RU = { "ПРОБЕЛ", "ПРОБЕЛ в воздухе", "SHIFT два раза", "прыжок у стены", "SHIFT, затем ПРОБЕЛ" };
-    static readonly string[] HINT_T_EN = { "tap JUMP", "tap JUMP in the air", "tap DASH twice", "JUMP at a wall", "DASH, then JUMP" };
-    static readonly string[] HINT_T_RU = { "тап ПРЫЖОК", "ПРЫЖОК в воздухе", "РЫВОК два раза", "ПРЫЖОК у стены", "РЫВОК, затем ПРЫЖОК" };
+    static readonly string[] EN = { "Jump", "Short hop", "Dash ×2", "Wall jump", "Dash + jump" };
+    static readonly string[] RU = { "Прыжок", "Низкий прыжок", "Рывок ×2", "Прыжок от стены", "Рывок + прыжок" };
+    static readonly string[] HINT_KB_EN = { "SPACE", "tap SPACE briefly", "SHIFT, twice", "jump at a wall", "SHIFT, then SPACE" };
+    static readonly string[] HINT_KB_RU = { "ПРОБЕЛ", "коротко тапни ПРОБЕЛ", "SHIFT два раза", "прыжок у стены", "SHIFT, затем ПРОБЕЛ" };
+    static readonly string[] HINT_T_EN = { "tap JUMP", "quick tap on JUMP", "tap DASH twice", "JUMP at a wall", "DASH, then JUMP" };
+    static readonly string[] HINT_T_RU = { "тап ПРЫЖОК", "короткий тап ПРЫЖОК", "РЫВОК два раза", "ПРЫЖОК у стены", "РЫВОК, затем ПРЫЖОК" };
 
     static HubTutorial _inst;
     static bool _resetChecked;
