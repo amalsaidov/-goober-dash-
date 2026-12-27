@@ -19,6 +19,7 @@ public partial class LobbyV2
     RawImage _ava, _avaFrame; readonly RawImage[] _frAva = new RawImage[3];
     Text _name, _lvl, _coins, _gems, _frText, _evCap, _evPts, _psTitle, _psPts, _frBadgeT;
     RectTransform _lvlBox, _xpBox, _xpFill, _evFill, _psFill, _friends, _nav;
+    RectTransform _test; const float TEST_W = 190f;
     readonly List<RectTransform> _tiles = new List<RectTransform>();
     GameObject _mailBadge, _shopBadge, _passNavBadge, _friendsBadge, _questBadge; Text _questBadgeT;
     static Font XBold => F("ExtraBold");
@@ -143,6 +144,15 @@ public partial class LobbyV2
             Sub(_frAva[i].gameObject, frc.rectTransform, _P["frc"], _R["fra" + i]);
         }
         _frText = Val(frc, "frc", "frt", Semi, 26, Txt, _R["frbtn"].x - _T["frt"].x - 8f);
+        {   // KRIS 12-27 17:0x: TEST chip right of the friends chip → the test menu (every map + final, bots or friends)
+            var tb = Panel(_safe, "C3_test", Btn, 10, true); _test = (RectTransform)tb.transform;
+            var fr = _P["frc"]; _test.anchorMin = _test.anchorMax = TL; _test.pivot = new Vector2(0, 1); _test.sizeDelta = new Vector2(TEST_W, fr.height);
+            _test.anchoredPosition = new Vector2(fr.xMax + 16f, -fr.y);
+            var acc = Go("acc", tb.transform, typeof(Image)).GetComponent<Image>(); acc.color = Yel; acc.raycastTarget = false;
+            Place(acc.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(22, 0), new Vector2(8, 40));
+            var tt = T(tb.transform, L("TEST", "ТЕСТ"), 34, Txt, Heavy, TextAnchor.MiddleLeft); Stretch(tt.rectTransform, 46, 0, 8, 0);
+            Click(tb.GetComponent<Button>(), () => TestMenu.Show());
+        }
 
         // ── top-right: coins · gems · mail · settings (stay visible over mode select → one group)
         _right = (RectTransform)Go("L2_Right", _safe).transform; Stretch(_right);
@@ -241,6 +251,12 @@ public partial class LobbyV2
         float s = Mathf.Min(1f, room / _P["frc"].width);
         _friends.localScale = Vector3.one * Mathf.Max(0.01f, s);
         if (!ModesOpen) _friends.gameObject.SetActive(s >= 0.62f);
+        if (_test != null)
+        {   // the TEST chip follows the (maybe shrunk) friends chip and hides when it no longer fits before the coins
+            float fx = _friends.gameObject.activeSelf ? _P["frc"].x + _P["frc"].width * s + 16f : _P["frc"].x;
+            _test.anchoredPosition = new Vector2(fx, _test.anchoredPosition.y);
+            if (!ModesOpen) _test.gameObject.SetActive(fx + TEST_W <= coinsLeft - 16f);
+        }
     }
 
     // ── data ────────────────────────────────────────────────────────────────────────────────────

@@ -230,7 +230,7 @@ public class MapSelectPanel : MonoBehaviour
         }
     }
 
-    static void DrawPreview(Transform parent, LevelData level, Vector2 size, Color accent)
+    public static void DrawPreview(Transform parent, LevelData level, Vector2 size, Color accent)
     {
         if (level == null || level.blocks == null || level.blocks.Count == 0)
         {

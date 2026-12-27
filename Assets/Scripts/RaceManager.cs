@@ -132,7 +132,7 @@ public class RaceManager : MonoBehaviour
         // Not on rematch / later rounds / BotSim / ?elimtest; ?nolobby=1 skips it.
         // M2 (Kris 00:37): EVERY play goes through the hub — PLAY AGAIN too
         bool gather = round <= 1 && !BotSim.Active && !CaptureMode.ElimTest
-                      && !(Application.absoluteURL ?? "").Contains("nolobby=1") && !FinalTest && !R2Test && !OneRound;
+                      && !TestLaunch.Has("nolobby=1") && !FinalTest && !R2Test && !OneRound;
         if (OneRound && round <= 1)
         {   // D3b: quick race = human + 7 bots, training = the human alone (the rest sit the match out, revived on return)
             players.RemoveAll(p => p == null);
@@ -692,7 +692,7 @@ public class RaceManager : MonoBehaviour
             }
         }
         // E3: the final of 4 is a survival match in the hand-made crater arena (Resources/Levels/final_arena.json)
-        if (IsFinal && !_arenaOn && !ClimbFinal && !BotSim.Active && DefaultLevels.SetShow && DefaultLevels.SetTrial(4) != null && !(Application.absoluteURL ?? "").Contains("final="))   // T7: ?final=… forces a super mode
+        if (IsFinal && !_arenaOn && !ClimbFinal && !BotSim.Active && DefaultLevels.SetShow && DefaultLevels.SetTrial(4) != null && !TestLaunch.Has("final="))   // T7: ?final=… forces a super mode
         {
             UIManager.Instance?.ShowLoading();
             yield return null;
@@ -709,7 +709,7 @@ public class RaceManager : MonoBehaviour
             if (mode == 2 && ClimbLevel() == null) mode = 0;
             if (mode == 4 && (ChainLevel() == null || players.Count < 4)) mode = 2;
             // M21: title splash — roulette over the three super modes, lands on the picked one (tap skips)
-            yield return StartCoroutine(SuperSplash.Play(mode));
+            if (!TestLaunch.Active) yield return StartCoroutine(SuperSplash.Play(mode));   // test menu: no roulette
             UIManager.Instance?.ShowLoading();
             yield return null;
             if (mode == 4) EnterChain();   // T8: chained duos up the tower, tide below
@@ -1323,7 +1323,7 @@ public class RaceManager : MonoBehaviour
     /// True while the 4-player final runs in the survival arena: deaths knock racers out, last one standing wins.
     public static bool SurvivalOn;
     const float SURVIVAL_TIME = 75f;
-    static bool FinalTest => (Application.absoluteURL ?? "").Contains("finaltest=1");
+    static bool FinalTest => TestLaunch.Has("finaltest=1");
     static bool BotLog => (Application.absoluteURL ?? "").Contains("botlog=1");
     static bool R2Test => (Application.absoluteURL ?? "").Contains("r2test=1");
     static LevelData _r2Level;
@@ -1472,7 +1472,7 @@ public class RaceManager : MonoBehaviour
     /// else one of the three at random, never the same as last match (M21; SuperSplash shows the pick).
     static int PickFinalMode()
     {
-        var url = Application.absoluteURL ?? "";
+        var url = TestLaunch.Url;
         if (url.Contains("final=saw")) return 1;
         if (url.Contains("final=lava")) return 0;
         if (url.Contains("final=climb")) return 2;
@@ -1934,7 +1934,9 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.ShowMainMenu();
         _rematch = false;
         _flownMap = null;   // a race started from the menu again shows the course once more
-        if (NetRoom.InRace) { NetRoom.EndRace(); FriendsPanel.Show(); }
+        bool test = TestMenu.ReturnHere;   // KRIS 17:0x test menu: back to the test grid, not the lobby
+        if (NetRoom.InRace) { NetRoom.EndRace(); if (!test) FriendsPanel.Show(); }
+        if (test) TestMenu.Show(); else TestLaunch.Clear();
     }
 
     void ReviveAllPlayers()
