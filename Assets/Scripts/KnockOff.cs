@@ -40,6 +40,7 @@ public class KnockOff : MonoBehaviour
     readonly List<RacePlayer> _order = new List<RacePlayer>();   // HUD chip order (as they entered)
     float _t; bool _ran, _super;
     // crown
+    public RacePlayer Holder => _holder;   // #14 bots (Hana/Yuki flee with the crown)
     RacePlayer _holder; Vector2 _crownFree = new Vector2(CX, MAIN_TOP + 1.1f); float _crownGuard; Transform _crownT; SpriteRenderer _crownGlow;
     public static bool BotLog => (Application.absoluteURL ?? "").Contains("botlog=1");
 
@@ -168,6 +169,7 @@ public class KnockOff : MonoBehaviour
 
     bool Attacking(RacePlayer p, St s, float now)
     {
+        if (RacerSkill.IsSprinting(p)) return false;   // #14 YUKI: no attacks during the tailwind
         if (p.isHuman) return p.TryGetComponent<PlayerController>(out var pc) && pc.IsDashing;
         return now < s.atkUntil;
     }
@@ -193,6 +195,7 @@ public class KnockOff : MonoBehaviour
         float k = (6f + v.pct * 0.1f) * (_super ? 1.5f : 1f) * mul;
         if (mul == 1f && att.TryGetComponent<RacerBody>(out var wb) && now < wb.ShoveBoostUntil) k *= 1.2f;   // #14 REN second wind
         if (vic.TryGetComponent<RacerSkill>(out var vsk) && vsk.Anchored) k *= 0.5f;                       // #14 GORO anchored
+        if (vsk != null) k *= vsk.FragileMul;                                                               // #14 YUKI fragile mid-sprint
         if (crown) k = Mathf.Min(k, 13f);   // the crown round is about the crown, not ring-outs
         float vx = dir * k, vy = 4f + k * 0.6f;
         v.hitT = now;
@@ -472,7 +475,7 @@ public class KnockOff : MonoBehaviour
         else if (!grounded && (!onStageX || feet < MAIN_TOP - 0.3f))
         {   // off the temple: steer home, air dash when it pays
             int dir = pos.x < CX ? 1 : -1;
-            vx = Mathf.MoveTowards(rb.linearVelocity.x, dir * RUN, 10f * Time.fixedDeltaTime);   // air control, not a U-turn
+            vx = Mathf.MoveTowards(rb.linearVelocity.x, dir * (RUN + RacerSkill.Sprint(p)), 10f * Time.fixedDeltaTime);   // air control, not a U-turn
             float edge = dir > 0 ? MAIN_X0 : MAIN_X1;
             float gap = Mathf.Abs(edge - pos.x);
             if (!s.airDash && gap > 0.8f && (vy < 1f || feet < MAIN_TOP) && Random.value < Mathf.Lerp(0.05f, 0.25f, s.skill))
@@ -505,11 +508,11 @@ public class KnockOff : MonoBehaviour
             if (now < s.windUntil) vx = 0f;   // wind-up: a readable beat before the dash
             else
             {
-                vx = Mathf.Abs(dx) > 0.35f ? Mathf.Sign(dx) * RUN * (holder ? 0.8f : 1f) : 0f;   // the crown is heavy: its holder runs 20 % slower
+                vx = Mathf.Abs(dx) > 0.35f ? Mathf.Sign(dx) * (RUN + RacerSkill.Sprint(p)) * (holder ? 0.8f : 1f) : 0f;   // the crown is heavy: its holder runs 20 % slower
                 if (grounded && dy > 1.2f && Mathf.Abs(dx) < 3.5f && now > s.jumpCd) { vy = V0; s.jumpCd = now + 0.5f; }   // up to a plank / after a hopper
             }
             // attack
-            if (!holder && s.tgt != null && !(crown && _holder != s.tgt && _holder != null) && now > s.atkCd && now >= s.windUntil)
+            if (!holder && !RacerSkill.IsSprinting(p) && s.tgt != null && !(crown && _holder != s.tgt && _holder != null) && now > s.atkCd && now >= s.windUntil)
             {
                 Vector2 d = (Vector2)s.tgt.transform.position - pos;
                 var ts = S(s.tgt);

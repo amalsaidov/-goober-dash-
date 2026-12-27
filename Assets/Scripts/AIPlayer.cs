@@ -251,6 +251,7 @@ public class AIPlayer : MonoBehaviour
     [System.NonSerialized] public bool ForceDash;
     /// plan #14 REN «Second Wind»: the next dash before this time is longer + faster; SkillDash aims it at a target
     [System.NonSerialized] public float SkillDashUntil = -9f; int _skillDir;
+    [System.NonSerialized] public float SkillSpeed;   // #14 YUKI tailwind: + run speed
     public void SkillDash(int dir) { if (isDashing || dir == 0) return; _skillDir = dir; StartCoroutine(DoDash()); }   // read by CharacterRunner (pose sprites)
     public  bool   IsGrounded => isGrounded;
     bool _crownChase;
@@ -1124,6 +1125,7 @@ public class AIPlayer : MonoBehaviour
             float runVx = NavGraph.Building ? 0f : NavActive ? _navDir * navSpeed : speed * CatchUpBoost();
             if (_body == null) _body = GetComponent<RacerBody>();
             if (_atk == null) _atk = GetComponent<RacerAttack>();
+            if (SkillSpeed > 0f && Mathf.Abs(runVx) > 0.5f) runVx = Mathf.Sign(runVx) * Mathf.Min(Mathf.Abs(runVx) + SkillSpeed, 13.5f);   // #14 YUKI tailwind
             if (_atk != null) runVx *= _atk.MoveMul;                                   // combat slice 1: swing slows, slam lag stops
             if (_body != null && Time.time < _body.StumbleUntil) runVx *= 0.5f;        // hit from behind = stumble
             if (_body != null) _body.IntentVx = runVx;

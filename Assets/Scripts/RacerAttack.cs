@@ -197,6 +197,7 @@ public class RacerAttack : MonoBehaviour
             return false;
         }
         if (now < _lockUntil) return false;
+        if (RacerSkill.IsSprinting(this)) return false;   // #14 YUKI: no attacks during the tailwind
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb)) return false;
         if (WingGate.IsFlying(_rb)) return false;
         if (_pc != null && _pc.IsWallSliding) return false;

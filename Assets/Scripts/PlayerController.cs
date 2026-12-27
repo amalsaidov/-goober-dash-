@@ -8,8 +8,8 @@ public class PlayerController : MonoBehaviour
     const float AIR_CARRY = 1.12f;
     bool _walkedOff, _cutPending; float _jumpT = -9f;
     // temporary speed bonuses (speed pad / boost orb). Kept separate so they can't stack into a permanent overwrite.
-    [System.NonSerialized] public float padBonus, orbBonus;
-    public float CurrentSpeed => Mathf.Min(moveSpeed + padBonus + orbBonus, 13.5f);
+    [System.NonSerialized] public float padBonus, orbBonus, skillBonus;   // skillBonus: #14 YUKI tailwind
+    public float CurrentSpeed => Mathf.Min(moveSpeed + padBonus + orbBonus + skillBonus, 13.5f);
     RacerBody _body;
     public float jumpForce = 16f;   // KRIS 19:0x P2: a bit higher (15 → 16: peak ≈2.97 → 3.4 u); bots + NavGraph.JumpV match
 
@@ -455,7 +455,7 @@ public class PlayerController : MonoBehaviour
                 // KRIS 22:18: speed-pad / boost-orb bonus counts only HALF in the air (eased over ~0.1 s after take-off),
                 // so a boosted jump gains half the extra distance it used to (run 13.5: 12.7 → 10.1 u; plain 7.5 u)
                 _padK = isGrounded ? 1f : Mathf.MoveTowards(_padK, 0.5f, 5f * Time.fixedDeltaTime);
-                float ivx = moveInput * Mathf.Min(moveSpeed + (padBonus + orbBonus) * _padK, 13.5f);
+                float ivx = moveInput * Mathf.Min(moveSpeed + (padBonus + orbBonus) * _padK + skillBonus, 13.5f);
                 if (!isGrounded) ivx *= AIR_CARRY;   // Kris 2026-12-19: jumps reach a bit farther (air speed, not height)
                 // ICE zone: on the ground you don't stop or turn instantly — you slide (top speed unchanged)
                 if (isGrounded && OnIce()) { _slideVx = Mathf.MoveTowards(_slideVx, ivx, (Mathf.Abs(ivx) > 0.1f && Mathf.Sign(ivx) == Mathf.Sign(_slideVx) ? 26f : 12f) * Time.fixedDeltaTime); ivx = _slideVx; }

@@ -121,6 +121,7 @@ public class RacerBody : MonoBehaviour
                 // KRIS 19:0x P1 + 21:1x: the dash speed goes INTO the victim — he slides away 4.5–6 u, no pop
                 float wm = Time.time < other.ShoveBoostUntil ? 1.25f : 1f;   // #14 REN second wind
                 var msk = GetComponent<RacerSkill>(); if (msk != null && msk.Anchored) wm *= 0.3f;   // #14 GORO anchored
+                if (msk != null) wm *= msk.FragileMul;                                          // #14 YUKI fragile mid-sprint
                 float push = dir * Mathf.Clamp(Mathf.Abs(other.IntentVx) * 0.62f * wm, Mathf.Min(SLIDE_MIN, SLIDE_MIN * wm), SLIDE_MAX * Mathf.Max(1f, wm));
                 // the human gets 1.2 s of guard after a bot's dash shove (a 32-bot start pack must not juggle him)
                 if (_bonkCd <= 0f || (!_human && (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx))))
@@ -186,6 +187,7 @@ public class RacerBody : MonoBehaviour
     /// plan #13: pickup weapons slide the victim further (cap 24 instead of 15)
     public void AttackHit(float vx, float vy, bool sharp, float max)
     {
+        var fsk = GetComponent<RacerSkill>(); if (fsk != null && fsk.Sprinting) { vx *= fsk.FragileMul; max *= fsk.FragileMul; }   // #14 YUKI fragile mid-sprint
         ExtVx = Mathf.Clamp(ExtVx + vx, -max, max); _slide = sharp || Mathf.Abs(vx) >= 7f; _dashShove = false; if (_slide) { _slideDx = 0f; _slideT0 = Time.time; }   // KRIS 21:1x: shove/lunge = momentum slide
         if (vy > 0f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, vy));
         _bonkCd = 0.5f; BonkedAt = Time.time;

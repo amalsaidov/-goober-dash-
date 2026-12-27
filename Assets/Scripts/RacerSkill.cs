@@ -10,7 +10,12 @@ using UnityEngine.InputSystem;
 ///        shove / lunge / knock-off hit is ×1.2-1.25. White wind swirl around Ren.
 ///   GORO «Ground Quake» (CD 14 s): 0.35 s wind-up (red ring grows on the ground to 3 u) → every GROUNDED racer within 3 u
 ///        pops up (vy 8) and slides 6 away; Goro is ANCHORED for 2 s (shoves on him ×0.3). Jump during the wind-up = dodge.
-///   HANA / YUKI / KENJI: next slices (button hidden for them until then).
+/// Slice 2:
+///   HANA «Bloom Pad» (CD 12 s): 0.25 s plant (pink ring at her feet) → a pink flower pad 1.5 u wide on the floor for 6 s;
+///        ANY racer landing / standing on it bounces at vy 20 (≈ 5.7 u up). Hana bounces at once. Not on moving floors.
+///   YUKI «Tailwind Sprint» (CD 13 s): 2.5 s of +2.5 u/s run speed (cap 13.5) with cyan streaks; no attacks meanwhile and
+///        every hit on her is ×1.5 (fragile).
+///   KENJI: next slice (button hidden for him until then).
 [DefaultExecutionOrder(11)]
 public class RacerSkill : MonoBehaviour
 {
@@ -24,14 +29,23 @@ public class RacerSkill : MonoBehaviour
         new Color(0.35f, 0.92f, 1f, 1f),    // YUKI cyan
         new Color(1f, 0.72f, 0.2f, 1f),     // KENJI amber
     };
-    public static bool Implemented(Hero h) => h == Hero.Ren || h == Hero.Goro;
+    public static bool Implemented(Hero h) => h != Hero.Kenji;
 
     const float WIND_T = 2f, QUAKE_WIND = 0.35f, QUAKE_R = 3f, QUAKE_VY = 8f, QUAKE_KB = 6f, ANCHOR_T = 2f, SKILL_LOCK = 4f;
+    const float PAD_PLANT = 0.25f, PAD_LIFE = 6f, PAD_W = 1.5f, PAD_VY = 20f, SPRINT_T = 2.5f, SPRINT_ADD = 2.5f;
 
     RacerBody _body; PlayerController _pc; AIPlayer _ai; CharacterRunner _cr; Rigidbody2D _rb; RacePlayer _rp;
     bool _human;
     float _readyAt = -9f, _castT = -9f, _seenStart = -999f, _quakeAt = -1f, _anchorUntil = -9f, _windUntil = -9f, _think;
     SpriteRenderer _tele, _swirl; float _swirlA;
+    float _plantAt = -1f, _sprintUntil = -9f; BloomPad _pad;
+    /// YUKI tailwind: run bonus on, attacks off, hits on her ×1.5
+    public bool Sprinting => Time.time < _sprintUntil;
+    public float FragileMul => Sprinting ? 1.5f : 1f;
+    public float SprintAdd => Sprinting ? SPRINT_ADD : 0f;
+    public static float Sprint(Component c) { var k = c != null ? c.GetComponent<RacerSkill>() : null; return k != null ? k.SprintAdd : 0f; }
+    public static bool IsSprinting(Component c) { var k = c != null ? c.GetComponent<RacerSkill>() : null; return k != null && k.Sprinting; }
+    public static int PadBounces;
 
     /// victim side: no second skill hit before this time
     [System.NonSerialized] public float SkillHitUntil = -9f;
@@ -46,7 +60,7 @@ public class RacerSkill : MonoBehaviour
     public float Ready01 => Mathf.Clamp01(1f - (_readyAt - Time.time) / Mathf.Max(0.1f, _cdLen));
     float _cdLen = 3f; float _hintRound = -999f;
     public float SecondsLeft => Mathf.Max(0f, _readyAt - Time.time);
-    public bool Ready => Time.time >= _readyAt && _quakeAt < 0f;
+    public bool Ready => Time.time >= _readyAt && _quakeAt < 0f && _plantAt < 0f;
 
     static void ReadUrl()
     {
@@ -85,9 +99,9 @@ public class RacerSkill : MonoBehaviour
     void Update()
     {
         // a new round: the skill is ready 3 s after GO (same moment attacks open)
-        if (RacerAttack.RaceStartT != _seenStart) { _seenStart = RacerAttack.RaceStartT; _readyAt = RacerAttack.RaceStartT + 3f; _cdLen = 3f; _castT = -9f; _quakeAt = -1f; _windUntil = -9f; _anchorUntil = -9f; }
+        if (RacerAttack.RaceStartT != _seenStart) { _seenStart = RacerAttack.RaceStartT; _readyAt = RacerAttack.RaceStartT + 3f; _cdLen = 3f; _castT = -9f; _quakeAt = -1f; _windUntil = -9f; _anchorUntil = -9f; _plantAt = -1f; _sprintUntil = -9f; KillPad(); if (_log && _human) Debug.Log($"[Skill] round hero={Me} has={HasSkill}"); }
         bool live = Allowed && HasSkill && (_rp == null || !_rp.hasFinished) && isActiveAndEnabled;
-        if (!live) { if (_quakeAt >= 0f) { _quakeAt = -1f; Tele(false, 0f); } }
+        if (!live) { if (_quakeAt >= 0f || _plantAt >= 0f) { _quakeAt = -1f; _plantAt = -1f; Tele(false, 0f); } _sprintUntil = -9f; }
         else if (_human)
         {
             if (_hintRound != _seenStart && Time.time >= _readyAt) { _hintRound = _seenStart; UIManager.Instance?.ShowMessage(Hint(), Color.Lerp(COL[(int)Me], Color.white, 0.45f)); }
@@ -107,7 +121,18 @@ public class RacerSkill : MonoBehaviour
             // in the air when the wind-up ends: the quake lands with Goro (≤ 0.8 s), else it fizzles
             if (Time.time >= _quakeAt && (Grounded || Time.time > _quakeAt + 0.8f)) { _quakeAt = -1f; Tele(false, 0f); Quake(); }
         }
+        if (_plantAt >= 0f)
+        {
+            float u = Mathf.Clamp01(1f - (_plantAt - Time.time) / PAD_PLANT);
+            Tele(true, u, COL[1], PAD_W + 0.3f);
+            if (Time.time >= _plantAt) { _plantAt = -1f; Tele(false, 0f); Plant(); }
+        }
+        // YUKI: the run bonus lives in PlayerController / AIPlayer (KnockOff bots read Sprint())
+        float add = SprintAdd;
+        if (_pc != null) _pc.skillBonus = add;
+        if (_ai != null) _ai.SkillSpeed = add;
         Swirl();
+        SprintFx();
     }
 
     /// dir: bots pass the target side (0 = facing)
@@ -117,10 +142,17 @@ public class RacerSkill : MonoBehaviour
         if (_rp != null && _rp.hasFinished) return false;
         var h = Me;
         if (h == Hero.Goro && !Grounded) return false;   // the quake needs feet on the ground
+        if (h == Hero.Hana && !PadGround(out _, Grounded ? 0.7f : 3.5f))
+        {   // the pad needs a still floor under her (in a hop: the floor ≤ 3.5 u below, the bloom grows there)
+            if (_log && _human) { var gh = Physics2D.Raycast(new Vector2(transform.position.x, FeetY + 0.1f), Vector2.down, 3.5f, LayerMask.GetMask("Ground")); Debug.Log($"[Skill] HANA refused grounded={Grounded} floor={(gh.collider != null ? gh.collider.name + " rb=" + (gh.collider.attachedRigidbody != null ? gh.collider.attachedRigidbody.bodyType.ToString() : "-") : "none")}"); }
+            return false;
+        }
         float now = Time.time;
         _castT = now; _readyAt = now + Cooldown; _cdLen = Cooldown; Casts++; if (_human) HumanCasts++;
         if (h == Hero.Ren) CastRen(dir);
         else if (h == Hero.Goro) { _quakeAt = now + QUAKE_WIND; if (Audible) Sfx.PlayPitched("land", 0.55f, 0.55f, 0.02f, 0.03f); if (_human) UIManager.Instance?.ShowMessage(Ru ? "ЗЕМЛЕТРЯСЕНИЕ!" : "QUAKE!", Color.Lerp(COL[2], Color.white, 0.45f)); }
+        else if (h == Hero.Hana) { _plantAt = now + PAD_PLANT; if (Audible) Sfx.PlayPitched("shield", 0.45f, 1.7f, 0.02f, 0.03f); if (_human) UIManager.Instance?.ShowMessage(Ru ? "ЦВЕТОК!" : "BLOOM PAD!", Color.Lerp(COL[1], Color.white, 0.35f)); }
+        else if (h == Hero.Yuki) CastYuki();
         if (_human) { Haptics.Buzz(1); }
         if (_log) Debug.Log($"[Skill] CAST {name} {h} x={transform.position.x:F1} y={transform.position.y:F1} human={_human}");
         return true;
@@ -165,7 +197,8 @@ public class RacerSkill : MonoBehaviour
     }
 
     // ── GORO · Ground Quake ───────────────────────────────────────────────
-    void Tele(bool on, float u)
+    void Tele(bool on, float u) => Tele(on, u, COL[2], QUAKE_R * 2f);
+    void Tele(bool on, float u, Color col, float diam)
     {
         if (!on) { if (_tele != null) _tele.enabled = false; return; }
         if (!_human && !RacerAttack.OnCamera(transform.position)) return;
@@ -176,11 +209,11 @@ public class RacerSkill : MonoBehaviour
         }
         _tele.enabled = true; _tele.sortingLayerID = SortLayer(); _tele.sortingOrder = SortOrder() - 1;
         _tele.transform.position = new Vector3(transform.position.x, FeetY + 0.05f, 0f);
-        float d = Mathf.Lerp(0.8f, QUAKE_R * 2f, u * u * (3f - 2f * u));
+        float d = Mathf.Lerp(0.8f, diam, u * u * (3f - 2f * u));
         _tele.transform.localScale = new Vector3(d, d * 0.3f, 1f);
-        var c = COL[2]; c.a = 0.45f + 0.5f * u; _tele.color = c;
+        var c = col; c.a = 0.45f + 0.5f * u; _tele.color = c;
         // Goro winds up: a little crouch shake
-        if (_cr != null && _cr.BodyRenderer != null && !Opts.ReduceMotion) _cr.BodyRenderer.transform.localPosition = new Vector3(Mathf.Sin(Time.time * 70f) * 0.04f * u, _cr.BodyRenderer.transform.localPosition.y, 0f);
+        if (Me == Hero.Goro && _cr != null && _cr.BodyRenderer != null && !Opts.ReduceMotion) _cr.BodyRenderer.transform.localPosition = new Vector3(Mathf.Sin(Time.time * 70f) * 0.04f * u, _cr.BodyRenderer.transform.localPosition.y, 0f);
     }
 
     void Quake()
@@ -249,6 +282,57 @@ public class RacerSkill : MonoBehaviour
         return true;
     }
 
+    // ── HANA · Bloom Pad ──────────────────────────────────────────────────
+    /// a still floor right under the feet (no moving / crumbling / blinking platform, no rotating blade)
+    bool PadGround(out float top) => PadGround(out top, 0.7f);
+    bool PadGround(out float top, float reach)
+    {
+        top = 0f;
+        var h = Physics2D.Raycast(new Vector2(transform.position.x, FeetY + 0.1f), Vector2.down, reach, LayerMask.GetMask("Ground"));
+        if (h.collider == null || h.collider.isTrigger) return false;
+        var c = h.collider;
+        var arb = c.attachedRigidbody;   // a moving / spinning body (kinematic level roots that stand still are fine)
+        if (arb != null && (arb.bodyType == RigidbodyType2D.Dynamic || arb.linearVelocity.sqrMagnitude > 0.01f || Mathf.Abs(arb.angularVelocity) > 0.5f)) return false;
+        if (c.GetComponentInParent<MovingPlatform>() != null || c.GetComponentInParent<CrumblePlatform>() != null
+            || c.GetComponentInParent<BlinkPlatform>() != null || c.GetComponentInParent<StepPlatform>() != null) return false;
+        top = h.point.y;
+        return true;
+    }
+
+    void Plant()
+    {
+        if (!PadGround(out float top, 3.5f))
+        {   // hopped / knocked off the spot during the plant: it lands on a still floor ≤ 3.5 u below, else it fizzles
+            if (_log) Debug.Log($"[Skill] PAD {name} fizzled (no floor)");
+            return;
+        }
+        KillPad();
+        var go = new GameObject("BloomPad");
+        _pad = go.AddComponent<BloomPad>();
+        _pad.Init(this, new Vector2(transform.position.x, top), SortOrder() - 2, SortLayer(), Audible);
+        // Hana rides her own bloom at once (abilities.md §2), whatever she did during the plant
+        if (_rb != null && FeetY - top < 0.6f && _rb.linearVelocity.y < 2f) { _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, PAD_VY); _pad.Bounced(_body); PadBounces++; if (_human) { Sfx.PlayPitched("bounce", 0.9f, 1.15f, 0.06f, 0.03f); Haptics.Buzz(1); } }
+        if (_log) Debug.Log($"[Skill] PAD {name} at x={transform.position.x:F1} y={top:F2}");
+    }
+    void KillPad() { if (_pad != null) Destroy(_pad.gameObject); _pad = null; }
+
+    // ── YUKI · Tailwind Sprint ────────────────────────────────────────────
+    void CastYuki()
+    {
+        _sprintUntil = Time.time + SPRINT_T;
+        if (Audible) { Sfx.PlayPitched("dash", 0.5f, 1.25f, 0.02f, 0.03f); }
+        if (Audible && !Opts.ReduceMotion) SkillFx.Burst(transform.position, COL[3], 1.8f, SortOrder() + 1, SortLayer());
+        if (_human) UIManager.Instance?.ShowMessage(Ru ? "ПОПУТНЫЙ ВЕТЕР!" : "TAILWIND!", Color.Lerp(COL[3], Color.white, 0.35f));
+    }
+    void SprintFx()
+    {
+        if (!Sprinting || Opts.ReduceMotion || !(_human || RacerAttack.OnCamera(transform.position))) return;
+        if (Time.frameCount % 2 != 0) return;
+        var b = _body != null && _body.Col != null ? _body.Col.bounds.center : transform.position;
+        float vx = _rb.linearVelocity.x; float back = Mathf.Abs(vx) > 0.5f ? -Mathf.Sign(vx) : -1f;
+        SkillFx.Line(new Vector3(b.x + back * Random.Range(0.5f, 1.1f), b.y + Random.Range(-0.6f, 0.55f), 0f), back, COL[3], SortOrder() - 1, SortLayer());
+    }
+
     // ── bots ──────────────────────────────────────────────────────────────
     void BotThink()
     {
@@ -288,8 +372,52 @@ public class RacerSkill : MonoBehaviour
             }
             want = n >= 2 || human || (n == 1 && Random.value < 0.5f) || (_body != null && Time.time - _body.PushT < 0.5f && n > 0);
         }
+        else if (me == Hero.Hana)
+        {
+            if (!Grounded || !PadGround(out _)) return;
+            // a rival on my floor within reach → pop up out of it; just shoved; a climb round (up is the way);
+            // the crown holder with a threat close; in races (?skills=1) a wall ahead taller than a jump
+            bool close = false;
+            foreach (var o in RacerBody.All)
+            {
+                if (!Victim(o)) continue;
+                Vector2 d = (Vector2)o.transform.position - p;
+                if (Mathf.Abs(d.x) < 2.2f && Mathf.Abs(d.y) < 0.8f) { close = true; break; }
+            }
+            bool holder = KnockOff.CrownMode && TrialCrownHolder();
+            want = (close && Random.value < (holder ? 0.9f : 0.35f)) || (_body != null && Time.time - _body.BonkedAt < 0.5f)
+                || RaceManager.ClimbFinal || WallAhead();
+        }
+        else if (me == Hero.Yuki)
+        {
+            // chase a rival 3–9 u ahead on my level; run away right after a shove; the crown holder runs
+            foreach (var o in RacerBody.All)
+            {
+                if (!Victim(o)) continue;
+                Vector2 d = (Vector2)o.transform.position - p;
+                if (Mathf.Abs(d.y) > 1.2f || Mathf.Abs(d.x) < 3f || Mathf.Abs(d.x) > 9f) continue;
+                if (KnockOff.Active && !OnStage(o.transform.position.x)) continue;
+                want = true; if (o.IsHuman) break;
+            }
+            if (_body != null && Time.time - _body.BonkedAt < 0.6f) want = true;
+            if (KnockOff.CrownMode && TrialCrownHolder()) want = true;
+            if (!KnockOff.Active && !RaceManager.SurvivalOn && Grounded && Mathf.Abs(_rb.linearVelocity.x) > 4f && Random.value < 0.15f) want = true;   // a straight run in a race
+            if (persona == AIPlayer.Persona.Speedy) want = true;
+        }
         if (!want || Random.value > chance) return;
         if (TryCast(dir)) _lastBotCast = Time.time;
+    }
+    bool TrialCrownHolder() => KnockOff.Instance != null && _rp != null && KnockOff.Instance.Holder == _rp;
+    /// races: a wall right ahead taller than a jump (≥ 2.6 u), with head room for the pad bounce
+    bool WallAhead()
+    {
+        float f = Mathf.Abs(_rb.linearVelocity.x) > 0.3f ? Mathf.Sign(_rb.linearVelocity.x) : (transform.localScale.x >= 0f ? 1f : -1f);
+        int m = LayerMask.GetMask("Ground");
+        Vector2 o = new Vector2(transform.position.x, FeetY);
+        var lo = Physics2D.Raycast(o + Vector2.up * 1.2f, Vector2.right * f, 1.6f, m);
+        var hi = Physics2D.Raycast(o + Vector2.up * 2.8f, Vector2.right * f, 1.6f, m);
+        var top = Physics2D.Raycast(o + Vector2.up * 0.3f, Vector2.up, 6f, m);
+        return lo.collider != null && hi.collider != null && !lo.collider.isTrigger && top.collider == null;
     }
     static bool OnStage(float x) => x > KnockOff.MAIN_X0 + 1f && x < KnockOff.MAIN_X1 - 1f;
 
@@ -301,8 +429,79 @@ public class RacerSkill : MonoBehaviour
     }
     static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
 
-    void OnDisable() { if (_tele != null) _tele.enabled = false; if (_swirl != null) _swirl.enabled = false; _quakeAt = -1f; }
-    void OnDestroy() { if (_tele != null) Destroy(_tele.gameObject); if (_swirl != null) Destroy(_swirl.gameObject); }
+    void OnDisable() { if (_tele != null) _tele.enabled = false; if (_swirl != null) _swirl.enabled = false; _quakeAt = -1f; _plantAt = -1f; _sprintUntil = -9f; if (_pc != null) _pc.skillBonus = 0f; if (_ai != null) _ai.SkillSpeed = 0f; }
+    void OnDestroy() { if (_tele != null) Destroy(_tele.gameObject); if (_swirl != null) Destroy(_swirl.gameObject); KillPad(); }
+
+    // ── HANA's pad object ─────────────────────────────────────────────────
+    class BloomPad : MonoBehaviour
+    {
+        static Sprite _spr;
+        static Sprite Spr()
+        {
+            if (_spr != null) return _spr;
+            var tex = Resources.Load<Texture2D>("Skills/bloom_pad");
+            if (tex == null) return null;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            // 1.6 u wide; the petals' rim sits on the floor (the leaves hang a little below it)
+            return _spr = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.2f), tex.width / (PAD_W + 0.1f));
+        }
+        RacerSkill _owner; Vector2 _at; float _t0, _squashT = -9f; SpriteRenderer _sr, _glow; bool _see;
+        readonly System.Collections.Generic.Dictionary<RacerBody, float> _cd = new System.Collections.Generic.Dictionary<RacerBody, float>();
+        const float TOP = 0.32f;   // the bouncy surface above the floor line
+        public void Bounced(RacerBody o) { if (o != null) _cd[o] = Time.time + 0.35f; _squashT = Time.time; }
+        public void Init(RacerSkill owner, Vector2 at, int order, int layer, bool see)
+        {
+            _owner = owner; _at = at; _t0 = Time.time; _see = see;
+            transform.position = at;
+            _sr = gameObject.AddComponent<SpriteRenderer>(); _sr.sprite = Spr(); _sr.sortingOrder = order + 1; _sr.sortingLayerID = layer;
+            if (_sr.sprite == null) { _sr.sprite = RacerAttack.Fx.RingSprite(); _sr.color = COL[1]; }
+            var g = new GameObject("glow"); g.transform.SetParent(transform, false); g.transform.localPosition = new Vector3(0f, 0.25f, 0f);
+            _glow = g.AddComponent<SpriteRenderer>(); _glow.sprite = RacerAttack.Fx.RingSprite(); _glow.sortingOrder = order; _glow.sortingLayerID = layer;
+            transform.localScale = new Vector3(0.2f, 0.2f, 1f);
+            if (see && !Opts.ReduceMotion) { SkillFx.Burst(at + Vector2.up * 0.3f, COL[1], 1.6f, order + 2, layer); }
+        }
+        void Update()
+        {
+            float age = Time.time - _t0, left = PAD_LIFE - age;
+            if (left <= 0f || _owner == null) { if (_see && !Opts.ReduceMotion) SkillFx.Burst(_at + Vector2.up * 0.2f, COL[1], 1.2f, _sr.sortingOrder + 1, _sr.sortingLayerID); Destroy(gameObject); return; }
+            // grow in with a little overshoot, squash on every bounce, blink out over the last second
+            float grow = age < 0.18f ? Mathf.Lerp(0.2f, 1.12f, age / 0.18f) : age < 0.3f ? Mathf.Lerp(1.12f, 1f, (age - 0.18f) / 0.12f) : 1f;
+            float sq = Time.time - _squashT; float sx = 1f, sy = 1f;
+            if (sq < 0.25f) { float k = Mathf.Sin(sq / 0.25f * Mathf.PI); sx = 1f + 0.25f * k; sy = 1f - 0.4f * k; }
+            transform.localScale = new Vector3(grow * sx, grow * sy, 1f);
+            float a = left < 1f ? (Mathf.Sin(Time.time * 26f) > 0f ? 1f : 0.35f) : 1f;
+            _sr.color = new Color(_sr.color.r, _sr.color.g, _sr.color.b, a);
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 5f);
+            _glow.transform.localScale = new Vector3(2.3f + 0.2f * pulse, 0.8f + 0.08f * pulse, 1f);
+            var gc = COL[1]; gc.a = (0.25f + 0.2f * pulse) * a; _glow.color = gc;
+        }
+        void FixedUpdate()
+        {
+            float now = Time.time;
+            if (now - _t0 < 0.05f) return;
+            float half = PAD_W * 0.5f, top = _at.y + TOP;
+            foreach (var o in RacerBody.All)
+            {
+                if (o == null || !o.isActiveAndEnabled || o.Col == null || o.Rb == null) continue;
+                if (GhostFly.IsPhys(o)) continue;
+                var b = o.Col.bounds;
+                if (Mathf.Abs(b.center.x - _at.x) > half + b.extents.x * 0.5f) continue;
+                float feet = b.min.y;
+                if (feet < _at.y - 0.2f || feet > top + 0.25f) continue;
+                if (o.Rb.linearVelocity.y > 2f) continue;
+                if (_cd.TryGetValue(o, out float t) && now < t) continue;
+                _cd[o] = now + 0.35f;
+                o.Rb.linearVelocity = new Vector2(o.Rb.linearVelocity.x, PAD_VY);
+                if (feet < top) o.Rb.position = new Vector2(o.Rb.position.x, o.Rb.position.y + (top - feet));   // lift onto the cushion (no floor snag)
+                _squashT = now; PadBounces++;
+                bool see = o.IsHuman || RacerAttack.OnCamera(_at);
+                if (see) Sfx.PlayPitched("bounce", o.IsHuman ? 0.9f : 0.45f, 1.15f, 0.06f, 0.03f);
+                if (see && !Opts.ReduceMotion) SkillFx.Burst(new Vector3(_at.x, top, 0f), COL[1], 1.1f, _sr.sortingOrder + 1, _sr.sortingLayerID);
+                if (o.IsHuman) { CameraFollow.Instance?.Shake(0.08f, 0.1f); Haptics.Buzz(1); }
+                if (_log) Debug.Log($"[Skill] BOUNCE {o.name} on {_owner.name}'s pad");
+            }
+        }
+    }
 
     // ── FX ────────────────────────────────────────────────────────────────
     class SkillFx : MonoBehaviour
@@ -321,6 +520,13 @@ public class RacerSkill : MonoBehaviour
         {
             Make(at, 0.45f, 0.6f, r * 2.3f, c, order, layer, 0.32f);
             Make(at + Vector2.up * 0.05f, 0.3f, 0.4f, r * 1.6f, new Color(1f, 0.85f, 0.6f, 0.9f), order, layer, 0.32f);
+        }
+        /// YUKI speed line: a long thin cyan dash trailing backwards
+        public static void Line(Vector3 at, float back, Color c, int order, int layer)
+        {
+            var f = Make(at, 0.24f, 1.6f, 0.7f, new Color(Mathf.Lerp(c.r, 1f, 0.3f), Mathf.Lerp(c.g, 1f, 0.3f), Mathf.Lerp(c.b, 1f, 0.3f), 1f), order, layer, 0.15f);
+            f._sr.sprite = PowerUp.GlowSprite();   // a soft solid streak (the thin ring outline vanished at this squash)
+            f._v = new Vector3(back * 5f, 0f, 0f);
         }
         public static void Streak(Vector3 at, Color c, int order, int layer)
         {
