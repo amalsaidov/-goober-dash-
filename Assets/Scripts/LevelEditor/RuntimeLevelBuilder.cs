@@ -242,6 +242,7 @@ public static class RuntimeLevelBuilder
         }
         if (interactive && maxX > minX) { CameraFollow.WorldMinX = minX; CameraFollow.WorldMaxX = maxX; }
         if (interactive) ZoneDressing.Dress(root.transform, level);
+        if (interactive) WeaponSpawns.Build(level, root.transform);   // plan #13: pickup weapon spawn points (Resources/Levels/weapon_spawns.json)
         _zones = null; _defaultTex = null;
 
         return root;

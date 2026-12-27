@@ -29,6 +29,7 @@ public class LoadingScreen : MonoBehaviour
         "At the start the gate holds a few seconds — find your spot in the crowd",
         "On a wall: DASH + JUMP together = a boost straight up",
         "Dash into a rival — he slides away. Two dashes head-on bounce both back",
+        "Grab a bamboo staff, fan or mallet on the track — ATTACK swings it, rivals fly",
     };
     static readonly string[] TIPS_RU =
     {
@@ -43,6 +44,7 @@ public class LoadingScreen : MonoBehaviour
         "На старте ворота держат пару секунд — займи место в толпе",
         "На стене РЫВОК + ПРЫЖОК вместе = буст вверх",
         "Рывком в соперника — он уезжает по инерции. Рывок в рывок — отскакивают оба",
+        "Хватай на трассе бамбук, веер или молот — УДАР им, и соперник улетает",
     };
 
     static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;

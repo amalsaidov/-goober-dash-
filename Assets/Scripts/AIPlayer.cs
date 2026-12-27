@@ -591,6 +591,7 @@ public class AIPlayer : MonoBehaviour
         bool atkOn = _atk != null && RacerAttack.Allowed && !_atk.Busy && !_atk.Locked;
         if (!atkOn && dashCooldownTimer > 0) return;
         bool onCam = atkOn && RacerAttack.OnCamera(transform.position);
+        if (atkOn && _atk.HasWeapon) { WeaponJostle(onCam); return; }   // plan #13: a weapon in hand = swing at whoever is in reach
         RacerBody target = null; float ahead = 99f; int dir = 1;
         foreach (var o in RacerBody.All)
         {
@@ -623,6 +624,30 @@ public class AIPlayer : MonoBehaviour
         if (ahead > 1.3f && dashCooldownTimer <= 0f && !DashHitsSaw(dir, feet)) { SetAct("lunge"); StartCoroutine(LungeCo(dir)); }
         else if (ahead <= 1.6f) { SetAct("jab"); StartCoroutine(StringCo(dir, Random.value < 0.5f ? 3 : Random.Range(1, 3))); }
         else _jostleCd = 1.5f;
+    }
+    /// plan #13: holding a pickup weapon — swing at the nearest racer in reach (front first, a quick turn for one right behind);
+    /// the human is the favourite, other bots only where the camera sees it (same rule as the bare-hand attack)
+    void WeaponJostle(bool onCam)
+    {
+        float reach = WeaponDefs.D[_atk.WeaponKind].w + 0.35f;
+        RacerBody target = null; float best = 99f; int dir = 1;
+        foreach (var o in RacerBody.All)
+        {
+            if (o == null || o == _body || !o.isActiveAndEnabled) continue;
+            var rp = o.GetComponent<RacePlayer>(); if (rp != null && (rp.hasFinished || rp.InGrace)) continue;
+            Vector2 d = o.transform.position - transform.position;
+            if (Mathf.Abs(d.y) > 0.9f || Mathf.Abs(d.x) > reach) continue;
+            int fwd = _navDir != 0 ? _navDir : (d.x >= 0 ? 1 : -1);
+            float score = Mathf.Abs(d.x) + (d.x * fwd < 0f ? 0.8f : 0f) - (o.IsHuman ? 0.6f : 0f);
+            if (score < best) { best = score; target = o; dir = d.x >= 0 ? 1 : -1; }
+        }
+        if (target == null) { _jostleCd = 0.15f; return; }
+        float chance = target.IsHuman ? 0.75f : 0.55f;
+        if (persona == Persona.Noob) chance *= 0.6f;
+        if (Random.value > chance) { _jostleCd = 0.5f; return; }
+        _jostleCd = 1.1f;
+        SetAct("weapon");
+        _atk.BotPress(dir);
     }
     IEnumerator LungeCo(int dir)
     {

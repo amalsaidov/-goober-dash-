@@ -14,7 +14,7 @@ using UnityEngine.InputSystem;
 [DefaultExecutionOrder(10)]
 public class RacerAttack : MonoBehaviour
 {
-    public enum Kind { Jab1 = 0, Jab2 = 1, Shove = 2, Lunge = 3, Slam = 4 }
+    public enum Kind { Jab1 = 0, Jab2 = 1, Shove = 2, Lunge = 3, Slam = 4, Weapon = 5 }
     enum Ph { Idle, Startup, Active, Recovery, Fall, Lag }
 
     struct Spec { public float su, ac, rc, w, h, kb, vy, hurt, lockAfter; }
@@ -48,16 +48,50 @@ public class RacerAttack : MonoBehaviour
     static bool _off, _log, _now, _urlRead;
 
     public float MoveMul { get; private set; } = 1f;
+    // plan 1227 #13: pickup weapon in hand (-1 = none) and landed swings left
+    public int WeaponKind { get; private set; } = -1;
+    public int WeaponHits { get; private set; }
+    public bool HasWeapon => WeaponKind >= 0;
+    float _wpnT, _wpnGoneT = -9f; WeaponHeld _held; static int _wpnMe = -1; const float WPN_IDLE = 30f;
+    Spec WSpec(int k) { var d = WeaponDefs.D[k]; return new Spec { su = d.su, ac = d.ac, rc = d.rc, w = d.w, h = d.h, kb = d.kb, vy = d.vy, hurt = d.hurt, lockAfter = d.lockAfter }; }
+    Spec Cur => _k == Kind.Weapon && WeaponKind >= 0 ? WSpec(WeaponKind) : SPECS[(int)_k];
+    /// a racer runs through a spawn point: false = hands already full
+    public bool GiveWeapon(int k)
+    {
+        if (HasWeapon || k < 0 || k >= WeaponDefs.COUNT) return false;
+        if (_rp != null && _rp.hasFinished) return false;
+        WeaponKind = k; WeaponHits = WeaponDefs.D[k].hits; _wpnT = Time.time; WeaponDefs.Picks++;
+        var go = new GameObject("WeaponHeld"); _held = go.AddComponent<WeaponHeld>(); _held.owner = transform; _held.kind = k; _held.cr = _cr; _held.Init();
+        if (_human)
+        {
+            Sfx.PlayPitched("shield", 0.8f, 1.15f, 0.05f, 0.03f);
+            UIManager.Instance?.ShowMessage(WeaponDefs.Name(k) + "!", new Color(1f, 0.85f, 0.4f));
+            Haptics.Buzz(1);
+        }
+        else if (Audible) Sfx.PlayPitched("shield", 0.35f, 1.3f, 0.08f, 0.05f);
+        if (WeaponDefs.Log) Debug.Log($"[Wpn] PICK {name} k={k} x={transform.position.x:F1} y={transform.position.y:F1} human={_human}");
+        return true;
+    }
+    /// broken (last hit) / lost (respawn, finish, unused for 30 s)
+    void DropWeapon(bool broke)
+    {
+        if (!HasWeapon) return;
+        if (broke) { WeaponDefs.Breaks++; WeaponHeld.BreakFx(transform.position + Vector3.right * (_dir * 0.6f), WeaponKind, SortOrder() + 1); if (Audible) Sfx.PlayPitched("land", 0.7f, 1.6f, 0.02f, 0.05f); }
+        if (WeaponDefs.Log) Debug.Log($"[Wpn] {(broke ? "BREAK" : "LOST")} {name} k={WeaponKind}");
+        WeaponKind = -1; WeaponHits = 0;
+        if (_held != null) Destroy(_held.gameObject); _held = null;
+    }
     public bool Busy => _ph != Ph.Idle;
     public bool Locked => Time.time < _lockUntil;
     /// HUD: 0..1 how ready the button is (1 = ready), and how many string hits are in (pips)
-    public float Ready01 { get { if (_ph != Ph.Idle && (_k == Kind.Lunge || _k == Kind.Slam || _k == Kind.Shove)) return 0f; float l = _lockUntil - Time.time; return l <= 0f ? 1f : 1f - Mathf.Clamp01(l / 1.2f); } }
+    public float Ready01 { get { if (_ph != Ph.Idle && (_k == Kind.Lunge || _k == Kind.Slam || _k == Kind.Shove || _k == Kind.Weapon)) return 0f; float l = _lockUntil - Time.time; return l <= 0f ? 1f : 1f - Mathf.Clamp01(l / 1.2f); } }
     public int StringHits => Time.time < _chainUntil || (_ph != Ph.Idle && _k <= Kind.Shove) ? _strIdx + 1 : 0;
 
     static void ReadUrl()
     {
         if (_urlRead) return; _urlRead = true;
         string u = Application.absoluteURL ?? "";
+        int wi = u.IndexOf("wpnme="); if (wi >= 0 && wi + 6 < u.Length) _wpnMe = Mathf.Clamp(u[wi + 6] - '0', 0, 2);
         _off = u.Contains("noattack=1"); _log = u.Contains("atklog=1"); _now = u.Contains("atknow=1");   // review aid: no 3 s start grace
     }
     /// the mode allows attacks at all (button shown)
@@ -114,9 +148,13 @@ public class RacerAttack : MonoBehaviour
         bool dash = Dashing;
         if (_wasDash && !dash) _dashEndT = Time.time;
         _wasDash = dash;
-        if (_rp != null && _rp.lastRespawnTime != _respawnSeen) { _respawnSeen = _rp.lastRespawnTime; Cancel(); }
+        if (_rp != null && _rp.lastRespawnTime != _respawnSeen) { _respawnSeen = _rp.lastRespawnTime; Cancel(); DropWeapon(false); }
         if (_rp != null && _rp.hasFinished && _ph != Ph.Idle) Cancel();
+        if (HasWeapon && ((_rp != null && _rp.hasFinished) || !ModeOn || (_ph == Ph.Idle && Time.time - _wpnT > WPN_IDLE))) DropWeapon(Time.time - _wpnT > WPN_IDLE);
 
+        // review aid ?wpnme=K (0 bamboo, 1 fan, 2 mallet): the human gets that weapon again 1.5 s after the last one is gone
+        if (_human && _wpnMe >= 0 && !HasWeapon && Allowed && Time.time - _wpnGoneT > 1.5f) GiveWeapon(_wpnMe);
+        if (!HasWeapon && _wpnGoneT < _wpnT) _wpnGoneT = Time.time;
         if (_human && _pc != null && _pc.canControl && !(PauseManager.Instance != null && PauseManager.Instance.IsPaused))
         {
             var kb = Keyboard.current; var gp = Gamepad.current;
@@ -161,6 +199,7 @@ public class RacerAttack : MonoBehaviour
         if (WingGate.IsFlying(_rb)) return false;
         if (_pc != null && _pc.IsWallSliding) return false;
         _dir = dir;
+        if (HasWeapon) { Begin(Kind.Weapon); return true; }   // #13: a weapon in hand = one big swing (ground or air)
         if (Dashing || now - _dashEndT <= LUNGE_WIN) { Begin(Kind.Lunge); return true; }
         if (!Grounded && HeightAboveGround() >= SLAM_MIN_H) { Begin(Kind.Slam); return true; }
         int next = now < _chainUntil && _strIdx >= 0 && _strIdx < 2 ? _strIdx + 1 : 0;
@@ -178,8 +217,15 @@ public class RacerAttack : MonoBehaviour
     void Begin(Kind k)
     {
         _k = k; _phT = Time.time; _hitThis.Clear(); _queued = false; _slamOnBody = false;
-        var sp = SPECS[(int)k];
-        if (k <= Kind.Shove)
+        var sp = k == Kind.Weapon ? WSpec(WeaponKind) : SPECS[(int)k];
+        if (k == Kind.Weapon)
+        {
+            _strIdx = -1; _chainUntil = -9f; _ph = Ph.Startup;
+            _cr?.Attack(2, _dir, sp.su, sp.ac, sp.rc);
+            if (_held != null) _held.Swing(105f, 150f, sp.su);
+            if (Audible) Sfx.PlayPitched("dash", 0.4f, WeaponKind == WeaponDefs.Mallet ? 0.8f : 1.05f, 0.02f, 0.05f);
+        }
+        else if (k <= Kind.Shove)
         {
             _strIdx = (int)k; _ph = Ph.Startup;
             _cr?.Attack((int)k, _dir, sp.su + _suAdd, sp.ac, sp.rc);
@@ -205,6 +251,7 @@ public class RacerAttack : MonoBehaviour
     void Cancel()
     {
         _ph = Ph.Idle; MoveMul = 1f; _queued = false; _cr?.AttackEnd();
+        if (_held != null) _held.Rest();
         if (_shadow != null) _shadow.enabled = false;
     }
 
@@ -215,12 +262,19 @@ public class RacerAttack : MonoBehaviour
         // the string drops: short lockout before a fresh one
         if (_ph == Ph.Idle && _chainUntil > 0f && now >= _chainUntil) { _chainUntil = -9f; _strIdx = -1; _lockUntil = Mathf.Max(_lockUntil, now + DROP_LOCK); }
         if (_ph == Ph.Idle) { MoveMul = 1f; return; }
-        var sp = SPECS[(int)_k];
+        if (_k == Kind.Weapon && !HasWeapon) { Cancel(); return; }
+        var sp = Cur;
         switch (_ph)
         {
             case Ph.Startup:
                 MoveMul = 0.85f;
-                if (t >= sp.su + _suAdd) { _ph = Ph.Active; _phT = now; Fx.Arc(this, _k == Kind.Shove ? 1.9f : 1.4f, _k == Kind.Shove ? new Color(1f, 0.85f, 0.55f, 0.95f) : new Color(1f, 1f, 1f, 0.85f)); }
+                if (_k == Kind.Weapon && t >= sp.su)
+                {
+                    _ph = Ph.Active; _phT = now;
+                    if (_held != null) _held.Swing(150f, -30f, sp.ac);
+                    Fx.Arc(this, WeaponKind == WeaponDefs.Fan ? 3.0f : 2.5f, WeaponKind == WeaponDefs.Fan ? new Color(1f, 0.8f, 0.92f, 0.95f) : new Color(1f, 0.9f, 0.6f, 0.95f));
+                }
+                else if (_k != Kind.Weapon && t >= sp.su + _suAdd) { _ph = Ph.Active; _phT = now; Fx.Arc(this, _k == Kind.Shove ? 1.9f : 1.4f, _k == Kind.Shove ? new Color(1f, 0.85f, 0.55f, 0.95f) : new Color(1f, 1f, 1f, 0.85f)); }
                 break;
             case Ph.Active:
                 MoveMul = _k == Kind.Lunge ? 1f : 0.85f;
@@ -229,13 +283,19 @@ public class RacerAttack : MonoBehaviour
                 {
                     if (t >= sp.ac || (!Dashing && now - _dashEndT > LUNGE_WIN)) { _lockUntil = now + sp.lockAfter; Cancel(); }
                 }
+                else if (_k == Kind.Weapon && t >= sp.ac)
+                {
+                    _ph = Ph.Recovery; _phT = now;
+                    if (_hitThis.Count > 0) { WeaponHits--; WeaponDefs.HitsLanded++; if (WeaponDefs.Log) Debug.Log($"[Wpn] SWING-HIT {name} k={WeaponKind} victims={_hitThis.Count} left={WeaponHits}"); }
+                }
                 else if (t >= sp.ac) { _ph = Ph.Recovery; _phT = now; _chainUntil = now + _chain; }
                 break;
             case Ph.Recovery:
                 MoveMul = 1f;
                 if (t >= sp.rc)
                 {
-                    if (_k == Kind.Shove) { _lockUntil = now + sp.lockAfter; _chainUntil = -9f; _strIdx = -1; Cancel(); }
+                    if (_k == Kind.Weapon) { _lockUntil = now + sp.lockAfter; Cancel(); if (HasWeapon && WeaponHits <= 0) DropWeapon(true); }
+                    else if (_k == Kind.Shove) { _lockUntil = now + sp.lockAfter; _chainUntil = -9f; _strIdx = -1; Cancel(); }
                     else if (_queued) { _ph = Ph.Idle; Begin((Kind)(_strIdx + 1)); }
                     else Cancel();
                 }
@@ -281,13 +341,14 @@ public class RacerAttack : MonoBehaviour
         if (rp != null && (rp.hasFinished || rp.InGrace)) return false;
         if (GhostFly.IsPhys(o)) return false;
         if (ChainDuo.Active && rp != null && _rp != null && ChainDuo.Mate(_rp) == rp) return false;   // never your own chain mate
-        if (!_human && !o.IsHuman && !OnCamera(transform.position)) return false;   // bot↔bot only where you can see it
+        if (!_human && !o.IsHuman && _k != Kind.Weapon && !OnCamera(transform.position)) return false;   // bot↔bot only where you can see it (a pickup weapon swings anywhere: bots really use them)
         return true;
     }
 
     void Sweep(Spec sp)
     {
         float w = sp.w + (_k == Kind.Lunge ? _lungeW : 0f);
+        int maxV = _k == Kind.Weapon && HasWeapon ? WeaponDefs.D[WeaponKind].victims : MAX_PER_SWING;
         var box = new Bounds(new Vector3(transform.position.x + _dir * (HW + w * 0.5f - 0.15f), transform.position.y, 0f), new Vector3(w + 0.3f, sp.h, 1f));
         // one swing hits at most MAX_PER_SWING racers, nearest first (a jab into a 30-bot blob must not bowl the whole pack)
         _cand.Clear();
@@ -300,7 +361,7 @@ public class RacerAttack : MonoBehaviour
         if (_cand.Count > 1) { float x0 = transform.position.x; _cand.Sort((p, q) => Mathf.Abs(p.transform.position.x - x0).CompareTo(Mathf.Abs(q.transform.position.x - x0))); }
         foreach (var o in _cand)
         {
-            if (_hitThis.Count >= MAX_PER_SWING) break;
+            if (_hitThis.Count >= maxV) break;
             var ob = o.Col.bounds;
             _hitThis.Add(o);
             bool sharp = _k == Kind.Lunge;
@@ -367,26 +428,26 @@ public class RacerAttack : MonoBehaviour
         // from behind (the victim already moves / faces my way): half knockback + a short stumble, never a free boost
         var ovx = o.Rb.linearVelocity.x; var ocr = o.GetComponent<CharacterRunner>();
         int vf = Mathf.Abs(ovx) > 1f ? (ovx > 0 ? 1 : -1) : ocr != null ? ocr.Face : 0;
-        if (k != Kind.Slam && vf == dir) { kb *= 0.5f; o.StumbleUntil = now + 0.3f; }
+        if (k != Kind.Slam && vf == dir) { kb *= k == Kind.Weapon ? 0.7f : 0.5f; o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
         if (va != null) kb *= va._resist;
         if (!_human && !o.IsHuman) kb *= 0.5f;   // bot↔bot brawls stay small (routes stay valid)
-        o.AttackHit(dir * kb, vy, sharp);
+        o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 24f : RacerBody.SLIDE_MAX);
         if (hurt > 0f && ocr != null) ocr.Hurt(hurt);
         bool big = k >= Kind.Shove;
-        Fx.Star(fxAt, big ? 1.7f : 1.1f, SortOrder() + 1);
+        Fx.Star(fxAt, k == Kind.Weapon ? 2.3f : big ? 1.7f : 1.1f, SortOrder() + 1);
         if (_human || o.IsHuman)
         {
             if (_human) Hits++; else HitsTaken++;
             if (big) { if (_human) RacerBody.Bonks++; else RacerBody.Bonked++; }
             Sfx.PlayPitched("bonk", big ? 0.9f : 0.5f, big ? 1f : 1.35f, 0.03f, 0.08f);
-            if (big) { CameraFollow.Instance?.Shake(0.12f, k == Kind.Lunge ? 0.12f : 0.08f); HitStop.Do(k == Kind.Lunge ? 0.06f : 0.05f); }
+            if (big) { CameraFollow.Instance?.Shake(k == Kind.Weapon ? 0.16f : 0.12f, k == Kind.Lunge || k == Kind.Weapon ? 0.12f : 0.08f); HitStop.Do(k == Kind.Weapon ? 0.08f : k == Kind.Lunge ? 0.06f : 0.05f); }
             if (_human) Haptics.Buzz(1);
         }
         if (_log) Debug.Log($"[Atk] HIT {name} -> {o.name} {k} kb={kb:F1} vy={vy:F1}");
         return true;
     }
 
-    void OnDisable() { Cancel(); }
+    void OnDisable() { Cancel(); DropWeapon(false); }
 
     // ── FX: procedural swing arc, impact star, shockwave ring (small shared pool) ──
     class Fx : MonoBehaviour

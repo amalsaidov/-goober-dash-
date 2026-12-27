@@ -78,6 +78,13 @@ public static class NavGraphTest
                     Debug.Log($"[WHY] {pr}: " + (s1 != null && s2 != null ? g.Why(s1, s2) : "no surface"));
                 }
             Debug.Log($"[HAND] {lv.name} surf={g.surfaces.Count} start={(st != null ? $"{st.x0:F1}..{st.x1:F1}@{st.y:F1} cost={st.cost:F0}" : "none")}{sb}");
+            // task 73 (weapon spawns): the bots' optimal route from the start (highest reachable surface under the start point)
+            NavGraph.Surface s0 = null;
+            foreach (var su in g.surfaces)
+                if (su.cost < float.MaxValue && su.x0 - 1f <= lv.startX && lv.startX <= su.x1 + 1f && su.y <= lv.startY + 0.5f && (s0 == null || su.y > s0.y)) s0 = su;
+            var path = new System.Text.StringBuilder(); var cur = s0; int n = 0;
+            while (cur != null && n++ < 400) { path.Append($"\n    P {cur.x0:F1}..{cur.x1:F1}@{cur.y:F2} c={cur.cost:F1}{(cur.best != null ? $" k{cur.best.kind} tx={cur.best.takeoffX:F1}" : "")}"); if (cur.goal) break; cur = cur.best != null ? cur.best.to : null; }
+            Debug.Log($"[PATH] {lv.name}{path}");
         }
     }
 

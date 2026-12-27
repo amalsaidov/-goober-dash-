@@ -429,7 +429,7 @@ public class TouchControlsOverlay : MonoBehaviour
     }
 
     // combat slice 1: ATTACK shown only where the mode allows it; dim while locked out; 3 string pips above it
-    bool? _atkModeShown; RacerAttack _hatk; Image[] _atkPips;
+    bool? _atkModeShown; RacerAttack _hatk; Image[] _atkPips; Image _atkIcon; int _atkIconKind = -1;
     void AttackVisual()
     {
         if (_atkRt == null || _controls == null) return;
@@ -455,6 +455,28 @@ public class TouchControlsOverlay : MonoBehaviour
                 rt.anchoredPosition = new Vector2((i - 1) * 24f, 10f);
                 var im = go.GetComponent<Image>(); im.sprite = _dot; im.raycastTarget = false; _atkPips[i] = im;
             }
+        }
+        // plan #13: a pickup weapon in hand → its icon on the button, the pips = swings left (orange)
+        int wk = _hatk.WeaponKind;
+        if (_atkIcon == null)
+        {
+            var go = new GameObject("AWpnIcon", typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)go.transform; rt.SetParent(_atkRt, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(96, 96); rt.anchoredPosition = Vector2.zero;
+            _atkIcon = go.GetComponent<Image>(); _atkIcon.raycastTarget = false; _atkIcon.preserveAspect = true;
+        }
+        if (wk != _atkIconKind)
+        {
+            _atkIconKind = wk;
+            _atkIcon.gameObject.SetActive(wk >= 0);
+            if (wk >= 0) { _atkIcon.sprite = WeaponDefs.Icon(wk); _atkIcon.transform.SetAsLastSibling(); }
+            var fist = _atkRt.Find("Icon"); if (fist != null) fist.gameObject.SetActive(wk < 0);
+        }
+        if (wk >= 0)
+        {
+            int left = _hatk.WeaponHits;
+            for (int i = 0; i < 3; i++) _atkPips[i].color = i < left ? new Color(1f, 0.55f, 0.15f, 1f) : new Color(1f, 1f, 1f, 0.2f);
+            return;
         }
         int n = _hatk.StringHits;
         for (int i = 0; i < 3; i++) _atkPips[i].color = i < n ? new Color(1f, 0.824f, 0.227f, 1f) : new Color(1f, 1f, 1f, 0.35f);

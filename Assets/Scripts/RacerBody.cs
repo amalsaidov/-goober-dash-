@@ -69,7 +69,7 @@ public class RacerBody : MonoBehaviour
         // overlapping bots ease apart a little so they jump at different moments. Small + ground-only: routes stay valid.
         if (!_human && Mathf.Abs(_rb.linearVelocity.y) < 0.05f)
         {
-            Vector2 me = _rb.position;
+            Vector2 me = _rb.position; float lim = Mathf.Max(SLIDE_MAX, Mathf.Abs(ExtVx));   // a weapon slide (up to 24) is not cut back to 15
             foreach (var o in All)
             {
                 if (o == this || o._human) continue;
@@ -78,7 +78,7 @@ public class RacerBody : MonoBehaviour
                 float side = Mathf.Abs(d.x) > 0.02f ? Mathf.Sign(d.x) : (GetInstanceID() > o.GetInstanceID() ? 1f : -1f);
                 ExtVx += side * 1.4f * (1f - Mathf.Abs(d.x) / 0.7f) * Time.fixedDeltaTime * 10f;
             }
-            ExtVx = Mathf.Clamp(ExtVx, -SLIDE_MAX, SLIDE_MAX);
+            ExtVx = Mathf.Clamp(ExtVx, -lim, lim);
         }
     }
 
@@ -177,9 +177,11 @@ public class RacerBody : MonoBehaviour
 
     /// combat slice 1: an ATTACK hit (RacerAttack) — knockback ADDED to ExtVx (never a velocity overwrite), optional pop;
     /// marks me bonked so the dash-contact bonk can't fire on top of it in the same moment
-    public void AttackHit(float vx, float vy, bool sharp)
+    public void AttackHit(float vx, float vy, bool sharp) => AttackHit(vx, vy, sharp, SLIDE_MAX);
+    /// plan #13: pickup weapons slide the victim further (cap 24 instead of 15)
+    public void AttackHit(float vx, float vy, bool sharp, float max)
     {
-        ExtVx = Mathf.Clamp(ExtVx + vx, -SLIDE_MAX, SLIDE_MAX); _slide = sharp || Mathf.Abs(vx) >= 7f; _dashShove = false; if (_slide) { _slideDx = 0f; _slideT0 = Time.time; }   // KRIS 21:1x: shove/lunge = momentum slide
+        ExtVx = Mathf.Clamp(ExtVx + vx, -max, max); _slide = sharp || Mathf.Abs(vx) >= 7f; _dashShove = false; if (_slide) { _slideDx = 0f; _slideT0 = Time.time; }   // KRIS 21:1x: shove/lunge = momentum slide
         if (vy > 0f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, vy));
         _bonkCd = 0.5f; BonkedAt = Time.time;
     }
