@@ -422,8 +422,9 @@ public class PlayerController : MonoBehaviour
                 }
                 if (_body == null) _body = GetComponent<RacerBody>();
                 if (_body != null) _body.IntentVx = ivx;
+                if (_body != null && Time.time < _body.KnockUntil) ivx *= 0.35f;   // T9: launched — only a little steering until you land
                 float ext = _body != null ? _body.ExtVx : 0f;
-                if (Mathf.Abs(ivx) > 0.1f && ivx * ext < 0f) ext *= 0.4f;   // review-2 #5: holding against a shove fights it
+                if (Mathf.Abs(ivx) > 0.1f && ivx * ext < 0f && (_body == null || Time.time >= _body.KnockUntil)) ext *= 0.4f;   // review-2 #5: holding against a shove fights it
                 rb.linearVelocity = new Vector2(ivx + ext, rb.linearVelocity.y);
             }
         }
@@ -603,6 +604,8 @@ public class PlayerController : MonoBehaviour
     public void TakeDamage() { }
     public void BounceUp() { rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.8f); }
     public void UpdateSpawnPoint(Vector3 pos) => spawnPoint = pos;
+    /// T9 «Сбрось!»: a hit gives the dash back (the only way home after a launch — no air jump)
+    public void GrantDash() { _charges = DASH_CHARGES; }
     public void RefillAirJump() { jumpsRemaining = Mathf.Max(jumpsRemaining, MAX_JUMPS - 1); }   // after letting go of a rope ((D): no air jump with MAX_JUMPS 1)
 
     void Respawn()

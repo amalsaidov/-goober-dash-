@@ -12,6 +12,8 @@ public class RacerBody : MonoBehaviour
     [System.NonSerialized] public float IntentVx;
     /// Shove received from others; controllers add it to their velocity. Decays fast.
     [System.NonSerialized] public float ExtVx;
+    /// T9 «Сбрось!»: launched by a hit until this time — the launch decays slowly and can't be fought off
+    [System.NonSerialized] public float KnockUntil = -9f;
 
     Rigidbody2D _rb; bool _human; float _stompCd, _bumpCd, _bonkCd;
     PlayerController _pc; AIPlayer _ai; CharacterRunner _cr; RacerBuffs _buffs;
@@ -50,7 +52,8 @@ public class RacerBody : MonoBehaviour
     {
         _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
         // review-2 #5: a dash hit is a short sharp shove (capped 12, exp decay tau 0.18 s ≈ gone in 0.4 s), not 2 s of forced sliding
-        if (_dashShove) { ExtVx *= Mathf.Exp(-Time.fixedDeltaTime / 0.18f); if (Mathf.Abs(ExtVx) < 0.3f) { ExtVx = 0f; _dashShove = false; } }
+        if (Time.time < KnockUntil) { ExtVx = Mathf.MoveTowards(ExtVx, 0f, 5f * Time.fixedDeltaTime); _dashShove = false; }
+        else if (_dashShove) { ExtVx *= Mathf.Exp(-Time.fixedDeltaTime / 0.18f); if (Mathf.Abs(ExtVx) < 0.3f) { ExtVx = 0f; _dashShove = false; } }
         else ExtVx = Mathf.MoveTowards(ExtVx, 0f, 14f * Time.fixedDeltaTime);   // slower decay = the shoved one keeps sliding (Kris: more push inertia)
         // Bots don't physically collide with each other, so they used to run as one blob and take off from the
         // same pixel → a pile of overlapping bodies in the air (Kris 2026-12-22 screenshot). While on the ground,
@@ -77,6 +80,7 @@ public class RacerBody : MonoBehaviour
     {
         var other = c.rigidbody != null ? c.rigidbody.GetComponent<RacerBody>() : null;
         if (other == null) return;
+        if (Time.time < KnockUntil) return;   // T9: mid-launch nobody's walk cancels the flight
         Vector2 d = (Vector2)transform.position - (Vector2)other.transform.position;
         // Kris 2026-12-19: racers stuck to each other in the air / rode on heads. Now whoever is on top
         // slides off sideways and keeps falling; the one below is untouched.
@@ -89,7 +93,7 @@ public class RacerBody : MonoBehaviour
         }
         if (d.y < -0.45f) return;
         float dir = Mathf.Sign(d.x);              // +1: I'm to the right of them
-        bool dash = other.Dashing;   // explicit dash flag (a boosted run at >12 u/s used to count as a dash hit)
+        bool dash = other.Dashing && !KnockOff.Active;   // T9: in «Сбрось!» KnockOff owns dash hits (bots never touch each other)   // explicit dash flag (a boosted run at >12 u/s used to count as a dash hit)
         // they press into me → I get shoved along (by inertia: a walk pushes, a dash throws)
         if (Mathf.Sign(other.IntentVx) == dir && Mathf.Abs(other.IntentVx) > 0.5f)
         {

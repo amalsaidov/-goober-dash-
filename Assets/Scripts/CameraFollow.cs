@@ -48,6 +48,8 @@ public class CameraFollow : MonoBehaviour
     }
 
     public static float WorldMinX = 0f, WorldMaxX = 0f;
+    /// T9: while set, the camera frames this world box (KnockOff arena) instead of following the target
+    public static System.Func<Rect> ArenaFrame; public static float ArenaMinSize = 7.5f, ArenaMaxSize = 13f;
     Vector3 _base; bool _hasBase;
     /// D1 spectate: switch who the camera follows (the cached body/controller belong to the old target) and cut to it.
     public void SetTarget(Transform t)
@@ -75,6 +77,24 @@ public class CameraFollow : MonoBehaviour
     {
         if (target == null) return;
         if (_holdUntil > 0f) { if (Time.time < _holdUntil) return; _holdUntil = 0f; Snap(); return; }
+        if (ArenaFrame != null && cam != null)
+        {   // T9: an arena final frames the whole fight (box from the provider), Smash-style, instead of following one racer
+            Rect r = ArenaFrame();
+            float sz = Mathf.Clamp(Mathf.Max(r.height * 0.5f, r.width * 0.5f / Mathf.Max(0.5f, cam.aspect)), ArenaMinSize, ArenaMaxSize);
+            var bp = _hasBase ? _base : transform.position;
+            bp.x = Mathf.SmoothDamp(bp.x, r.center.x, ref _vel.x, 0.35f, Mathf.Infinity, Time.deltaTime);
+            bp.y = Mathf.SmoothDamp(bp.y, r.center.y, ref _vel.y, 0.35f, Mathf.Infinity, Time.deltaTime);
+            bp.z = offset.z;
+            _base = bp; _hasBase = true; transform.position = bp;
+            cam.orthographicSize = Mathf.Lerp(cam.orthographicSize, sz, 1f - Mathf.Exp(-2.5f * Time.deltaTime));
+            if (shakeIntensity > 0.01f && Time.timeScale > 0f)
+            {
+                float t = Time.unscaledTime * 38f;
+                transform.position += new Vector3(Mathf.PerlinNoise(t, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f, 0f) * (2f * shakeIntensity);
+                shakeIntensity = Mathf.Lerp(shakeIntensity, 0, shakeDecay * Time.unscaledDeltaTime);
+            }
+            return;
+        }
 
         if (targetRb == null)
             targetRb = target.GetComponent<Rigidbody2D>();

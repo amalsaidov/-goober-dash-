@@ -375,7 +375,7 @@ public class RaceManager : MonoBehaviour
         {
             foreach (var p in players)
                 if (p != null && !p.isHuman && p.isActiveAndEnabled && p.TryGetComponent<Rigidbody2D>(out var srb))
-                { if (SawFinal) SawDodge.DriveBot(p, srb); else if (BeatFinal) BeatFloor.DriveBot(p, srb); else SurvivalBot(p, srb); }
+                { if (KnockFinal) KnockOff.DriveBot(p, srb); else if (SawFinal) SawDodge.DriveBot(p, srb); else if (BeatFinal) BeatFloor.DriveBot(p, srb); else SurvivalBot(p, srb); }
             return;
         }
         if (_gateHold)
@@ -720,7 +720,7 @@ public class RaceManager : MonoBehaviour
         }
         UIManager.Instance?.SetRaceChips(true);
         bool ruR = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-        UIManager.Instance?.ShowRoundText(SurvivalOn ? (SawFinal ? (ruR ? "Финал · пилорама" : "Final · saw dodge") : BeatFinal ? (ruR ? "Финал · пол по бите" : "Final · beat floor") : (ruR ? "Финал · выживание" : "Final · survival"))
+        UIManager.Instance?.ShowRoundText(SurvivalOn ? (CrownFinal ? (ruR ? "Финал · корона" : "Final · crown") : KnockFinal ? (ruR ? "Финал · сбрось!" : "Final · knock-off") : SawFinal ? (ruR ? "Финал · пилорама" : "Final · saw dodge") : BeatFinal ? (ruR ? "Финал · пол по бите" : "Final · beat floor") : (ruR ? "Финал · выживание" : "Final · survival"))
             : SetFinal != null ? (ruR ? $"Финал · {RoundPath.MapTitle(SetFinal.name)}" : $"Final · {SetFinal.name}")
             : ChainFinal ? (ruR ? "Финал · цепь на двоих" : "Final · chained duos")
             : ClimbFinal ? (ruR ? "Финал · кто первый наверх" : "Final · first to the top")
@@ -901,11 +901,15 @@ public class RaceManager : MonoBehaviour
         if (round <= 1 && (Application.absoluteURL ?? "").Contains("fintest=1")) StartCoroutine(FinTestWarp());
         if (SurvivalOn)
         {
-            timer = SawFinal ? 90f : BeatFinal ? 80f : SURVIVAL_TIME;
+            timer = CrownFinal ? 60f : KnockFinal ? 90f : SawFinal ? 90f : BeatFinal ? 80f : SURVIVAL_TIME;
             _survOut.Clear(); _sb.Clear(); _survHumanOut = false;
             foreach (var p in players) if (p != null && p.TryGetComponent<AIPlayer>(out var ai)) ai.canMove = false;   // driven by SurvivalBot
             bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-            if (BeatFinal)
+            if (CrownFinal)
+                UIManager.Instance?.ShowMessage(ru ? "ДЕРЖИ КОРОНУ!\nРЫВОК В НОСИТЕЛЯ — КОРОНА ТВОЯ" : "HOLD THE CROWN!\nDASH INTO THE HOLDER TO TAKE IT", new Color(1f, 0.82f, 0.3f), true);
+            else if (KnockFinal)
+                UIManager.Instance?.ShowMessage(ru ? "СБРОСЬ ИХ!\nРЫВОК = УДАР · 3 ЖИЗНИ · ПОСЛЕДНИЙ ПОБЕЖДАЕТ" : "KNOCK THEM OFF!\nDASH = HIT · 3 LIVES · LAST ONE WINS", new Color(1f, 0.5f, 0.4f), true);
+            else if (BeatFinal)
                 UIManager.Instance?.ShowMessage(ru ? "ПОЛ ТАНЦУЕТ ПОД БИТ!\nМИГАЕТ — УХОДИ · ПОСЛЕДНИЙ НА ПОЛУ ПОБЕЖДАЕТ" : "THE FLOOR DANCES TO THE BEAT!\nBLINKING = MOVE · LAST ONE STANDING WINS", new Color(1f, 0.55f, 0.8f), true);
             else if (SawFinal)
                 UIManager.Instance?.ShowMessage(ru ? "ПИЛЫ УСКОРЯЮТСЯ!\nУВЕРНИСЬ — ПОСЛЕДНИЙ ЖИВОЙ ПОБЕЖДАЕТ" : "THE SAWS SPEED UP!\nDODGE — LAST ONE STANDING WINS", new Color(1f, 0.45f, 0.4f), true);
@@ -1311,7 +1315,7 @@ public class RaceManager : MonoBehaviour
         }
         if (first && !BotSim.Active)   // U3 match history
             MatchLog.End(playerWon, place, round, SurvivalOn || ClimbFinal || IsFinal,
-                SurvivalOn ? (SawFinal ? "Pilorama" : BeatFinal ? "Beat Floor" : "Lava Crater") : SetFinal != null ? SetFinal.name : ChainFinal ? "Chain Tower" : ClimbFinal ? "Sakura Spire" : (CustomMapRace.Current != null ? CustomMapRace.Current.name : ""));
+                SurvivalOn ? (CrownFinal ? "Crown Temple" : KnockFinal ? "Knock-Off Temple" : SawFinal ? "Pilorama" : BeatFinal ? "Beat Floor" : "Lava Crater") : SetFinal != null ? SetFinal.name : ChainFinal ? "Chain Tower" : ClimbFinal ? "Sakura Spire" : (CustomMapRace.Current != null ? CustomMapRace.Current.name : ""));
         col = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
     }
 
@@ -1431,6 +1435,16 @@ public class RaceManager : MonoBehaviour
     public static bool SawFinal;
     /// T7: true while the final is «Пол по бите» (Levels/final_beat + BeatFloor tiles)
     public static bool BeatFinal;
+    /// T9: «Сбрось!» (mode 5) / «Корона» (mode 6) on the floating temple (Levels/final_knock + KnockOff)
+    public static bool KnockFinal, CrownFinal;
+    static LevelData _knockLevel;
+    static LevelData KnockLevel()
+    {
+        if (_knockLevel != null) return _knockLevel;
+        var ta = Resources.Load<TextAsset>("Levels/final_knock");
+        if (ta == null) { Debug.LogWarning("[Knock] Levels/final_knock missing"); return null; }
+        return _knockLevel = JsonUtility.FromJson<LevelData>(ta.text);
+    }
     static LevelData _beatLevel;
     static LevelData ArenaLevel(bool saw = false, bool beat = false)
     {
@@ -1464,10 +1478,13 @@ public class RaceManager : MonoBehaviour
         if (url.Contains("final=climb")) return 2;
         if (url.Contains("final=beat")) return 3;
         if (url.Contains("final=chain")) return 4;
-        // M21: random, but never the same super mode twice in a row (T7: four modes, T8: five)
+        if (url.Contains("final=knock")) return 5;
+        if (url.Contains("final=crown")) return 6;
+        // M21: random, but never the same super mode twice in a row (T7: four modes, T8: five, T9: seven)
+        const int NM = 7;
         int last = PlayerPrefs.GetInt("m21_lastFinal", -1);
-        int m = Random.Range(0, last >= 0 && last <= 4 ? 4 : 5);
-        if (last >= 0 && last <= 4 && m >= last) m++;
+        int m = Random.Range(0, last >= 0 && last < NM ? NM - 1 : NM);
+        if (last >= 0 && last < NM && m >= last) m++;
         PlayerPrefs.SetInt("m21_lastFinal", m); PlayerPrefs.Save();
         return m;
     }
@@ -1553,7 +1570,9 @@ public class RaceManager : MonoBehaviour
     void EnterArena(int mode)
     {
         bool saw = mode == 1;
-        var lvl = ArenaLevel(saw, mode == 3); if (lvl == null) return;
+        bool knock = mode == 5 || mode == 6;
+        var lvl = knock ? KnockLevel() : ArenaLevel(saw, mode == 3); if (lvl == null) return;
+        KnockFinal = knock; CrownFinal = mode == 6;
         SawFinal = saw && ReferenceEquals(lvl, _sawLevel);
         BeatFinal = mode == 3 && ReferenceEquals(lvl, _beatLevel);
         _arenaRaceMap = _r2On ? _r2RaceMap : CustomMapRace.Current;   // after the final: the player's own map, not round 2's
@@ -1563,10 +1582,10 @@ public class RaceManager : MonoBehaviour
         _arenaOn = true; SurvivalOn = true; _survEnding = false;
         RisingHazard.SurvivalLevel = -999f; _survStand.Clear();
         // four start spots spread over the crater floor (clear of the corner pads and the centre spikes)
-        float[] xs = BeatFinal ? new[] { 9f, 15f, 5f, 19f } : new[] { 10.5f, 19.5f, 6.0f, 24.0f };
+        float[] xs = KnockFinal ? new[] { 34f, 46f, 29f, 51f } : BeatFinal ? new[] { 9f, 15f, 5f, 19f } : new[] { 10.5f, 19.5f, 6.0f, 24.0f };
         int k = 0;
         players.Sort((a, b) => b.isHuman.CompareTo(a.isHuman));
-        foreach (var p in players) if (p != null) p.SetSpawn(new Vector3(xs[k++ % xs.Length], BeatFinal ? BeatFloor.TOP[0] + 1.0f : 1.0f, 0f));
+        foreach (var p in players) if (p != null) p.SetSpawn(new Vector3(xs[k++ % xs.Length], KnockFinal ? KnockOff.MAIN_TOP + 1.0f : BeatFinal ? BeatFloor.TOP[0] + 1.0f : 1.0f, 0f));
         _arenaSolids.Clear();
         var root = GameObject.Find("CustomTrack");
         if (root != null)
@@ -1581,14 +1600,15 @@ public class RaceManager : MonoBehaviour
         RisingHazard.SurvivalCap = float.IsInfinity(topY) ? float.PositiveInfinity : topY - 1.2f;
         Debug.Log($"[Survival] lava cap={RisingHazard.SurvivalCap:F2} (top solid {topY:F2})");
         if (BeatFinal && root != null) new GameObject("BeatFloor").AddComponent<BeatFloor>().transform.SetParent(root.transform, false);
+        if (KnockFinal && root != null) { var ko = new GameObject("KnockOff"); ko.transform.SetParent(root.transform, false); ko.AddComponent<KnockOff>().crown = CrownFinal; }
         if (SawFinal && root != null) new GameObject("SawDodge").AddComponent<SawDodge>().transform.SetParent(root.transform, false);
-        Debug.Log($"[Survival] arena in ({(SawFinal ? "saw dodge" : BeatFinal ? "beat floor" : "lava")}), {players.Count} racers, {_arenaSolids.Count} solids, race map={(_arenaRaceMap != null ? _arenaRaceMap.name : "classic")}");
+        Debug.Log($"[Survival] arena in ({(KnockFinal ? (CrownFinal ? "crown" : "knock-off") : SawFinal ? "saw dodge" : BeatFinal ? "beat floor" : "lava")}), {players.Count} racers, {_arenaSolids.Count} solids, race map={(_arenaRaceMap != null ? _arenaRaceMap.name : "classic")}");
     }
 
     void LeaveArena()
     {
         if (!_arenaOn) return;
-        _arenaOn = false; SurvivalOn = false; SawFinal = false; BeatFinal = false; RisingHazard.SurvivalCap = float.PositiveInfinity; _survStand.Clear();
+        _arenaOn = false; SurvivalOn = false; SawFinal = false; BeatFinal = false; KnockFinal = false; CrownFinal = false; RisingHazard.SurvivalCap = float.PositiveInfinity; _survStand.Clear();
         CustomMapRace.Apply(_arenaRaceMap);
         _arenaRaceMap = null;
         _sb.Clear(); _sbx.Clear(); _hop.Clear(); _sbf.Clear(); _arenaSolids.Clear(); _arenaHazards.Clear();
@@ -1601,6 +1621,7 @@ public class RaceManager : MonoBehaviour
         if (!SurvivalOn || p == null) return false;
         if (!racing) return PreStart ? false : true;   // after the end nobody respawns into the arena
         if (!players.Contains(p)) return true;
+        if (KnockFinal && KnockOff.Instance != null && KnockOff.Instance.Survive(p)) return true;   // T9: a life lost / crown respawn
         players.Remove(p); _survOut.Add(p);
         if (p.TryGetComponent<Rigidbody2D>(out var rb)) rb.linearVelocity = Vector2.zero;
         p.Eliminate();
@@ -1651,7 +1672,7 @@ public class RaceManager : MonoBehaviour
     }
 
     /// timeout rank: beat floor = higher tier first, then time stood; else time stood above the lava
-    float SurvKey(RacePlayer p) => (BeatFinal && p != null ? (BeatFloor.TIERS - BeatFloor.TierBelow(p.transform.position.y - Contraption.HALF_H + 0.2f)) * 1000f : 0f) + SurvivalStand(p);
+    float SurvKey(RacePlayer p) => KnockFinal && KnockOff.Instance != null ? KnockOff.Instance.Key(p) : (BeatFinal && p != null ? (BeatFloor.TIERS - BeatFloor.TierBelow(p.transform.position.y - Contraption.HALF_H + 0.2f)) * 1000f : 0f) + SurvivalStand(p);
 
     IEnumerator SurvivalEnd()
     {

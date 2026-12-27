@@ -580,7 +580,7 @@ public class TrialCrown : MonoBehaviour
     }
 
     static Sprite _crown;
-    static Sprite CrownSprite => _crown ??= Contraption.Tex(12, 9, (x, y) =>
+    public static Sprite CrownSprite => _crown ??= Contraption.Tex(12, 9, (x, y) =>
     {
         // three-spike crown with a band and jewels (own pixel art)
         Color o = new Color(0.35f, 0.2f, 0.05f), g = Contraption.Gold, l = new Color(1f, 0.93f, 0.55f);

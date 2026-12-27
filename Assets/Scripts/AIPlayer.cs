@@ -246,7 +246,9 @@ public class AIPlayer : MonoBehaviour
     private float  reactionDelay  = 0.12f;
     private float  dashCooldownTimer;
     private bool   isDashing;
-    public  bool   IsDashing  => isDashing;   // read by CharacterRunner (pose sprites)
+    public  bool   IsDashing  => isDashing || ForceDash;
+    /// T9 «Сбрось!»: KnockOff drives the bot and flags its virtual dash attack (dash pose)
+    [System.NonSerialized] public bool ForceDash;   // read by CharacterRunner (pose sprites)
     public  bool   IsGrounded => isGrounded;
     bool _crownChase;
     private bool   jumpQueued;
