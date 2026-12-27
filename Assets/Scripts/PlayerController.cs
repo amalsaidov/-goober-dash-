@@ -16,14 +16,14 @@ public class PlayerController : MonoBehaviour
     [Header("Dash")]
     public float dashForce = 25f;        // dash v3 (Kris 19:15): PEAK slide speed of the velocity curve
     public float dashDuration = 0.4f;    // ramp 0.06 s up to the peak, then ease-out back to run speed (≈6 u in all)
-    public float dashCooldown = 1.3f;    // seconds to refill ONE of the two charges
-    const float DASH_RAMP = 0.06f; const int DASH_CHARGES = 2; const float DASH_CHAIN_MIN = 0.08f;
+    public float dashCooldown = 0.55f;   // KRIS 12-27 11:4x: ground-only refill time of the ONE dash charge
+    const float DASH_RAMP = 0.06f; const int DASH_CHARGES = 1;   // KRIS 12-27 11:4x «убери двойной даш»: one dash per airtime, no chaining
     float _charges = DASH_CHARGES, _dashElapsed, _dashV0, _curDashV;
     // A6c (Kris 19:28): HOLD dash = one BIG accelerated slide that spends both charges; jumping out of it = higher, farther arc
     const float HOLD_T = 0.14f, HOLD_T_TOUCH = 0.24f, BIG_PEAK = 28f, BIG_ACC = 0.2f, BIG_CRUISE = 0.08f, BIG_EASE = 0.3f, BIG_VY_MAX = 1.25f, BIG_TAU = 0.12f;   // KRIS 22:18 halved with the super jump
     bool _bigDash, _dashHeldSinceStart; float _bigT, _bigV0, _holdT = HOLD_T;
     public bool IsBigDash => isDashing && _bigDash;
-    /// 0..2 charges (HUD pips on the dash button)
+    /// 0..1 charge (HUD pip on the dash button)
     public float DashCharges => _charges;
     // Dash + jump = rounded diagonal arc: launch height scales with the CURRENT slide speed (full speed ≈ 2.2× a normal jump)
     // P0 (Kris 21:51) dash-jump keeps its INERTIA: the slide velocity is carried into the air and decays exponentially (tau)
@@ -127,12 +127,12 @@ public class PlayerController : MonoBehaviour
         var keyboard = Keyboard.current; // null on iPad — touch fills in below
 
         // ── Dash ────────────────────────────────────────────────────────────
-        if (_charges < DASH_CHARGES) _charges = Mathf.Min(DASH_CHARGES, _charges + Time.deltaTime / Mathf.Max(0.1f, dashCooldown));
+        // KRIS 12-27 11:4x: the charge refills ONLY on the ground (below, after the ground check) — never in the air
         bool dashPressed = (keyboard != null && keyboard.leftShiftKey.wasPressedThisFrame)
                         || TouchInput.dashDown;
         _jumpHeldNow = (keyboard != null && keyboard.spaceKey.isPressed) || TouchInput.jumpHeld;
-        // two charges: a second tap during the slide chains into a new ramp from the current speed (longer slide)
-        if (dashPressed && _charges >= 1f && (!isDashing || _dashElapsed >= DASH_CHAIN_MIN))
+        // one charge, no chain: a tap during the slide does nothing; in the air you get the dash you took off with
+        if (dashPressed && _charges >= 1f && !isDashing)
             StartDash();
         // M15a (Kris 05:04): HOLD no longer converts into a big dash — holding = one normal dash; only a second TAP
         // gives the second dash (chained above). StartBigDash() kept but unused.
@@ -163,6 +163,9 @@ public class PlayerController : MonoBehaviour
         if (!wasGrounded && isGrounded)
         { jumpsRemaining = MAX_JUMPS; _superAir = false; _hangT = 0f; _walkedOff = false; if (_dashLog && _djPending) Debug.Log("[DashLog] buffered press → ground jump"); if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
         if (!isGrounded) _lastAirVy = rb.linearVelocity.y;
+        // dash charge: back to full on landing; on the ground it refills over dashCooldown once the slide is over
+        if (isGrounded && !isDashing && _charges < DASH_CHARGES)
+            _charges = !wasGrounded ? DASH_CHARGES : Mathf.Min(DASH_CHARGES, _charges + Time.deltaTime / Mathf.Max(0.1f, dashCooldown));
 
         _dashEndTimer -= Time.deltaTime;
         if (isDashing)

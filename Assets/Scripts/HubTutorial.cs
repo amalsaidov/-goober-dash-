@@ -10,13 +10,13 @@ public class HubTutorial : MonoBehaviour
 {
     const int REWARD = 30;
     static readonly string[] KEYS = { "jump", "hop", "dash", "wall", "super" };
-    static readonly int[] NEED = { 1, 1, 2, 1, 1 };
-    static readonly string[] EN = { "Jump", "Short hop", "Dash ×2", "Wall jump", "Dash + jump" };
-    static readonly string[] RU = { "Прыжок", "Низкий прыжок", "Рывок ×2", "Прыжок от стены", "Рывок + прыжок" };
-    static readonly string[] HINT_KB_EN = { "SPACE", "tap SPACE briefly", "SHIFT, twice", "jump at a wall", "SHIFT, then SPACE" };
-    static readonly string[] HINT_KB_RU = { "ПРОБЕЛ", "коротко тапни ПРОБЕЛ", "SHIFT два раза", "прыжок у стены", "SHIFT, затем ПРОБЕЛ" };
-    static readonly string[] HINT_T_EN = { "tap JUMP", "quick tap on JUMP", "tap DASH twice", "JUMP at a wall", "DASH, then JUMP" };
-    static readonly string[] HINT_T_RU = { "тап ПРЫЖОК", "короткий тап ПРЫЖОК", "РЫВОК два раза", "ПРЫЖОК у стены", "РЫВОК, затем ПРЫЖОК" };
+    static readonly int[] NEED = { 1, 1, 1, 1, 1 };
+    static readonly string[] EN = { "Jump", "Short hop", "Dash", "Wall jump", "Dash + jump" };
+    static readonly string[] RU = { "Прыжок", "Низкий прыжок", "Рывок", "Прыжок от стены", "Рывок + прыжок" };
+    static readonly string[] HINT_KB_EN = { "SPACE", "tap SPACE briefly", "SHIFT", "jump at a wall", "SHIFT, then SPACE" };
+    static readonly string[] HINT_KB_RU = { "ПРОБЕЛ", "коротко тапни ПРОБЕЛ", "SHIFT", "прыжок у стены", "SHIFT, затем ПРОБЕЛ" };
+    static readonly string[] HINT_T_EN = { "tap JUMP", "quick tap on JUMP", "tap DASH", "JUMP at a wall", "DASH, then JUMP" };
+    static readonly string[] HINT_T_RU = { "тап ПРЫЖОК", "короткий тап ПРЫЖОК", "тап РЫВОК", "ПРЫЖОК у стены", "РЫВОК, затем ПРЫЖОК" };
 
     static HubTutorial _inst;
     static bool _resetChecked;

@@ -1270,9 +1270,9 @@ public class RaceManager : MonoBehaviour
 
     int _nearPlaces; float _nearSec = -1f;
     static readonly string[] HINTS_RU = { "Совет: рывок + прыжок перелетает ямы", "Совет: рывок, а сразу за ним прыжок — суперпрыжок",
-        "Совет: от стены можно прыгнуть ещё раз", "Совет: рискованный маршрут с монетами быстрее", "Совет: два рывка подряд — двойное нажатие" };
+        "Совет: от стены можно прыгнуть ещё раз", "Совет: рискованный маршрут с монетами быстрее", "Совет: в воздухе только один рывок — заряд вернётся на земле" };
     static readonly string[] HINTS_EN = { "Tip: dash + jump clears gaps", "Tip: dash, then jump right after = super jump",
-        "Tip: jump again off a wall", "Tip: the risky route with coins is faster", "Tip: double-tap dash for two dashes" };
+        "Tip: jump again off a wall", "Tip: the risky route with coins is faster", "Tip: one dash per jump - it refills when you land" };
     static string NearHint(bool ru)
     {
         int i = PlayerPrefs.GetInt("u30_hint", 0);

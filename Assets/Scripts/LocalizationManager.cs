@@ -481,7 +481,7 @@ public class LocalizationManager : MonoBehaviour
         { "st.r.lefty", new[] { "Left-Handed", "Левша" }},
         { "st.d.lefty", new[] { "Swaps the button sides (the hero stays as is)", "Меняет стороны кнопок (герой не меняется)" }},
         { "st.r.pips", new[] { "Dash Charges", "Заряды рывка" }},
-        { "st.d.pips", new[] { "Two dots over DASH: double tap = double dash", "Две точки над РЫВКОМ: двойной тап = двойной рывок" }},
+        { "st.d.pips", new[] { "Dot over DASH: dash ready (one per jump, refills on landing)", "Точка над РЫВКОМ: рывок готов (один за прыжок, заряд на земле)" }},
         { "st.r.try", new[] { "Try It", "Попробуй" }},
         { "st.d.try", new[] { "Test your buttons right here", "Проверь кнопки прямо здесь" }},
         { "st.b.try", new[] { "TRY CONTROLS", "ПОПРОБОВАТЬ" }},

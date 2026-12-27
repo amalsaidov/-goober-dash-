@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// UI 2.0 U57: in the first 2 touch races a ghost thumb taps over JUMP («тап») and double-taps over DASH («тап-тап»).
+/// UI 2.0 U57: in the first 2 touch races a ghost thumb taps over JUMP («тап») and over DASH (was a double tap «тап-тап» until the double dash was removed, KRIS 12-27).
 /// Each hint fades out after the player has used that button 3 times (saved), and all hints stop after 2 races
 /// (a "race" = controls on screen ≥ 8 s). The thumbs are children of the buttons, so they follow the custom layout,
 /// size % and left-hand mirror. ?touchhint=1 forces them on again (review), ?touchhint=0 never shows them.
@@ -46,7 +46,7 @@ public class TouchHints : MonoBehaviour
         int du = PlayerPrefs.GetInt(KDash, 0) + (_session ? TouchControlsOverlay.DashTaps - _d0 : 0);
         bool racesLeft = Force == 1 || PlayerPrefs.GetInt(KRaces, 0) < Races || (_session && _counted && PlayerPrefs.GetInt(KRaces, 0) == Races);
         Drive(ref _jump, "Jump", false, on && Force != 0 && racesLeft && ju < Uses);
-        Drive(ref _dash, "Dash", true, on && Force != 0 && racesLeft && du < Uses);
+        Drive(ref _dash, "Dash", false,   /* KRIS 12-27 11:4x: one dash charge → single tap */ on && Force != 0 && racesLeft && du < Uses);
         if (_session && (ju >= Uses || du >= Uses)) Save();
     }
 
@@ -119,7 +119,7 @@ public class TouchHints : MonoBehaviour
 
         var lg = new GameObject("Label", typeof(RectTransform), typeof(Text)); lg.transform.SetParent(root.transform, false);
         var lr = (RectTransform)lg.transform; lr.anchorMin = lr.anchorMax = new Vector2(0.5f, 1f); lr.pivot = new Vector2(0.5f, 0f);
-        lr.anchoredPosition = new Vector2(0, dbl ? 40 : 12);   // DASH: above its charge pips lr.sizeDelta = new Vector2(220, 44);
+        lr.anchoredPosition = new Vector2(0, b.name.EndsWith("Dash") ? 40 : 12);   // DASH: above its charge pips lr.sizeDelta = new Vector2(220, 44);
         h.label = lg.GetComponent<Text>(); h.label.font = UIKit.Font(); h.label.fontSize = 32; h.label.fontStyle = FontStyle.BoldAndItalic;
         h.label.alignment = TextAnchor.LowerCenter; h.label.color = new Color(1f, 0.96f, 0.86f, 1f); h.label.raycastTarget = false;
         h.label.horizontalOverflow = HorizontalWrapMode.Overflow;

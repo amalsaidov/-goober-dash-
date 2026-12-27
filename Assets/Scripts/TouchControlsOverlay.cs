@@ -385,13 +385,13 @@ public class TouchControlsOverlay : MonoBehaviour
         if (_pipFill == null || _pipFill[0] == null)
         {
             Dot();
-            _pipFill = new Image[2];
-            for (int i = 0; i < 2; i++)
+            _pipFill = new Image[1];   // KRIS 12-27 11:4x: one dash charge → one pip
+            for (int i = 0; i < 1; i++)
             {
                 var bg = new GameObject("PipBg" + i, typeof(RectTransform), typeof(Image));
                 var brt = (RectTransform)bg.transform; brt.SetParent(d, false);
                 brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 1f); brt.sizeDelta = new Vector2(26, 26);
-                brt.anchoredPosition = new Vector2(i == 0 ? -17f : 17f, 6f);
+                brt.anchoredPosition = new Vector2(0f, 6f);
                 var bi = bg.GetComponent<Image>(); bi.sprite = _dot; bi.color = new Color(0.12f, 0.06f, 0.12f, 0.75f); bi.raycastTarget = false;
                 var fg = new GameObject("PipFill" + i, typeof(RectTransform), typeof(Image));
                 var frt = (RectTransform)fg.transform; frt.SetParent(brt, false);
@@ -402,7 +402,7 @@ public class TouchControlsOverlay : MonoBehaviour
                 bg.SetActive(Opts.On("c_pips"));
             }
         }
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < _pipFill.Length; i++)
         {
             float f = Mathf.Clamp01(charges - i);
             _pipFill[i].fillAmount = f;
