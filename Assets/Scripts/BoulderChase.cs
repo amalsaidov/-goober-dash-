@@ -139,6 +139,11 @@ public class BoulderChase : MonoBehaviour
         _scale = 1f;
         var lvNow = CustomMapRace.Current;
         if (lvNow != null && lvNow.name == "Boulder Mountain" && lvNow.parSeconds > 1f) _scale = Mathf.Clamp(_T / lvNow.parSeconds, 0.55f, 1f);
+        // ORCH 22:4x (2) map length: on the other rotation maps (Lantern, Kappa, Onsen, Sky) the unscaled stone reached the
+        // finish at ~65 s while the bot leaders need ~90 s → it then knocked the whole front back to its checkpoint again and
+        // again (leaders parked at x 64-93 on Lantern / 80-112 on Kappa for 70+ s, nobody finished). Same graph→bot scale
+        // for every map: par from the map, else ~1.6× the graph time (measured on C/L/R/H: real bots 1.45-1.9× slower).
+        else if (lvNow != null) _scale = Mathf.Clamp(_T / (lvNow.parSeconds > 1f ? lvNow.parSeconds : _T * 1.6f), 0.55f, 1f);
         Debug.Log($"[Boulder] scale={_scale:F2} route {_pts.Count} pts, start T={_T:F1} worst={worst:F1} lead={_rem[0]:F1}, finish at {_pts[_pts.Count - 1].x:F1},{_pts[_pts.Count - 1].y:F1}");
         return true;
     }
@@ -206,6 +211,9 @@ public class BoulderChase : MonoBehaviour
             if (_hurry) _rate *= 1.6f;
             if (_slow > 0f) { _slow -= dt; _rate *= 0.35f; }
             _T = Mathf.Max(0f, _T - _rate * _scale * dt);
+            // ORCH 22:4x (2): the stone rolled into the finish → it stops there (it used to sit on the line and knock
+            // everybody still running back to the checkpoint for the rest of the round)
+            if (_T <= 0f) { _halted = true; Debug.Log($"[Boulder] reached the finish t={_t:F1} — stops"); }
         }
 
         // ── catches: overtaken on the route for 0.2 s, or crushed by the stone itself

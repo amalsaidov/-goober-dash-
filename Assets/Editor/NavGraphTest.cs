@@ -63,7 +63,7 @@ public static class NavGraphTest
             var g = NavGraph.Build(7f, 9.81f * 3.6f);
             var st = g.SurfaceAt(new Vector2(lv.startX, lv.startY - 1f));
             var sb = new System.Text.StringBuilder();
-            foreach (var su in g.surfaces) sb.Append($"\n    {(su.cost < float.MaxValue ? "ok" : "XX")} {su.x0:F1}..{su.x1:F1}@{su.y:F2}{(su.goal ? " GOAL" : "")}{(su.best != null ? $" -> k{su.best.kind} {su.best.to.x0:F0}..{su.best.to.x1:F0}@{su.best.to.y:F1}" : "")}");
+            foreach (var su in g.surfaces) sb.Append($"\n    {(su.cost < float.MaxValue ? "ok" : "XX")} {su.x0:F1}..{su.x1:F1}@{su.y:F2}{(su.goal ? " GOAL" : "")} c={(su.cost < float.MaxValue ? su.cost : -1):F1}{(su.best != null ? $" -> k{su.best.kind} {su.best.to.x0:F0}..{su.best.to.x1:F0}@{su.best.to.y:F1}" : "")}");
             var whyPairs = System.Environment.GetEnvironmentVariable("WHY");
             if (!string.IsNullOrEmpty(whyPairs))
                 foreach (var pr in whyPairs.Split(';'))
@@ -289,5 +289,37 @@ public static class NavGraphTest
         NavGraph.MaxKind = 1;
         Debug.Log(sb.ToString());
         System.IO.File.WriteAllText("/private/tmp/claude-502/s/474948488686/scratchpad/sj_audit.txt", sb.ToString());
+    }
+
+    public static void MillGateTest()
+    {
+        string dir = System.Environment.GetEnvironmentVariable("HANDDIR");
+        foreach (var f in System.IO.Directory.GetFiles(dir, "*.json"))
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var lv = JsonUtility.FromJson<LevelData>(System.IO.File.ReadAllText(f));
+            RuntimeLevelBuilder.Build(lv, true, "CustomTrack");
+            Physics2D.SyncTransforms();
+            var st = typeof(Windmill).GetMethod("Start", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            int n = 0, g = 0;
+            foreach (var w in Object.FindObjectsByType<Windmill>(FindObjectsSortMode.None))
+            {
+                st.Invoke(w, null); n++; if (w.Gate) g++;
+                Debug.Log($"[GATE] {lv.name} {w.transform.position.x:F1},{w.transform.position.y:F1} arms={w.arms} r={w.radius:F2} gate={w.Gate} snap={w.snapBeats}");
+            }
+            Debug.Log($"[GATE] {lv.name} mills={n} gates={g}");
+        }
+    }
+
+    public static void ProbeAt()
+    {
+        string f = System.Environment.GetEnvironmentVariable("PROBEMAP");
+        var v = System.Array.ConvertAll(System.Environment.GetEnvironmentVariable("PROBE").Split(','), float.Parse);
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var lv = JsonUtility.FromJson<LevelData>(System.IO.File.ReadAllText(f));
+        RuntimeLevelBuilder.Build(lv, true, "CustomTrack");
+        Physics2D.SyncTransforms();
+        foreach (var c in Physics2D.OverlapBoxAll(new Vector2(v[0], v[1]), new Vector2(v[2], v[3]), 0f))
+            Debug.Log($"[PROBE] {c.name} parent={(c.transform.parent ? c.transform.parent.name : "-")} type={c.GetType().Name} trig={c.isTrigger} layer={LayerMask.LayerToName(c.gameObject.layer)} bounds={c.bounds.min.x:F2},{c.bounds.min.y:F2}..{c.bounds.max.x:F2},{c.bounds.max.y:F2}");
     }
 }

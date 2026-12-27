@@ -258,6 +258,13 @@ public class Windmill : MonoBehaviour
     /// MAPS3 CrossMill (kappa whirlpool): snapBeats > 0 = hold, creak for the last beat, then snap +90° in 0.35 s every
     /// snapBeats beats (snapPhase = offset in beats). Rest pose is always "+".
     public float snapBeats, snapPhase;
+    /// ORCH 22:4x (2) GATE mode: a mill whose arms sweep the floor it stands on (tip < 1.6 u above it — 81 of them on the
+    /// rotation maps) became an impassable turnstile once the arms went solid (KRIS 12-27 (B)): 3-arm mills leave a 0.4 s
+    /// gap, bots stalled 70+ s (Lantern roof run, Kappa x 108). Such a mill now snaps on the beat between an OPEN pose
+    /// (no arm near the floor: run under it) and a CLOSED pose (one arm straight down = a wall) — hold 2 beats each,
+    /// 1-beat creak before the snap. Step 180/arms°, open pose = an arm at 270-180/arms°.
+    float _snapStep = 90f, _snapBase;
+    public bool Gate { get; private set; }
     public static readonly List<Windmill> All = new List<Windmill>();
     void OnEnable() { All.Add(this); }
     void OnDisable() { All.Remove(this); }
@@ -322,7 +329,9 @@ public class Windmill : MonoBehaviour
     static bool StaticSolid(Collider2D c) => c != null && !c.isTrigger && c.GetComponent<NavSkip>() == null
         && (c.attachedRigidbody == null || c.attachedRigidbody.bodyType == RigidbodyType2D.Static);
 
-    void Start()
+    void Start() { StartGrow(); LateStartGate(); }
+
+    void StartGrow()
     {   // a wooden mast from the hub down to whatever ground is below (visual only; built after every block exists)
         float len = Contraption.GroundBelow(_c + Vector2.down * 0.3f, 14f) + 0.3f;
         if (len > 0.5f) Contraption.Part(transform, "mast", MastSprite, Vector3.zero, new Vector3(1.4f, len, 1f), 1);
@@ -336,6 +345,43 @@ public class Windmill : MonoBehaviour
         float r = clear - r0 < 1.45f ? Mathf.Min(target, clear - 0.2f) : Mathf.Min(target, clear - 1.6f);
         foreach (var w in All) if (w != null && w != this) r = Mathf.Min(r, Vector2.Distance(w._c, _c) * 0.5f - 0.25f);
         if (r > r0 + 0.05f) SetRadius(r);
+    }
+
+    void LateStartGate()
+    {
+        if (!_live || snapBeats > 0f || _rb == null) return;
+        float floor = FloorBelow();
+        if (floor <= 0f || floor - radius >= 1.6f) return;   // arms clear the floor (or nothing below): keep turning
+        // open pose of an n-arm mill: the two lowest arms sit 180/n° either side of straight down, their tips
+        // cos(180/n)·r below the hub → keep >= body (1.38) + half a beam + 0.1 under them, else fall back to 2 arms
+        float need = 1.38f + thick * 0.5f + 0.1f;
+        if (arms > 2)
+        {
+            float rMax = (floor - need) / Mathf.Cos(Mathf.PI / arms);
+            if (rMax >= 2.4f) { if (rMax < radius) SetRadius(rMax); }
+            else Rebuild(2);
+        }
+        Gate = true; snapBeats = 2f; snapPhase = 0f;
+        _snapStep = 180f / arms; _snapBase = 270f - 180f / arms;
+        _prevAng = AngleAt(Beat.T); _rb.rotation = _prevAng; _rotor.rotation = Quaternion.Euler(0, 0, _prevAng);
+    }
+
+    float FloorBelow()
+    {
+        foreach (var h in Physics2D.RaycastAll(_c, Vector2.down, 14f, LayerMask.GetMask("Ground")))
+            if (StaticSolid(h.collider)) return h.distance;
+        return 0f;
+    }
+
+    void Rebuild(int n)
+    {
+        float r = radius, th = thick;
+        foreach (Transform ch in transform) Destroy(ch.gameObject);
+        _rotor = null; _rb = null; _cols.Clear(); _armSr.Clear(); _ghost.Clear(); _ghostC.Clear();
+        arms = n; radius = r; thick = th / 1.9f;   // Init re-applies the beam thickening
+        Init(true);
+        float len = Contraption.GroundBelow(_c + Vector2.down * 0.3f, 14f) + 0.3f;   // the mast went with the children
+        if (len > 0.5f) Contraption.Part(transform, "mast", MastSprite, Vector3.zero, new Vector3(1.4f, len, 1f), 1);
     }
 
     bool Blocked(float r, int mask)
@@ -355,7 +401,7 @@ public class Windmill : MonoBehaviour
         float p = snapBeats * Beat.LEN, tt = t + snapPhase * Beat.LEN;
         float n = Mathf.Floor(tt / p), ph = tt - n * p;
         float k = Mathf.Clamp01(ph / (0.35f * Beat.BASE_K)); k = 1f - (1f - k) * (1f - k) * (1f - k);
-        float a = (n + k) * 90f * Mathf.Sign(omega);
+        float a = _snapBase + (n + k) * _snapStep * Mathf.Sign(omega);
         if (ph > p - Beat.LEN) a += Mathf.Sin((ph - (p - Beat.LEN)) * 40f) * 4f;   // 1-beat creak wind-up
         return a;
     }

@@ -83,8 +83,19 @@ public class AIPlayer : MonoBehaviour
     /// T54: airborne without a plan (start drop through a trapdoor, a bumper toss): head for the takeoff of the surface
     /// we will land on, not toward the finish's x — on snake maps (Oni Forge Volcano) the finish lies right of the start
     /// while the route goes left, and 31 bots piled up against the right chute wall.
+    NavGraph.Surface _lastSurf;   // the surface the feet were last on (ORCH 22:4x (2): lip memory for walk-off drops)
     int AirPref(NavGraph g, Vector2 feet)
     {
+        // just hopped / slid off the lip of a planned walk-off (k0) drop and hanging over the gap → keep going off it.
+        // (Over the gap the highest surface below was some far-down floor whose route runs back → the bot steered back
+        // onto the corner, hopped again, forever: Kappa x80, Lantern roof end x146.)
+        var ls = _lastSurf;
+        if (ls != null && ls.best != null && ls.best.kind == 0 && feet.y > ls.y - 1.5f && g.surfaces.Contains(ls))
+        {
+            int d = ls.best.dir;
+            if (d < 0 && feet.x < ls.x0 + 0.6f && feet.x > ls.x0 - 2.5f) return -1;
+            if (d > 0 && feet.x > ls.x1 - 0.6f && feet.x < ls.x1 + 2.5f) return 1;
+        }
         NavGraph.Surface below = null;
         var all = g.surfaces;
         for (int i = 0; i < all.Count; i++)
@@ -93,8 +104,15 @@ public class AIPlayer : MonoBehaviour
             if (su.y > feet.y + 0.1f || feet.x < su.x0 - 0.6f || feet.x > su.x1 + 0.6f) continue;
             if (below == null || su.y > below.y) below = su;
         }
-        if (below != null && !below.goal && below.best != null && below.cost < float.MaxValue && Mathf.Abs(below.best.takeoffX - feet.x) > 0.3f)
-            return below.best.takeoffX > feet.x ? 1 : -1;
+        // ORCH 22:4x (2): a walk-off (k0) "takeoff" is the lip itself → aim 1.2 u PAST it. Aiming at the lip made a bot that
+        // hopped near a drop hover over the edge, land back on the corner, hop again… (Kappa x80: the whole front parked
+        // there 100+ s; vx flipped sign every frame)
+        if (below != null && !below.goal && below.best != null && below.cost < float.MaxValue)
+        {
+            float tx = below.best.takeoffX + (below.best.kind == 0 ? below.best.dir * 1.2f : 0f);
+            if (Mathf.Abs(tx - feet.x) > 0.3f) return tx > feet.x ? 1 : -1;
+            if (below.best.kind == 0) return below.best.dir;
+        }
         return g.finishX >= feet.x ? 1 : -1;
     }
 
@@ -356,6 +374,7 @@ public class AIPlayer : MonoBehaviour
                 Debug.Log($"[Miss] {name} {persona} k{_flight.kind} from {_flight.from.x0:F1}..{_flight.from.x1:F1}@{_flight.from.y:F2} tx={_flight.takeoffX:F1} to {_flight.to.x0:F1}..{_flight.to.x1:F1}@{_flight.to.y:F2} landed ({feet.x:F1},{feet.y:F2}) skipAir={_skipAirJump} jit={_takeoffJitter:F2}");
             _flight = null; _airJumpUsed = false;
             var s = g.SurfaceAt(feet);
+            if (s != null) _lastSurf = s;
             if (s == null)
             {
                 // off the graph (e.g. pushed into a corner): head back toward the nearest known surface, not blindly toward the finish
@@ -399,7 +418,7 @@ public class AIPlayer : MonoBehaviour
 
             if (now < _lookBackUntil) { _navDir = -e.dir; return; }
             // people hop on flat ground for no reason
-            if (e.kind == 0 || Mathf.Abs(e.takeoffX - feet.x) > 3f) MaybeFunJump(now);
+            if (Mathf.Abs(e.takeoffX - feet.x) > (e.kind == 0 ? 2.5f : 3f)) MaybeFunJump(now);   // no fun hop on the lip of a drop
             float tx = e.takeoffX + _takeoffJitter;
             // never aim the takeoff past the ledge: a jump queued in mid-air is a fall
             if (e.kind != 0) tx = Mathf.Clamp(tx, e.from.x0 + 0.3f, e.from.x1 - 0.3f);
@@ -830,7 +849,7 @@ public class AIPlayer : MonoBehaviour
                 var g = NavGraph.Current; var col = GetComponent<Collider2D>();
                 Vector2 feet = col != null ? new Vector2(col.bounds.center.x, col.bounds.min.y) : (Vector2)transform.position;
                 var s = g.SurfaceAt(feet);
-                Debug.Log($"[BotStuck] {name} {persona} pos=({feet.x:F1},{feet.y:F2}) grounded={isGrounded} surf={(s != null ? $"{s.x0:F1}..{s.x1:F1}@{s.y:F2} cost={s.cost:F0}" : "none")} edge={(s != null && s.best != null ? $"k{s.best.kind} tx={s.best.takeoffX:F1} d{s.best.dir} -> {s.best.to.x0:F1}..{s.best.to.x1:F1}@{s.best.to.y:F2}" : "-")} navDir={_navDir} vy={rb.linearVelocity.y:F1}");
+                Debug.Log($"[BotStuck] {name} {persona} pos=({feet.x:F1},{feet.y:F2}) grounded={isGrounded} surf={(s != null ? $"{s.x0:F1}..{s.x1:F1}@{s.y:F2} cost={s.cost:F0}" : "none")} edge={(s != null && s.best != null ? $"k{s.best.kind} tx={s.best.takeoffX:F1} d{s.best.dir} -> {s.best.to.x0:F1}..{s.best.to.x1:F1}@{s.best.to.y:F2}" : "-")} navDir={_navDir} vy={rb.linearVelocity.y:F1} vx={rb.linearVelocity.x:F1} ext={(_body != null ? _body.ExtVx : 0f):F1} act={Act}");
             }
             _dbgT = Time.time + 3f; _dbgPos = transform.position;
         }

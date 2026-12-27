@@ -8,7 +8,7 @@ MAPS = os.path.join(os.path.dirname(__file__), '..', '..', 'Assets', 'Resources'
 GIANTS = {
     'trial_a': [('bell', 30.0, 19.2, 9.0, 3.6, 0.0),        # Tengu Trail: the two small logs -> a bell and a mallet on the open run
                 ('mallet', 45.0, 10.0, 18.5, 5.5, 0.0)],
-    'trial_h': [('bell', 92.25, 28.8, 6.6, 2.8, 0.0),       # Hanami Shrine: the log pair under row 30 -> one bell
+    'trial_h': [('bell', 92.25, 29.7, 6.6, 2.8, 0.0),       # Hanami Shrine: the log pair under row 30 -> one bell (ORCH 22:4x: +0.9 off the floor)
                 ('mallet', 36.0, 22.0, 28.8, 4.2, 2.0)],    # row 22 between the windmills
     'trial_f': [('bell', 38.25, 45.2, 8.0, 3.0, 0.25)],     # Oni Forge: the log pair under the conveyor -> one bell
     'trial_e': [('mallet', 72.0, 4.0, 12.5, 5.0, 0.0)],     # Flip Courtyard: slams next to crown 3
