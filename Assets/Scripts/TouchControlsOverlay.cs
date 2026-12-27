@@ -19,7 +19,7 @@ public class TouchControlsOverlay : MonoBehaviour
     // ── Raw button state (set by EventTrigger callbacks) ──────────────────
     bool _moveLeft, _moveRight;
     bool _jumpHeld;
-    bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf, _dashHeld, _dashHeldPtr, _jumpUpNext;
+    bool _atkDownBuf; bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf, _dashHeld, _dashHeldPtr, _jumpUpNext;
     bool _prevJumpHeld;
 
     GameObject _controls;   // the on-screen buttons — shown only during gameplay
@@ -86,6 +86,7 @@ public class TouchControlsOverlay : MonoBehaviour
         bool joy = Opts.Joystick && !_editing;
         foreach (var k in new[] { "Left", "Right", "Jump", "Dash" })
             if (_btns.TryGetValue(k, out var rt) && rt != null) rt.gameObject.SetActive(_moveVisible && !(joy && (k == "Left" || k == "Right")));
+        _atkModeShown = null;   // AttackVisual re-applies the ATTACK button visibility
         if (_stick != null) _stick.gameObject.SetActive(_moveVisible && joy);
         if (!joy) { _stickId = -1; if (_knob) _knob.anchoredPosition = Vector2.zero; }
     }
@@ -251,7 +252,7 @@ public class TouchControlsOverlay : MonoBehaviour
     public void ResetState()
     {
         _moveLeft = _moveRight = _jumpHeld = _prevJumpHeld = false;
-        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = false; _touchOn.Clear();
+        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = _atkDownBuf = false; _touchOn.Clear(); TouchInput.attackDown = false;
         TouchInput.moveLeft = TouchInput.moveRight = TouchInput.jumpHeld = TouchInput.jumpDown = TouchInput.jumpUp = TouchInput.dashDown = TouchInput.dashHeld = false; _dashHeld = _dashHeldPtr = false;
         foreach (var kv in _btns) { var img = kv.Value != null ? kv.Value.GetComponent<Image>() : null; if (img != null) Press(kv.Value, img, false); }
         _shown.Clear();
@@ -280,9 +281,18 @@ public class TouchControlsOverlay : MonoBehaviour
         Vector2 ctr = (c[0] + c[2]) * 0.5f; float rad = (c[2].x - c[0].x) * 0.5f;
         return Vector2.Distance(p, ctr) - rad;
     }
-    static int Which(RectTransform J, RectTransform D, Vector2 p)
+    RectTransform _atkRt;
+    int Which(RectTransform J, RectTransform D, Vector2 p)
     {
         bool hj = Hit(J, p, 30f, out _), hd = Hit(D, p, 30f, out _);
+        // combat slice 1: the ATTACK button joins the same nearest-edge rule (smaller pad: it sits between the two)
+        bool ha = _atkRt != null && Hit(_atkRt, p, 20f, out _);
+        if (ha && (hj || hd))
+        {
+            float ea = EdgeDist(_atkRt, p);
+            if ((!hj || ea < EdgeDist(J, p)) && (!hd || ea < EdgeDist(D, p))) return 3;
+        }
+        else if (ha) return 3;
         if (hj && hd) return EdgeDist(J, p) <= EdgeDist(D, p) ? 1 : 2;
         return hj ? 1 : hd ? 2 : 0;
     }
@@ -293,7 +303,7 @@ public class TouchControlsOverlay : MonoBehaviour
         if (!_trying && PauseManager.Instance != null && PauseManager.Instance.IsPaused) { if (_moveLeft || _moveRight || _jumpHeld) ResetState(); return; }
         _btns.TryGetValue("Left", out var L); _btns.TryGetValue("Right", out var R);
         _btns.TryGetValue("Jump", out var J); _btns.TryGetValue("Dash", out var D);
-        bool l = false, r = false, j = false, d = false;
+        bool l = false, r = false, j = false, d = false, a = false;
         _seen.Clear();
         bool stickHeld = false;
         foreach (var t in ts.touches)
@@ -308,6 +318,7 @@ public class TouchControlsOverlay : MonoBehaviour
                     int q = Which(J, D, t.position.ReadValue());
                     if (q == 1) { _jumpDownBuf = true; _jumpUpNext = true; Haptics.Buzz(0); JumpTaps++; }   // release lands next frame → short hop still applies
                     else if (q == 2) { _dashDownBuf = true; Haptics.Buzz(1); DashTaps++; }
+                    else if (q == 3) { _atkDownBuf = true; Haptics.Buzz(1); }
                 }
                 continue;
             }
@@ -327,11 +338,12 @@ public class TouchControlsOverlay : MonoBehaviour
             }
             if (now == 1) { j = true; if (down) { _jumpDownBuf = true; Haptics.Buzz(0); JumpTaps++; } }
             else if (now == 2) { d = true; if (down) { _dashDownBuf = true; Haptics.Buzz(1); DashTaps++; } }
+            else if (now == 3) { a = true; if (down) { _atkDownBuf = true; Haptics.Buzz(1); } }
         }
         if (!stickHeld && _stickId >= 0) StickRelease();
         if (_touchOn.Count > _seen.Count) { _gone.Clear(); foreach (var k in _touchOn.Keys) if (!_seen.Contains(k)) _gone.Add(k); foreach (var k in _gone) _touchOn.Remove(k); }
         _moveLeft = l; _moveRight = r; _jumpHeld = j; _dashHeld = d;
-        Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j);
+        Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j); Visual("Attack", _atkRt, a);
     }
     readonly Dictionary<int, int> _touchOn = new Dictionary<int, int>();
     readonly HashSet<int> _seen = new HashSet<int>(); readonly List<int> _gone = new List<int>();
@@ -342,7 +354,7 @@ public class TouchControlsOverlay : MonoBehaviour
         var img = rt.GetComponent<Image>(); if (img != null) Press(rt, img, down);
     }
 
-    static bool Polled(RectTransform rt) => rt != null && (rt.name.EndsWith("Left") || rt.name.EndsWith("Right") || rt.name.EndsWith("Jump"));
+    static bool Polled(RectTransform rt) => rt != null && (rt.name.EndsWith("Left") || rt.name.EndsWith("Right") || rt.name.EndsWith("Jump") || rt.name.EndsWith("Attack"));
 
     PlayerController _hpc; float _hpcT; float _lastReady = 1f;
     void DashCooldownVisual()
@@ -416,12 +428,44 @@ public class TouchControlsOverlay : MonoBehaviour
         d.localScale = Vector3.one;
     }
 
+    // combat slice 1: ATTACK shown only where the mode allows it; dim while locked out; 3 string pips above it
+    bool? _atkModeShown; RacerAttack _hatk; Image[] _atkPips;
+    void AttackVisual()
+    {
+        if (_atkRt == null || _controls == null) return;
+        bool show = _editing || (_moveVisible && RacerAttack.ModeOn);
+        if (_atkModeShown != show) { _atkModeShown = show; _atkRt.gameObject.SetActive(show); }
+        if (!show || _editing) return;
+        if (_hatk == null || !_hatk.isActiveAndEnabled) { _hatk = _hpc != null ? _hpc.GetComponent<RacerAttack>() : null; if (_hatk == null) return; }
+        float r = RacerAttack.Allowed ? _hatk.Ready01 : 0.35f;
+        for (int i = 0; i < _atkRt.childCount; i++)
+        {
+            var ch = _atkRt.GetChild(i); if (ch.name.StartsWith("APip")) continue;
+            var g = ch.GetComponent<Graphic>(); if (g == null) continue;
+            var c = g.color; c.a = r >= 1f ? 1f : 0.3f + 0.4f * r; g.color = c;
+        }
+        if (_atkPips == null)
+        {
+            Dot(); _atkPips = new Image[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var go = new GameObject("APip" + i, typeof(RectTransform), typeof(Image));
+                var rt = (RectTransform)go.transform; rt.SetParent(_atkRt, false);
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.sizeDelta = new Vector2(18, 18);
+                rt.anchoredPosition = new Vector2((i - 1) * 24f, 10f);
+                var im = go.GetComponent<Image>(); im.sprite = _dot; im.raycastTarget = false; _atkPips[i] = im;
+            }
+        }
+        int n = _hatk.StringHits;
+        for (int i = 0; i < 3; i++) _atkPips[i].color = i < n ? new Color(1f, 0.824f, 0.227f, 1f) : new Color(1f, 1f, 1f, 0.35f);
+    }
+
     void Update()
     {
         WatchFirstTouch(); TickHints();
         PollTouches();
         MouseStick();
-        DashCooldownVisual();
+        DashCooldownVisual(); AttackVisual();
         // S1 part 3: extra keyboard keys from Settings ▸ Controls ▸ Keyboard (the default keys keep working too)
         bool kL = Keybinds.Held("left"), kR = Keybinds.Held("right"), kJ = Keybinds.Held("jump"), kD = Keybinds.Held("dash");
         bool jumpHeld = _jumpHeld || kJ;
@@ -437,13 +481,14 @@ public class TouchControlsOverlay : MonoBehaviour
         TouchInput.jumpDown  = _jumpDownBuf || Keybinds.Down("jump");
         TouchInput.jumpUp    = _jumpUpBuf;
         TouchInput.dashDown  = _dashDownBuf || Keybinds.Down("dash");
+        TouchInput.attackDown = _atkDownBuf;
         TouchInput.dashHeld  = (TouchPoll ? _dashHeld : _dashHeldPtr) || kD;
         if (_trying) TryTick();
 
         // Clear one-frame signals (PlayerController already read them above)
         _jumpDownBuf = false;
         _jumpUpBuf   = false;
-        _dashDownBuf = false;
+        _dashDownBuf = false; _atkDownBuf = false;
         if (_jumpUpNext) { _jumpUpNext = false; _jumpUpBuf = true; }   // task 44: same-frame tap → its release next frame
     }
 
@@ -509,6 +554,16 @@ public class TouchControlsOverlay : MonoBehaviour
             bg: new Color(1f, 0.85f, 0.15f, 0.22f),
             onDown: () => { if (!TouchPoll) { _dashDownBuf = true; _dashHeldPtr = true; DashTaps++; } },
             onUp:   () => { _dashHeldPtr = false; });
+
+        // ── Attack (combat slice 1, mockup: up-left of JUMP, above DASH) ─────
+        MakeBtn(parentT, "UI/ic_attack", "Attack",
+            anchorMin: new Vector2(1, 0), anchorMax: new Vector2(1, 0),
+            size: new Vector2(125, 125),
+            pos: new Vector2(-345, 290),
+            bg: new Color(1f, 0.5f, 0.6f, 0.22f),
+            onDown: () => { if (!TouchPoll) _atkDownBuf = true; },
+            onUp:   () => { });
+        _atkRt = _btns["Attack"];
 
         // ── Pause / Menu  (top-right, always visible) ─────────────────────
         MakeBtn(parentT, "UI/ic_pause", "Pause",

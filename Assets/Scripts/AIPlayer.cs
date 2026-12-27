@@ -401,6 +401,7 @@ public class AIPlayer : MonoBehaviour
             {
                 _navDir = Mathf.Abs(g.finishX - feet.x) < 0.2f ? 1 : (g.finishX > feet.x ? 1 : -1);
                 MaybeFunJump(now);
+                if (!jumpQueued) MaybeJostle(null);   // combat: the run-in to the finish is the classic brawl spot
                 return;
             }
             var e = s.best;
@@ -564,27 +565,73 @@ public class AIPlayer : MonoBehaviour
 
     // Kris wants chaos + laughs from pushing: bots shove the human on purpose sometimes — more often near a
     // ledge, and as revenge right after being bonked. (Bots don't collide with each other, so only the human.)
-    float _jostleCd;
+    float _jostleCd; RacerAttack _atk;
+    // combat slice 1 (KRIS 16:5x): with ATTACK on, the jostle becomes a real attack — a jab string on a racer right in
+    // front, a LUNGE (dash → attack) from a bit further. The human is the favourite target; bots brawl with each other
+    // only on camera (they never touch, the hit is an overlap query) and half as often.
     void MaybeJostle(NavGraph.Edge e)
     {
         if (BotSim.Active || persona == Persona.AFK) return;
         _jostleCd -= Time.deltaTime;
-        if (isDashing || dashCooldownTimer > 0 || !isGrounded || jumpCooldown > 0 || _jostleCd > 0f) return;
+        if (isDashing || !isGrounded || jumpCooldown > 0 || _jostleCd > 0f) return;
         if (_body == null) _body = GetComponent<RacerBody>();
-        RacerBody target = null;
-        foreach (var rb in RacerBody.All)
-            if (rb != null && rb.IsHuman) { target = rb; break; }
+        if (_atk == null) _atk = GetComponent<RacerAttack>();
+        bool atkOn = _atk != null && RacerAttack.Allowed && !_atk.Busy && !_atk.Locked;
+        if (!atkOn && dashCooldownTimer > 0) return;
+        bool onCam = atkOn && RacerAttack.OnCamera(transform.position);
+        RacerBody target = null; float ahead = 99f; int dir = 1;
+        foreach (var o in RacerBody.All)
+        {
+            if (o == null || o == _body || !o.isActiveAndEnabled) continue;
+            if (!o.IsHuman && !onCam) continue;
+            if (!atkOn && !o.IsHuman) continue;
+            Vector2 d = o.transform.position - transform.position;
+            if (Mathf.Abs(d.y) > 0.5f) continue;
+            int dd = _navDir != 0 ? _navDir : (d.x >= 0 ? 1 : -1);
+            float a = d.x * dd;
+            if (a < (atkOn ? 0.5f : 1.0f) || a > 2.4f) continue;
+            if (o.IsHuman) { target = o; ahead = a; dir = dd; break; }
+            if (a < ahead) { target = o; ahead = a; dir = dd; }
+        }
         if (target == null) return;
-        Vector2 d = target.transform.position - transform.position;
-        int dir = _navDir != 0 ? _navDir : (d.x >= 0 ? 1 : -1);
-        if (Mathf.Abs(d.y) > 0.5f || d.x * dir < 1.0f || d.x * dir > 2.4f) return;
         bool revenge = _body != null && Time.time - _body.BonkedAt < 1.2f;
         bool ledge = e != null && Mathf.Abs(e.takeoffX - target.transform.position.x) < 3f;
         float chance = persona == Persona.Pro || persona == Persona.Speedy ? 0.35f : persona == Persona.Normal ? 0.15f : 0.08f;
         if (ledge) chance = Mathf.Max(chance, 0.6f);
         if (revenge) chance = Mathf.Max(chance, 0.4f);
+        if (!target.IsHuman) chance *= 0.5f;
         _jostleCd = Random.value < chance ? 6f : 1.5f;   // decide again in a bit either way
-        if (_jostleCd >= 6f && !DashHitsSaw(dir, (Vector2)transform.position + Vector2.down * 0.69f)) { SetAct("jostle"); StartCoroutine(DoDash()); }
+        if (_jostleCd < 6f) return;
+        Vector2 feet = (Vector2)transform.position + Vector2.down * 0.69f;
+        if (!atkOn)
+        {
+            if (!DashHitsSaw(dir, feet)) { SetAct("jostle"); StartCoroutine(DoDash()); }
+            return;
+        }
+        if (ahead > 1.3f && dashCooldownTimer <= 0f && !DashHitsSaw(dir, feet)) { SetAct("lunge"); StartCoroutine(LungeCo(dir)); }
+        else if (ahead <= 1.6f) { SetAct("jab"); StartCoroutine(StringCo(dir, Random.value < 0.5f ? 3 : Random.Range(1, 3))); }
+        else _jostleCd = 1.5f;
+    }
+    IEnumerator LungeCo(int dir)
+    {
+        _navDir = dir; StartCoroutine(DoDash());
+        yield return new WaitForSeconds(Random.Range(0.04f, 0.1f));
+        if (_atk != null) _atk.BotPress(dir);
+    }
+    IEnumerator StringCo(int dir, int n)
+    {
+        for (int k = 0; k < n; k++)
+        {
+            if (_atk == null || !_atk.BotPress(dir)) yield break;
+            yield return new WaitForSeconds(Random.Range(0.2f, 0.3f));
+        }
+    }
+    /// combat slice 1: my LUNGE connected → the dash ends, I bounce off at run speed
+    public void CancelDash()
+    {
+        if (!isDashing) return;
+        isDashing = false; sr.color = baseColor;
+        rb.linearVelocity = new Vector2(Mathf.Sign(rb.linearVelocity.x) * speed, rb.linearVelocity.y);
     }
 
     void MaybeDash(NavGraph.Edge e)
@@ -1034,6 +1081,9 @@ public class AIPlayer : MonoBehaviour
             float navSpeed = _flight != null ? speed * Mathf.Max(1f, _speedMul) : speed * _speedMul * HumanSpeed();   // full speed while executing a jump
             float runVx = NavGraph.Building ? 0f : NavActive ? _navDir * navSpeed : speed * CatchUpBoost();
             if (_body == null) _body = GetComponent<RacerBody>();
+            if (_atk == null) _atk = GetComponent<RacerAttack>();
+            if (_atk != null) runVx *= _atk.MoveMul;                                   // combat slice 1: swing slows, slam lag stops
+            if (_body != null && Time.time < _body.StumbleUntil) runVx *= 0.5f;        // hit from behind = stumble
             if (_body != null) _body.IntentVx = runVx;
             rb.linearVelocity = new Vector2(runVx + (_body != null ? _body.ExtVx : 0f), rb.linearVelocity.y);
         }

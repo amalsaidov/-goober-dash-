@@ -8,8 +8,8 @@ using UnityEngine.InputSystem.Controls;
 /// reads TouchInput (player, ropes, catapults …) gets the new key for free.
 public static class Keybinds
 {
-    public static readonly string[] Actions = { "left", "right", "jump", "dash" };
-    static readonly int[] _cache = { -2, -2, -2, -2 };
+    public static readonly string[] Actions = { "left", "right", "jump", "dash", "attack" };
+    static readonly int[] _cache = { -2, -2, -2, -2, -2 };
 
     static int Idx(string a) => System.Array.IndexOf(Actions, a);
 
@@ -46,6 +46,7 @@ public static class Keybinds
             case "left":  return "A / " + OptsText.L("Left arrow", "Стрелка влево");
             case "right": return "D / " + OptsText.L("Right arrow", "Стрелка вправо");
             case "jump":  return OptsText.L("Space", "Пробел");
+            case "attack": return "J";
             default:      return "Shift";
         }
     }
@@ -57,7 +58,7 @@ public static class Keybinds
         string n = k.ToString();
         var kb = Keyboard.current;
         if (kb != null) { try { var c = kb[k]; if (c != null && !string.IsNullOrEmpty(c.displayName)) n = c.displayName; } catch { } }
-        return (a == "jump" ? OptsText.L("Space", "Пробел") : a == "dash" ? "Shift" : a == "left" ? "A" : "D") + " + " + n.ToUpperInvariant();
+        return (a == "jump" ? OptsText.L("Space", "Пробел") : a == "dash" ? "Shift" : a == "attack" ? "J" : a == "left" ? "A" : "D") + " + " + n.ToUpperInvariant();
     }
 }
 

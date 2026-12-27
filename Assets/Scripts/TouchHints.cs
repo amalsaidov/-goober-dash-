@@ -119,7 +119,9 @@ public class TouchHints : MonoBehaviour
 
         var lg = new GameObject("Label", typeof(RectTransform), typeof(Text)); lg.transform.SetParent(root.transform, false);
         var lr = (RectTransform)lg.transform; lr.anchorMin = lr.anchorMax = new Vector2(0.5f, 1f); lr.pivot = new Vector2(0.5f, 0f);
-        lr.anchoredPosition = new Vector2(0, b.name.EndsWith("Dash") ? 40 : 12);   // DASH: above its charge pips lr.sizeDelta = new Vector2(220, 44);
+        lr.anchoredPosition = new Vector2(0, 12);
+        // combat slice 1: the ATTACK button now sits above DASH → the DASH hint goes to its left side
+        if (b.name.EndsWith("Dash")) { lr.anchorMin = lr.anchorMax = new Vector2(0f, 0.5f); lr.pivot = new Vector2(1f, 0.5f); lr.anchoredPosition = new Vector2(-10f, 0f); }   // DASH: above its charge pips lr.sizeDelta = new Vector2(220, 44);
         h.label = lg.GetComponent<Text>(); h.label.font = UIKit.Font(); h.label.fontSize = 32; h.label.fontStyle = FontStyle.BoldAndItalic;
         h.label.alignment = TextAnchor.LowerCenter; h.label.color = new Color(1f, 0.96f, 0.86f, 1f); h.label.raycastTarget = false;
         h.label.horizontalOverflow = HorizontalWrapMode.Overflow;

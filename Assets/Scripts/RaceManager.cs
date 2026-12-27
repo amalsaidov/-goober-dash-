@@ -883,7 +883,7 @@ public class RaceManager : MonoBehaviour
 
     void StartRace()
     {
-        racing = true; _raceStart = Time.time;
+        racing = true; _raceStart = Time.time; RacerAttack.RaceStartT = Time.time;
         timer  = RoundTime(); if (Training) timer = 999f; _humanFinishT = -1f;
         _best.Clear(); _firstFinishCut = false; _caught.Clear();
         if (BoulderChase.WillRun(round)) BoulderChase.Begin(); else BoulderChase.Stop();   // SH2

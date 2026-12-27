@@ -432,6 +432,10 @@ public class PlayerController : MonoBehaviour
                     }
                 }
                 if (_body == null) _body = GetComponent<RacerBody>();
+                // combat slice 1: swinging costs a little speed (RacerAttack.MoveMul), a hit from behind = 0.3 s stumble (×0.5)
+                if (_atk == null) _atk = GetComponent<RacerAttack>();
+                if (_atk != null) ivx *= _atk.MoveMul;
+                if (_body != null && Time.time < _body.StumbleUntil) ivx *= 0.5f;
                 if (_body != null) _body.IntentVx = ivx;
                 if (_body != null && Time.time < _body.KnockUntil) ivx *= 0.35f;   // T9: launched — only a little steering until you land
                 float ext = _body != null ? _body.ExtVx : 0f;
@@ -617,6 +621,15 @@ public class PlayerController : MonoBehaviour
     public void UpdateSpawnPoint(Vector3 pos) => spawnPoint = pos;
     /// T9 «Сбрось!»: a hit gives the dash back (the only way home after a launch — no air jump)
     public void GrantDash() { _charges = DASH_CHARGES; }
+    RacerAttack _atk;
+    /// combat slice 1: a LUNGE that connects ends the dash — the attacker bounces off at run speed instead of passing through
+    public void CancelDash()
+    {
+        if (!isDashing) return;
+        EndDash(); _dashEndTimer = 0f; _comboUsed = true;
+        rb.linearVelocity = new Vector2(_dashDir * Mathf.Min(Mathf.Abs(rb.linearVelocity.x), CurrentSpeed), rb.linearVelocity.y);
+    }
+    public float Facing => _facing;
     public void RefillAirJump() { jumpsRemaining = Mathf.Max(jumpsRemaining, MAX_JUMPS - 1); }   // after letting go of a rope ((D): no air jump with MAX_JUMPS 1)
 
     void Respawn()

@@ -1,0 +1,485 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// KRIS 12-27 16:1x / 16:5x combat slice 1 — the ATTACK button (J · touch ATTACK · gamepad West), per
+/// ~/goober-diag/design/combat/abilities.md §1:
+///   ground tap-tap-tap = jab, jab, SHOVE (chain window 0.35 s, 0.9 s lockout after the shove)
+///   dash → attack (during the dash or ≤ 0.12 s after) = LUNGE: knockback 11 + pop, the dash ends on contact
+///   air → attack (≥ 1.2 u above the ground) = DOWN-SLAM: drop at −20 u/s, shockwave r 1.6 hits GROUNDED racers
+/// Racing first: knockback is ADDED to RacerBody.ExtVx (never a velocity overwrite), a hit from behind is halved +
+/// a 0.3 s stumble, 1 s grace per attacker→victim pair, max 2 hits taken per 1.5 s, shields eat a hit, no attacks
+/// in the hub / before GO / the first 3 s of a round / online (KRIS 19:3x: every other mode has it).
+/// Bots never collide with bots → every hit is an overlap query over RacerBody.All, not a contact.
+[DefaultExecutionOrder(10)]
+public class RacerAttack : MonoBehaviour
+{
+    public enum Kind { Jab1 = 0, Jab2 = 1, Shove = 2, Lunge = 3, Slam = 4 }
+    enum Ph { Idle, Startup, Active, Recovery, Fall, Lag }
+
+    struct Spec { public float su, ac, rc, w, h, kb, vy, hurt, lockAfter; }
+    static readonly Spec[] SPECS =
+    {
+        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 4f,  vy = 0f,   hurt = 0.10f, lockAfter = 0f },   // jab 1
+        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 5f,  vy = 2f,   hurt = 0.10f, lockAfter = 0f },   // jab 2
+        new Spec { su = 0.10f, ac = 0.10f, rc = 0.20f, w = 1.2f, h = 1.2f, kb = 8f,  vy = 4.5f, hurt = 0.30f, lockAfter = 0.9f }, // shove
+        new Spec { su = 0f,    ac = 0.26f, rc = 0f,    w = 1.4f, h = 1.3f, kb = 11f, vy = 6.5f, hurt = 0.30f, lockAfter = 1.2f }, // lunge
+        new Spec { su = 0f,    ac = 0f,    rc = 0f,    w = 1.0f, h = 0.7f, kb = 5f,  vy = 7f,   hurt = 0.25f, lockAfter = 1.2f }, // slam
+    };
+    const float CHAIN = 0.35f, DROP_LOCK = 0.3f, LUNGE_WIN = 0.12f, SLAM_MIN_H = 1.2f, SLAM_VY = -20f, SLAM_R = 1.6f, LAG = 0.18f;
+    const float GRACE = 1.0f, HW = 0.42f, BUFFER = 0.15f;
+
+    RacerBody _body; PlayerController _pc; AIPlayer _ai; CharacterRunner _cr; Rigidbody2D _rb; RacePlayer _rp;
+    bool _human;
+    Ph _ph = Ph.Idle; Kind _k; float _phT, _lockUntil = -9f, _chainUntil = -9f, _dashEndT = -9f, _bufT = -9f, _respawnSeen;
+    bool _wasDash, _queued, _slamOnBody; int _dir = 1, _strIdx = -1;
+    readonly List<RacerBody> _hitThis = new List<RacerBody>(), _cand = new List<RacerBody>();
+    const int MAX_PER_SWING = 2;
+    readonly Dictionary<int, float> _graceBy = new Dictionary<int, float>();
+    float _hitA = -9f, _hitB = -9f;
+    // per hero (abilities.md §1.4): knockback ×, chain window, startup +, own shove resistance ×, slam radius
+    float _kbMul = 1f, _chain = CHAIN, _suAdd, _resist = 1f, _slamR = SLAM_R, _lungeW;
+    string _set;
+    SpriteRenderer _shadow;
+
+    public static float RaceStartT = -99f;   // RaceManager sets it on GO
+    /// race stats: the human's attack hits given / taken
+    public static int Hits, HitsTaken;
+    static bool _off, _log, _now, _urlRead;
+
+    public float MoveMul { get; private set; } = 1f;
+    public bool Busy => _ph != Ph.Idle;
+    public bool Locked => Time.time < _lockUntil;
+    /// HUD: 0..1 how ready the button is (1 = ready), and how many string hits are in (pips)
+    public float Ready01 { get { if (_ph != Ph.Idle && (_k == Kind.Lunge || _k == Kind.Slam || _k == Kind.Shove)) return 0f; float l = _lockUntil - Time.time; return l <= 0f ? 1f : 1f - Mathf.Clamp01(l / 1.2f); } }
+    public int StringHits => Time.time < _chainUntil || (_ph != Ph.Idle && _k <= Kind.Shove) ? _strIdx + 1 : 0;
+
+    static void ReadUrl()
+    {
+        if (_urlRead) return; _urlRead = true;
+        string u = Application.absoluteURL ?? "";
+        _off = u.Contains("noattack=1"); _log = u.Contains("atklog=1"); _now = u.Contains("atknow=1");   // review aid: no 3 s start grace
+    }
+    /// the mode allows attacks at all (button shown)
+    public static bool ModeOn
+    {
+        get
+        {
+            ReadUrl();
+            // KRIS 12-27 19:3x: ATTACK in ALL modes (races, finals, mini-games); off only in the hub, the bot test-stand and
+            // online rooms (hits aren't synced between players yet)
+            return !_off && RaceManager.Instance != null && !RaceManager.InHub
+                && !BotSim.Active && !NetRace.Live && !NetRoom.InRace;
+        }
+    }
+    /// attacks are live right now (racing, after GO + 3 s)
+    public static bool Allowed => ModeOn && RaceManager.Instance.IsRacing && !RaceManager.PreStart && !RaceManager.FeetLocked && Time.time - RaceStartT >= (_now ? 0f : 3f);
+
+    public static bool OnCamera(Vector2 at)
+    {
+        var cam = Camera.main; if (cam == null) return false;
+        var vp = cam.WorldToViewportPoint(at);
+        return vp.x > -0.05f && vp.x < 1.05f && vp.y > -0.05f && vp.y < 1.05f;
+    }
+
+    void Awake()
+    {
+        ReadUrl();
+        _body = GetComponent<RacerBody>(); _pc = GetComponent<PlayerController>(); _ai = GetComponent<AIPlayer>();
+        _cr = GetComponent<CharacterRunner>(); _rb = GetComponent<Rigidbody2D>(); _rp = GetComponent<RacePlayer>();
+        _human = _rp != null && _rp.isHuman;
+    }
+
+    void HeroFlavour()
+    {
+        string s = _cr != null ? _cr.SetName : "hoodie";
+        if (s == _set) return; _set = s;
+        _kbMul = 1f; _chain = CHAIN; _suAdd = 0f; _resist = 1f; _slamR = SLAM_R; _lungeW = 0f;
+        switch (s)
+        {
+            case "flowers":  _kbMul = 0.85f; _chain = 0.45f; _resist = 1.1f; break;              // HANA light, easier string
+            case "mechanic": _kbMul = 1.25f; _suAdd = 0.04f; _resist = 0.7f; _slamR = 2.0f; break; // GORO heavy
+            case "athlete":  _lungeW = 0.4f; _resist = 1.1f; _slamR = 1.3f; break;                // YUKI long lunge
+        }
+    }
+
+    bool Grounded => _pc != null ? _pc.IsGrounded : _ai != null && _ai.IsGrounded;
+    bool Dashing => (_pc != null && _pc.IsDashing) || (_ai != null && _ai.IsDashing);
+    int GroundMask => _pc != null && _pc.groundLayer.value != 0 ? _pc.groundLayer.value : _ai != null && _ai.groundLayer.value != 0 ? _ai.groundLayer.value : LayerMask.GetMask("Ground");
+    float FeetY => _body != null && _body.Col != null ? _body.Col.bounds.min.y : transform.position.y - 0.69f;
+
+    // ── input ─────────────────────────────────────────────────────────────
+    void Update()
+    {
+        bool dash = Dashing;
+        if (_wasDash && !dash) _dashEndT = Time.time;
+        _wasDash = dash;
+        if (_rp != null && _rp.lastRespawnTime != _respawnSeen) { _respawnSeen = _rp.lastRespawnTime; Cancel(); }
+        if (_rp != null && _rp.hasFinished && _ph != Ph.Idle) Cancel();
+
+        if (_human && _pc != null && _pc.canControl && !(PauseManager.Instance != null && PauseManager.Instance.IsPaused))
+        {
+            var kb = Keyboard.current; var gp = Gamepad.current;
+            bool pressed = (kb != null && kb.jKey.wasPressedThisFrame) || Keybinds.Down("attack") || TouchInput.attackDown
+                        || (gp != null && gp.buttonWest.wasPressedThisFrame);
+            if (pressed) _bufT = Time.time;
+            if (Time.time - _bufT <= BUFFER && Allowed && !_rp.hasFinished)
+            {
+                int dir = InputDir();
+                if (Press(dir)) _bufT = -9f;
+            }
+        }
+        Tick();
+    }
+
+    int InputDir()
+    {
+        var kb = Keyboard.current;
+        if ((kb != null && (kb.aKey.isPressed || kb.leftArrowKey.isPressed)) || TouchInput.moveLeft) return -1;
+        if ((kb != null && (kb.dKey.isPressed || kb.rightArrowKey.isPressed)) || TouchInput.moveRight) return 1;
+        if (_rb != null && Mathf.Abs(_rb.linearVelocity.x) > 0.5f) return _rb.linearVelocity.x > 0 ? 1 : -1;
+        if (_pc != null) return _pc.Facing < 0f ? -1 : 1;
+        return _cr != null ? _cr.Face : 1;
+    }
+
+    /// bots: same rules as the human's button
+    public bool BotPress(int dir) => Allowed && (_rp == null || !_rp.hasFinished) && Press(dir);
+
+    /// pick the move from the context; false = can't start now (buffered by the caller)
+    bool Press(int dir)
+    {
+        float now = Time.time;
+        HeroFlavour();
+        // inside a jab string: a press during the swing is queued for the next hit
+        if (_ph != Ph.Idle)
+        {
+            if (_k <= Kind.Jab2 && _ph != Ph.Fall) { _queued = true; return true; }
+            return false;
+        }
+        if (now < _lockUntil) return false;
+        if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb)) return false;
+        if (WingGate.IsFlying(_rb)) return false;
+        if (_pc != null && _pc.IsWallSliding) return false;
+        _dir = dir;
+        if (Dashing || now - _dashEndT <= LUNGE_WIN) { Begin(Kind.Lunge); return true; }
+        if (!Grounded && HeightAboveGround() >= SLAM_MIN_H) { Begin(Kind.Slam); return true; }
+        int next = now < _chainUntil && _strIdx >= 0 && _strIdx < 2 ? _strIdx + 1 : 0;
+        Begin((Kind)next);
+        return true;
+    }
+
+    float HeightAboveGround()
+    {
+        var o = new Vector2(transform.position.x, FeetY + 0.05f);
+        var h = Physics2D.Raycast(o, Vector2.down, 30f, GroundMask);
+        return h.collider != null ? h.distance : 99f;
+    }
+
+    void Begin(Kind k)
+    {
+        _k = k; _phT = Time.time; _hitThis.Clear(); _queued = false; _slamOnBody = false;
+        var sp = SPECS[(int)k];
+        if (k <= Kind.Shove)
+        {
+            _strIdx = (int)k; _ph = Ph.Startup;
+            _cr?.Attack((int)k, _dir, sp.su + _suAdd, sp.ac, sp.rc);
+            if (Audible) Sfx.PlayPitched("dash", k == Kind.Shove ? 0.35f : 0.25f, k == Kind.Shove ? 1.25f : 1.6f, 0.02f, 0.06f);
+        }
+        else if (k == Kind.Lunge)
+        {
+            _ph = Ph.Active; _strIdx = -1;
+            Fx.Arc(this, 2.2f, new Color(1f, 0.92f, 0.75f, 1f));
+            if (Audible) Sfx.PlayPitched("dash", 0.45f, 1.1f, 0.02f, 0.04f);
+        }
+        else
+        {
+            _ph = Ph.Fall; _strIdx = -1;
+            _rb.linearVelocity = new Vector2(_rb.linearVelocity.x * 0.5f, Mathf.Min(_rb.linearVelocity.y, SLAM_VY));
+            if (Audible) Sfx.PlayPitched("dash", 0.4f, 0.8f, 0.02f, 0.04f);
+        }
+        if (_log) Debug.Log($"[Atk] {name} {k} dir={_dir} x={transform.position.x:F1} y={transform.position.y:F1}");
+    }
+
+    bool Audible => _human || OnCamera(transform.position);
+
+    void Cancel()
+    {
+        _ph = Ph.Idle; MoveMul = 1f; _queued = false; _cr?.AttackEnd();
+        if (_shadow != null) _shadow.enabled = false;
+    }
+
+    // ── state machine ─────────────────────────────────────────────────────
+    void Tick()
+    {
+        float now = Time.time, t = now - _phT;
+        // the string drops: short lockout before a fresh one
+        if (_ph == Ph.Idle && _chainUntil > 0f && now >= _chainUntil) { _chainUntil = -9f; _strIdx = -1; _lockUntil = Mathf.Max(_lockUntil, now + DROP_LOCK); }
+        if (_ph == Ph.Idle) { MoveMul = 1f; return; }
+        var sp = SPECS[(int)_k];
+        switch (_ph)
+        {
+            case Ph.Startup:
+                MoveMul = 0.85f;
+                if (t >= sp.su + _suAdd) { _ph = Ph.Active; _phT = now; Fx.Arc(this, _k == Kind.Shove ? 1.9f : 1.4f, _k == Kind.Shove ? new Color(1f, 0.85f, 0.55f, 0.95f) : new Color(1f, 1f, 1f, 0.85f)); }
+                break;
+            case Ph.Active:
+                MoveMul = _k == Kind.Lunge ? 1f : 0.85f;
+                Sweep(sp);
+                if (_k == Kind.Lunge)
+                {
+                    if (t >= sp.ac || (!Dashing && now - _dashEndT > LUNGE_WIN)) { _lockUntil = now + sp.lockAfter; Cancel(); }
+                }
+                else if (t >= sp.ac) { _ph = Ph.Recovery; _phT = now; _chainUntil = now + _chain; }
+                break;
+            case Ph.Recovery:
+                MoveMul = 1f;
+                if (t >= sp.rc)
+                {
+                    if (_k == Kind.Shove) { _lockUntil = now + sp.lockAfter; _chainUntil = -9f; _strIdx = -1; Cancel(); }
+                    else if (_queued) { _ph = Ph.Idle; Begin((Kind)(_strIdx + 1)); }
+                    else Cancel();
+                }
+                break;
+            case Ph.Fall:
+                MoveMul = 0.5f;
+                SlamShadow();
+                if ((Grounded || _slamOnBody || (t > 0.15f && Mathf.Abs(_rb.linearVelocity.y) < 0.5f)) && t > 0.03f) { _slamOnBody = false; Shockwave(); _ph = Ph.Lag; _phT = now; MoveMul = 0f; if (_shadow != null) _shadow.enabled = false; }
+                else if (t > 1.5f || (_pc != null && _pc.IsWallSliding)) { _lockUntil = now + sp.lockAfter; Cancel(); }
+                break;
+            case Ph.Lag:
+                MoveMul = 0f;
+                if (t >= LAG) { _lockUntil = now + sp.lockAfter; Cancel(); }
+                break;
+        }
+    }
+
+    void FixedUpdate()
+    {
+        if (_ph == Ph.Fall && _rb != null)
+        {
+            _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Min(_rb.linearVelocity.y, SLAM_VY));
+            // a racer right under me: shoved aside, never spiked down into a pit
+            Vector2 c = new Vector2(transform.position.x, FeetY - 0.3f);
+            foreach (var o in RacerBody.All)
+            {
+                if (!Victim(o) || _hitThis.Contains(o)) continue;
+                if (o.Col.bounds.center.y > FeetY) continue;   // only racers whose body is below my feet (landing among them = shockwave)
+                if (!o.Col.bounds.Intersects(new Bounds(c, new Vector3(1.0f, 0.7f, 1f)))) continue;
+                _hitThis.Add(o);
+                int side = o.transform.position.x >= transform.position.x ? 1 : -1;
+                Land(o, side, 5f * _kbMul, 0f, 0.2f, false, Kind.Slam, o.transform.position);
+                _slamOnBody = true;   // landed on someone's head: the slam ends right here (no riding the pack for seconds)
+                break;
+            }
+        }
+    }
+
+    bool Victim(RacerBody o)
+    {
+        if (o == null || o == _body || !o.isActiveAndEnabled || o.Col == null) return false;
+        var rp = o.GetComponent<RacePlayer>();
+        if (rp != null && (rp.hasFinished || rp.InGrace)) return false;
+        if (GhostFly.IsPhys(o)) return false;
+        if (ChainDuo.Active && rp != null && _rp != null && ChainDuo.Mate(_rp) == rp) return false;   // never your own chain mate
+        if (!_human && !o.IsHuman && !OnCamera(transform.position)) return false;   // bot↔bot only where you can see it
+        return true;
+    }
+
+    void Sweep(Spec sp)
+    {
+        float w = sp.w + (_k == Kind.Lunge ? _lungeW : 0f);
+        var box = new Bounds(new Vector3(transform.position.x + _dir * (HW + w * 0.5f - 0.15f), transform.position.y, 0f), new Vector3(w + 0.3f, sp.h, 1f));
+        // one swing hits at most MAX_PER_SWING racers, nearest first (a jab into a 30-bot blob must not bowl the whole pack)
+        _cand.Clear();
+        foreach (var o in RacerBody.All)
+        {
+            if (!Victim(o) || _hitThis.Contains(o)) continue;
+            var ob = o.Col.bounds; ob.center = new Vector3(ob.center.x, ob.center.y, 0f); ob.size = new Vector3(ob.size.x, ob.size.y, 1f);
+            if (box.Intersects(ob)) _cand.Add(o);
+        }
+        if (_cand.Count > 1) { float x0 = transform.position.x; _cand.Sort((p, q) => Mathf.Abs(p.transform.position.x - x0).CompareTo(Mathf.Abs(q.transform.position.x - x0))); }
+        foreach (var o in _cand)
+        {
+            if (_hitThis.Count >= MAX_PER_SWING) break;
+            var ob = o.Col.bounds;
+            _hitThis.Add(o);
+            bool sharp = _k == Kind.Lunge;
+            if (Land(o, _dir, sp.kb * _kbMul, sp.vy, sp.hurt, sharp, _k, (Vector2)ob.center - Vector2.right * _dir * 0.3f) && _k == Kind.Lunge)
+            {
+                if (_pc != null) _pc.CancelDash(); if (_ai != null) _ai.CancelDash();
+            }
+        }
+    }
+
+    void Shockwave()
+    {
+        float r = _slamR;
+        Vector2 at = new Vector2(transform.position.x, FeetY);
+        Fx.Ring(at, r, SortOrder(), new Color(1f, 0.9f, 0.7f, 0.9f));
+        DashFx.DjPuff(at, SortOrder());
+        if (Audible) { Sfx.PlayPitched("land", 0.9f, 0.75f, 0.02f, 0.04f); }
+        if (_human) CameraFollow.Instance?.Shake(0.1f, 0.1f);
+        foreach (var o in RacerBody.All)
+        {
+            if (!Victim(o) || _hitThis.Contains(o)) continue;
+            Vector2 d = (Vector2)o.transform.position - at;
+            if (_hitThis.Count >= 5) break;   // a slam into a 30-bot blob tosses the nearest few, not the whole pack
+            if (d.magnitude > r + 0.4f || Mathf.Abs(o.Rb.linearVelocity.y) > 0.6f) continue;   // only racers on the ground
+            float fy = o.Col.bounds.min.y; if (Mathf.Abs(fy - at.y) > 0.6f) continue;
+            _hitThis.Add(o);
+            int side = d.x >= 0f ? 1 : -1;
+            Land(o, side, 4f * _kbMul, SPECS[4].vy, SPECS[4].hurt, false, Kind.Slam, o.transform.position);
+        }
+    }
+
+    int SortOrder() { var b = _cr != null ? _cr.BodyRenderer : null; return b != null ? b.sortingOrder + 1 : 50; }
+
+    void SlamShadow()
+    {
+        if (!_human && !OnCamera(transform.position)) return;
+        var h = Physics2D.Raycast(new Vector2(transform.position.x, FeetY + 0.05f), Vector2.down, 30f, GroundMask);
+        if (h.collider == null) { if (_shadow != null) _shadow.enabled = false; return; }
+        if (_shadow == null)
+        {
+            var go = new GameObject("SlamShadow"); _shadow = go.AddComponent<SpriteRenderer>();
+            _shadow.sprite = Fx.RingSprite(); _shadow.color = new Color(1f, 0.35f, 0.35f, 0.7f);
+        }
+        _shadow.enabled = true; _shadow.sortingOrder = SortOrder() - 2;
+        var b = _cr != null ? _cr.BodyRenderer : null; if (b != null) _shadow.sortingLayerID = b.sortingLayerID;
+        _shadow.transform.position = new Vector3(h.point.x, h.point.y + 0.05f, 0f);
+        float d = _slamR * 2f; _shadow.transform.localScale = new Vector3(d, d * 0.28f, 1f);
+    }
+
+    /// apply one hit on `o` (from me). false = blocked (grace / cap / shield)
+    bool Land(RacerBody o, int dir, float kb, float vy, float hurt, bool sharp, Kind k, Vector2 fxAt)
+    {
+        var va = o.GetComponent<RacerAttack>();
+        float now = Time.time;
+        if (va != null)
+        {
+            int id = GetInstanceID();
+            if (va._graceBy.TryGetValue(id, out float g) && now < g) return false;
+            if (now - va._hitA < 1.5f && now - va._hitB < 1.5f) return false;
+            va._graceBy[id] = now + GRACE; va._hitB = va._hitA; va._hitA = now;
+            va.HeroFlavour();
+        }
+        if (o.TryShieldBounce(_body)) return false;
+        // from behind (the victim already moves / faces my way): half knockback + a short stumble, never a free boost
+        var ovx = o.Rb.linearVelocity.x; var ocr = o.GetComponent<CharacterRunner>();
+        int vf = Mathf.Abs(ovx) > 1f ? (ovx > 0 ? 1 : -1) : ocr != null ? ocr.Face : 0;
+        if (k != Kind.Slam && vf == dir) { kb *= 0.5f; o.StumbleUntil = now + 0.3f; }
+        if (va != null) kb *= va._resist;
+        if (!_human && !o.IsHuman) kb *= 0.5f;   // bot↔bot brawls stay small (routes stay valid)
+        o.AttackHit(dir * kb, vy, sharp);
+        if (hurt > 0f && ocr != null) ocr.Hurt(hurt);
+        bool big = k >= Kind.Shove;
+        Fx.Star(fxAt, big ? 1.7f : 1.1f, SortOrder() + 1);
+        if (_human || o.IsHuman)
+        {
+            if (_human) Hits++; else HitsTaken++;
+            if (big) { if (_human) RacerBody.Bonks++; else RacerBody.Bonked++; }
+            Sfx.PlayPitched("bonk", big ? 0.9f : 0.5f, big ? 1f : 1.35f, 0.03f, 0.08f);
+            if (big) { CameraFollow.Instance?.Shake(0.12f, k == Kind.Lunge ? 0.12f : 0.08f); HitStop.Do(k == Kind.Lunge ? 0.06f : 0.05f); }
+            if (_human) Haptics.Buzz(1);
+        }
+        if (_log) Debug.Log($"[Atk] HIT {name} -> {o.name} {k} kb={kb:F1} vy={vy:F1}");
+        return true;
+    }
+
+    void OnDisable() { Cancel(); }
+
+    // ── FX: procedural swing arc, impact star, shockwave ring (small shared pool) ──
+    class Fx : MonoBehaviour
+    {
+        static Sprite _arc, _star, _ring;
+        SpriteRenderer _sr; float _t0, _life, _s0, _s1; Color _c; Transform _follow; Vector3 _off;
+
+        public static Sprite RingSprite()
+        {
+            if (_ring != null) return _ring;
+            const int N = 128; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false); tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(N / 2f, N / 2f)) / (N / 2f);
+                float a = Mathf.Clamp01(1f - Mathf.Abs(d - 0.86f) / 0.12f);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
+            }
+            tex.Apply(); _ring = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(.5f, .5f), N);
+            return _ring;
+        }
+        static Sprite ArcSprite()
+        {
+            if (_arc != null) return _arc;
+            const int N = 128; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false); tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+            {
+                // crescent: a thick right-facing band of a circle, fattest at the front, tapering to the tips
+                Vector2 p = new Vector2(x + 0.5f - N * 0.25f, y + 0.5f - N * 0.5f) / (N * 0.5f);
+                float r = p.magnitude, ang = Mathf.Atan2(p.y, p.x) * Mathf.Rad2Deg;
+                float span = Mathf.Clamp01(1f - Mathf.Abs(ang) / 75f);
+                float th = 0.04f + 0.16f * span;
+                float a = span <= 0f ? 0f : Mathf.Clamp01(1f - Mathf.Abs(r - 1.05f + th * 0.5f) / th);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * Mathf.Sqrt(span)));
+            }
+            tex.Apply(); _arc = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.25f, .5f), N);
+            return _arc;
+        }
+        static Sprite StarSprite()
+        {
+            if (_star != null) return _star;
+            const int N = 96; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false); tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+            {
+                Vector2 p = new Vector2(x + 0.5f - N / 2f, y + 0.5f - N / 2f) / (N / 2f);
+                float ang = Mathf.Atan2(p.y, p.x), r = p.magnitude;
+                float spike = Mathf.Pow(Mathf.Abs(Mathf.Cos(ang * 4f)), 6f);     // 8 spikes
+                float edge = 0.32f + 0.62f * spike;
+                float a = Mathf.Clamp01((edge - r) / 0.06f);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
+            tex.Apply(); _star = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(.5f, .5f), N);
+            return _star;
+        }
+
+        static Fx Make(Sprite s, Vector3 at, float life, float s0, float s1, Color c, int order, int layer)
+        {
+            var go = new GameObject("AtkFx"); var f = go.AddComponent<Fx>();
+            f._sr = go.AddComponent<SpriteRenderer>(); f._sr.sprite = s; f._sr.sortingOrder = order; f._sr.sortingLayerID = layer;
+            go.transform.position = at; f._t0 = Time.time; f._life = life; f._s0 = s0; f._s1 = s1; f._c = c; f._sr.color = c;
+            go.transform.localScale = new Vector3(s0, s0, 1f);
+            return f;
+        }
+        static int Layer(RacerAttack a) { var b = a._cr != null ? a._cr.BodyRenderer : null; return b != null ? b.sortingLayerID : 0; }
+        static int _layer0;
+
+        public static void Arc(RacerAttack a, float size, Color c)
+        {
+            if (Opts.ReduceMotion || (!a._human && !OnCamera(a.transform.position))) return;
+            var f = Make(ArcSprite(), a.transform.position, 0.16f, size * 0.85f, size * 1.1f, c, a.SortOrder() + 1, Layer(a));
+            _layer0 = Layer(a);
+            f._follow = a.transform; f._off = new Vector3(a._dir * 0.25f, 0.05f, 0f);
+            f._sx = a._dir < 0 ? -1f : 1f;
+        }
+        public static void Star(Vector2 at, float size, int order)
+        {
+            if (!OnCamera(at)) return;
+            Make(StarSprite(), at, 0.15f, size * 0.6f, size * 1.1f, new Color(1f, 1f, 0.92f, 1f), order, _layer0);
+        }
+        public static void Ring(Vector2 at, float r, int order, Color c)
+        {
+            if (Opts.ReduceMotion || !OnCamera(at)) return;
+            var f = Make(RingSprite(), at, 0.28f, 0.4f, r * 2f, c, order, _layer0);
+            f._squash = 0.35f;
+        }
+        float _squash = 1f, _sx = 1f;
+        void Update()
+        {
+            float u = (Time.time - _t0) / _life;
+            if (u >= 1f) { Destroy(gameObject); return; }
+            float s = Mathf.Lerp(_s0, _s1, 1f - (1f - u) * (1f - u));
+            transform.localScale = new Vector3(s * _sx, s * _squash, 1f);
+            if (_follow != null) transform.position = _follow.position + _off;
+            var c = _c; c.a *= 1f - u * u; _sr.color = c;
+        }
+    }
+}

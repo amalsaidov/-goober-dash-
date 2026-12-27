@@ -14,6 +14,10 @@ public class RacerBody : MonoBehaviour
     [System.NonSerialized] public float ExtVx;
     /// T9 «Сбрось!»: launched by a hit until this time — the launch decays slowly and can't be fought off
     [System.NonSerialized] public float KnockUntil = -9f;
+    /// combat slice 1: hit from behind → own input ×0.5 until this time (RacerAttack)
+    [System.NonSerialized] public float StumbleUntil = -9f;
+    Collider2D _col;
+    public Collider2D Col => _col != null ? _col : (_col = GetComponent<Collider2D>());
 
     Rigidbody2D _rb; bool _human; float _stompCd, _bumpCd, _bonkCd;
     PlayerController _pc; AIPlayer _ai; CharacterRunner _cr; RacerBuffs _buffs;
@@ -35,6 +39,7 @@ public class RacerBody : MonoBehaviour
         _rb = GetComponent<Rigidbody2D>();
         _pc = GetComponent<PlayerController>(); _ai = GetComponent<AIPlayer>(); _cr = GetComponent<CharacterRunner>(); _buffs = GetComponent<RacerBuffs>();
         var rp = GetComponent<RacePlayer>(); _human = rp != null && rp.isHuman;
+        if (GetComponent<RacerAttack>() == null) gameObject.AddComponent<RacerAttack>();   // combat slice 1 (KRIS 16:5x)
         int pl = LayerMask.NameToLayer("Player");
         if (!_human) gameObject.layer = BotLayer;
         if (!_matrixSet && pl >= 0)
@@ -129,8 +134,17 @@ public class RacerBody : MonoBehaviour
         }
     }
 
+    /// combat slice 1: an ATTACK hit (RacerAttack) — knockback ADDED to ExtVx (never a velocity overwrite), optional pop;
+    /// marks me bonked so the dash-contact bonk can't fire on top of it in the same moment
+    public void AttackHit(float vx, float vy, bool sharp)
+    {
+        ExtVx = Mathf.Clamp(ExtVx + vx, -12f, 12f); _dashShove = sharp;
+        if (vy > 0f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, vy));
+        _bonkCd = 0.5f; BonkedAt = Time.time;
+    }
+
     /// Shield up → the attacker bounces off me instead, and my shield pops.
-    bool TryShieldBounce(RacerBody attacker)
+    public bool TryShieldBounce(RacerBody attacker)
     {
         if (_buffs == null) _buffs = GetComponent<RacerBuffs>();
         if (_buffs == null || !_buffs.Shielded) return false;

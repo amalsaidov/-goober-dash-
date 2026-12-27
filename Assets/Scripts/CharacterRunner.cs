@@ -266,7 +266,7 @@ public class CharacterRunner : MonoBehaviour
         _jumpIdx = _fallIdx = 0; _landSeqT = -1f;
         _hurtT = _airJumpT = _landT = 0f; _airT = 0f;
         _hurtT0 = _airJumpT0 = _pushT0 = -9f; _wasIdleSeq = _wasVictSeq = false;
-        _wasDashing = false; _dashT0 = _dashEndT = -9f;
+        _wasDashing = false; _dashT0 = _dashEndT = -9f; _atkUntil = -9f;
         _wasGrounded = true; _minAirVy = 0f; _prevVy = 0f; _anim = 0f;
         if (_t != null) ApplyScale();
     }
@@ -299,6 +299,23 @@ public class CharacterRunner : MonoBehaviour
     /// KRIS 00:31: a network-driven racer (friend / host's bot on a guest) — poses come from its received state
     [System.NonSerialized] public NetPuppet Puppet;
     public SpriteRenderer BodyRenderer => _sr;
+    public int Face => _face;
+    // combat slice 1: attack pose (push frames: crouched fist-forward 2/3 = wind-up, extended 0/1 = the hit)
+    int _atkK = -1, _atkDir = 1; float _atkT0 = -9f, _atkA0, _atkA1, _atkUntil = -9f;
+    public void Attack(int kind, int dir, float startup, float active, float recovery)
+    {
+        _atkK = kind; _atkDir = dir; _atkT0 = Time.time; _atkA0 = startup; _atkA1 = startup + active;
+        _atkUntil = Time.time + startup + active + recovery; _face = dir;
+    }
+    public void AttackEnd() { _atkUntil = -9f; }
+    bool AttackPosing(float now) => now < _atkUntil && _atkK >= 0 && _atkK <= 2;
+    bool AttackHitFrame(float now) => AttackPosing(now) && now - _atkT0 >= _atkA0 && now - _atkT0 < _atkA1 + 0.04f;
+    Sprite AttackSprite(float now)
+    {
+        bool hit = AttackHitFrame(now);
+        if (_pushSeq.Length >= 4) return _atkK == 2 ? _pushSeq[hit ? 0 : 3] : _pushSeq[hit ? 1 : 2];
+        return hit ? Pose("dash") : Pose("land") ?? Pose("idle");
+    }
     public string SetName => SETS[Mathf.Abs(setIndex) % SETS.Length];
     /// E2 podium: this racer's (skinned) victory / idle pose, or the first run frame.
     public Sprite PodiumSprite(bool win)
@@ -381,6 +398,7 @@ public class CharacterRunner : MonoBehaviour
 
         // ── facing ───────────────────────────────────────────────────────
         if (preStart) _face = 1;                                              // lined up for the start: everyone faces the course
+        else if (now < _atkUntil) _face = _atkDir;                            // combat: face the swing until it's over
         else if (wall && _pc != null && _pc.WallDir != 0) _face = -_pc.WallDir;   // back to the wall
         else if (wall && Puppet != null && Puppet.WallDir != 0) _face = -Puppet.WallDir;
         else if (now >= _hurtT && Mathf.Abs(v.x) > (_pc != null ? 0.1f : 1f)) _face = v.x >= 0 ? 1 : -1;   // bots: a small shove doesn't spin them; nobody turns while hurt
@@ -398,6 +416,7 @@ public class CharacterRunner : MonoBehaviour
         if (now < _hurtT)                              pick = _hurtSeq.Length > 0 ? _hurtSeq[MsFrame(HURT_MS, (now - _hurtT0) * 1000f, false)] : Pose("hurt");
         else if (victSeq)                              pick = _victSeq[MsFrame(VICT_MS, (now - _victT0) * 1000f, true)];
         else if (finished && grounded)                 pick = Pose("victory");
+        else if (AttackPosing(now) && !dashing)        pick = AttackSprite(now);
         else if (dashing)                              pick = DashSprite(windup, dT);
         else if (exitBrake)                            pick = BrakeSprite(eT);
         else if (wall)                                 pick = Pose("wall_slide");
@@ -556,7 +575,8 @@ public class CharacterRunner : MonoBehaviour
             rot = Mathf.Sin(t * 1.3f) * _style.sway;
         }
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb)) { y = -y; rot = -rot; }   // CV2: upside down on the ceiling (feet up)
-        _t.localPosition = new Vector3(0f, y, 0f);
+        float ax = AttackHitFrame(Time.time) && !Opts.ReduceMotion ? 0.16f * _face : 0f;   // combat: the body snaps into the hit
+        _t.localPosition = new Vector3(ax, y, 0f);
         _t.localRotation = Quaternion.Euler(0f, 0f, rot);
         if (sy != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x, ls.y * sy, ls.z); }
     }
