@@ -252,7 +252,7 @@ public static class TrapHints
         new Kind { type = typeof(CrumblePlatform), key = "crumble", en = "Cracked floor falls: don't stop on it",         ru = "Треснувший пол падает: не стой на нём" },
         new Kind { type = typeof(WindColumn),      key = "wind",    en = "Wind shaft: jump in and it lifts you up",       ru = "Ветер: прыгни в поток, он поднимет" },
         new Kind { type = typeof(Zipline),         key = "zip",     en = "Zipline: jump to grab it",                      ru = "Зиплайн: прыгни, чтобы зацепиться" },
-        new Kind { type = typeof(RopeSwing),       key = "rope",    en = "Rope: touch it to grab, jump to let go",        ru = "Верёвка: коснись, прыжок отпускает" },
+        new Kind { type = typeof(ClimbRope),       key = "rope2",   en = "Climb rope: inside it, tap JUMP again and again", ru = "Канат: внутри жми прыжок снова и снова — лезешь" },
         new Kind { type = typeof(BouncePad),       key = "bounce",  en = "Bounce pad: it throws you up high",             ru = "Батут: подбросит высоко вверх" },
         new Kind { type = typeof(SpeedPad),        key = "speed",   en = "Speed pad: a burst of speed forward",           ru = "Ускоритель: рывок вперёд" },
         new Kind { type = typeof(RisingHazard),    key = "flood",   en = "It is rising: keep climbing",                   ru = "Поднимается снизу: лезь выше" },

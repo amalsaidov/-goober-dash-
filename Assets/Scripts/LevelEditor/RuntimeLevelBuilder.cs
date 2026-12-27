@@ -300,7 +300,7 @@ public static class RuntimeLevelBuilder
                 go = new GameObject("Rope");
                 go.transform.SetParent(parent, false);
                 go.transform.position = new Vector3(b.x, b.y + b.h / 2f, 0f);
-                if (interactive) { var rs = go.AddComponent<RopeSwing>(); rs.length = b.h; }
+                if (interactive) { var rs = go.AddComponent<ClimbRope>(); rs.length = b.h; }   // plan #35: climb rope (tap jump inside it)
                 else
                 {   // editor preview: a plain line
                     var lr = go.AddComponent<LineRenderer>(); lr.positionCount = 2; lr.useWorldSpace = true;

@@ -548,8 +548,20 @@ public class AIPlayer : MonoBehaviour
                 }
             }
             else _navDir = AirSteer(g, feet);
+            // plan #35: falling inside a climb rope below where it wants to be (planned landing / the surface it fell from)
+            // → tap up the rope like the player (each press = a jump while inside)
+            if (ClimbRope.All.Count > 0 && rb.linearVelocity.y < -0.5f && now > _ropeT && !isGrounded)
+            {
+                float want = _flight != null ? _flight.to.y : _lastSurf != null ? _lastSurf.y : float.NegativeInfinity;
+                if (feet.y < want + 0.3f && _col != null)
+                {
+                    var rope = ClimbRope.At(_col.bounds);
+                    if (rope != null) { rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * ClimbRope.JUMP_K); _ropeT = now + 0.22f; rope.Wiggle(_navDir != 0 ? _navDir : 1); SetAct("rope"); }
+                }
+            }
         }
     }
+    float _ropeT;
 
     void MaybeFunJump(float now)
     {

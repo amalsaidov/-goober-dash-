@@ -64,6 +64,8 @@ public class PlayerController : MonoBehaviour
     private const float MAX_RISE    = 22f;
 
     private Rigidbody2D rb;
+    private Collider2D _col;   // plan #35: climb-rope overlap
+    private ClimbRope _ropeLast; private float _ropeSeenT = -9f;
     private SpriteRenderer sr;
     private Color _assignedColor = Color.white;  // color set by SceneSetup, theme-aware base
     private bool isGrounded, wasGrounded;
@@ -248,7 +250,26 @@ public class PlayerController : MonoBehaviour
         bool climbCtx = Time.time - _lastKickT < 0.8f || (rb.linearVelocity.y < 0f && moveInput * rb.linearVelocity.x > 0f);
         bool wallKick = !isGrounded && (isWallSliding || _wallTouchT > 0f)
                      && (jumpPressed || (jumpBufferTimer > 0f && (isWallRight || isWallLeft) && kickCtx));
-        if (wallKick)
+        // KRIS 19:2x plan #35: inside a CLIMB ROPE every jump press is a jump (the rope refills it) → climb by tapping
+        // (a press just before touching the rope, or up to 0.12 s after slipping out of it, still counts)
+        ClimbRope rope = null;
+        if (!isGrounded && ClimbRope.All.Count > 0)
+        {
+            if (_col == null) _col = GetComponent<Collider2D>();
+            var r = _col != null ? ClimbRope.At(_col.bounds) : null;
+            if (r != null) { _ropeLast = r; _ropeSeenT = Time.time; }
+            if (_ropeLast != null && Time.time - _ropeSeenT < ClimbRope.COYOTE && jumpBufferTimer > 0f) rope = _ropeLast;
+        }
+        if (rope != null)
+        {
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * ClimbRope.JUMP_K);
+            jumpBufferTimer = 0f; coyoteTimer = 0f; _djPending = false; jumpsRemaining = 0;
+            _walkedOff = false; _jumpT = Time.time; _cutPending = false; isWallSliding = false; _wallTouchT = 0f;
+            rope.Wiggle(moveInput != 0f ? Mathf.Sign(moveInput) : 1f);
+            Sfx.Play("jump", 0.35f); MatchLog.Jump(); Achievements.Bump("jump");
+            if (_dashLog) Debug.Log($"[DashLog] ROPE JUMP at x={rb.position.x:F2} y={rb.position.y:F2}");
+        }
+        else if (wallKick)
         {
             int wd = isWallSliding ? wallDir : _touchDir;
             // Kick away from wall + upward; the kick is held for a moment so input/FixedUpdate don't cancel it
@@ -385,6 +406,12 @@ public class PlayerController : MonoBehaviour
 
     void FixedUpdate()
     {
+        // plan #35: falling inside a climb rope = slow slide down it (grip)
+        if (!isGrounded && ClimbRope.All.Count > 0 && rb.linearVelocity.y < ClimbRope.SLIDE_VY)
+        {
+            if (_col == null) _col = GetComponent<Collider2D>();
+            if (_col != null && ClimbRope.At(_col.bounds) != null) rb.linearVelocity = new Vector2(rb.linearVelocity.x, ClimbRope.SLIDE_VY);
+        }
         // dash v3: velocity CURVE — smooth ramp up to the peak, then ease-out ((1-u)^2, zero slope at the end) to run speed
         if (isDashing && canControl)
         {
@@ -468,6 +495,19 @@ public class PlayerController : MonoBehaviour
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, vy);
         }
 
+        // plan #35: on a climb rope with no left/right held you HANG on it: the run-up / kick carry stops and the body eases
+        // onto the rope line (so tapping jump climbs straight up); holding a direction = normal air control (leave the rope)
+        if (!isGrounded && !isDashing && ClimbRope.All.Count > 0 && Mathf.Abs(moveInput) < 0.1f && wallJumpLockTimer <= 0f)
+        {
+            if (_col == null) _col = GetComponent<Collider2D>();
+            var hang = _col != null ? ClimbRope.At(_col.bounds, ClimbRope.CATCH) : null;
+            if (hang != null)
+            {
+                _superT = 0f; _kickCarry = false; _kickArm = false;
+                float want = Mathf.Clamp((hang.transform.position.x - rb.position.x) * 6f, -3f, 3f);
+                rb.linearVelocity = new Vector2(want, rb.linearVelocity.y);   // grab: the run-up stops at the rope
+            }
+        }
         if (_dashLog && !isGrounded && !isDashing) Debug.Log($"[DashLog] traj sa={(_superAir ? 1 : 0)} x={rb.position.x:F2} y={rb.position.y:F2} vx={rb.linearVelocity.x:F1} vy={rb.linearVelocity.y:F1}");
         // Hard velocity limits every tick
         float vx      = Mathf.Clamp(rb.linearVelocity.x, -MAX_H_SPEED, MAX_H_SPEED);

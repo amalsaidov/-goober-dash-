@@ -279,7 +279,7 @@ public class SpectateHud : MonoBehaviour
         var L = LocalizationManager.Instance;
         bool ru = L != null && L.Current == LocalizationManager.Lang.Russian;
         _banner.text = Out ? (ru ? "ТЫ ВЫБЫЛ!" : "YOU'RE OUT!") : (L != null ? L.Get("spectate.qualified") : "YOU QUALIFIED!");
-        _hint.text = Ghosting && !Flying && !Out ? (ru ? "ты призрак: бегай, прыгай, батуты и верёвки работают — сквозь гонщиков" : "you're a ghost: run, jump, use pads and ropes — racers pass through you")
+        _hint.text = Ghosting && !Flying && !Out ? (ru ? "ты призрак: бегай, прыгай, батуты и канаты работают — сквозь гонщиков" : "you're a ghost: run, jump, use pads and ropes — racers pass through you")
                    : Ghosting ? (ru ? "ты призрак: летай где хочешь, никому не мешаешь" : "you're a ghost: fly anywhere, you can't touch anyone")
                               : (L != null ? L.Get("spectate.hint") : "<  >   switch racer");
         if (_sub) _sub.text = Compact ? CompactSub(_subText) : _subText;
