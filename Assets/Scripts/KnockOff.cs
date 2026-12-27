@@ -172,11 +172,27 @@ public class KnockOff : MonoBehaviour
         return now < s.atkUntil;
     }
 
-    void Hit(RacePlayer att, St a, RacePlayer vic, St v, int dir)
+    /// plan #14: a hero skill hit (GORO quake) goes through the same %-launch as a dash hit
+    public static void SkillHit(RacePlayer att, RacePlayer vic, int dir, float mul)
+    {
+        var f = Instance; if (f == null || att == null || vic == null) return;
+        var v = f.S(vic); if (Time.time < v.invulUntil) return;
+        f.Hit(att, f.S(att), vic, v, dir, mul);
+    }
+    /// plan #14 REN second wind: a bot's dash attack is ready again at once
+    public static void SkillRefresh(RacePlayer p)
+    {
+        var f = Instance; if (f == null || p == null) return;
+        var s = f.S(p); s.atkCd = 0f; s.airDash = false;
+    }
+
+    void Hit(RacePlayer att, St a, RacePlayer vic, St v, int dir, float mul = 1f)
     {
         float now = Time.time;
         v.pct = Mathf.Min(300f, v.pct + Random.Range(12f, 17f));
-        float k = (6f + v.pct * 0.1f) * (_super ? 1.5f : 1f);
+        float k = (6f + v.pct * 0.1f) * (_super ? 1.5f : 1f) * mul;
+        if (mul == 1f && att.TryGetComponent<RacerBody>(out var wb) && now < wb.ShoveBoostUntil) k *= 1.2f;   // #14 REN second wind
+        if (vic.TryGetComponent<RacerSkill>(out var vsk) && vsk.Anchored) k *= 0.5f;                       // #14 GORO anchored
         if (crown) k = Mathf.Min(k, 13f);   // the crown round is about the crown, not ring-outs
         float vx = dir * k, vy = 4f + k * 0.6f;
         v.hitT = now;

@@ -15,7 +15,9 @@ public class PlayerController : MonoBehaviour
 
     [Header("Dash")]
     public float dashForce = 26f;        // dash v3 (Kris 19:15): PEAK slide speed of the velocity curve
-    public float dashDuration = 0.47f;   // ramp 0.06 s up to the peak, then ease-out back to run speed (≈6 u in all)
+    public float dashDuration = 0.47f;
+    /// plan #14 REN «Second Wind»: the next dash started before this time is ×1.2 longer (peak ×1.05)
+    [System.NonSerialized] public float SkillDashUntil = -9f; float _durMul = 1f, _peakMul = 1f;   // ramp 0.06 s up to the peak, then ease-out back to run speed (≈6 u in all)
     public float dashCooldown = 0.55f;   // KRIS 12-27 11:4x: ground-only refill time of the ONE dash charge
     const float DASH_RAMP = 0.06f; const int DASH_CHARGES = 1;   // KRIS 12-27 11:4x «убери двойной даш»: one dash per airtime, no chaining
     float _charges = DASH_CHARGES, _dashElapsed, _dashV0, _curDashV;
@@ -185,7 +187,7 @@ public class PlayerController : MonoBehaviour
             else if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
             if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) { isDashing = false; _superVx = rb.linearVelocity.x; _superT = CARRY_MAX_T; _carryTau = SUPER_TAU; _kickCarry = _kickArm = false; }
             else if (isDashing) { if (jp) jumpBufferTimer = jumpBufferTime * Opts.JumpBufMul;   // can't fire now → runs on the first frame after the dash
-                                  if (_bigDash ? _bigT >= BIG_ACC + BIG_CRUISE + BIG_EASE : _dashElapsed >= dashDuration) EndDash(); return; }
+                                  if (_bigDash ? _bigT >= BIG_ACC + BIG_CRUISE + BIG_EASE : _dashElapsed >= dashDuration * _durMul) EndDash(); return; }
         }
 
         // ── Move ─────────────────────────────────────────────────────────────
@@ -426,8 +428,8 @@ public class PlayerController : MonoBehaviour
                 else if (_bigT < BIG_ACC + BIG_CRUISE) v = BIG_PEAK;
                 else { float u = Mathf.Clamp01((_bigT - BIG_ACC - BIG_CRUISE) / BIG_EASE); v = run + (BIG_PEAK - run) * (1f - u) * (1f - u); }
             }
-            else if (_dashElapsed < DASH_RAMP) { float k = _dashElapsed / DASH_RAMP; v = Mathf.Lerp(_dashV0, dashForce, k * k * (3f - 2f * k)); }
-            else { float u = Mathf.Clamp01((_dashElapsed - DASH_RAMP) / Mathf.Max(0.05f, dashDuration - DASH_RAMP)); float vEnd = Mathf.Max(run, _dashEndV); v = vEnd + (dashForce - vEnd) * (1f - u) * (1f - u); }
+            else if (_dashElapsed < DASH_RAMP) { float k = _dashElapsed / DASH_RAMP; v = Mathf.Lerp(_dashV0, dashForce * _peakMul, k * k * (3f - 2f * k)); }
+            else { float u = Mathf.Clamp01((_dashElapsed - DASH_RAMP) / Mathf.Max(0.05f, dashDuration * _durMul - DASH_RAMP)); float vEnd = Mathf.Max(run, _dashEndV); v = vEnd + (dashForce * _peakMul - vEnd) * (1f - u) * (1f - u); }
             _curDashV = v;
             if (_body != null) _body.IntentVx = _dashDir * v;
             rb.linearVelocity = new Vector2(_dashDir * v, rb.linearVelocity.y);
@@ -619,6 +621,7 @@ public class PlayerController : MonoBehaviour
         if (!chain) { _dashX0 = rb.position.x; _dashT0 = Time.time; }
         _superT = 0f; _kickCarry = _kickArm = false; isDashing = true; _comboUsed = false; _dashElapsed = 0f; _dashDir = dir; _curDashV = _dashV0;
         _bigDash = false; _bigT = 0f; _dashHeldSinceStart = true;
+        if (Time.time < SkillDashUntil) { _durMul = 1.2f; _peakMul = 1.05f; SkillDashUntil = -9f; } else if (!chain) { _durMul = 1f; _peakMul = 1f; }
         // review-2 #1: a normal 80-200 ms thumb tap must stay a TAP (one charge); touch needs a longer hold for the big dash
         { var kb = Keyboard.current; _holdT = (kb != null && kb.leftShiftKey.isPressed) ? HOLD_T : HOLD_T_TOUCH; }
         _charges = Mathf.Max(0f, _charges - 1f);

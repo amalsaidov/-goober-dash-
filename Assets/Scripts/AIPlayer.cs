@@ -248,7 +248,10 @@ public class AIPlayer : MonoBehaviour
     private bool   isDashing;
     public  bool   IsDashing  => isDashing || ForceDash;
     /// T9 «Сбрось!»: KnockOff drives the bot and flags its virtual dash attack (dash pose)
-    [System.NonSerialized] public bool ForceDash;   // read by CharacterRunner (pose sprites)
+    [System.NonSerialized] public bool ForceDash;
+    /// plan #14 REN «Second Wind»: the next dash before this time is longer + faster; SkillDash aims it at a target
+    [System.NonSerialized] public float SkillDashUntil = -9f; int _skillDir;
+    public void SkillDash(int dir) { if (isDashing || dir == 0) return; _skillDir = dir; StartCoroutine(DoDash()); }   // read by CharacterRunner (pose sprites)
     public  bool   IsGrounded => isGrounded;
     bool _crownChase;
     private bool   jumpQueued;
@@ -1035,7 +1038,9 @@ public class AIPlayer : MonoBehaviour
     {
         isDashing = true;
         dashCooldownTimer = Random.Range(dashCooldownMin, dashCooldownMax);
-        float dashVel = Mathf.Min(speed * 2.2f, maxVelocity) * (NavActive && _navDir < 0 ? -1f : 1f);
+        bool wind = Time.time < SkillDashUntil; if (wind) SkillDashUntil = -9f;
+        float dashVel = Mathf.Min(speed * 2.2f, maxVelocity) * (wind ? 1.15f : 1f) * (_skillDir != 0 ? _skillDir : NavActive && _navDir < 0 ? -1f : 1f);
+        _skillDir = 0;
         rb.linearVelocity = new Vector2(dashVel, rb.linearVelocity.y);
         if (_body == null) _body = GetComponent<RacerBody>();
         if (_body != null) _body.IntentVx = dashVel;
@@ -1045,7 +1050,7 @@ public class AIPlayer : MonoBehaviour
             Mathf.Min(baseColor.g + 0.4f, 1f),
             Mathf.Min(baseColor.b + 0.4f, 1f));
 
-        yield return new WaitForSeconds(0.18f);
+        yield return new WaitForSeconds(wind ? 0.26f : 0.18f);
         sr.color  = baseColor;
         isDashing = false;
     }

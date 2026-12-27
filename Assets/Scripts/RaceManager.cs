@@ -16,6 +16,7 @@ public class RaceManager : MonoBehaviour
     /// E1 (Kris 14:32) / M4 (Match 2.0): each round half the field qualifies — 32→16, 16→8, 8→4 — then the final of 4.
     public static int QualifyCount(int n) => n > 4 ? n / 2 : 1;
     bool IsFinal => round > 1 && players.Count <= 4;
+    public bool IsFinalRound => IsFinal;   // plan #14: hero skills are live in finals
     /// U25: how many of the current field qualify this round (0 in the final — no cut line)
     public int KeepNow => IsFinal || SurvivalOn || OneRound ? 0 : ToKeep(players.Count);
     /// D3b (Kris 17:43): the mode picked on the mode-select screen. Elimination = the full 32→1 match; Quick = one race

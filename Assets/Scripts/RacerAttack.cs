@@ -82,6 +82,8 @@ public class RacerAttack : MonoBehaviour
         if (_held != null) Destroy(_held.gameObject); _held = null;
     }
     public bool Busy => _ph != Ph.Idle;
+    /// plan #14: own shove resistance (hero flavour) for skill hits
+    public float Resist { get { HeroFlavour(); return _resist; } }
     public bool Locked => Time.time < _lockUntil;
     /// HUD: 0..1 how ready the button is (1 = ready), and how many string hits are in (pips)
     public float Ready01 { get { if (_ph != Ph.Idle && (_k == Kind.Lunge || _k == Kind.Slam || _k == Kind.Shove || _k == Kind.Weapon)) return 0f; float l = _lockUntil - Time.time; return l <= 0f ? 1f : 1f - Mathf.Clamp01(l / 1.2f); } }
@@ -430,8 +432,11 @@ public class RacerAttack : MonoBehaviour
         int vf = Mathf.Abs(ovx) > 1f ? (ovx > 0 ? 1 : -1) : ocr != null ? ocr.Face : 0;
         if (k != Kind.Slam && vf == dir) { kb *= k == Kind.Weapon ? 0.7f : 0.5f; o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
         if (va != null) kb *= va._resist;
+        var vsk = o.GetComponent<RacerSkill>(); if (vsk != null && vsk.Anchored) kb *= 0.3f;   // #14 GORO anchored after a quake
+        bool wind = k == Kind.Lunge && _body != null && now < _body.ShoveBoostUntil;          // #14 REN second-wind lunge
+        if (wind) kb *= 1.2f;
         if (!_human && !o.IsHuman) kb *= 0.5f;   // bot↔bot brawls stay small (routes stay valid)
-        o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 24f : RacerBody.SLIDE_MAX);
+        o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 24f : wind ? 18f : RacerBody.SLIDE_MAX);
         if (hurt > 0f && ocr != null) ocr.Hurt(hurt);
         bool big = k >= Kind.Shove;
         Fx.Star(fxAt, k == Kind.Weapon ? 2.3f : big ? 1.7f : 1.1f, SortOrder() + 1);
@@ -450,7 +455,7 @@ public class RacerAttack : MonoBehaviour
     void OnDisable() { Cancel(); DropWeapon(false); }
 
     // ── FX: procedural swing arc, impact star, shockwave ring (small shared pool) ──
-    class Fx : MonoBehaviour
+    public class Fx : MonoBehaviour
     {
         static Sprite _arc, _star, _ring;
         SpriteRenderer _sr; float _t0, _life, _s0, _s1; Color _c; Transform _follow; Vector3 _off;

@@ -19,7 +19,7 @@ public class TouchControlsOverlay : MonoBehaviour
     // ── Raw button state (set by EventTrigger callbacks) ──────────────────
     bool _moveLeft, _moveRight;
     bool _jumpHeld;
-    bool _atkDownBuf; bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf, _dashHeld, _dashHeldPtr, _jumpUpNext;
+    bool _atkDownBuf, _skDownBuf; bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf, _dashHeld, _dashHeldPtr, _jumpUpNext;
     bool _prevJumpHeld;
 
     GameObject _controls;   // the on-screen buttons — shown only during gameplay
@@ -252,7 +252,7 @@ public class TouchControlsOverlay : MonoBehaviour
     public void ResetState()
     {
         _moveLeft = _moveRight = _jumpHeld = _prevJumpHeld = false;
-        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = _atkDownBuf = false; _touchOn.Clear(); TouchInput.attackDown = false;
+        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = _atkDownBuf = _skDownBuf = false; _touchOn.Clear(); TouchInput.attackDown = false; TouchInput.skillDown = false;
         TouchInput.moveLeft = TouchInput.moveRight = TouchInput.jumpHeld = TouchInput.jumpDown = TouchInput.jumpUp = TouchInput.dashDown = TouchInput.dashHeld = false; _dashHeld = _dashHeldPtr = false;
         foreach (var kv in _btns) { var img = kv.Value != null ? kv.Value.GetComponent<Image>() : null; if (img != null) Press(kv.Value, img, false); }
         _shown.Clear();
@@ -281,9 +281,11 @@ public class TouchControlsOverlay : MonoBehaviour
         Vector2 ctr = (c[0] + c[2]) * 0.5f; float rad = (c[2].x - c[0].x) * 0.5f;
         return Vector2.Distance(p, ctr) - rad;
     }
-    RectTransform _atkRt;
+    RectTransform _atkRt, _skRt;
     int Which(RectTransform J, RectTransform D, Vector2 p)
     {
+        // plan #14: SKILL sits above JUMP — a touch on it (and nearer to its edge than to JUMP's) is the skill
+        if (_skRt != null && Hit(_skRt, p, 16f, out _) && (!Hit(J, p, 30f, out _) || EdgeDist(_skRt, p) < EdgeDist(J, p))) return 4;
         bool hj = Hit(J, p, 30f, out _), hd = Hit(D, p, 30f, out _);
         // combat slice 1: the ATTACK button joins the same nearest-edge rule (smaller pad: it sits between the two)
         bool ha = _atkRt != null && Hit(_atkRt, p, 20f, out _);
@@ -303,7 +305,7 @@ public class TouchControlsOverlay : MonoBehaviour
         if (!_trying && PauseManager.Instance != null && PauseManager.Instance.IsPaused) { if (_moveLeft || _moveRight || _jumpHeld) ResetState(); return; }
         _btns.TryGetValue("Left", out var L); _btns.TryGetValue("Right", out var R);
         _btns.TryGetValue("Jump", out var J); _btns.TryGetValue("Dash", out var D);
-        bool l = false, r = false, j = false, d = false, a = false;
+        bool l = false, r = false, j = false, d = false, a = false, sk = false;
         _seen.Clear();
         bool stickHeld = false;
         foreach (var t in ts.touches)
@@ -319,6 +321,7 @@ public class TouchControlsOverlay : MonoBehaviour
                     if (q == 1) { _jumpDownBuf = true; _jumpUpNext = true; Haptics.Buzz(0); JumpTaps++; }   // release lands next frame → short hop still applies
                     else if (q == 2) { _dashDownBuf = true; Haptics.Buzz(1); DashTaps++; }
                     else if (q == 3) { _atkDownBuf = true; Haptics.Buzz(1); }
+                    else if (q == 4) { _skDownBuf = true; Haptics.Buzz(1); }
                 }
                 continue;
             }
@@ -339,11 +342,12 @@ public class TouchControlsOverlay : MonoBehaviour
             if (now == 1) { j = true; if (down) { _jumpDownBuf = true; Haptics.Buzz(0); JumpTaps++; } }
             else if (now == 2) { d = true; if (down) { _dashDownBuf = true; Haptics.Buzz(1); DashTaps++; } }
             else if (now == 3) { a = true; if (down) { _atkDownBuf = true; Haptics.Buzz(1); } }
+            else if (now == 4) { sk = true; if (down) { _skDownBuf = true; Haptics.Buzz(1); } }
         }
         if (!stickHeld && _stickId >= 0) StickRelease();
         if (_touchOn.Count > _seen.Count) { _gone.Clear(); foreach (var k in _touchOn.Keys) if (!_seen.Contains(k)) _gone.Add(k); foreach (var k in _gone) _touchOn.Remove(k); }
         _moveLeft = l; _moveRight = r; _jumpHeld = j; _dashHeld = d;
-        Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j); Visual("Attack", _atkRt, a);
+        Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j); Visual("Attack", _atkRt, a); Visual("Skill", _skRt, sk);
     }
     readonly Dictionary<int, int> _touchOn = new Dictionary<int, int>();
     readonly HashSet<int> _seen = new HashSet<int>(); readonly List<int> _gone = new List<int>();
@@ -354,7 +358,7 @@ public class TouchControlsOverlay : MonoBehaviour
         var img = rt.GetComponent<Image>(); if (img != null) Press(rt, img, down);
     }
 
-    static bool Polled(RectTransform rt) => rt != null && (rt.name.EndsWith("Left") || rt.name.EndsWith("Right") || rt.name.EndsWith("Jump") || rt.name.EndsWith("Attack"));
+    static bool Polled(RectTransform rt) => rt != null && (rt.name.EndsWith("Left") || rt.name.EndsWith("Right") || rt.name.EndsWith("Jump") || rt.name.EndsWith("Attack") || rt.name.EndsWith("Skill"));
 
     PlayerController _hpc; float _hpcT; float _lastReady = 1f;
     void DashCooldownVisual()
@@ -429,7 +433,7 @@ public class TouchControlsOverlay : MonoBehaviour
     }
 
     // combat slice 1: ATTACK shown only where the mode allows it; dim while locked out; 3 string pips above it
-    bool? _atkModeShown; RacerAttack _hatk; Image[] _atkPips; Image _atkIcon; int _atkIconKind = -1;
+    bool? _atkModeShown; RacerAttack _hatk; Image[] _atkPips; Image _atkIcon; int _atkIconKind = -2;   // -2: the first frame applies (a fresh icon with no sprite showed as a white square)
     void AttackVisual()
     {
         if (_atkRt == null || _controls == null) return;
@@ -482,12 +486,58 @@ public class TouchControlsOverlay : MonoBehaviour
         for (int i = 0; i < 3; i++) _atkPips[i].color = i < n ? new Color(1f, 0.824f, 0.227f, 1f) : new Color(1f, 1f, 1f, 0.35f);
     }
 
+    // plan #14: SKILL button — only in skill rounds and for heroes whose power exists; radial cooldown ring in the hero colour
+    bool? _skShown; RacerSkill _hsk; Image _skRing; Text _skSec; int _skHero = -1; float _skPulse;
+    void SkillVisual()
+    {
+        if (_skRt == null || _controls == null) return;
+        if (_hsk == null || !_hsk.isActiveAndEnabled) _hsk = _hpc != null ? _hpc.GetComponent<RacerSkill>() : null;
+        bool show = _editing || (_moveVisible && RacerSkill.ModeOn && _hsk != null && _hsk.HasSkill);
+        if (_skShown != show) { _skShown = show; _skRt.gameObject.SetActive(show); }
+        if (!show || _hsk == null) return;
+        if (_skRing == null)
+        {
+            Dot();
+            var go = new GameObject("SkRing", typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)go.transform; rt.SetParent(_skRt, false);
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = new Vector2(-7, -7); rt.offsetMax = new Vector2(7, 7);
+            _skRing = go.GetComponent<Image>(); _skRing.raycastTarget = false;
+            var tex = Resources.Load<Texture2D>("UI/tc_btn");
+            _skRing.sprite = tex != null ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f), 100f) : _dot;
+            _skRing.type = Image.Type.Filled; _skRing.fillMethod = Image.FillMethod.Radial360; _skRing.fillOrigin = (int)Image.Origin360.Top; _skRing.fillClockwise = true;
+            go.transform.SetAsFirstSibling();
+            var tg = new GameObject("SkSec", typeof(RectTransform), typeof(Text));
+            var trt = (RectTransform)tg.transform; trt.SetParent(_skRt, false);
+            trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = trt.offsetMax = Vector2.zero;
+            _skSec = tg.GetComponent<Text>(); _skSec.alignment = TextAnchor.MiddleCenter; _skSec.fontSize = 46; _skSec.raycastTarget = false;
+            _skSec.font = Resources.Load<Font>("Fonts/RussoOne"); _skSec.color = Color.white;
+            var ol = tg.AddComponent<Outline>(); ol.effectColor = new Color(0f, 0f, 0f, 0.7f); ol.effectDistance = new Vector2(2, -2);
+        }
+        int hero = (int)_hsk.Me;
+        var col = RacerSkill.COL[hero];
+        float r = RacerSkill.Allowed ? _hsk.Ready01 : 0f;
+        bool ready = RacerSkill.Allowed && _hsk.Ready;
+        if (ready && _skPulse <= 0f && _lastSkReady < 1f) _skPulse = 0.45f;
+        _lastSkReady = ready ? 1f : 0f;
+        _skPulse -= Time.unscaledDeltaTime;
+        _skRing.fillAmount = ready ? 1f : r;
+        _skRing.color = ready ? new Color(col.r, col.g, col.b, 0.95f) : new Color(col.r, col.g, col.b, 0.55f);
+        float pulse = _skPulse > 0f ? 1f + 0.18f * Mathf.Sin((0.45f - _skPulse) / 0.45f * Mathf.PI) : 1f;
+        _skRt.localScale = new Vector3(pulse, pulse, 1f);
+        int sec = Mathf.CeilToInt(_hsk.SecondsLeft);
+        bool showSec = RacerSkill.Allowed && !ready && sec > 0;
+        _skSec.text = showSec ? sec.ToString() : "";
+        for (int i = 0; i < _skRt.childCount; i++) { var ch = _skRt.GetChild(i); if (ch.name == "Icon") { var im = ch.GetComponent<RawImage>(); if (im != null) im.color = new Color(1f, 1f, 1f, showSec ? 0.25f : ready ? 1f : 0.5f); } }
+        _skHero = hero;
+    }
+    float _lastSkReady = 1f;
+
     void Update()
     {
         WatchFirstTouch(); TickHints();
         PollTouches();
         MouseStick();
-        DashCooldownVisual(); AttackVisual();
+        DashCooldownVisual(); AttackVisual(); SkillVisual();
         // S1 part 3: extra keyboard keys from Settings ▸ Controls ▸ Keyboard (the default keys keep working too)
         bool kL = Keybinds.Held("left"), kR = Keybinds.Held("right"), kJ = Keybinds.Held("jump"), kD = Keybinds.Held("dash");
         bool jumpHeld = _jumpHeld || kJ;
@@ -504,13 +554,14 @@ public class TouchControlsOverlay : MonoBehaviour
         TouchInput.jumpUp    = _jumpUpBuf;
         TouchInput.dashDown  = _dashDownBuf || Keybinds.Down("dash");
         TouchInput.attackDown = _atkDownBuf;
+        TouchInput.skillDown = _skDownBuf;
         TouchInput.dashHeld  = (TouchPoll ? _dashHeld : _dashHeldPtr) || kD;
         if (_trying) TryTick();
 
         // Clear one-frame signals (PlayerController already read them above)
         _jumpDownBuf = false;
         _jumpUpBuf   = false;
-        _dashDownBuf = false; _atkDownBuf = false;
+        _dashDownBuf = false; _atkDownBuf = false; _skDownBuf = false;
         if (_jumpUpNext) { _jumpUpNext = false; _jumpUpBuf = true; }   // task 44: same-frame tap → its release next frame
     }
 
@@ -586,6 +637,16 @@ public class TouchControlsOverlay : MonoBehaviour
             onDown: () => { if (!TouchPoll) _atkDownBuf = true; },
             onUp:   () => { });
         _atkRt = _btns["Attack"];
+
+        // ── Skill (plan #14 hero superpower, mockup: above JUMP; cooldown ring + seconds) ─────
+        MakeBtn(parentT, "UI/ic_skill", "Skill",
+            anchorMin: new Vector2(1, 0), anchorMax: new Vector2(1, 0),
+            size: new Vector2(112, 112),
+            pos: new Vector2(-118, 340),
+            bg: new Color(1f, 0.9f, 0.5f, 0.22f),
+            onDown: () => { if (!TouchPoll) _skDownBuf = true; },
+            onUp:   () => { });
+        _skRt = _btns["Skill"];
 
         // ── Pause / Menu  (top-right, always visible) ─────────────────────
         MakeBtn(parentT, "UI/ic_pause", "Pause",

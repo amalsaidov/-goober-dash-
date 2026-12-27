@@ -16,6 +16,8 @@ public class RacerBody : MonoBehaviour
     [System.NonSerialized] public float KnockUntil = -9f;
     /// combat slice 1: hit from behind → own input ×0.5 until this time (RacerAttack)
     [System.NonSerialized] public float StumbleUntil = -9f;
+    /// plan #14 REN «Second Wind»: my dash shoves are ×1.25 until this time
+    [System.NonSerialized] public float ShoveBoostUntil = -9f;
     Collider2D _col;
     public Collider2D Col => _col != null ? _col : (_col = GetComponent<Collider2D>());
 
@@ -41,6 +43,7 @@ public class RacerBody : MonoBehaviour
         _pc = GetComponent<PlayerController>(); _ai = GetComponent<AIPlayer>(); _cr = GetComponent<CharacterRunner>(); _buffs = GetComponent<RacerBuffs>();
         var rp = GetComponent<RacePlayer>(); _human = rp != null && rp.isHuman;
         if (GetComponent<RacerAttack>() == null) gameObject.AddComponent<RacerAttack>();   // combat slice 1 (KRIS 16:5x)
+        if (GetComponent<RacerSkill>() == null) gameObject.AddComponent<RacerSkill>();     // plan #14 hero superpowers
         int pl = LayerMask.NameToLayer("Player");
         if (!_human) gameObject.layer = BotLayer;
         if (!_matrixSet && pl >= 0)
@@ -116,7 +119,9 @@ public class RacerBody : MonoBehaviour
             if (dash)
             {
                 // KRIS 19:0x P1 + 21:1x: the dash speed goes INTO the victim — he slides away 4.5–6 u, no pop
-                float push = dir * Mathf.Clamp(Mathf.Abs(other.IntentVx) * 0.62f, SLIDE_MIN, SLIDE_MAX);
+                float wm = Time.time < other.ShoveBoostUntil ? 1.25f : 1f;   // #14 REN second wind
+                var msk = GetComponent<RacerSkill>(); if (msk != null && msk.Anchored) wm *= 0.3f;   // #14 GORO anchored
+                float push = dir * Mathf.Clamp(Mathf.Abs(other.IntentVx) * 0.62f * wm, Mathf.Min(SLIDE_MIN, SLIDE_MIN * wm), SLIDE_MAX * Mathf.Max(1f, wm));
                 // the human gets 1.2 s of guard after a bot's dash shove (a 32-bot start pack must not juggle him)
                 if (_bonkCd <= 0f || (!_human && (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx))))
                 {
