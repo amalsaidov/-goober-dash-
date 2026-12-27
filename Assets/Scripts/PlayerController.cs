@@ -48,7 +48,7 @@ public class PlayerController : MonoBehaviour
 
     [Header("Wall")]
     public float wallSlideSpeed = 2.5f;   // max fall speed while sliding on wall
-    public float wallJumpX     = 10f;     // horizontal kick on wall jump
+    public float wallJumpX     = 6.5f;    // horizontal kick on wall jump (KRIS 12-27 15:5x: 10 → 6.5, single-wall climb)
     public float wallCheckDist = 0.55f;   // raycast length for wall detection
 
     [Header("Feel")]
@@ -96,6 +96,7 @@ public class PlayerController : MonoBehaviour
         spawnPoint = transform.position;
         _assignedColor = sr.color;
         _dashLog = (Application.absoluteURL ?? "").Contains("dashlog=1");
+        _oldKick = (Application.absoluteURL ?? "").Contains("oldkick=1");
     }
 
     // Returns the base color adjusted for the current world theme (B&W vs Standard)
@@ -180,7 +181,7 @@ public class PlayerController : MonoBehaviour
             // dashed into a wall on the ground: plain jump up the wall (then kick off it), no super launch into the wall
             else if (jp && isGrounded && TouchingWall(_dashDir)) { EndDash(); _dashEndTimer = 0f; _comboUsed = true; }
             else if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
-            if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) { isDashing = false; _superVx = rb.linearVelocity.x; _superT = CARRY_MAX_T; _carryTau = SUPER_TAU; }
+            if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) { isDashing = false; _superVx = rb.linearVelocity.x; _superT = CARRY_MAX_T; _carryTau = SUPER_TAU; _kickCarry = _kickArm = false; }
             else if (isDashing) { if (jp) jumpBufferTimer = jumpBufferTime * Opts.JumpBufMul;   // can't fire now → runs on the first frame after the dash
                                   if (_bigDash ? _bigT >= BIG_ACC + BIG_CRUISE + BIG_EASE : _dashElapsed >= dashDuration) EndDash(); return; }
         }
@@ -249,9 +250,12 @@ public class PlayerController : MonoBehaviour
         {
             int wd = isWallSliding ? wallDir : _touchDir;
             // Kick away from wall + upward; the kick is held for a moment so input/FixedUpdate don't cancel it
-            _kickVx            = -wd * wallJumpX; _superT = 0f;
+            _kickVx            = -wd * (_oldKick ? 10f : wallJumpX); _superT = 0f; _kickCarry = false; _kickArm = !_oldKick;
             rb.linearVelocity  = new Vector2(_kickVx, jumpForce);
-            wallJumpLockTimer  = 0.22f;   // briefly override horizontal input
+            // KRIS 12-27 15:5x: lock 0.22 → 0.10 s, then the kick decays instead of snapping: holding back INTO the wall
+            // returns you to it fast (climb one wall by repeated kicks), no input = the kick drifts on (chimneys by
+            // tapping still reach the opposite wall), holding away = normal air speed takes over
+            wallJumpLockTimer  = _oldKick ? 0.22f : KICK_LOCK;
             _wallTouchT        = 0f;
             jumpsRemaining     = MAX_JUMPS - 1;   // (D) a wall kick IS the jump: no extra air jump after it
             _walkedOff = false; _jumpT = Time.time; _cutPending = false;
@@ -323,6 +327,9 @@ public class PlayerController : MonoBehaviour
 
     // task 44: held-press state + contact prediction for the jump buffer
     bool _djPending; float _lastKickT = -9f;
+    const float KICK_LOCK = 0.10f, KICK_TAU_BACK = 0.06f, KICK_TAU_FREE = 0.30f, KICK_CARRY_T = 0.6f;
+    bool _kickCarry, _kickArm;
+    static bool _oldKick;   // review aid: the pre-15:5x kick (10 u/s, 0.22 s lock, snap)
     float BufWindow => jumpBufferTime * Opts.JumpBufMul;
     bool LandingSoon()
     {
@@ -410,14 +417,18 @@ public class PlayerController : MonoBehaviour
                 _slideVx = ivx; _iceAir = !isGrounded ? _iceAir : _onIce;
                 // P0: inertia carry — the velocity we left the dash with decays exponentially toward the air input
                 // (no snap, no overwrite); holding forward faster than the carry simply hands over to the input
+                if (_kickArm) { _kickArm = false; _kickCarry = true; _superVx = _kickVx; _superT = KICK_CARRY_T; }
+                if (_kickCarry && isGrounded) { _kickCarry = false; _superT = 0f; }
                 if (_superT > 0f)
                 {
                     if (Mathf.Abs(ivx) > 0.1f && Mathf.Sign(ivx) == Mathf.Sign(_superVx) && Mathf.Abs(ivx) >= Mathf.Abs(_superVx)) _superT = 0f;
                     else
                     {
-                        _superVx = ivx + (_superVx - ivx) * Mathf.Exp(-Time.fixedDeltaTime / _carryTau);
+                        float tau = !_kickCarry ? _carryTau : Mathf.Abs(ivx) < 0.1f ? KICK_TAU_FREE : KICK_TAU_BACK;
+                        _superVx = ivx + (_superVx - ivx) * Mathf.Exp(-Time.fixedDeltaTime / tau);
                         if (Mathf.Abs(_superVx - ivx) < 0.05f) _superT = 0f;
                         ivx = _superVx; _superT -= Time.fixedDeltaTime;
+                        if (_superT <= 0f) _kickCarry = false;
                     }
                 }
                 if (_body == null) _body = GetComponent<RacerBody>();
@@ -480,7 +491,7 @@ public class PlayerController : MonoBehaviour
         float vx0 = rb.linearVelocity.x;
         if (wasDash && Mathf.Sign(vx0) == _dashDir && Mathf.Abs(vx0) < _curDashV) vx0 = _dashDir * _curDashV;   // physics step lag
         if (!wasDash || Mathf.Abs(vx0) < 0.1f) vx0 = _dashDir * Mathf.Max(Mathf.Abs(vx0), run * AIR_CARRY);
-        _superVx = vx0; _superT = CARRY_MAX_T; _carryTau = _bigDash ? BIG_TAU : SUPER_TAU;
+        _kickCarry = _kickArm = false; _superVx = vx0; _superT = CARRY_MAX_T; _carryTau = _bigDash ? BIG_TAU : SUPER_TAU;
         float imp = jumpForce * Mathf.Lerp(SUPER_VY_MIN, _bigDash ? BIG_VY_MAX : SUPER_VY_MAX, s);
         rb.linearVelocity = new Vector2(_superVx, Mathf.Min(imp + Mathf.Max(0f, rb.linearVelocity.y) * 0.5f, MAX_RISE));
         _hangT = HANG_T; _hangStarted = false;
@@ -532,7 +543,7 @@ public class PlayerController : MonoBehaviour
         // ramp from the speed we already have in the dash direction (a chained second dash keeps the slide going)
         _dashV0 = Mathf.Max(0f, rb.linearVelocity.x * dir);
         if (!chain) { _dashX0 = rb.position.x; _dashT0 = Time.time; }
-        _superT = 0f; isDashing = true; _comboUsed = false; _dashElapsed = 0f; _dashDir = dir; _curDashV = _dashV0;
+        _superT = 0f; _kickCarry = _kickArm = false; isDashing = true; _comboUsed = false; _dashElapsed = 0f; _dashDir = dir; _curDashV = _dashV0;
         _bigDash = false; _bigT = 0f; _dashHeldSinceStart = true;
         // review-2 #1: a normal 80-200 ms thumb tap must stay a TAP (one charge); touch needs a longer hold for the big dash
         { var kb = Keyboard.current; _holdT = (kb != null && kb.leftShiftKey.isPressed) ? HOLD_T : HOLD_T_TOUCH; }
@@ -619,7 +630,7 @@ public class PlayerController : MonoBehaviour
     public void ResetMotion()
     {
         rb.linearVelocity = Vector2.zero; _slideVx = 0f; _iceAir = false; _cutPending = false; _djPending = false; jumpBufferTimer = 0f;
-        isDashing = false; _bigDash = false; _superT = 0f; _superAir = false; _dashEndTimer = 0f; _hangT = 0f; _charges = DASH_CHARGES;
+        isDashing = false; _bigDash = false; _superT = 0f; _kickCarry = _kickArm = false; _superAir = false; _dashEndTimer = 0f; _hangT = 0f; _charges = DASH_CHARGES;
         padBonus = 0f; orbBonus = 0f; isBoosted = false;
         _facing = 1f; _dashDir = 1f; _superVx = 0f; moveInput = 0f; if (sr != null) sr.flipX = false;   // P7: spawn faces the course
     }
