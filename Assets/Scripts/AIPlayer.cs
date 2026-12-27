@@ -119,6 +119,15 @@ public class AIPlayer : MonoBehaviour
     int AirSteer(NavGraph g, Vector2 feet)
     {
         int pref = AirPref(g, feet);
+        // KRIS 12-28 04:3x: a drop that flies straight into a slamming (now deadly) spiked press → hold / steer back in the air
+        if (MovingHazard.All.Count > 0 && Time.time >= _airHzAt)
+        {
+            _airHzAt = Time.time + 0.06f;
+            float rs = speed * _speedMul;
+            if (FlightHit(g, feet, pref * rs)) { _airHzDir = !FlightHit(g, feet, 0f) ? 0 : !FlightHit(g, feet, -pref * rs) ? -pref : pref; if (_airHzDir != pref) SetAct("air-press"); }
+            else _airHzDir = pref;
+        }
+        if (MovingHazard.All.Count > 0 && _airHzDir != pref && Time.time < _airHzAt + 0.1f) return _airHzDir;
         if (!g.KillsNear(feet.x, 12f)) return pref;
         if (Time.time < _airAt) return _airDir;
         _airAt = Time.time + 0.08f;
@@ -133,6 +142,18 @@ public class AIPlayer : MonoBehaviour
         else _airDir = pref;
         if (_airDir != pref) SetAct("air-dodge");
         return _airDir;
+    }
+    float _airHzAt; int _airHzDir;
+    /// the next 0.7 s of this fall at horizontal speed vx (+ shove) runs the body through an exact moving hazard (press / saw)?
+    bool FlightHit(NavGraph g, Vector2 feet, float vx)
+    {
+        float G = g != null ? g.gravity : 35f, vy = rb.linearVelocity.y, ext = _body != null ? _body.ExtVx : 0f;
+        for (float t = 0.05f; t <= 0.7f; t += 0.05f)
+        {
+            float x = feet.x + (vx + ext) * t, y = feet.y + vy * t - 0.5f * G * t * t;
+            if (BodyHit(x, y, t)) return true;
+        }
+        return false;
     }
     static readonly RaycastHit2D[] _ceilBuf = new RaycastHit2D[6];
     float CeilingY(Vector2 feet)
@@ -521,6 +542,10 @@ public class AIPlayer : MonoBehaviour
             // U72: don't step onto a barrier boom that will snap while I'm on it (it flings riders onto the spikes)
             if (!jumpQueued && _navDir != 0 && BarrierBoom.All.Count > 0 && HazardWaitOk(now) && BarrierBoom.WillSnapOn(feet, _navDir, speed))
             { HazardWait(now); _navDir = 0; return; }
+            // KRIS 12-28 04:3x: right at the edge of a (wide, deadly) spiked press that's about to slam, standing still is no
+            // longer safe either (WalkHit then said «walk on» → 50 deaths / 110 s on E) → step BACK out of its reach
+            if (!jumpQueued && _navDir != 0 && MovingHazard.All.Count > 0 && PathHit(_navDir, feet) && StayHit(feet) && !PathHit(-_navDir, feet))
+            { HazardWait(now); _navDir = -_navDir; SetAct("back-walk"); return; }
             // M15c: don't walk under a crusher / into a saw that's about to come through
             if (!jumpQueued && _navDir != 0 && MovingHazard.All.Count > 0
                 && ((!MovingHazard.AnyInside(feet + Vector2.up * 0.7f) && HazardWaitOk(now) && MovingHazard.AnyCoarseDanger(new Vector2(feet.x + _navDir * 1.2f, feet.y + 0.7f), 0.7f, 0.6f))
@@ -798,11 +823,11 @@ public class AIPlayer : MonoBehaviour
         {
             if (_rp == null) _rp = GetComponent<RacePlayer>();
             int dd = TrialCrown.BotDashDir(_rp);
-            if (dd != 0 && dashCooldownTimer <= 0f) { _navDir = dd; StartCoroutine(DoDash()); return; }
+            if (dd != 0 && dashCooldownTimer <= 0f && !CrownStepUnsafe(dd, true)) { _navDir = dd; StartCoroutine(DoDash()); return; }
             int fd = TrialCrown.BotFleeDir(_rp);
-            if (fd != 0) { _navDir = fd; ExecuteQueuedJump(); return; }
+            if (fd != 0) { _navDir = CrownSafeDir(fd); ExecuteQueuedJump(); return; }
             int cd = TrialCrown.BotChaseDir(_rp);
-            if (cd != 0) { _crownChase = true; _navDir = cd; ExecuteQueuedJump(); return; }
+            if (cd != 0) { _crownChase = true; _navDir = CrownSafeDir(cd); ExecuteQueuedJump(); return; }
             _crownChase = false;
         }
 
@@ -908,6 +933,22 @@ public class AIPlayer : MonoBehaviour
         return false;
     }
 
+    /// KRIS 12-28 04:3x: crown chases / flees ran blindly into the (now deadly) spiked press → wait while the step ahead is dangerous
+    int CrownSafeDir(int dir)
+    {
+        if (!CrownStepUnsafe(dir, false)) return dir;
+        Vector2 p = transform.position;
+        return MovingHazard.AnyDanger(p, 0.8f, 0.8f) ? -dir : 0;   // too close to its edge → step back, else wait here
+    }
+    bool CrownStepUnsafe(int dir, bool dash)
+    {
+        if (MovingHazard.All.Count == 0) return false;
+        Vector2 p = transform.position;
+        if (MovingHazard.AnyInside(p)) return false;   // already under it: keep going, get out
+        if (MovingHazard.AnyDanger(p + new Vector2(dir * 1.1f, 0f), 0.5f, 0.8f) || MovingHazard.AnyDanger(p + new Vector2(dir * 1.9f, 0f), 0.5f, 0.8f)) return true;
+        return dash && (MovingHazard.AnyDanger(p + new Vector2(dir * 3f, 0f), 0.45f, 0.5f) || MovingHazard.AnyDanger(p + new Vector2(dir * 5.5f, 0f), 0.45f, 0.6f));
+    }
+
     void ExecuteQueuedJump()
     {
         if (jumpQueued)
@@ -916,6 +957,9 @@ public class AIPlayer : MonoBehaviour
             if (jumpQueueTimer <= 0)
             {
                 jumpQueued = false;
+                // KRIS 12-28 03:5x: a shoved bot must not hop (fun / rage / pile hops read as «the shove made him jump»)
+                if (_body == null) _body = GetComponent<RacerBody>();
+                if (_flight == null && _body != null && _body.Sliding) return;
                 if (_flight == null && isGrounded && MovingHazard.All.Count > 0 && HopHitsSaw()) return;   // U72: no fun/rage hop into a saw
                 if (_flight == null) SetAct("hop");
                 if (jumpsRemaining > 0)

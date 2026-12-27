@@ -433,6 +433,19 @@ public class TouchControlsOverlay : MonoBehaviour
     }
 
     // combat slice 1: ATTACK shown only where the mode allows it; dim while locked out; 3 string pips above it
+    /// KRIS 12-28 03:5x: a short caption under ATTACK / SKILL (УДАР · БАМБУК ×3 · СИЛА)
+    Text Caption(RectTransform btn)
+    {
+        var tr = btn.Find("Cap"); if (tr != null) return tr.GetComponent<Text>();
+        var go = new GameObject("Cap", typeof(RectTransform), typeof(Text));
+        var rt = (RectTransform)go.transform; rt.SetParent(btn, false);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f); rt.pivot = new Vector2(0.5f, 1f);
+        rt.sizeDelta = new Vector2(260, 38); rt.anchoredPosition = new Vector2(0f, -2f);
+        var t = go.GetComponent<Text>(); t.font = Resources.Load<Font>("Fonts/RussoOne") ?? UIKit.Font(); t.fontSize = 27;
+        t.alignment = TextAnchor.UpperCenter; t.color = Color.white; t.raycastTarget = false; t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0f, 0f, 0f, 0.85f); ol.effectDistance = new Vector2(2, -2);
+        return t;
+    }
     bool? _atkModeShown; RacerAttack _hatk; Image[] _atkPips; Image _atkIcon; int _atkIconKind = -2;   // -2: the first frame applies (a fresh icon with no sprite showed as a white square)
     void AttackVisual()
     {
@@ -444,7 +457,7 @@ public class TouchControlsOverlay : MonoBehaviour
         float r = RacerAttack.Allowed ? _hatk.Ready01 : 0.35f;
         for (int i = 0; i < _atkRt.childCount; i++)
         {
-            var ch = _atkRt.GetChild(i); if (ch.name.StartsWith("APip")) continue;
+            var ch = _atkRt.GetChild(i); if (ch.name.StartsWith("APip") || ch.name == "Cap") continue;
             var g = ch.GetComponent<Graphic>(); if (g == null) continue;
             var c = g.color; c.a = r >= 1f ? 1f : 0.3f + 0.4f * r; g.color = c;
         }
@@ -466,7 +479,7 @@ public class TouchControlsOverlay : MonoBehaviour
         {
             var go = new GameObject("AWpnIcon", typeof(RectTransform), typeof(Image));
             var rt = (RectTransform)go.transform; rt.SetParent(_atkRt, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(96, 96); rt.anchoredPosition = Vector2.zero;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(108, 108); rt.anchoredPosition = Vector2.zero;
             _atkIcon = go.GetComponent<Image>(); _atkIcon.raycastTarget = false; _atkIcon.preserveAspect = true;
         }
         if (wk != _atkIconKind)
@@ -476,12 +489,15 @@ public class TouchControlsOverlay : MonoBehaviour
             if (wk >= 0) { _atkIcon.sprite = WeaponDefs.Icon(wk); _atkIcon.transform.SetAsLastSibling(); }
             var fist = _atkRt.Find("Icon"); if (fist != null) fist.gameObject.SetActive(wk < 0);
         }
+        var cap = Caption(_atkRt);
         if (wk >= 0)
         {
             int left = _hatk.WeaponHits;
+            cap.text = WeaponDefs.Name(wk) + " ×" + left; cap.color = new Color(1f, 0.78f, 0.4f, 1f);
             for (int i = 0; i < 3; i++) _atkPips[i].color = i < left ? new Color(1f, 0.55f, 0.15f, 1f) : new Color(1f, 1f, 1f, 0.2f);
             return;
         }
+        cap.text = OptsText.Ru ? "УДАР" : "HIT"; cap.color = Color.white;
         int n = _hatk.StringHits;
         for (int i = 0; i < 3; i++) _atkPips[i].color = i < n ? new Color(1f, 0.824f, 0.227f, 1f) : new Color(1f, 1f, 1f, 0.35f);
     }
@@ -515,6 +531,13 @@ public class TouchControlsOverlay : MonoBehaviour
         }
         int hero = (int)_hsk.Me;
         var col = RacerSkill.COL[hero];
+        if (hero != _skHero)
+        {   // KRIS 12-28 03:5x: each hero's own power glyph (wind / lotus / quake / shoe / parcel)
+            var tex = Resources.Load<Texture2D>("UI/ic_skill_" + RacerSkill.IconName((RacerSkill.Hero)hero));
+            var ic = _skRt.Find("Icon"); if (ic != null && tex != null) ic.GetComponent<RawImage>().texture = tex;
+            var sc = Caption(_skRt); sc.text = OptsText.Ru ? "СИЛА" : "POWER";
+        }
+        { var sc = Caption(_skRt); sc.color = Color.Lerp(col, Color.white, 0.35f); }
         float r = RacerSkill.Allowed ? _hsk.Ready01 : 0f;
         bool ready = RacerSkill.Allowed && _hsk.Ready;
         if (ready && _skPulse <= 0f && _lastSkReady < 1f) _skPulse = 0.45f;
@@ -631,8 +654,8 @@ public class TouchControlsOverlay : MonoBehaviour
         // ── Attack (combat slice 1, mockup: up-left of JUMP, above DASH) ─────
         MakeBtn(parentT, "UI/ic_attack", "Attack",
             anchorMin: new Vector2(1, 0), anchorMax: new Vector2(1, 0),
-            size: new Vector2(125, 125),
-            pos: new Vector2(-345, 290),
+            size: new Vector2(140, 140),
+            pos: new Vector2(-345, 300),
             bg: new Color(1f, 0.5f, 0.6f, 0.22f),
             onDown: () => { if (!TouchPoll) _atkDownBuf = true; },
             onUp:   () => { });
@@ -641,8 +664,8 @@ public class TouchControlsOverlay : MonoBehaviour
         // ── Skill (plan #14 hero superpower, mockup: above JUMP; cooldown ring + seconds) ─────
         MakeBtn(parentT, "UI/ic_skill", "Skill",
             anchorMin: new Vector2(1, 0), anchorMax: new Vector2(1, 0),
-            size: new Vector2(112, 112),
-            pos: new Vector2(-118, 340),
+            size: new Vector2(128, 128),
+            pos: new Vector2(-118, 350),
             bg: new Color(1f, 0.9f, 0.5f, 0.22f),
             onDown: () => { if (!TouchPoll) _skDownBuf = true; },
             onUp:   () => { });
@@ -741,7 +764,8 @@ public class TouchControlsOverlay : MonoBehaviour
             var raw = ic.GetComponent<RawImage>(); raw.texture = icTex; raw.raycastTarget = false;
             raw.color = new Color(1f, 1f, 1f, 0.95f);
             var irt = ic.GetComponent<RectTransform>();
-            irt.anchorMin = new Vector2(0.25f, 0.25f); irt.anchorMax = new Vector2(0.75f, 0.75f);
+            bool big = objName == "Attack" || objName == "Skill";   // KRIS 12-28: clearer, larger glyphs on the combat buttons
+            irt.anchorMin = Vector2.one * (big ? 0.17f : 0.25f); irt.anchorMax = Vector2.one * (big ? 0.83f : 0.75f);
             irt.offsetMin = irt.offsetMax = Vector2.zero;
         }
     }

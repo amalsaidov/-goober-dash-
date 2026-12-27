@@ -24,7 +24,7 @@ public class RacerAttack : MonoBehaviour
         new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 5f,  vy = 0f,   hurt = 0.10f, lockAfter = 0f },   // jab 2
         new Spec { su = 0.10f, ac = 0.10f, rc = 0.20f, w = 1.2f, h = 1.2f, kb = 8f,  vy = 0f,   hurt = 0.30f, lockAfter = 0.9f }, // shove
         new Spec { su = 0f,    ac = 0.26f, rc = 0f,    w = 1.4f, h = 1.3f, kb = 13f, vy = 0f,   hurt = 0.30f, lockAfter = 1.2f }, // lunge
-        new Spec { su = 0f,    ac = 0f,    rc = 0f,    w = 1.0f, h = 0.7f, kb = 5f,  vy = 7f,   hurt = 0.25f, lockAfter = 1.2f }, // slam
+        new Spec { su = 0f,    ac = 0f,    rc = 0f,    w = 1.0f, h = 0.7f, kb = 5f,  vy = 0f,   hurt = 0.25f, lockAfter = 1.2f }, // slam (KRIS 12-28 03:5x: no pop on hits)
     };
     const float CHAIN = 0.35f, DROP_LOCK = 0.3f, LUNGE_WIN = 0.12f, SLAM_MIN_H = 1.2f, SLAM_VY = -20f, SLAM_R = 1.6f, LAG = 0.18f;
     const float GRACE = 1.0f, HW = 0.42f, BUFFER = 0.15f;
@@ -47,6 +47,9 @@ public class RacerAttack : MonoBehaviour
     public static int Hits, HitsTaken;
     static bool _off, _log, _now, _urlRead;
 
+    static int _atkHints; static float _atkHintRound = -999f;
+    static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+    static string KeyTag() { bool touch = Touchscreen.current != null && !(Keyboard.current != null && Keyboard.current.anyKey.isPressed); return touch ? "" : " · J"; }
     public float MoveMul { get; private set; } = 1f;
     // plan 1227 #13: pickup weapon in hand (-1 = none) and landed swings left
     public int WeaponKind { get; private set; } = -1;
@@ -65,7 +68,8 @@ public class RacerAttack : MonoBehaviour
         if (_human)
         {
             Sfx.PlayPitched("shield", 0.8f, 1.15f, 0.05f, 0.03f);
-            UIManager.Instance?.ShowMessage(WeaponDefs.Name(k) + "!", new Color(1f, 0.85f, 0.4f));
+            int hh = WeaponDefs.D[k].hits;   // KRIS 12-28 03:5x: say what it does
+            UIManager.Instance?.ShowMessage(WeaponDefs.Name(k) + (Ru ? $": удар ×{hh}" : $": hit ×{hh}"), new Color(1f, 0.85f, 0.4f));
             Haptics.Buzz(1);
         }
         else if (Audible) Sfx.PlayPitched("shield", 0.35f, 1.3f, 0.08f, 0.05f);
@@ -157,6 +161,9 @@ public class RacerAttack : MonoBehaviour
         // review aid ?wpnme=K (0 bamboo, 1 fan, 2 mallet): the human gets that weapon again 1.5 s after the last one is gone
         if (_human && _wpnMe >= 0 && !HasWeapon && Allowed && Time.time - _wpnGoneT > 1.5f) GiveWeapon(_wpnMe);
         if (!HasWeapon && _wpnGoneT < _wpnT) _wpnGoneT = Time.time;
+        // KRIS 12-28 03:5x: one first-use line saying what ATTACK does (twice per session at most)
+        if (_human && _atkHints < 2 && Allowed && RaceStartT != _atkHintRound && Time.time - RaceStartT > 3.6f && (_rp == null || !_rp.hasFinished))
+        { _atkHintRound = RaceStartT; _atkHints++; UIManager.Instance?.ShowMessage((Ru ? "УДАР: толкни врага" : "HIT: shove a rival") + KeyTag(), new Color(1f, 0.85f, 0.75f)); }
         if (_human && _pc != null && _pc.canControl && !(PauseManager.Instance != null && PauseManager.Instance.IsPaused))
         {
             var kb = Keyboard.current; var gp = Gamepad.current;
@@ -438,7 +445,7 @@ public class RacerAttack : MonoBehaviour
         if (wind) kb *= 1.2f;
         if (!_human && !o.IsHuman) kb *= 0.5f;   // bot↔bot brawls stay small (routes stay valid)
         o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 24f : wind ? 18f : RacerBody.SLIDE_MAX);
-        if (hurt > 0f && ocr != null) ocr.Hurt(hurt);
+        if (hurt > 0f && ocr != null) ocr.Hurt(Mathf.Abs(o.Rb.linearVelocity.y) < 0.6f ? Mathf.Min(hurt, 0.12f) : hurt);   // grounded: short flinch → skid pose
         bool big = k >= Kind.Shove;
         Fx.Star(fxAt, k == Kind.Weapon ? 2.3f : big ? 1.7f : 1.1f, SortOrder() + 1);
         if (_human || o.IsHuman)
@@ -446,7 +453,7 @@ public class RacerAttack : MonoBehaviour
             if (_human) Hits++; else HitsTaken++;
             if (big) { if (_human) RacerBody.Bonks++; else RacerBody.Bonked++; }
             Sfx.PlayPitched("bonk", big ? 0.9f : 0.5f, big ? 1f : 1.35f, 0.03f, 0.08f);
-            if (big) { CameraFollow.Instance?.Shake(k == Kind.Weapon ? 0.16f : 0.12f, k == Kind.Lunge || k == Kind.Weapon ? 0.12f : 0.08f); HitStop.Do(k == Kind.Weapon ? 0.08f : k == Kind.Lunge ? 0.06f : 0.05f); }
+            if (big) { CameraFollow.Instance?.Shake(k == Kind.Weapon ? 0.16f : 0.12f, k == Kind.Lunge || k == Kind.Weapon ? 0.12f : 0.08f); HitStop.Do(0.05f); }
             if (_human) Haptics.Buzz(1);
         }
         if (_log) Debug.Log($"[Atk] HIT {name} -> {o.name} {k} kb={kb:F1} vy={vy:F1}");

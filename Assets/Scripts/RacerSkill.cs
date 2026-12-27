@@ -58,7 +58,7 @@ public class RacerSkill : MonoBehaviour
     public float Cooldown => CD[(int)Me];
     /// HUD: 0..1 (1 = ready), seconds left
     public float Ready01 => Mathf.Clamp01(1f - (_readyAt - Time.time) / Mathf.Max(0.1f, _cdLen));
-    float _cdLen = 3f; float _hintRound = -999f;
+    float _cdLen = 3f; float _hintRound = -999f; static int _hintsShown;
     public float SecondsLeft => Mathf.Max(0f, _readyAt - Time.time);
     public bool Ready => Time.time >= _readyAt && _quakeAt < 0f && _plantAt < 0f;
 
@@ -104,7 +104,7 @@ public class RacerSkill : MonoBehaviour
         if (!live) { if (_quakeAt >= 0f || _plantAt >= 0f) { _quakeAt = -1f; _plantAt = -1f; Tele(false, 0f); } _sprintUntil = -9f; }
         else if (_human)
         {
-            if (_hintRound != _seenStart && Time.time >= _readyAt) { _hintRound = _seenStart; UIManager.Instance?.ShowMessage(Hint(), Color.Lerp(COL[(int)Me], Color.white, 0.45f)); }
+            if (_hintRound != _seenStart && Time.time >= _readyAt) { _hintRound = _seenStart; if (_hintsShown++ < 3) UIManager.Instance?.ShowMessage(Hint(), Color.Lerp(COL[(int)Me], Color.white, 0.45f)); }
             if (_pc != null && _pc.canControl && !(PauseManager.Instance != null && PauseManager.Instance.IsPaused))
             {
                 var kb = Keyboard.current; var gp = Gamepad.current;
@@ -421,11 +421,15 @@ public class RacerSkill : MonoBehaviour
     }
     static bool OnStage(float x) => x > KnockOff.MAIN_X0 + 1f && x < KnockOff.MAIN_X1 - 1f;
 
+    public static string IconName(Hero h) => h == Hero.Ren ? "ren" : h == Hero.Hana ? "hana" : h == Hero.Goro ? "goro" : h == Hero.Yuki ? "yuki" : "kenji";
+    /// KRIS 12-28 03:5x: the first-use line says WHAT the power does (short — a long one wraps in the toast)
+    static readonly string[] HINT_RU = { "СИЛА: мощный рывок", "СИЛА: цветок-батут", "СИЛА: землетрясение", "СИЛА: ускорение", "СИЛА: посылка" };
+    static readonly string[] HINT_EN = { "POWER: mega dash", "POWER: bounce flower", "POWER: ground quake", "POWER: speed boost", "POWER: parcel" };
     string Hint()
     {
         bool touch = Touchscreen.current != null && !(Keyboard.current != null && Keyboard.current.anyKey.isPressed);
         string key = touch ? "" : " · K";
-        return (Ru ? "СУПЕРСИЛА" : "SUPERPOWER") + key;   // one short line (a long one wrapped in the toast)
+        int i = (int)Me; return (Ru ? HINT_RU[i] : HINT_EN[i]) + key;
     }
     static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
 
@@ -504,7 +508,7 @@ public class RacerSkill : MonoBehaviour
     }
 
     // ── FX ────────────────────────────────────────────────────────────────
-    class SkillFx : MonoBehaviour
+    internal class SkillFx : MonoBehaviour
     {
         SpriteRenderer _sr; float _t0, _life, _s0, _s1, _sq = 1f; Color _c; Vector3 _v;
         static SkillFx Make(Vector3 at, float life, float s0, float s1, Color c, int order, int layer, float squash)
@@ -520,6 +524,12 @@ public class RacerSkill : MonoBehaviour
         {
             Make(at, 0.45f, 0.6f, r * 2.3f, c, order, layer, 0.32f);
             Make(at + Vector2.up * 0.05f, 0.3f, 0.4f, r * 1.6f, new Color(1f, 0.85f, 0.6f, 0.9f), order, layer, 0.32f);
+        }
+        /// KRIS 12-28: hit streak on a shoved racer — a short white line flying along the push
+        public static void HitLine(Vector3 at, float dir, int order, int layer)
+        {
+            var f = Make(at, 0.2f, 1.3f, 0.6f, new Color(1f, 1f, 1f, 0.95f), order, layer, 0.13f);
+            f._sr.sprite = PowerUp.GlowSprite(); f._v = new Vector3(dir * 9f, 0f, 0f);
         }
         /// YUKI speed line: a long thin cyan dash trailing backwards
         public static void Line(Vector3 at, float back, Color c, int order, int layer)

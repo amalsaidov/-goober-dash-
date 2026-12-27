@@ -39,7 +39,7 @@ public class RacerBody : MonoBehaviour
     void Awake()
     {
         _rb = GetComponent<Rigidbody2D>();
-        if (!_logInit) { _logInit = true; var u = Application.absoluteURL ?? ""; _log = u.Contains("dashlog=1") || u.Contains("atklog=1"); }
+        if (!_logInit) { _logInit = true; var u = Application.absoluteURL ?? ""; _log = u.Contains("dashlog=1") || u.Contains("atklog=1"); _hopFix = !u.Contains("hopfix=0"); }
         _pc = GetComponent<PlayerController>(); _ai = GetComponent<AIPlayer>(); _cr = GetComponent<CharacterRunner>(); _buffs = GetComponent<RacerBuffs>();
         var rp = GetComponent<RacePlayer>(); _human = rp != null && rp.isHuman;
         if (GetComponent<RacerAttack>() == null) gameObject.AddComponent<RacerAttack>();   // combat slice 1 (KRIS 16:5x)
@@ -57,8 +57,12 @@ public class RacerBody : MonoBehaviour
     }
 
     bool _dashShove;
+    float _vyPre, _slideMaxVy; static bool _hopFix = true; public static int PopFixes, SlideHops;
     void FixedUpdate()
     {
+        float vyNow = _rb.linearVelocity.y;
+        if (_slide && _log && vyNow > 0.6f && _vyPre < 0.6f && Time.time - _slideT0 < 0.6f) { SlideHops++; Debug.Log($"[ShoveLog] HOP {name} vy={vyNow:F1} pre={_vyPre:F1} act={(_ai != null ? _ai.Act : "human")}"); }
+        _vyPre = vyNow;
         _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
         // review-2 #5: a dash hit is a short sharp shove (capped 12, exp decay tau 0.18 s ≈ gone in 0.4 s), not 2 s of forced sliding
         if (Time.time < KnockUntil) { ExtVx = Mathf.MoveTowards(ExtVx, 0f, 5f * Time.fixedDeltaTime); _dashShove = false; _slide = false; }
@@ -94,6 +98,14 @@ public class RacerBody : MonoBehaviour
         if (other == null) return;
         if (Time.time < KnockUntil) return;   // T9: mid-launch nobody's walk cancels the flight
         Vector2 d = (Vector2)transform.position - (Vector2)other.transform.position;
+        // KRIS 12-28 03:5x: a body hit must not HOP me. The box-vs-box contact solve of a 26 u/s dasher (or of a shove
+        // slide into a racer) could hand a grounded victim a small upward velocity → I was on the ground before this step
+        // and now rise slower than any real jump (≥ 13.8) → that's the collision's pop: cancel it.
+        if (_hopFix && Mathf.Abs(d.y) <= 0.45f && Mathf.Abs(_vyPre) < 0.6f && (other.Dashing || Dashing || _slide || other._slide))
+        {
+            float vy = _rb.linearVelocity.y;
+            if (vy > 0.6f && vy < 9f) { if (_log) Debug.Log($"[ShoveLog] POPFIX {name} vy={vy:F1}"); _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 0f); PopFixes++; }
+        }
         // Kris 2026-12-19: racers stuck to each other in the air / rode on heads. Now whoever is on top
         // slides off sideways and keeps falling; the one below is untouched.
         if (d.y > 0.45f)
@@ -122,13 +134,18 @@ public class RacerBody : MonoBehaviour
                 float wm = Time.time < other.ShoveBoostUntil ? 1.25f : 1f;   // #14 REN second wind
                 var msk = GetComponent<RacerSkill>(); if (msk != null && msk.Anchored) wm *= 0.3f;   // #14 GORO anchored
                 if (msk != null) wm *= msk.FragileMul;                                          // #14 YUKI fragile mid-sprint
-                float push = dir * Mathf.Clamp(Mathf.Abs(other.IntentVx) * 0.62f * wm, Mathf.Min(SLIDE_MIN, SLIDE_MIN * wm), SLIDE_MAX * Mathf.Max(1f, wm));
+                float imp = Mathf.Clamp(Mathf.Abs(other.IntentVx) * 0.62f * wm, Mathf.Min(SLIDE_MIN, SLIDE_MIN * wm), SLIDE_MAX * Mathf.Max(1f, wm));
+                // KRIS 12-28 03:5x: the shove ADDS momentum — my own run along the push direction combines with the impulse
+                // (running away from the dasher → I fly much further; running at him → they mostly cancel; standing → medium slide)
+                float along = IntentVx * dir;
+                float pm = along > 0f ? imp + along * 0.85f : imp + along;
+                float push = dir * Mathf.Clamp(pm, 2f, SLIDE_MAX * 1.45f * Mathf.Max(1f, wm));
                 // the human gets 1.2 s of guard after a bot's dash shove (a 32-bot start pack must not juggle him)
                 if (_bonkCd <= 0f || (!_human && (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx))))
                 {
                     bool fresh = _bonkCd <= 0f;
-                    ExtVx = push; _slide = true; _dashShove = false; if (fresh) { _slideDx = 0f; _slideT0 = Time.time; if (_log) Debug.Log($"[ShoveLog] DASH {other.name} -> {name} push={push:F1} vy={_rb.linearVelocity.y:F1}"); }
-                    if (fresh) { Bonk(other); if (_human && !other._human) _bonkCd = 1.2f; other.EndMyDash(); SlideDust(true); }   // the attacker spends its speed on me
+                    ExtVx = push; _slide = true; _dashShove = false; if (fresh) { _slideDx = 0f; _slideT0 = Time.time; _slideMaxVy = 0f; if (_log) Debug.Log($"[ShoveLog] DASH {other.name} -> {name} push={push:F1} along={along:F1} vy={_rb.linearVelocity.y:F1} vyPre={_vyPre:F1}"); }
+                    if (fresh) { Bonk(other); if (_human && !other._human) _bonkCd = 1.2f; other.EndMyDash(); SlideDust(true); HitFx(dir); }   // the attacker spends its speed on me
                 }
             }
             else
@@ -171,7 +188,7 @@ public class RacerBody : MonoBehaviour
         if (_bonkCd > 0f) return;
         _bonkCd = 0.5f; BonkedAt = Time.time;
         if (_buffs == null) _buffs = GetComponent<RacerBuffs>();
-        if (_cr != null) _cr.Hurt(0.3f);
+        if (_cr != null) _cr.Hurt(Mathf.Abs(_vyPre) < 0.6f ? 0.12f : 0.3f);   // grounded: a short flinch, then the skid pose (the long hurt pose read as a hop)
         if (_human || attacker._human)
         {
             if (attacker._human) Bonks++; else Bonked++;
@@ -191,6 +208,18 @@ public class RacerBody : MonoBehaviour
         ExtVx = Mathf.Clamp(ExtVx + vx, -max, max); _slide = sharp || Mathf.Abs(vx) >= 7f; _dashShove = false; if (_slide) { _slideDx = 0f; _slideT0 = Time.time; }   // KRIS 21:1x: shove/lunge = momentum slide
         if (vy > 0f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, vy));
         _bonkCd = 0.5f; BonkedAt = Time.time;
+        if (Mathf.Abs(vx) > 0.5f) HitFx(Mathf.Sign(vx));
+    }
+
+    /// KRIS 12-28 03:5x: clear hit feedback on the victim — a red flash + three streaks flying along the push
+    void HitFx(float dir)
+    {
+        if (_cr != null) _cr.Flash();
+        if (!_human && !OnCamera()) return;
+        var b = Col.bounds; int so = _cr != null && _cr.BodyRenderer != null ? _cr.BodyRenderer.sortingOrder + 1 : 50;
+        int sl = _cr != null && _cr.BodyRenderer != null ? _cr.BodyRenderer.sortingLayerID : 0;
+        for (int i = 0; i < 3; i++)
+            RacerSkill.SkillFx.HitLine(new Vector3(b.center.x - dir * 0.35f, b.center.y + (i - 1) * 0.32f, 0f), dir, so, sl);
     }
 
     /// Shield up → the attacker bounces off me instead, and my shield pops.

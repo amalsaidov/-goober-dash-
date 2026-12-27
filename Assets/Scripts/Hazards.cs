@@ -126,6 +126,10 @@ public class Crusher : MovingHazard
     public Vector2 dir = Vector2.down;        // slam direction
     public float stroke = 4f, thick = 1.6f, period = 2.4f, phase;
     public string pattern = "";               // U68 beat pattern, empty = every `period`
+    /// KRIS 12-28 04:3x: steel spikes on the slab face (the wide spiked press that replaced the giant mallet), u long
+    public float spike = 0f;
+    float D => DEPTH + spike;
+    Transform _spikes;
     public const float HOUSING = 0.8f, DEPTH = 0.9f, TELL = Beat.LEN, SLAM = 0.14f, HOLD = 0.5f, RISE = 0.8f;
     Transform _slab, _rodA, _rodB; SpriteRenderer _lamp, _mark; Vector2 _base;
     int _slamCycle = -1;
@@ -142,7 +146,15 @@ public class Crusher : MovingHazard
         _slab = Contraption.Part(body, "slab", SlabSprite, new Vector3(HOUSING * 0.5f, 0, 0), new Vector3(DEPTH, thick * 18f / 32f, 1f), 4).transform;
         Contraption.Part(body, "housing", HousingSprite, Vector3.zero, new Vector3(HOUSING, thick + 0.4f, 1f), 5);
         // red hazard marks where the slab lands (glow during the tell)
-        _mark = Contraption.Part(body, "mark", MarkSprite, new Vector3(HOUSING * 0.5f + stroke + DEPTH - 0.08f, 0, 0), new Vector3(0.64f, thick, 1f), 2);
+        _mark = Contraption.Part(body, "mark", MarkSprite, new Vector3(HOUSING * 0.5f + stroke + D - 0.08f, 0, 0), new Vector3(spike > 0f ? 1f : 0.64f, thick, 1f), 2);
+        if (spike > 0f)
+        {
+            _spikes = new GameObject("spikes").transform; _spikes.SetParent(body, false);
+            int n = Mathf.Max(2, Mathf.RoundToInt(thick / 0.5f)); float w = thick / n;
+            for (int k = 0; k < n; k++)
+                Contraption.Part(_spikes, "tooth", SpikeSprite, new Vector3(0f, -thick * 0.5f + w * (k + 0.5f), 0f), new Vector3(spike, w, 1f), 4);
+            _spikes.localPosition = new Vector3(HOUSING * 0.5f + DEPTH, 0, 0);
+        }
         _lamp = Contraption.Part(transform, "lamp", LampSprite, Vector3.zero, Vector3.one, 6);
     }
 
@@ -162,13 +174,13 @@ public class Crusher : MovingHazard
 
     void Rect(float e, out Vector2 lo, out Vector2 hi)
     {
-        Vector2 a = _base + dir * (stroke * e), b = a + dir * DEPTH;
+        Vector2 a = _base + dir * (stroke * e), b = a + dir * D;
         Vector2 side = new Vector2(Mathf.Abs(dir.y), Mathf.Abs(dir.x)) * (thick * 0.5f);
         lo = Vector2.Min(a, b) - side; hi = Vector2.Max(a, b) + side;
     }
     void Column(out Vector2 lo, out Vector2 hi)
     {
-        Vector2 a = _base, b = _base + dir * (stroke + DEPTH);
+        Vector2 a = _base, b = _base + dir * (stroke + D);
         Vector2 side = new Vector2(Mathf.Abs(dir.y), Mathf.Abs(dir.x)) * (thick * 0.5f);
         lo = Vector2.Min(a, b) - side; hi = Vector2.Max(a, b) + side;
     }
@@ -181,6 +193,7 @@ public class Crusher : MovingHazard
         float jit = tell ? Mathf.Sin(t * 90f) * (0.05f + 0.05f * MusicSections.DropK) : 0f;   // U71: harder tell in the drop
         float x = HOUSING * 0.5f + stroke * e + jit;
         _slab.localPosition = new Vector3(x, 0, 0);
+        if (_spikes != null) _spikes.localPosition = new Vector3(x + DEPTH, 0, 0);
         _rodA.localScale = new Vector3(Mathf.Max(0.01f, stroke * e + jit), 0.22f, 1f);
         _rodB.localScale = _rodA.localScale;
         _lamp.color = tell ? (Mathf.Repeat(t * (10f + 6f * MusicSections.DropK), 1f) < 0.5f ? new Color(1f, 0.2f, 0.15f) : Color.white) : (e > 0.02f ? new Color(1f, 0.55f, 0.2f) : new Color(0.45f, 0.45f, 0.5f));
@@ -211,7 +224,7 @@ public class Crusher : MovingHazard
             const float m = 0.12f;   // a hair of mercy at the edges
             if (p.x + Contraption.HALF_W - m < lo.x || p.x - Contraption.HALF_W + m > hi.x || p.y + Contraption.HALF_H - m < lo.y || p.y - Contraption.HALF_H + m > hi.y) continue;
             var rp = r.GetComponent<RacePlayer>(); if (rp == null || rp.hasFinished) continue;
-            if (r.IsHuman || (Application.absoluteURL ?? "").Contains("botlog=1")) Debug.Log($"[Crusher] {r.name} crushed at ({p.x:F1},{p.y:F1})");
+            if (r.IsHuman || (Application.absoluteURL ?? "").Contains("botlog=1")) Debug.Log($"[Crusher] {r.name} crushed at ({p.x:F1},{p.y:F1}) act={(r.GetComponent<AIPlayer>() is AIPlayer ai ? ai.Act : "-")} vx={r.Rb.linearVelocity.x:F1}");
             rp.Why = "crusher"; rp.Respawn();
         }
     }
@@ -240,7 +253,7 @@ public class Crusher : MovingHazard
         if (Deadly(tt)) e = Mathf.Max(e, 0.6f);         // slamming / holding: the whole lower column counts
         if (e < 0.08f) return false;
         // the column from the housing down to the slab's face
-        Vector2 a = _base, b = _base + dir * (stroke * e + DEPTH);
+        Vector2 a = _base, b = _base + dir * (stroke * e + D);
         Vector2 side = new Vector2(Mathf.Abs(dir.y), Mathf.Abs(dir.x)) * (thick * 0.5f);
         lo = Vector2.Min(a, b) - side; hi = Vector2.Max(a, b) + side;
         return !(p.x + rad < lo.x || p.x - rad > hi.x || p.y + rad < lo.y || p.y - rad > hi.y);
@@ -252,7 +265,16 @@ public class Crusher : MovingHazard
         return p.x > lo.x - 0.2f && p.x < hi.x + 0.2f && p.y > lo.y - 0.2f && p.y < hi.y + 0.2f;
     }
 
-    static Sprite _slabS, _rodS, _houseS, _lampS, _markS;
+    static Sprite _slabS, _rodS, _houseS, _lampS, _markS, _spikeS;
+    // one steel tooth pointing +x (pivot at its base): dark outline, light edge, blood-red tip
+    static Sprite SpikeSprite => _spikeS ??= Contraption.Tex(10, 10, (x, y) =>
+    {
+        float half = 4.5f * (1f - x / 10f), dy = Mathf.Abs(y - 4.5f);
+        if (dy > half + 0.5f) return new Color(0, 0, 0, 0);
+        if (dy > half - 0.6f) return new Color(0.12f, 0.1f, 0.14f);
+        if (x >= 7) return new Color(0.85f, 0.2f, 0.18f);
+        return y > 4.5f ? new Color(0.9f, 0.92f, 0.96f) : new Color(0.6f, 0.63f, 0.7f);
+    }, new Vector2(0f, 0.5f), 10);
     // slab: stone block, pivot at its back; face (+x) = gold teeth row, lacquer warning chevrons on the sides
     static Sprite SlabSprite => _slabS ??= Contraption.Tex(18, 32, (x, y) =>
     {

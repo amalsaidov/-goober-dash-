@@ -727,16 +727,19 @@ public static class RuntimeLevelBuilder
                 if (interactive) AccessFx.Hazard(go);
                 break;
             }
-            case BlockType.GiantMallet: // T6 giant mallet press
-            {
-                go = new GameObject("GiantMallet"); go.transform.SetParent(parent, false);
-                go.transform.position = new Vector3(b.x, b.y - b.h * 0.5f, 0f);
-                var gm = go.AddComponent<GiantMallet>();
-                gm.headW = Mathf.Clamp(b.w, 3f, 7f); gm.floorY = b.y - b.h * 0.5f; gm.beamY = b.y + b.h * 0.5f;
-                gm.beats = Mathf.Abs(b.speed) >= 3f ? Mathf.Round(Mathf.Abs(b.speed)) : 4f;
-                gm.phaseBeats = b.distance >= 0f && b.distance < 16f ? b.distance : 0f;
-                gm.Init(interactive);
-                if (interactive) AccessFx.Hazard(go);
+            case BlockType.GiantMallet: // KRIS 12-28 04:3x: the mallet must kill → a wide SPIKED PRESS (Crusher) on the same column + beat
+            {                          // (GiantMallet class kept; it never killed by design)
+                go = new GameObject("SpikePress"); go.transform.SetParent(parent, false);
+                var sp = go.AddComponent<Crusher>();
+                sp.dir = Vector2.down; float len = b.h;
+                sp.spike = 0.6f; sp.thick = Mathf.Clamp(b.w, 3f, 7f);
+                sp.stroke = Mathf.Max(0.6f, len - Crusher.HOUSING - Crusher.DEPTH - sp.spike);
+                float beats = Mathf.Abs(b.speed) >= 3f ? Mathf.Round(Mathf.Abs(b.speed)) : 4f;
+                float ph = b.distance >= 0f && b.distance < 16f ? b.distance : 0f;
+                // mallet impact on beat (t/LEN + phase) ≡ 0 mod beats → the slab touches the floor (c = SLAM) at the same moment
+                sp.period = beats * Beat.LEN; sp.phase = ph * Beat.LEN + Crusher.SLAM;
+                sp.Init((Vector2)b.Pos - sp.dir * (len * 0.5f - Crusher.HOUSING * 0.5f));
+                if (!interactive) sp.enabled = false; else AccessFx.Hazard(go);
                 break;
             }
             case BlockType.OneWay:     // T52 N7 bamboo plank: jump up through it

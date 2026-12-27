@@ -21,7 +21,7 @@ public static class WeaponDefs
                   su = 0.10f, ac = 0.10f, rc = 0.18f, lockAfter = 0.30f, hurt = 0.35f, len = 1.45f, grip = new Vector2(0.10f, 0.06f), axis = 50f, glow = new Color(0.55f, 1f, 0.45f, 0.5f) },
         new Def { file = "weapon_fan",    en = "PAPER FAN",    ru = "ВЕЕР",   hits = 3, victims = 3, kb = 16f, vy = 0f, w = 2.4f, h = 1.9f,
                   su = 0.08f, ac = 0.12f, rc = 0.18f, lockAfter = 0.30f, hurt = 0.30f, len = 1.0f, grip = new Vector2(0.22f, 0.12f), axis = 62f, glow = new Color(1f, 0.6f, 0.85f, 0.5f) },
-        new Def { file = "weapon_mallet", en = "MOCHI MALLET", ru = "МОЛОТ",  hits = 2, victims = 2, kb = 22f, vy = 6f, w = 1.8f, h = 1.6f,
+        new Def { file = "weapon_mallet", en = "MOCHI MALLET", ru = "МОЛОТ",  hits = 2, victims = 2, kb = 22f, vy = 0f, w = 1.8f, h = 1.6f,
                   su = 0.18f, ac = 0.10f, rc = 0.25f, lockAfter = 0.45f, hurt = 0.45f, len = 1.4f, grip = new Vector2(0.06f, 0.05f), axis = 47f, glow = new Color(1f, 0.8f, 0.4f, 0.5f) },
     };
     static readonly Sprite[] _spr = new Sprite[COUNT];

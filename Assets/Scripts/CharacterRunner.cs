@@ -258,6 +258,22 @@ public class CharacterRunner : MonoBehaviour
         _hurtT = Mathf.Max(_hurtT, Time.time + seconds);
     }
 
+    /// KRIS 12-28 03:5x: hit flash — the body blinks red for a moment when shoved / hit
+    float _flashUntil; Color _flashBase = Color.white; const float FLASH = 0.16f;
+    public void Flash()
+    {
+        if (_sr == null) return;
+        if (_flashUntil <= 0f) _flashBase = _sr.color;
+        _flashUntil = Time.time + FLASH;
+    }
+    void FlashTick()
+    {
+        if (_flashUntil <= 0f || _sr == null) return;
+        float k = (_flashUntil - Time.time) / FLASH;
+        if (k <= 0f) { _sr.color = _flashBase; _flashUntil = 0f; return; }
+        _sr.color = Color.Lerp(_flashBase, new Color(1f, 0.38f, 0.38f, _flashBase.a), Mathf.Clamp01(k * 1.4f));
+    }
+
     /// Round start / respawn on the start line: face the course (right), drop any half-played air/land/hurt
     /// sequence so everyone lines up in the idle pose (Kris: racers faced left/right at random, odd poses).
     public void ResetPose()
@@ -401,6 +417,7 @@ public class CharacterRunner : MonoBehaviour
         else if (now < _atkUntil) _face = _atkDir;                            // combat: face the swing until it's over
         else if (wall && _pc != null && _pc.WallDir != 0) _face = -_pc.WallDir;   // back to the wall
         else if (wall && Puppet != null && Puppet.WallDir != 0) _face = -Puppet.WallDir;
+        else if (_body != null && _body.Sliding && Mathf.Abs(_body.ExtVx) > 4f && grounded && !dashing) { }   // KRIS 12-28: a shove slide keeps my facing (no spin)
         else if (now >= _hurtT && Mathf.Abs(v.x) > (_pc != null ? 0.1f : 1f)) _face = v.x >= 0 ? 1 : -1;   // bots: a small shove doesn't spin them; nobody turns while hurt
 
         // ── pick a sprite ────────────────────────────────────────────────
@@ -414,6 +431,7 @@ public class CharacterRunner : MonoBehaviour
         _wasVictSeq = victSeq;
         bool idleNow = grounded && Mathf.Abs(v.x) <= 0.3f;
         if (now < _hurtT)                              pick = _hurtSeq.Length > 0 ? _hurtSeq[MsFrame(HURT_MS, (now - _hurtT0) * 1000f, false)] : Pose("hurt");
+        else if (_body != null && _body.Sliding && Mathf.Abs(_body.ExtVx) > 4f && grounded && !dashing && !finished && !AttackPosing(now)) pick = SkidSprite();   // KRIS 12-28: shoved on the ground = braced skid, not a hop
         else if (victSeq)                              pick = _victSeq[MsFrame(VICT_MS, (now - _victT0) * 1000f, true)];
         else if (finished && grounded)                 pick = Pose("victory");
         else if (AttackPosing(now) && !dashing)        pick = AttackSprite(now);
@@ -504,6 +522,11 @@ public class CharacterRunner : MonoBehaviour
         return Pose("dash");
     }
     // exit: the feet catch the ground (second half of the landing absorb), then the run cycle takes over
+    Sprite SkidSprite()
+    {
+        if (_landSeq.Length > 0) return _landSeq[Mathf.Clamp(_landSeq.Length / 2, 0, _landSeq.Length - 1)];
+        return Pose("land") ?? (_frames.Length > 0 ? _frames[0] : null);
+    }
     Sprite BrakeSprite(float eT)
     {
         if (_dashBaked) { int n = DASH_MS.Length; return _dashSeq[eT * 1000f < DASH_MS[n - 2] ? n - 2 : n - 1]; }
@@ -523,6 +546,7 @@ public class CharacterRunner : MonoBehaviour
         ApplyScale();
         if (!Ghost) ApplyStyle();
         DeathBeatVisual();
+        FlashTick();
         // PlayerController re-tints the root box every frame (BaseColor, wall/jump flashes),
         // which restores its alpha -> a coloured square behind the art. Keep it hidden.
         if (_root != null && _root.color.a > 0f) { var c = _root.color; c.a = 0f; _root.color = c; }
