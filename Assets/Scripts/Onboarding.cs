@@ -108,6 +108,7 @@ public class Onboarding : MonoBehaviour
     {
         yield return new WaitForSecondsRealtime(0.18f);
         Finish();
+        if (NetRoom.UrlRoom() != null) { Debug.Log("[Onboarding] hero tap -> friends room"); NetRoom.OpenFromLink(); yield break; }   // KRIS 00:31: a room link lands in the room
         Debug.Log("[Onboarding] hero tap -> play");
         if (LobbyV2.Instance != null && LobbyV2.Instance.isActiveAndEnabled) LobbyV2.Instance.QuickPlay();
         else MainMenuManager.Instance?.OnPlay();

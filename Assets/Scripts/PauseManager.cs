@@ -53,8 +53,8 @@ public class PauseManager : MonoBehaviour
 
     bool Racing => RaceManager.Instance != null && RaceManager.Instance.IsRacing;
     // tab hidden / app switched / notification centre → pause instead of letting bots run on (no auto-resume)
-    void OnApplicationFocus(bool f) { if (!f && !IsPaused && Racing) Pause(); }
-    void OnApplicationPause(bool p) { if (p && !IsPaused && Racing) Pause(); }
+    void OnApplicationFocus(bool f) { if (!f && !IsPaused && Racing && !NetRoom.InRace) Pause(); }
+    void OnApplicationPause(bool p) { if (p && !IsPaused && Racing && !NetRoom.InRace) Pause(); }
 
     /// <summary>Called by the ⏸ touch button and by keyboard ESC.</summary>
     public void TogglePause()
@@ -70,7 +70,7 @@ public class PauseManager : MonoBehaviour
     void Pause()
     {
         IsPaused        = true;
-        Time.timeScale  = 0f;
+        Time.timeScale  = NetRoom.InRace ? 1f : 0f;   // online race: the menu opens, the race (and the host's bots) go on
         UIManager.Instance?.ShowPauseMenu();
     }
 

@@ -137,7 +137,7 @@ public class RaceManager : MonoBehaviour
         {   // D3b: quick race = human + 7 bots, training = the human alone (the rest sit the match out, revived on return)
             players.RemoveAll(p => p == null);
             players.Sort((a, b) => b.isHuman.CompareTo(a.isHuman));
-            int keep = Training ? 1 : QuickField;
+            int keep = Training ? 1 : NetRoom.InRace ? players.Count : QuickField;   // KRIS 00:31: a friends room races the full field
             for (int i = players.Count - 1; i >= keep; i--) { players[i].gameObject.SetActive(false); players.RemoveAt(i); }
             UIManager.Instance?.UpdatePlayerCount(players.Count);
             Debug.Log($"[Mode] {Mode}: {players.Count} racer(s)");
@@ -761,7 +761,7 @@ public class RaceManager : MonoBehaviour
         bool showCard = !OneRound && !BotSim.Active && !SurvivalOn && !ClimbFinal && !IsFinal;
         if (showCard) yield return StartCoroutine(RoundPath.Trial(round, players.Count, ToKeep(players.Count), NextMapName(), round <= 1 ? 2.1f : 1.7f));
         // task 48 (GAPS G8b): the flyover only opens the show (round 1); later rounds already get the trial card with the map
-        if (round <= 1 && !BotSim.Active && !ReferenceEquals(mapKey, _flownMap))
+        if (round <= 1 && !BotSim.Active && !NetRoom.InRace && !ReferenceEquals(mapKey, _flownMap))
         {
             _flownMap = mapKey;
             // U23: round intro card (round + map + rule) right before the flyover; not after the U21 path overlay
@@ -776,6 +776,7 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.ShowCountdown(LocalizationManager.Instance?.Get("hud.getready") ?? "GET READY!");
         yield return new WaitForSeconds(_gateRun && round <= 1 ? 1.5f : 0.8f);   // task 48: later rounds are 16/8/4 racers — no long gather
         if (_pods && round <= 1) yield return new WaitForSeconds(0.2f);
+        if (NetRoom.InRace) yield return StartCoroutine(NetRoom.SyncGo());   // KRIS 00:31: every screen counts 3-2-1 from the host's GO
 
         for (int i = 3; i >= 1; i--)
         {
@@ -1040,6 +1041,7 @@ public class RaceManager : MonoBehaviour
         if (TrialCrown.Active) return;   // CV2 trial E: a crown round has no finish — the timer ends it
         player.hasFinished = true;
         finished.Add(player); Debug.Log($"[Finish] {player.name} t={Time.time - _raceStart:F1}");
+        NetRoom.OnFinished(player);   // KRIS 00:31: host tells every screen; a guest tells the host about its own finish
         FinishFeed.OnFinish(player, finished.Count);   // C3 feed + C4 "+10" popup
 
         if (player.isHuman) { Sfx.Play("finish"); _humanFinishT = Time.time - _raceStart; }
@@ -1791,6 +1793,7 @@ public class RaceManager : MonoBehaviour
     // ── Play Again ───────────────────────────────────────────────────────────
     public void PlayAgain()
     {
+        if (NetRoom.InRace) { ReturnToMainMenu(); return; }   // friends room: back to the room, the host starts the next one
         UIManager.Instance?.HideEndScreen();
         ReviveAllPlayers();
         round = 1;
@@ -1819,6 +1822,7 @@ public class RaceManager : MonoBehaviour
         UIManager.Instance?.ShowMainMenu();
         _rematch = false;
         _flownMap = null;   // a race started from the menu again shows the course once more
+        if (NetRoom.InRace) { NetRoom.EndRace(); FriendsPanel.Show(); }
     }
 
     void ReviveAllPlayers()

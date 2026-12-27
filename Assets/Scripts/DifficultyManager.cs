@@ -128,6 +128,7 @@ public class DifficultyManager : MonoBehaviour
             float[] w = d == Diff.Easy ? cfg.personaWeightsEasy : d == Diff.Normal ? cfg.personaWeightsNormal
                       : d == Diff.Hard ? cfg.personaWeightsHard : cfg.personaWeightsUltra;
             var pool = new System.Collections.Generic.List<string>(cfg.nicknames);
+            if (NetRoom.InRace) { foreach (var ai in bots) ai.AssignPersona(AIPlayer.RandomPersona(w, (int)d)); return; }   // KRIS 00:31: friends room — names come from the host's slot plan
             foreach (var ai in bots)
             {
                 ai.AssignPersona(AIPlayer.RandomPersona(w, (int)d));

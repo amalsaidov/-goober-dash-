@@ -285,6 +285,7 @@ public class CharacterRunner : MonoBehaviour
 
     bool Grounded()
     {
+        if (Puppet != null) return Puppet.G;
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb)) return GravFlip.OnCeiling(_rb);   // CV2: running on the ceiling
         if (_pc != null) return _pc.IsGrounded;
         if (_ai != null) return _ai.IsGrounded;
@@ -295,6 +296,8 @@ public class CharacterRunner : MonoBehaviour
 
     /// A5: eliminated racers float off as a ghost — GhostFx owns the art then (pose frozen, no body language).
     [System.NonSerialized] public bool Ghost;
+    /// KRIS 00:31: a network-driven racer (friend / host's bot on a guest) — poses come from its received state
+    [System.NonSerialized] public NetPuppet Puppet;
     public SpriteRenderer BodyRenderer => _sr;
     public string SetName => SETS[Mathf.Abs(setIndex) % SETS.Length];
     /// E2 podium: this racer's (skinned) victory / idle pose, or the first run frame.
@@ -319,7 +322,7 @@ public class CharacterRunner : MonoBehaviour
     {
         if (_sr == null || _frames.Length == 0 || Ghost) return;
 
-        Vector2 v = _rb != null ? _rb.linearVelocity : Vector2.zero;
+        Vector2 v = Puppet != null ? Puppet.V : _rb != null ? _rb.linearVelocity : Vector2.zero;
         bool grounded  = Grounded();
         // B4 lobby: bots that already joined stand idle on the line like before GO; the human runs freely
         bool hubBot    = RaceManager.InHub && _ai != null;   // B4 hub: bots wander the plaza (their controller is idle)
@@ -327,8 +330,8 @@ public class CharacterRunner : MonoBehaviour
         if (hubBot) grounded = Mathf.Abs(v.y) < 0.05f;
         // before GO the bots' controllers are idle (their ground flag is stale) → standing still on the line = grounded
         if (preStart && !grounded && Mathf.Abs(v.y) < 0.05f) grounded = true;
-        bool dashing   = (_pc != null && _pc.IsDashing) || (_ai != null && _ai.IsDashing);
-        bool wall      = _pc != null && _pc.IsWallSliding;
+        bool dashing   = Puppet != null ? Puppet.D : (_pc != null && _pc.IsDashing) || (_ai != null && _ai.IsDashing);
+        bool wall      = Puppet != null ? Puppet.Wl : _pc != null && _pc.IsWallSliding;
         bool finished  = _race != null && _race.hasFinished && !GhostFly.IsPhys(this);   // M1: the running ghost animates normally
         float now      = Time.time;
 
@@ -379,6 +382,7 @@ public class CharacterRunner : MonoBehaviour
         // ── facing ───────────────────────────────────────────────────────
         if (preStart) _face = 1;                                              // lined up for the start: everyone faces the course
         else if (wall && _pc != null && _pc.WallDir != 0) _face = -_pc.WallDir;   // back to the wall
+        else if (wall && Puppet != null && Puppet.WallDir != 0) _face = -Puppet.WallDir;
         else if (now >= _hurtT && Mathf.Abs(v.x) > (_pc != null ? 0.1f : 1f)) _face = v.x >= 0 ? 1 : -1;   // bots: a small shove doesn't spin them; nobody turns while hurt
 
         // ── pick a sprite ────────────────────────────────────────────────
