@@ -42,7 +42,7 @@ public class RaceManager : MonoBehaviour
 
     void Awake()
     {
-        Gathering = false; PreStart = false; SurvivalOn = false; ClimbFinal = false; SetFinal = null;
+        Gathering = false; PreStart = false; SurvivalOn = false; ClimbFinal = false; ChainFinal = false; SetFinal = null;
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
     }
@@ -707,11 +707,13 @@ public class RaceManager : MonoBehaviour
         {
             int mode = PickFinalMode();
             if (mode == 2 && ClimbLevel() == null) mode = 0;
+            if (mode == 4 && (ChainLevel() == null || players.Count < 4)) mode = 2;
             // M21: title splash — roulette over the three super modes, lands on the picked one (tap skips)
             yield return StartCoroutine(SuperSplash.Play(mode));
             UIManager.Instance?.ShowLoading();
             yield return null;
-            if (mode == 2 && ClimbLevel() != null) EnterClimb();   // M20: first to the top = a vertical race, first finisher wins
+            if (mode == 4) EnterChain();   // T8: chained duos up the tower, tide below
+            else if (mode == 2 && ClimbLevel() != null) EnterClimb();   // M20: first to the top = a vertical race, first finisher wins
             else EnterArena(mode);
             yield return new WaitForSecondsRealtime(0.6f);
             UIManager.Instance?.HideLoading();
@@ -720,6 +722,7 @@ public class RaceManager : MonoBehaviour
         bool ruR = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         UIManager.Instance?.ShowRoundText(SurvivalOn ? (SawFinal ? (ruR ? "Финал · пилорама" : "Final · saw dodge") : BeatFinal ? (ruR ? "Финал · пол по бите" : "Final · beat floor") : (ruR ? "Финал · выживание" : "Final · survival"))
             : SetFinal != null ? (ruR ? $"Финал · {RoundPath.MapTitle(SetFinal.name)}" : $"Final · {SetFinal.name}")
+            : ChainFinal ? (ruR ? "Финал · цепь на двоих" : "Final · chained duos")
             : ClimbFinal ? (ruR ? "Финал · кто первый наверх" : "Final · first to the top")
             : round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
             : Training ? (ruR ? "Тренировка" : "Training") : OneRound ? (ruR ? "Быстрый забег" : "Quick race")
@@ -729,6 +732,7 @@ public class RaceManager : MonoBehaviour
 
         FinishFeed.Clear(); ElimFeed.Clear();
         foreach (var p in players) p.ResetForRound();
+        if (ChainFinal) ChainDuo.Begin(players);   // T8: duo spawns on the islands + chains
         if (players.Count > 0 && players[0] != null) SpectateHud.OnRoundReset(players[0].transform.position);
         UIManager.Instance?.ResetPosition(players.Count);
         UIManager.Instance?.ShowQualified(0, ToKeep(players.Count), IsFinal);
@@ -913,7 +917,8 @@ public class RaceManager : MonoBehaviour
         if (ClimbFinal)
         {
             bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-            if (SetFinal != null) UIManager.Instance?.ShowMessage(ru ? "ФИНАЛ!\nПЕРВЫЙ НА ФИНИШЕ ПОБЕЖДАЕТ" : "FINAL!\nFIRST TO THE FINISH WINS", new Color(1f, 0.78f, 0.35f), true);
+            if (ChainFinal) UIManager.Instance?.ShowMessage(ru ? "ВЫ СКОВАНЫ ЦЕПЬЮ!\nПЕРВЫЙ ДУЭТ У ВОРОТ — ПОБЕДА" : "CHAINED IN PAIRS!\nFIRST DUO TO THE GATE WINS", new Color(1f, 0.8f, 0.3f), true);
+            else if (SetFinal != null) UIManager.Instance?.ShowMessage(ru ? "ФИНАЛ!\nПЕРВЫЙ НА ФИНИШЕ ПОБЕЖДАЕТ" : "FINAL!\nFIRST TO THE FINISH WINS", new Color(1f, 0.78f, 0.35f), true);
             else
             UIManager.Instance?.ShowMessage(ru ? "ВВЕРХ!\nПЕРВЫЙ НА ВЕРШИНЕ ПОБЕЖДАЕТ" : "CLIMB!\nFIRST TO THE TOP WINS", new Color(1f, 0.78f, 0.35f), true);
             Debug.Log($"[Climb] start, {players.Count} racers");
@@ -1041,6 +1046,11 @@ public class RaceManager : MonoBehaviour
     {
         if (!racing || player == null || player.hasFinished || _caught.Contains(player)) return;
         if (TrialCrown.Active) return;   // CV2 trial E: a crown round has no finish — the timer ends it
+        if (ChainFinal)
+        {   // T8: the duo goes through the gate together — the human's bot partner reaching it wins for the human
+            var mate = ChainDuo.Mate(player);
+            if (mate != null && mate.isHuman && !player.isHuman && !mate.hasFinished && !_caught.Contains(mate)) player = mate;
+        }
         player.hasFinished = true;
         finished.Add(player); Debug.Log($"[Finish] {player.name} t={Time.time - _raceStart:F1}");
         NetRoom.OnFinished(player);   // KRIS 00:31: host tells every screen; a guest tells the host about its own finish
@@ -1066,7 +1076,7 @@ public class RaceManager : MonoBehaviour
             float cut = Mathf.Round(Mathf.Max(25f, cutLvl != null && cutLvl.parSeconds > 0f ? cutLvl.parSeconds * 0.4f : 25f) / 5f) * 5f;
             if (timer > cut) timer = cut;
             var hum = players.Find(p => p.isHuman);
-            if (hum != null && !hum.hasFinished)
+            if (hum != null && !hum.hasFinished && finished.Count < toAdvance)   // (T8: not when this finish already ends the round)
                 UIManager.Instance?.ShowMessage((LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? $"ОСТАЛОСЬ {cut:0} СЕК!" : $"{cut:0} SECONDS LEFT!", new Color(1f, 0.35f, 0.35f), true);
         }
         UIManager.Instance?.ShowQualified(finished.Count, toAdvance, IsFinal);
@@ -1091,6 +1101,7 @@ public class RaceManager : MonoBehaviour
         if (!racing) yield break;
         racing = false; _cutAt = Time.time;
         BoulderChase.Halt();
+        if (ChainFinal) ChainDuo.Unchain();
         SpectateHud.End();
         // review-8 nit 1: the round is over → no stale "13th / 16" / "0 / 8 QUALIFIED" through the ghost phase + banner
         UIManager.Instance?.SetRaceChips(false);
@@ -1107,6 +1118,7 @@ public class RaceManager : MonoBehaviour
         if (TrialCrown.Active) runners.Sort((a, b) => { int c = TrialCrown.Score(b).CompareTo(TrialCrown.Score(a)); return c != 0 ? c : Progress(b).CompareTo(Progress(a)); });
         if (TrialCrown.Active) { string top = ""; for (int k = 0; k < runners.Count && k < 6; k++) top += $" {runners[k].name}={TrialCrown.Score(runners[k]):F1}"; Debug.Log($"[Crown] end:{top}"); }
         ranking.AddRange(runners);
+        if (ChainFinal && ranking.Count > 1) { var cm = ChainDuo.Mate(ranking[0]); if (cm != null && ranking.Remove(cm)) ranking.Insert(1, cm); }   // T8: the winning duo = places 1 and 2
         for (int ci = _caught.Count - 1; ci >= 0; ci--) if (_caught[ci] != null && players.Contains(_caught[ci])) ranking.Add(_caught[ci]);   // SH2: caught last first
         if (OutMe && CaptureMode.ElimTest) { int h = ranking.FindIndex(q => q != null && q.isHuman); if (h >= 0) { var hp = ranking[h]; ranking.RemoveAt(h); ranking.Insert(Mathf.Min(ranking.Count, ToKeep(players.Count) + 1), hp); } }
 
@@ -1299,7 +1311,7 @@ public class RaceManager : MonoBehaviour
         }
         if (first && !BotSim.Active)   // U3 match history
             MatchLog.End(playerWon, place, round, SurvivalOn || ClimbFinal || IsFinal,
-                SurvivalOn ? (SawFinal ? "Pilorama" : BeatFinal ? "Beat Floor" : "Lava Crater") : SetFinal != null ? SetFinal.name : ClimbFinal ? "Sakura Spire" : (CustomMapRace.Current != null ? CustomMapRace.Current.name : ""));
+                SurvivalOn ? (SawFinal ? "Pilorama" : BeatFinal ? "Beat Floor" : "Lava Crater") : SetFinal != null ? SetFinal.name : ChainFinal ? "Chain Tower" : ClimbFinal ? "Sakura Spire" : (CustomMapRace.Current != null ? CustomMapRace.Current.name : ""));
         col = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
     }
 
@@ -1388,6 +1400,7 @@ public class RaceManager : MonoBehaviour
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         if (!DefaultLevels.SetShow && (ClimbFinal || OneRound || SetFinal != null))   // task 48 + set show: the trial card / final banner already name the map (the toast overlapped the card)
         UIManager.Instance?.ShowMessage(SetFinal != null ? (ru ? $"Финал · «{RoundPath.MapTitle(lvl.name)}»" : $"Final · {lvl.name}")
+            : ChainFinal ? (ru ? "Финал · «Башня цепи»" : "Final · Chain Tower")
             : ClimbFinal ? (ru ? "Финал · «Сакура-шпиль»" : "Final · Sakura Spire")
             : (ru ? $"Испытание {round} · карта «{lvl.name}»" : $"Trial {round} · {lvl.name}"), new Color(1f, 0.86f, 0.45f), false);
         Debug.Log($"[Round2] map in: {lvl.name}, round {round}, {players.Count} racers, home map={(_r2RaceMap != null ? _r2RaceMap.name : "classic")}");
@@ -1450,10 +1463,11 @@ public class RaceManager : MonoBehaviour
         if (url.Contains("final=lava")) return 0;
         if (url.Contains("final=climb")) return 2;
         if (url.Contains("final=beat")) return 3;
-        // M21: random, but never the same super mode twice in a row (T7: four modes)
+        if (url.Contains("final=chain")) return 4;
+        // M21: random, but never the same super mode twice in a row (T7: four modes, T8: five)
         int last = PlayerPrefs.GetInt("m21_lastFinal", -1);
-        int m = Random.Range(0, last >= 0 && last <= 3 ? 3 : 4);
-        if (last >= 0 && last <= 3 && m >= last) m++;
+        int m = Random.Range(0, last >= 0 && last <= 4 ? 4 : 5);
+        if (last >= 0 && last <= 4 && m >= last) m++;
         PlayerPrefs.SetInt("m21_lastFinal", m); PlayerPrefs.Save();
         return m;
     }
@@ -1470,6 +1484,64 @@ public class RaceManager : MonoBehaviour
         var ta = Resources.Load<TextAsset>("Levels/final_climb");
         if (ta == null) { Debug.LogWarning("[Climb] Levels/final_climb missing"); return null; }
         return _climbLevel = JsonUtility.FromJson<LevelData>(ta.text);
+    }
+    // ── T8: «Цепь на двоих» — duos chained (ChainDuo), Levels/final_chain «Башня цепи», tide from below; first duo at the gate wins
+    public static bool ChainFinal;
+    static LevelData _chainLevel;
+    static LevelData ChainLevel()
+    {
+        if (_chainLevel != null) return _chainLevel;
+        var ta = Resources.Load<TextAsset>("Levels/final_chain");
+        if (ta == null) { Debug.LogWarning("[Chain] Levels/final_chain missing"); return null; }
+        return _chainLevel = JsonUtility.FromJson<LevelData>(ta.text);
+    }
+    void EnterChain()
+    {
+        ClimbFinal = true; ChainFinal = true;
+        EnterRoundMap(ChainLevel());
+        Debug.Log($"[Chain] final in: {players.Count} racers");
+    }
+    /// the tide caught a duo: both out (ghosts); one duo left alive → it wins at once
+    public void ChainDrown(RacePlayer a, RacePlayer b)
+    {
+        if (!racing) return;
+        bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+        foreach (var p in new[] { a, b }) if (p != null) Debug.Log($"[Chain] drown {p.name} y={p.transform.position.y:F2} fin={p.hasFinished} caught={_caught.Contains(p)} in={players.Contains(p)} tide={ChainDuo.TideY:F2}");
+        foreach (var p in new[] { a, b })
+        {
+            if (p == null || p.hasFinished || _caught.Contains(p) || !players.Contains(p)) continue;
+            _caught.Add(p);
+            p.Eliminate();
+            Debug.Log($"[Chain] drowned {p.name} tide={ChainDuo.TideY:F1} t={Time.time - _raceStart:F1}");
+        }
+        var alive = new List<RacePlayer>();
+        foreach (var p in players) if (p != null && !p.hasFinished && !_caught.Contains(p)) alive.Add(p);
+        if (a != null && b != null && !a.isHuman && !b.isHuman) ElimFeed.Out(a, alive.Count);
+        if ((a != null && a.isHuman) || (b != null && b.isHuman))
+        {
+            UIManager.Instance?.ShowOut();
+            UIManager.Instance?.ShowMessage(ru ? "ПРИЛИВ НАКРЫЛ ВАШ ДУЭТ!" : "THE TIDE GOT YOUR DUO!", new Color(0.55f, 0.85f, 1f), true);
+            var hum = a != null && a.isHuman ? a : b;
+            StartCoroutine(ChainHumanOut(hum));
+        }
+        UIManager.Instance?.UpdatePlayerCount(alive.Count);
+        bool oneDuo = alive.Count == 1 || (alive.Count == 2 && ChainDuo.Mate(alive[0]) == alive[1]);
+        if (alive.Count == 0 && finished.Count == 0) StartCoroutine(EndRound());
+        else if (oneDuo && finished.Count == 0 && !(Application.absoluteURL ?? "").Contains("chainfull=1"))   // ?chainfull=1 review aid: the last duo still has to climb
+        {
+            var w = alive.Find(p => p.isHuman) ?? alive[0];
+            Debug.Log($"[Chain] last duo standing: {w.name}");
+            PlayerFinished(w);
+        }
+    }
+    IEnumerator ChainHumanOut(RacePlayer h)
+    {
+        int left = 0; foreach (var p in players) if (p != null && !p.hasFinished && !_caught.Contains(p)) left++;
+        MatchResult(false, left + 1, out _outTitle, out _outSub, out _);
+        yield return new WaitForSeconds(2.2f);
+        if (!racing || BotSim.Active) yield break;
+        UIManager.Instance?.HideMessage();
+        SpectateHud.BeginOut(h, _outSub);
     }
     void EnterClimb()
     {
@@ -1857,7 +1929,7 @@ public class RaceManager : MonoBehaviour
         if (_hubOn) LeaveHub();   // quit / restart mid-hub: race map + theme back
         if (_arenaOn) LeaveArena();   // E3: survival arena → race map back
         if (_r2On) LeaveRound2();     // F2: round-2 tower → race map back
-        ClimbFinal = false; SetFinal = null;
+        ClimbFinal = false; ChainFinal = false; SetFinal = null; ChainDuo.End();
         PodiumHud.Close();
         UIManager.Instance?.HideLoading();
         SpectateHud.End();

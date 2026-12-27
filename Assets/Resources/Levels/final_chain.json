@@ -1,0 +1,550 @@
+{
+ "version": 1,
+ "name": "Финал: Башня цепи",
+ "author": "Built-in",
+ "startX": 10.0,
+ "startY": 2.5,
+ "theme": "dawn",
+ "parSeconds": 45,
+ "zones": [
+  {
+   "theme": "shrine",
+   "x0": -2,
+   "y0": -6,
+   "x1": 32.0,
+   "y1": 74.0
+  }
+ ],
+ "decor": [
+  {
+   "piece": "buildings_4",
+   "x": 25.5,
+   "y": 61.5,
+   "scale": 0.55,
+   "depth": 0.5
+  },
+  {
+   "piece": "trees_4",
+   "x": 7,
+   "y": 25.5,
+   "scale": 0.6,
+   "depth": 0.45
+  },
+  {
+   "piece": "props_5",
+   "x": 26,
+   "y": 37.5,
+   "scale": 0.5,
+   "depth": 0.3
+  },
+  {
+   "piece": "trees_0",
+   "x": 5,
+   "y": 49.5,
+   "scale": 0.55,
+   "depth": 0.5
+  }
+ ],
+ "blocks": [
+  {
+   "type": 6,
+   "x": -0.5,
+   "y": 35.75,
+   "w": 1.0,
+   "h": 72.5,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 6,
+   "x": 30.5,
+   "y": 35.75,
+   "w": 1.0,
+   "h": 72.5,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 15.0,
+   "y": 72.5,
+   "w": 32.0,
+   "h": 1.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 15.0,
+   "y": -2.75,
+   "w": 32.0,
+   "h": 4.5,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 3.0,
+   "y": 0.5,
+   "w": 4.0,
+   "h": 2.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 10.0,
+   "y": 0.5,
+   "w": 4.0,
+   "h": 2.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 20.0,
+   "y": 0.5,
+   "w": 4.0,
+   "h": 2.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 27.0,
+   "y": 0.5,
+   "w": 4.0,
+   "h": 2.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 13.5,
+   "y": 3.725,
+   "w": 4.0,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 9.75,
+   "y": 6.125,
+   "w": 2.5,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 13.75,
+   "y": 8.525,
+   "w": 3.5,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 9.5,
+   "y": 10.925,
+   "w": 2.0,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 14,
+   "x": 9.2,
+   "y": 12.3,
+   "w": 0.8,
+   "h": 0.8,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 15.5,
+   "y": 13.0,
+   "w": 5.0,
+   "h": 1.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 13,
+   "x": 19.0,
+   "y": 13.25,
+   "w": 2.0,
+   "h": 0.5,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 25.0,
+   "y": 13.0,
+   "w": 10.0,
+   "h": 1.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 43,
+   "x": 16.0,
+   "y": 15.7,
+   "w": 1.6,
+   "h": 1.0,
+   "speed": 0,
+   "distance": 1.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 24.5,
+   "y": 15.725,
+   "w": 4.0,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 28.25,
+   "y": 18.125,
+   "w": 2.5,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 24.25,
+   "y": 20.525,
+   "w": 3.5,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 28.5,
+   "y": 22.925,
+   "w": 2.0,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 7.0,
+   "y": 25.0,
+   "w": 14.0,
+   "h": 1.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 21.5,
+   "y": 25.0,
+   "w": 7.0,
+   "h": 1.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 51,
+   "x": 16.0,
+   "y": 30.4,
+   "w": 3.4,
+   "h": 8.0,
+   "speed": 4.8,
+   "distance": 0.0,
+   "colorHex": ""
+  },
+  {
+   "type": 43,
+   "x": 21.5,
+   "y": 27.7,
+   "w": 1.6,
+   "h": 1.0,
+   "speed": 180,
+   "distance": 1.2,
+   "colorHex": ""
+  },
+  {
+   "type": 14,
+   "x": 16.0,
+   "y": 26.5,
+   "w": 0.8,
+   "h": 0.8,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 5.5,
+   "y": 27.725,
+   "w": 4.0,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 1.75,
+   "y": 30.125,
+   "w": 2.5,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 5.75,
+   "y": 32.525,
+   "w": 3.5,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 1.5,
+   "y": 34.925,
+   "w": 2.0,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 17.5,
+   "y": 37.0,
+   "w": 25.0,
+   "h": 1.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 52,
+   "x": 15.0,
+   "y": 43.0,
+   "w": 3.0,
+   "h": 11.0,
+   "speed": 4.0,
+   "distance": 0.0,
+   "colorHex": ""
+  },
+  {
+   "type": 43,
+   "x": 9.0,
+   "y": 39.7,
+   "w": 1.6,
+   "h": 1.0,
+   "speed": 0,
+   "distance": 1.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 24.5,
+   "y": 39.725,
+   "w": 4.0,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 28.25,
+   "y": 42.125,
+   "w": 2.5,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 24.25,
+   "y": 44.525,
+   "w": 3.5,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 28.5,
+   "y": 46.925,
+   "w": 2.0,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 5.5,
+   "y": 49.0,
+   "w": 11.0,
+   "h": 1.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 13,
+   "x": 12.0,
+   "y": 49.25,
+   "w": 2.0,
+   "h": 0.5,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 19.0,
+   "y": 49.0,
+   "w": 12.0,
+   "h": 1.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 43,
+   "x": 21.0,
+   "y": 51.7,
+   "w": 1.6,
+   "h": 1.0,
+   "speed": 180,
+   "distance": 1.2,
+   "colorHex": ""
+  },
+  {
+   "type": 14,
+   "x": 12.0,
+   "y": 50.5,
+   "w": 0.8,
+   "h": 0.8,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 5.5,
+   "y": 51.725,
+   "w": 4.0,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 1.75,
+   "y": 54.125,
+   "w": 2.5,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 5.75,
+   "y": 56.525,
+   "w": 3.5,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 50,
+   "x": 1.5,
+   "y": 58.925,
+   "w": 2.0,
+   "h": 0.35,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 17.5,
+   "y": 61.0,
+   "w": 25.0,
+   "h": 1.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 0,
+   "x": 25.5,
+   "y": 66.85,
+   "w": 8.0,
+   "h": 0.7,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 9,
+   "x": 25.5,
+   "y": 64.0,
+   "w": 0.5,
+   "h": 5.0,
+   "speed": 2.0,
+   "distance": 3.2,
+   "colorHex": ""
+  },
+  {
+   "type": 43,
+   "x": 10.0,
+   "y": 63.7,
+   "w": 1.6,
+   "h": 1.0,
+   "speed": 0,
+   "distance": 1.2,
+   "colorHex": ""
+  }
+ ]
+}

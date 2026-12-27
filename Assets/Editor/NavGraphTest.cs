@@ -168,7 +168,7 @@ public static class NavGraphTest
         foreach (char ch in ids)
         {
             string id = ch.ToString();
-            var ta = Resources.Load<TextAsset>("Maps/trial_" + id.ToLowerInvariant());
+            var ta = id == "Z" ? Resources.Load<TextAsset>("Levels/final_chain") : Resources.Load<TextAsset>("Maps/trial_" + id.ToLowerInvariant());   // Z = T8 chain tower
             if (ta == null) continue;
             foreach (int mk in new[] { 2, 1 })
             {

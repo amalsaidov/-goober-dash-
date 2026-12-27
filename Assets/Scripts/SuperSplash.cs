@@ -8,21 +8,23 @@ using UnityEngine.UI;
 /// Built in code (own overlay canvas), unscaled time; thumbnails Resources/UI/final_{lava,saw,climb}.png.
 public class SuperSplash : MonoBehaviour
 {
-    static readonly string[] Keys = { "lava", "saw", "climb", "beat" };
-    static readonly Color[] Accent = { new Color(1f, 0.42f, 0.18f), new Color(0.55f, 0.82f, 1f), new Color(1f, 0.55f, 0.78f), new Color(0.45f, 0.95f, 0.85f) };
+    static readonly string[] Keys = { "lava", "saw", "climb", "beat", "chain" };
+    static readonly Color[] Accent = { new Color(1f, 0.42f, 0.18f), new Color(0.55f, 0.82f, 1f), new Color(1f, 0.55f, 0.78f), new Color(0.45f, 0.95f, 0.85f), new Color(1f, 0.8f, 0.3f) };
 
-    const int NC = 4;
+    const int NC = 5;
     public static bool Running { get; private set; }
 
     /// Mode index → names/rules (RU/EN).
     static string Name(int m, bool ru) => m == 0 ? (ru ? "ЛАВА В КРАТЕРЕ" : "LAVA CRATER")
                                        : m == 1 ? (ru ? "ПИЛОРАМА" : "SAW DODGE")
                                        : m == 2 ? (ru ? "КТО ПЕРВЫЙ НАВЕРХ" : "FIRST TO THE TOP")
-                                       : (ru ? "ПОЛ ПО БИТЕ" : "BEAT FLOOR");
+                                       : m == 3 ? (ru ? "ПОЛ ПО БИТЕ" : "BEAT FLOOR")
+                                       : (ru ? "ЦЕПЬ НА ДВОИХ" : "CHAINED DUOS");
     static string Rule(int m, bool ru) => m == 0 ? (ru ? "Лава поднимается — последний живой побеждает" : "The lava rises — last one standing wins")
                                        : m == 1 ? (ru ? "Пилы ускоряются — последний живой побеждает" : "The saws speed up — last one standing wins")
                                        : m == 2 ? (ru ? "Сложный подъём — первый на вершине побеждает" : "A hard climb — first on the summit wins")
-                                       : (ru ? "Плитки исчезают в ритм — последний на полу побеждает" : "Tiles drop on the beat — last one standing wins");
+                                       : m == 3 ? (ru ? "Плитки исчезают в ритм — последний на полу побеждает" : "Tiles drop on the beat — last one standing wins")
+                                       : (ru ? "Пары на цепи лезут на башню, снизу прилив — первый дуэт у ворот побеждает" : "Chained pairs climb the tower, the tide rises — first duo through the gate wins");
 
     /// Runs the splash for the picked mode; yields until it is gone.
     public static IEnumerator Play(int picked)
@@ -70,7 +72,7 @@ public class SuperSplash : MonoBehaviour
         for (int i = 0; i < NC; i++) thumbs[i] = Resources.Load<Texture2D>("UI/final_" + Keys[i]);
         for (int i = 0; i < NC; i++)
         {
-            var card = Rect(transform, "card" + i, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2((i - 1.5f) * 450, -40), new Vector2(425, 290));
+            var card = Rect(transform, "card" + i, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2((i - (NC - 1) * 0.5f) * 365, -40), new Vector2(345, 250));
             _cards[i] = card;
             _cardGroups[i] = card.gameObject.AddComponent<CanvasGroup>();
             _frames[i] = card.gameObject.AddComponent<Image>(); _frames[i].color = new Color(1f, 1f, 1f, 0.18f); _frames[i].raycastTarget = false;
@@ -81,7 +83,7 @@ public class SuperSplash : MonoBehaviour
             strip.color = new Color(0.08f, 0.05f, 0.12f, 0.95f); strip.raycastTarget = false;
             var acc = Rect(card, "acc", new Vector2(0, 0), new Vector2(1, 0), new Vector2(8, 62), new Vector2(-8, 68), true).gameObject.AddComponent<Image>();
             acc.color = Accent[i]; acc.raycastTarget = false;
-            var nm = Label(card, "name", Vector2.zero, Vector2.zero, 30, Accent[i]);
+            var nm = Label(card, "name", Vector2.zero, Vector2.zero, 26, Accent[i]);
             var nrt = nm.rectTransform; nrt.anchorMin = new Vector2(0, 0); nrt.anchorMax = new Vector2(1, 0); nrt.pivot = new Vector2(0.5f, 0);
             nrt.offsetMin = new Vector2(10, 8); nrt.offsetMax = new Vector2(-10, 62);
             nm.text = Name(i, _ru);
@@ -122,7 +124,7 @@ public class SuperSplash : MonoBehaviour
         // land
         Highlight(picked, true);
         Sfx.Play("go", 0.9f);
-        _sub.text = _ru ? "Испытание 4 из 4 · победит один" : "Trial 4 of 4 · one winner";
+        _sub.text = picked == 4 ? (_ru ? "Испытание 4 из 4 · победит дуэт" : "Trial 4 of 4 · one duo wins") : (_ru ? "Испытание 4 из 4 · победит один" : "Trial 4 of 4 · one winner");
         _name.text = Name(picked, _ru); _name.color = Accent[picked];
         _rule.text = Rule(picked, _ru);
         bool skipped = _skip; _skip = false;

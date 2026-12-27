@@ -211,6 +211,8 @@ public class AIPlayer : MonoBehaviour
     [HideInInspector] public bool  canMove  = false;
     [HideInInspector] public float speed    = 6f;
     [HideInInspector] public bool AssistHold;   // task 41 (RaceManager.TickAssist)
+    [HideInInspector] public bool MateHold;     // T8 chain duo: partner hangs back on the chain → stand and wait (ChainDuo)
+    [HideInInspector] public int MateDir;       // T8: while holding, step this way (toward a partner dangling on a taut chain)
     RacerBody _body;
     float _resetT; Vector3 _resetPos;
     [HideInInspector] public bool  isBoosted = false;
@@ -356,6 +358,7 @@ public class AIPlayer : MonoBehaviour
         }
         if (now < _idleUntil) { _navDir = 0; return; }
         if (now < _hesitateUntil) { _navDir = 0; return; }
+        if (MateHold && isGrounded) { _navDir = MateDir; return; }   // T8: wait for the chained partner (or give it slack)
         if (AssistHold)
         {   // task 41: waiting near the finish for a newcomer's last slot — stand, glance back, hop now and then
             _navDir = 0;

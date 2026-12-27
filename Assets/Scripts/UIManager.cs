@@ -456,6 +456,7 @@ public class UIManager : MonoBehaviour
         var L = LocalizationManager.Instance;
         bool ruQ = L != null && L.Current == LocalizationManager.Lang.Russian;
         string s = final && RaceManager.SurvivalOn ? (ruQ ? "ФИНАЛ \u00b7 выживает последний" : "FINAL \u00b7 last one standing")
+                 : final && RaceManager.ChainFinal ? (ruQ ? "ФИНАЛ \u00b7 первый дуэт" : "FINAL \u00b7 first duo wins")
                  : final ? (L != null ? L.Get("hud.final.rule") : "FINAL \u00b7 first wins")
                  : RaceManager.Training ? (ruQ ? "ТРЕНИРОВКА \u00b7 без таймера" : "TRAINING \u00b7 no timer")
                  : RaceManager.OneRound ? string.Format(ruQ ? "ФИНИШ {0} / {1}" : "FINISHED {0} / {1}", Mathf.Min(done, keep), keep)
