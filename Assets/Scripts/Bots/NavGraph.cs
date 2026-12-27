@@ -28,7 +28,8 @@ public class NavGraph
     /// KRIS 12-27 (D): single jump only → no kind-2 (jump + double jump) links
     public static int MaxKind = PlayerController.MAX_JUMPS > 1 ? 2 : 1;
     /// bot jump launch speed (= AIPlayer.jumpForce)
-    public static float JumpV = 15f;   // KRIS 12-27 (D): bots jump like the player (15) now that nobody has a double jump
+    public static float JumpV = 16f;   // KRIS 19:0x P2 (was 15)
+    //   // KRIS 12-27 (D): bots jump like the player (15) now that nobody has a double jump
     public List<Edge> allEdges;   // every link (editor audits)
     public float runSpeed = 7f, jumpV = JumpV, airJumpV = JumpV * 0.88f, gravity = 9.81f * 3.6f, halfH = 0.69f, halfW = 0.44f;
 
@@ -48,7 +49,13 @@ public class NavGraph
             if (h == null || h == ignoreA || h == ignoreB || h.isTrigger) continue;
             if (h.GetComponentInParent<RacePlayer>() != null) continue;
             if (h.GetComponent<StartGate>() != null || h.GetComponent<NavSkip>() != null) continue;   // M7: closed during the build, open at GO
-            if (_rising && h.usedByEffector && h.TryGetComponent<PlatformEffector2D>(out var pe) && pe.useOneWay) continue;   // T52: jump up through one-way planks
+            if (h.usedByEffector && h.TryGetComponent<PlatformEffector2D>(out var pe) && pe.useOneWay)
+            {
+                if (_rising) continue;   // T52: jump up through one-way planks
+                // jump 16: the head pokes into the plank above at the apex and falls back out of it — a one-way plank only
+                // stops you when your feet come down onto its top
+                if (c.y - size.y * 0.5f < h.bounds.max.y - 0.3f) continue;
+            }
             return true;
         }
         return false;
@@ -439,6 +446,11 @@ public class NavGraph
             // a thick rock block must not be fallen THROUGH (hand-made cave maps)
             float feet = y - halfH;
             _rising = vy > 0f;
+            // KRIS 19:0x P2 (jump 16): a head bump on a CEILING is not a failed jump — like the real rigidbody, the rise stops
+            // (vy = 0) and the flight goes on; only a hit that is still there at the previous height (a wall) fails
+            if (vy > 0f && SolidAt(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.95f), feet > a.y - 1.2f ? a.col : null, feet > b.y - 1.2f ? b.col : null)
+                && !SolidAt(new Vector2(x, prev.y), new Vector2(halfW * 1.9f, halfH * 1.95f), (prev.y - halfH) > a.y - 1.2f ? a.col : null, (prev.y - halfH) > b.y - 1.2f ? b.col : null))
+            { y = prev.y; vy = 0f; feet = y - halfH; }
             if (SolidAt(new Vector2(x, y), new Vector2(halfW * 1.9f, halfH * 1.95f), feet > a.y - 1.2f ? a.col : null, feet > b.y - 1.2f ? b.col : null)) { LastWhy = Trace ? $"solid@({x:F1},{y - halfH:F1})" : "solid"; return false; }
             _rising = false;
             if (!b.oneWay && (prev.y - halfH) < b.y - 0.15f && (y - halfH) < b.y - 0.15f && b.col != null && b.col.bounds.Intersects(new Bounds(new Vector3(x, y, b.col.bounds.center.z), new Vector3(halfW * 1.8f, halfH * 1.85f, 10f)))) { LastWhy = Trace ? $"under-b@({x:F1},{y - halfH:F1})" : "under-b"; return false; }

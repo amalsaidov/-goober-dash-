@@ -11,11 +11,11 @@ public class PlayerController : MonoBehaviour
     [System.NonSerialized] public float padBonus, orbBonus;
     public float CurrentSpeed => Mathf.Min(moveSpeed + padBonus + orbBonus, 13.5f);
     RacerBody _body;
-    public float jumpForce = 15f;
+    public float jumpForce = 16f;   // KRIS 19:0x P2: a bit higher (15 → 16: peak ≈2.97 → 3.4 u); bots + NavGraph.JumpV match
 
     [Header("Dash")]
-    public float dashForce = 25f;        // dash v3 (Kris 19:15): PEAK slide speed of the velocity curve
-    public float dashDuration = 0.4f;    // ramp 0.06 s up to the peak, then ease-out back to run speed (≈6 u in all)
+    public float dashForce = 26f;        // dash v3 (Kris 19:15): PEAK slide speed of the velocity curve
+    public float dashDuration = 0.47f;   // ramp 0.06 s up to the peak, then ease-out back to run speed (≈6 u in all)
     public float dashCooldown = 0.55f;   // KRIS 12-27 11:4x: ground-only refill time of the ONE dash charge
     const float DASH_RAMP = 0.06f; const int DASH_CHARGES = 1;   // KRIS 12-27 11:4x «убери двойной даш»: one dash per airtime, no chaining
     float _charges = DASH_CHARGES, _dashElapsed, _dashV0, _curDashV;
@@ -48,7 +48,7 @@ public class PlayerController : MonoBehaviour
 
     [Header("Wall")]
     public float wallSlideSpeed = 2.5f;   // max fall speed while sliding on wall
-    public float wallJumpX     = 6.5f;    // horizontal kick on wall jump (KRIS 12-27 15:5x: 10 → 6.5, single-wall climb)
+    public float wallJumpX     = 7.5f;    // horizontal kick on wall jump (15:5x: 10 → 6.5; 19:0x P3: 7.5 + kick vy ×1.12 = higher, longer kicks)
     public float wallCheckDist = 0.55f;   // raycast length for wall detection
 
     [Header("Feel")]
@@ -162,7 +162,7 @@ public class PlayerController : MonoBehaviour
         // (D) however you left the ground (walk-off, spring, pad, knock), once coyote time is over there is no jump left in the air
         if (MAX_JUMPS == 1 && !isGrounded && coyoteTimer <= 0f && jumpsRemaining > 0) jumpsRemaining = 0;
         if (!wasGrounded && isGrounded)
-        { jumpsRemaining = MAX_JUMPS; _superAir = false; _hangT = 0f; _walkedOff = false; if (_dashLog && _djPending) Debug.Log("[DashLog] buffered press → ground jump"); if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
+        { jumpsRemaining = MAX_JUMPS; _superAir = false; _hangT = 0f; _walkedOff = false; _wallBoostUsed = false; if (_dashLog && _djPending) Debug.Log("[DashLog] buffered press → ground jump"); if (rb.linearVelocity.y < -6f || _lastAirVy < -6f) Sfx.Play("land", 0.6f); }
         if (!isGrounded) _lastAirVy = rb.linearVelocity.y;
         // dash charge: back to full on landing; on the ground it refills over dashCooldown once the slide is over
         if (isGrounded && !isDashing && _charges < DASH_CHARGES)
@@ -179,7 +179,7 @@ public class PlayerController : MonoBehaviour
             // end the dash and fall through to the normal wall-kick path below.
             if (jp && !isGrounded && TouchingWall()) { EndDash(); _dashEndTimer = 0f; }
             // dashed into a wall on the ground: plain jump up the wall (then kick off it), no super launch into the wall
-            else if (jp && isGrounded && TouchingWall(_dashDir)) { EndDash(); _dashEndTimer = 0f; _comboUsed = true; }
+            else if (jp && isGrounded && TouchingWall(_dashDir)) { EndDash(); _dashEndTimer = 0f; _comboUsed = true; _groundBoost = true; }
             else if (jp && !_comboUsed && jumpsRemaining > 0) { SuperJump(); return; }
             if (jp && (jumpsRemaining > 0 || coyoteTimer > 0)) { isDashing = false; _superVx = rb.linearVelocity.x; _superT = CARRY_MAX_T; _carryTau = SUPER_TAU; _kickCarry = _kickArm = false; }
             else if (isDashing) { if (jp) jumpBufferTimer = jumpBufferTime * Opts.JumpBufMul;   // can't fire now → runs on the first frame after the dash
@@ -207,10 +207,10 @@ public class PlayerController : MonoBehaviour
             const float cd   = 0.18f;  // short cast — we just need to confirm contact
             Vector2 top      = (Vector2)transform.position + Vector2.up * 0.25f;
             Vector2 bot      = (Vector2)transform.position - Vector2.up * 0.25f;
-            isWallRight = Physics2D.Raycast(top + Vector2.right * hw, Vector2.right, cd, groundLayer)
-                       || Physics2D.Raycast(bot + Vector2.right * hw, Vector2.right, cd, groundLayer);
-            isWallLeft  = Physics2D.Raycast(top - Vector2.right * hw, Vector2.left,  cd, groundLayer)
-                       || Physics2D.Raycast(bot - Vector2.right * hw, Vector2.left,  cd, groundLayer);
+            _wallTopR = Physics2D.Raycast(top + Vector2.right * hw, Vector2.right, cd, groundLayer);
+            _wallTopL = Physics2D.Raycast(top - Vector2.right * hw, Vector2.left,  cd, groundLayer);
+            isWallRight = _wallTopR || Physics2D.Raycast(bot + Vector2.right * hw, Vector2.right, cd, groundLayer);
+            isWallLeft  = _wallTopL || Physics2D.Raycast(bot - Vector2.right * hw, Vector2.left,  cd, groundLayer);
         }
         else
         {
@@ -220,8 +220,10 @@ public class PlayerController : MonoBehaviour
 
         // Sliding: touching wall + pressing into it + falling (any speed)
         isWallSliding = false;
-        if (isWallRight && moveInput > 0 && rb.linearVelocity.y < 0.5f) { isWallSliding = true; wallDir =  1; }
-        if (isWallLeft  && moveInput < 0 && rb.linearVelocity.y < 0.5f) { isWallSliding = true; wallDir = -1; }
+        // KRIS 19:0x P6: stick ONLY while falling and holding into a real wall — the upper ray must hit too, so clipping
+        // a ledge corner with the legs no longer glues you under the lip (you fall past / land instead)
+        if (isWallRight && _wallTopR && moveInput > 0 && rb.linearVelocity.y < 0f) { isWallSliding = true; wallDir =  1; }
+        if (isWallLeft  && _wallTopL && moveInput < 0 && rb.linearVelocity.y < 0f) { isWallSliding = true; wallDir = -1; }
 
         // ── Jump input (keyboard or touch) ───────────────────────────────────
         bool jumpPressed  = (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) || TouchInput.jumpDown;
@@ -251,7 +253,10 @@ public class PlayerController : MonoBehaviour
             int wd = isWallSliding ? wallDir : _touchDir;
             // Kick away from wall + upward; the kick is held for a moment so input/FixedUpdate don't cancel it
             _kickVx            = -wd * (_oldKick ? 10f : wallJumpX); _superT = 0f; _kickCarry = false; _kickArm = !_oldKick;
-            rb.linearVelocity  = new Vector2(_kickVx, jumpForce);
+            // KRIS 19:0x P4: dash + jump together on a wall = WALL BOOST straight up the wall (uses the airtime's dash)
+            bool boost = !_oldKick && Time.time - _dashT0 < WALL_BOOST_WIN && !_wallBoostUsed;
+            if (boost) { _kickVx = -wd * 2.5f; _wallBoostUsed = true; WallBoostFx(); }
+            rb.linearVelocity  = new Vector2(_kickVx, _oldKick ? 15f : boost ? jumpForce * WALL_BOOST_VY : jumpForce * KICK_VY);
             // KRIS 12-27 15:5x: lock 0.22 → 0.10 s, then the kick decays instead of snapping: holding back INTO the wall
             // returns you to it fast (climb one wall by repeated kicks), no input = the kick drifts on (chimneys by
             // tapping still reach the opposite wall), holding away = normal air speed takes over
@@ -262,7 +267,7 @@ public class PlayerController : MonoBehaviour
             jumpBufferTimer    = 0f; _djPending = false; _lastKickT = Time.time;
             isWallSliding      = false;
             StartCoroutine(WallJumpFlash()); Sfx.Play("jump", 0.45f); MatchLog.Jump(); Achievements.Bump("jump"); Achievements.Bump("wall");
-            if (_dashLog) Debug.Log($"[DashLog] WALLKICK at x={rb.position.x:F2} vx={_kickVx:F1} wall={(wd > 0 ? "right" : "left")}");
+            if (_dashLog) Debug.Log($"[DashLog] WALLKICK{(boost ? " BOOST" : "")} at x={rb.position.x:F2} y={rb.position.y:F2} vx={_kickVx:F1} vy={rb.linearVelocity.y:F1} wall={(wd > 0 ? "right" : "left")}");
         }
         // ── A6 super jump just after a dash ended (≤ 0.12 s) ─────────────────
         else if (jumpPressed && _dashEndTimer > 0f && !_comboUsed && jumpsRemaining > 0)
@@ -272,7 +277,10 @@ public class PlayerController : MonoBehaviour
         // ── Normal / coyote jump ─────────────────────────────────────────────
         else if (jumpBufferTimer > 0 && coyoteTimer > 0 && jumpsRemaining > 0)
         {
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
+            // KRIS 19:0x P4: dash into a wall + jump = boosted jump up that wall (the dash is spent; one per airtime)
+            bool gb = _groundBoost && !_wallBoostUsed; _groundBoost = false;
+            if (gb) { _wallBoostUsed = true; WallBoostFx(); if (_dashLog) Debug.Log($"[DashLog] GROUND WALL BOOST at x={rb.position.x:F2}"); }
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, gb ? jumpForce * WALL_BOOST_VY : jumpForce);
             jumpBufferTimer   = 0;
             coyoteTimer       = 0; _djPending = false;
             jumpsRemaining--; Sfx.Play("jump", 0.45f); MatchLog.Jump(); Achievements.Bump("jump");
@@ -298,6 +306,7 @@ public class PlayerController : MonoBehaviour
         }
 
         if (_djPending && jumpBufferTimer <= 0f) _djPending = false;   // a held press never outlives its buffer
+        _groundBoost = false;
 
         // Short hop on release (not right after a wall kick — the kick is a full jump)
         // Review: a phone tap is ~0.05 s → the old instant ×0.5 cut gave 57% of the jump. Now a release only
@@ -327,6 +336,14 @@ public class PlayerController : MonoBehaviour
 
     // task 44: held-press state + contact prediction for the jump buffer
     bool _djPending; float _lastKickT = -9f;
+    const float KICK_VY = 1.12f, WALL_BOOST_VY = 1.25f, WALL_BOOST_WIN = 0.15f;   // KRIS 19:0x P3/P4
+    bool _wallBoostUsed; bool _wallTopR, _wallTopL;
+    void WallBoostFx()
+    {
+        var feet = groundCheck != null ? groundCheck.position : transform.position;
+        JoinPuff.Burst(feet, sr.sortingOrder + 1, 0f);
+        Sfx.PlayPitched("dash", 0.85f, 1.6f, 0f, 0.03f); Achievements.Bump("super");
+    }
     const float KICK_LOCK = 0.10f, KICK_TAU_BACK = 0.06f, KICK_TAU_FREE = 0.30f, KICK_CARRY_T = 0.6f;
     bool _kickCarry, _kickArm;
     static bool _oldKick;   // review aid: the pre-15:5x kick (10 u/s, 0.22 s lock, snap)
@@ -383,7 +400,7 @@ public class PlayerController : MonoBehaviour
                 else { float u = Mathf.Clamp01((_bigT - BIG_ACC - BIG_CRUISE) / BIG_EASE); v = run + (BIG_PEAK - run) * (1f - u) * (1f - u); }
             }
             else if (_dashElapsed < DASH_RAMP) { float k = _dashElapsed / DASH_RAMP; v = Mathf.Lerp(_dashV0, dashForce, k * k * (3f - 2f * k)); }
-            else { float u = Mathf.Clamp01((_dashElapsed - DASH_RAMP) / Mathf.Max(0.05f, dashDuration - DASH_RAMP)); v = run + (dashForce - run) * (1f - u) * (1f - u); }
+            else { float u = Mathf.Clamp01((_dashElapsed - DASH_RAMP) / Mathf.Max(0.05f, dashDuration - DASH_RAMP)); float vEnd = Mathf.Max(run, _dashEndV); v = vEnd + (dashForce - vEnd) * (1f - u) * (1f - u); }
             _curDashV = v;
             if (_body != null) _body.IntentVx = _dashDir * v;
             rb.linearVelocity = new Vector2(_dashDir * v, rb.linearVelocity.y);
@@ -439,7 +456,7 @@ public class PlayerController : MonoBehaviour
                 if (_body != null) _body.IntentVx = ivx;
                 if (_body != null && Time.time < _body.KnockUntil) ivx *= 0.35f;   // T9: launched — only a little steering until you land
                 float ext = _body != null ? _body.ExtVx : 0f;
-                if (Mathf.Abs(ivx) > 0.1f && ivx * ext < 0f && (_body == null || Time.time >= _body.KnockUntil)) ext *= 0.4f;   // review-2 #5: holding against a shove fights it
+                if (Mathf.Abs(ivx) > 0.1f && ivx * ext < 0f && (_body == null || Time.time >= _body.KnockUntil)) ext *= _body != null && _body.Sliding ? 0.8f : 0.4f;   // KRIS 21:1x: a shove's momentum is hard to fight   // review-2 #5: holding against a shove fights it
                 rb.linearVelocity = new Vector2(ivx + ext, rb.linearVelocity.y);
             }
         }
@@ -477,9 +494,11 @@ public class PlayerController : MonoBehaviour
     void EndDash()
     {
         isDashing = false; _dashEndTimer = COMBO_WINDOW;
+        // an air dash that ends faster than the air speed hands its momentum over smoothly (carry decay) instead of snapping
+        if (!isGrounded && Mathf.Abs(rb.linearVelocity.x) > CurrentSpeed * AIR_CARRY + 0.5f) { _superVx = rb.linearVelocity.x; _superT = CARRY_MAX_T; _carryTau = 0.25f; _kickCarry = _kickArm = false; }
         if (_dashLog) Debug.Log($"[DashLog] dash end x={rb.position.x:F2} dist={Mathf.Abs(rb.position.x - _dashX0):F2} t={Time.time - _dashT0:F3} vx={rb.linearVelocity.x:F1} ext={(_body != null ? _body.ExtVx : 0f):F1}");
     }
-    float _dashX0, _dashT0;
+    float _dashX0, _dashT0 = -9f, _dashEndV; bool _groundBoost;
 
     /// A6 DASH + JUMP: up and forward with 60 % of the dash speed, ~4 u apex (plain jump ≈ 3.2 u). One per dash,
     /// spends a jump exactly like the plain jump would (never a free extra one).
@@ -542,10 +561,21 @@ public class PlayerController : MonoBehaviour
     RacePlayer _rp;
     void StartDash()
     {
+        // KRIS 19:0x P4: kick first, dash a moment later (≤ 0.15 s, still rising) = the same WALL BOOST up the wall
+        if (!_oldKick && !isGrounded && !_wallBoostUsed && Time.time - _lastKickT < WALL_BOOST_WIN && rb.linearVelocity.y > 0f)
+        {
+            _charges = Mathf.Max(0f, _charges - 1f); _wallBoostUsed = true; _dashT0 = Time.time;
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, Mathf.Max(rb.linearVelocity.y, jumpForce * WALL_BOOST_VY));
+            WallBoostFx(); MatchLog.Dash();
+            if (_dashLog) Debug.Log($"[DashLog] WALL BOOST (kick→dash) at x={rb.position.x:F2} y={rb.position.y:F2}");
+            return;
+        }
         bool chain = isDashing; _djPending = false;
         float dir = DashDirNow();
         // ramp from the speed we already have in the dash direction (a chained second dash keeps the slide going)
         _dashV0 = Mathf.Max(0f, rb.linearVelocity.x * dir);
+        // KRIS 19:0x P4: slide → jump → dash keeps the run-up — an air dash eases back to the speed it started with (≤ 15)
+        _dashEndV = !isGrounded ? Mathf.Min(_dashV0, 15f) : 0f;
         if (!chain) { _dashX0 = rb.position.x; _dashT0 = Time.time; }
         _superT = 0f; _kickCarry = _kickArm = false; isDashing = true; _comboUsed = false; _dashElapsed = 0f; _dashDir = dir; _curDashV = _dashV0;
         _bigDash = false; _bigT = 0f; _dashHeldSinceStart = true;
@@ -626,7 +656,7 @@ public class PlayerController : MonoBehaviour
     public void CancelDash()
     {
         if (!isDashing) return;
-        EndDash(); _dashEndTimer = 0f; _comboUsed = true;
+        EndDash(); _dashEndTimer = 0f; _comboUsed = true; _superT = 0f;
         rb.linearVelocity = new Vector2(_dashDir * Mathf.Min(Mathf.Abs(rb.linearVelocity.x), CurrentSpeed), rb.linearVelocity.y);
     }
     public float Facing => _facing;
@@ -643,7 +673,7 @@ public class PlayerController : MonoBehaviour
     public void ResetMotion()
     {
         rb.linearVelocity = Vector2.zero; _slideVx = 0f; _iceAir = false; _cutPending = false; _djPending = false; jumpBufferTimer = 0f;
-        isDashing = false; _bigDash = false; _superT = 0f; _kickCarry = _kickArm = false; _superAir = false; _dashEndTimer = 0f; _hangT = 0f; _charges = DASH_CHARGES;
+        isDashing = false; _bigDash = false; _superT = 0f; _kickCarry = _kickArm = false; _superAir = false; _dashEndTimer = 0f; _hangT = 0f; _charges = DASH_CHARGES; _wallBoostUsed = false; _groundBoost = false; _dashEndV = 0f;
         padBonus = 0f; orbBonus = 0f; isBoosted = false;
         _facing = 1f; _dashDir = 1f; _superVx = 0f; moveInput = 0f; if (sr != null) sr.flipX = false;   // P7: spawn faces the course
     }

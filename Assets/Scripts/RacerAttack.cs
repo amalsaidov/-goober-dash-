@@ -21,9 +21,9 @@ public class RacerAttack : MonoBehaviour
     static readonly Spec[] SPECS =
     {
         new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 4f,  vy = 0f,   hurt = 0.10f, lockAfter = 0f },   // jab 1
-        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 5f,  vy = 2f,   hurt = 0.10f, lockAfter = 0f },   // jab 2
-        new Spec { su = 0.10f, ac = 0.10f, rc = 0.20f, w = 1.2f, h = 1.2f, kb = 8f,  vy = 4.5f, hurt = 0.30f, lockAfter = 0.9f }, // shove
-        new Spec { su = 0f,    ac = 0.26f, rc = 0f,    w = 1.4f, h = 1.3f, kb = 11f, vy = 6.5f, hurt = 0.30f, lockAfter = 1.2f }, // lunge
+        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 5f,  vy = 0f,   hurt = 0.10f, lockAfter = 0f },   // jab 2
+        new Spec { su = 0.10f, ac = 0.10f, rc = 0.20f, w = 1.2f, h = 1.2f, kb = 8f,  vy = 0f,   hurt = 0.30f, lockAfter = 0.9f }, // shove
+        new Spec { su = 0f,    ac = 0.26f, rc = 0f,    w = 1.4f, h = 1.3f, kb = 13f, vy = 0f,   hurt = 0.30f, lockAfter = 1.2f }, // lunge
         new Spec { su = 0f,    ac = 0f,    rc = 0f,    w = 1.0f, h = 0.7f, kb = 5f,  vy = 7f,   hurt = 0.25f, lockAfter = 1.2f }, // slam
     };
     const float CHAIN = 0.35f, DROP_LOCK = 0.3f, LUNGE_WIN = 0.12f, SLAM_MIN_H = 1.2f, SLAM_VY = -20f, SLAM_R = 1.6f, LAG = 0.18f;

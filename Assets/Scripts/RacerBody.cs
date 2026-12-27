@@ -37,6 +37,7 @@ public class RacerBody : MonoBehaviour
     void Awake()
     {
         _rb = GetComponent<Rigidbody2D>();
+        if (!_logInit) { _logInit = true; var u = Application.absoluteURL ?? ""; _log = u.Contains("dashlog=1") || u.Contains("atklog=1"); }
         _pc = GetComponent<PlayerController>(); _ai = GetComponent<AIPlayer>(); _cr = GetComponent<CharacterRunner>(); _buffs = GetComponent<RacerBuffs>();
         var rp = GetComponent<RacePlayer>(); _human = rp != null && rp.isHuman;
         if (GetComponent<RacerAttack>() == null) gameObject.AddComponent<RacerAttack>();   // combat slice 1 (KRIS 16:5x)
@@ -57,7 +58,10 @@ public class RacerBody : MonoBehaviour
     {
         _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
         // review-2 #5: a dash hit is a short sharp shove (capped 12, exp decay tau 0.18 s ≈ gone in 0.4 s), not 2 s of forced sliding
-        if (Time.time < KnockUntil) { ExtVx = Mathf.MoveTowards(ExtVx, 0f, 5f * Time.fixedDeltaTime); _dashShove = false; }
+        if (Time.time < KnockUntil) { ExtVx = Mathf.MoveTowards(ExtVx, 0f, 5f * Time.fixedDeltaTime); _dashShove = false; _slide = false; }
+        // KRIS 12-27 21:1x: a dash shove / attack shove TRANSFERS MOMENTUM — the victim slides by inertia (low friction,
+        // smooth exponential decay τ 0.42 s ≈ 0.9 s of drift, 5–6 u), no hop / no knock-up; in the air he keeps his vy
+        else if (_slide) { ExtVx *= Mathf.Exp(-Time.fixedDeltaTime / SLIDE_TAU); _slideDx += ExtVx * Time.fixedDeltaTime; if (Mathf.Abs(ExtVx) < 0.3f) { ExtVx = 0f; _slide = false; if (_log) Debug.Log($"[ShoveLog] {name} slide end extDx={_slideDx:F2} t={Time.time - _slideT0:F2} vy={_rb.linearVelocity.y:F1}"); } else if (_human || OnCamera()) SlideDust(); }
         else if (_dashShove) { ExtVx *= Mathf.Exp(-Time.fixedDeltaTime / 0.18f); if (Mathf.Abs(ExtVx) < 0.3f) { ExtVx = 0f; _dashShove = false; } }
         else ExtVx = Mathf.MoveTowards(ExtVx, 0f, 14f * Time.fixedDeltaTime);   // slower decay = the shoved one keeps sliding (Kris: more push inertia)
         // Bots don't physically collide with each other, so they used to run as one blob and take off from the
@@ -74,7 +78,7 @@ public class RacerBody : MonoBehaviour
                 float side = Mathf.Abs(d.x) > 0.02f ? Mathf.Sign(d.x) : (GetInstanceID() > o.GetInstanceID() ? 1f : -1f);
                 ExtVx += side * 1.4f * (1f - Mathf.Abs(d.x) / 0.7f) * Time.fixedDeltaTime * 10f;
             }
-            ExtVx = Mathf.Clamp(ExtVx, -12f, 12f);
+            ExtVx = Mathf.Clamp(ExtVx, -SLIDE_MAX, SLIDE_MAX);
         }
     }
 
@@ -102,12 +106,30 @@ public class RacerBody : MonoBehaviour
         // they press into me → I get shoved along (by inertia: a walk pushes, a dash throws)
         if (Mathf.Sign(other.IntentVx) == dir && Mathf.Abs(other.IntentVx) > 0.5f)
         {
-            float push = dash ? Mathf.Clamp(other.IntentVx * 1.6f, -12f, 12f) : other.IntentVx * 0.95f;
-            if (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx)) { ExtVx = push; _dashShove = dash; }
             if (dash && _bonkCd <= 0f && TryShieldBounce(other)) return;
-            if (dash) { _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, 6.5f)); Bonk(other); }  // knocked up and away
-            else if (Mathf.Abs(_rb.linearVelocity.y) < 0.1f && Mathf.Abs(ExtVx) > 5f && _bumpCd <= 0f)
-            { _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 3.2f); _bumpCd = 0.6f; }   // a little stumble-hop: funnier shoves
+            if (dash && Dashing && Mathf.Sign(IntentVx) == -dir)
+            {
+                // KRIS 19:0x P1 exception: both dash INTO each other → neutral, both bounce back ≈2 u and the dashes end
+                if (_bonkCd <= 0f) { ExtVx = dir * MUTUAL_V; _slide = true; _dashShove = false; other.ExtVx = -dir * MUTUAL_V; other._slide = true; other._dashShove = false; other._bonkCd = 0.5f; EndMyDash(); other.EndMyDash(); Bonk(other); _slideDx = other._slideDx = 0f; _slideT0 = other._slideT0 = Time.time; if (_log) Debug.Log($"[ShoveLog] MUTUAL {other.name} <-> {name}"); }
+                return;
+            }
+            if (dash)
+            {
+                // KRIS 19:0x P1 + 21:1x: the dash speed goes INTO the victim — he slides away 4.5–6 u, no pop
+                float push = dir * Mathf.Clamp(Mathf.Abs(other.IntentVx) * 0.62f, SLIDE_MIN, SLIDE_MAX);
+                // the human gets 1.2 s of guard after a bot's dash shove (a 32-bot start pack must not juggle him)
+                if (_bonkCd <= 0f || (!_human && (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx))))
+                {
+                    bool fresh = _bonkCd <= 0f;
+                    ExtVx = push; _slide = true; _dashShove = false; if (fresh) { _slideDx = 0f; _slideT0 = Time.time; if (_log) Debug.Log($"[ShoveLog] DASH {other.name} -> {name} push={push:F1} vy={_rb.linearVelocity.y:F1}"); }
+                    if (fresh) { Bonk(other); if (_human && !other._human) _bonkCd = 1.2f; other.EndMyDash(); SlideDust(true); }   // the attacker spends its speed on me
+                }
+            }
+            else
+            {
+                float push = other.IntentVx * 0.95f;
+                if (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx)) { ExtVx = push; _dashShove = false; }
+            }
         }
         // I press into them → they're heavy: I slow down while pushing (not while dashing)
         if (Mathf.Sign(IntentVx) == -dir && Mathf.Abs(IntentVx) > 0.5f && Mathf.Abs(IntentVx) <= 12f)
@@ -116,6 +138,25 @@ public class RacerBody : MonoBehaviour
             float drag = -IntentVx * 0.45f;
             if (Mathf.Abs(drag) > Mathf.Abs(ExtVx) || Mathf.Sign(drag) != Mathf.Sign(ExtVx)) ExtVx = drag;
         }
+    }
+
+    public const float SLIDE_TAU = 0.42f, SLIDE_MIN = 12f, SLIDE_MAX = 15f, MUTUAL_V = 5.5f;
+    bool _slide; float _dustT, _slideDx, _slideT0; static bool _log; static bool _logInit;
+    /// true while a shove's momentum is carrying me (controllers let it fight input less)
+    public bool Sliding => _slide;
+    bool OnCamera() { var c = Camera.main; if (c == null) return false; var v = c.WorldToViewportPoint(transform.position); return v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f; }
+    void SlideDust(bool now = false)
+    {
+        if (!now) { _dustT -= Time.fixedDeltaTime; if (_dustT > 0f) return; }
+        _dustT = 0.09f;
+        if (Mathf.Abs(_rb.linearVelocity.y) > 0.5f && !now) return;   // dust only while sliding on the ground
+        var b = Col.bounds; int so = _cr != null && _cr.BodyRenderer != null ? _cr.BodyRenderer.sortingOrder + 1 : 50;
+        JoinPuff.Burst(new Vector3(b.center.x, b.min.y, 0f), so, -Mathf.Sign(ExtVx));
+    }
+    void EndMyDash()
+    {
+        if (_pc != null && _pc.isActiveAndEnabled) _pc.CancelDash();
+        if (_ai != null && _ai.isActiveAndEnabled) _ai.CancelDash();
     }
 
     /// A dash hit: the victim (me) shows the hurt pose; if the human is involved → bonk sound, shake, 50 ms hit-stop.
@@ -138,7 +179,7 @@ public class RacerBody : MonoBehaviour
     /// marks me bonked so the dash-contact bonk can't fire on top of it in the same moment
     public void AttackHit(float vx, float vy, bool sharp)
     {
-        ExtVx = Mathf.Clamp(ExtVx + vx, -12f, 12f); _dashShove = sharp;
+        ExtVx = Mathf.Clamp(ExtVx + vx, -SLIDE_MAX, SLIDE_MAX); _slide = sharp || Mathf.Abs(vx) >= 7f; _dashShove = false; if (_slide) { _slideDx = 0f; _slideT0 = Time.time; }   // KRIS 21:1x: shove/lunge = momentum slide
         if (vy > 0f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, vy));
         _bonkCd = 0.5f; BonkedAt = Time.time;
     }

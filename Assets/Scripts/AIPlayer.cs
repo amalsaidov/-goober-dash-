@@ -206,7 +206,7 @@ public class AIPlayer : MonoBehaviour
         if (now - _hzWaitSince > 4.5f) { _hzIgnoreUntil = now + 1.2f; _hzWaitSince = now; }
     }
 
-    public float jumpForce = 15f;   // (D) = PlayerController.jumpForce
+    public float jumpForce = 16f;   // (D) = PlayerController.jumpForce (KRIS 19:0x P2: 16)
     public LayerMask groundLayer;
     [HideInInspector] public bool  canMove  = false;
     [HideInInspector] public float speed    = 6f;
@@ -695,7 +695,7 @@ public class AIPlayer : MonoBehaviour
         catchUpBoost1  = 1.00f;   // no rubber-banding — all equal
         catchUpBoost2  = 1.00f;
         leadBoost      = 1.00f;
-        jumpForce      = 15f;     // same jump as player (PlayerController 15; was 14 = 2.78 u, now 3.0 u)
+        jumpForce      = 16f;     // KRIS 19:0x P2: 16 = player; same jump as player (PlayerController 15; was 14 = 2.78 u, now 3.0 u)
         maxVelocity    = 18f;     // same cap for everyone
 
         stuckTimer   = stuckRecoveryTime > 0 ? stuckRecoveryTime : float.MaxValue;

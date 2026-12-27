@@ -27,6 +27,8 @@ public class LoadingScreen : MonoBehaviour
         "Bounce pads throw you high — steer while you fly",
         "Each hero moves a little differently — try them all in the lobby",
         "At the start the gate holds a few seconds — find your spot in the crowd",
+        "On a wall: DASH + JUMP together = a boost straight up",
+        "Dash into a rival — he slides away. Two dashes head-on bounce both back",
     };
     static readonly string[] TIPS_RU =
     {
@@ -39,6 +41,8 @@ public class LoadingScreen : MonoBehaviour
         "Батуты подбрасывают высоко — рули в полёте",
         "Каждый герой двигается по-своему — попробуй всех в лобби",
         "На старте ворота держат пару секунд — займи место в толпе",
+        "На стене РЫВОК + ПРЫЖОК вместе = буст вверх",
+        "Рывком в соперника — он уезжает по инерции. Рывок в рывок — отскакивают оба",
     };
 
     static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
