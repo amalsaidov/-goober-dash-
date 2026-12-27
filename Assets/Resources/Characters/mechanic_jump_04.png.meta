@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: a3fcc8680adb403b967087b0e6fe3c3a
+guid: 8683d3fd5149451ca62d460efa3126c8
 TextureImporter:
   internalIDToNameTable:
   - first:
       213: -1707472257488706721
-    second: athlete_land_03_0
+    second: mechanic_jump_04_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -113,7 +113,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: athlete_land_03_0
+      name: mechanic_jump_04_0
       rect:
         serializedVersion: 2
         x: 8
@@ -148,7 +148,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      athlete_land_03_0: -1707472257488706721
+      mechanic_jump_04_0: -1707472257488706721
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

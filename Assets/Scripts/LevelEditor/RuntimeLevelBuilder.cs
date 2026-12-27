@@ -233,14 +233,18 @@ public static class RuntimeLevelBuilder
         _defaultTex = level.theme == "oni" ? "floor_cave" : level.theme == "dawn" ? "floor_shrine" : "floor_town";
         _blocks = level.blocks;
         if (interactive) { CurrentZones = level.zones; CurrentDecor = level.decor; }
-        float minX = float.MaxValue, maxX = float.MinValue;
+        float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
         foreach (var b in level.blocks)
         {
             BuildBlock(root.transform, b, interactive);
             if (b.Type == BlockType.Ground || b.Type == BlockType.Platform)   // visible solids only (kill/trigger strips extend past the art)
-            { minX = Mathf.Min(minX, b.x - b.w * 0.5f); maxX = Mathf.Max(maxX, b.x + b.w * 0.5f); }
+            {
+                minX = Mathf.Min(minX, b.x - b.w * 0.5f); maxX = Mathf.Max(maxX, b.x + b.w * 0.5f);
+                minY = Mathf.Min(minY, b.y - b.h * 0.5f); maxY = Mathf.Max(maxY, b.y + b.h * 0.5f);
+            }
         }
         if (interactive && maxX > minX) { CameraFollow.WorldMinX = minX; CameraFollow.WorldMaxX = maxX; }
+        if (interactive && maxX > minX) OverviewMode.OnLevelBuilt(minX, minY, maxX, maxY);   // #76 atlas capture (?overview=1)
         if (interactive) ZoneDressing.Dress(root.transform, level);
         if (interactive) WeaponSpawns.Build(level, root.transform);   // plan #13: pickup weapon spawn points (Resources/Levels/weapon_spawns.json)
         _zones = null; _defaultTex = null;

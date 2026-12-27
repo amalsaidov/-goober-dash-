@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 79d06338ca164a69a6331a04669d8d05
+guid: e0b5c4788b9a486ea961d7afb99c7031
 TextureImporter:
   internalIDToNameTable:
   - first:
       213: -1707472257488706721
-    second: mechanic_jump_05_0
+    second: courier_jump_04_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -113,7 +113,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: mechanic_jump_05_0
+      name: courier_jump_04_0
       rect:
         serializedVersion: 2
         x: 8
@@ -148,7 +148,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      mechanic_jump_05_0: -1707472257488706721
+      courier_jump_04_0: -1707472257488706721
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

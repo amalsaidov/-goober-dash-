@@ -161,6 +161,10 @@ public class CharacterRunner : MonoBehaviour
         float ppu = 220f / worldHeight;
         bool painted = set == "hoodie" || set == "flowers";   // Ren/Hana run+air frames are painted (bilinear); the rest is point art
         var filt = painted ? FilterMode.Bilinear : FilterMode.Point;
+        // GEN2 (KRIS 12-28 05:0x): Goro/Yuki/Kenji got painted video-derived run/jump/fall/land frames (Ren density, feet pivot,
+        // Yuki resampled x0.922 at import) -> those four sequences are bilinear like Ren's; their idle/hurt/victory stay point art
+        bool gen2 = set == "mechanic" || set == "athlete" || set == "courier";
+        var moveFilt = painted || gen2 ? FilterMode.Bilinear : FilterMode.Point;
         // 2026-12-22: smooth hand-cleaned run cycles (<set>_run_00..NN, 16-24 frames) replace the 4-frame run when present
         var names = new List<string>();
         for (int i = 0; i < 40; i++) { string n = set + "_run_" + i.ToString("00"); if (Resources.Load<Texture2D>("Characters/" + n) == null) break; names.Add(n); }
@@ -174,14 +178,15 @@ public class CharacterRunner : MonoBehaviour
         // Ren 32.4 px/frame, Hana 25.1 px/frame at 220 px = worldHeight -> frames per unit = 220 / (px * worldHeight).
         // Old 4-frame art: keep its tuned look at the base run speed (8 u/s).
         // ANIM1: the generated 14-frame cycles (2 steps) for athlete/mechanic/courier: 4.6 / 3.8 / 4.4 steps/s at 8 u/s
-        if (_smoothCycle) _framesPerUnit = set == "athlete" ? 4.025f : set == "mechanic" ? 3.325f : set == "courier" ? 3.85f
+        // GEN2: 12 / 9 / 11 frames = 2 steps -> 44 / 59 / 48 ms per frame at 8 u/s (IMPORT_GEN2.md) = 1 / (ms * 8) frames per unit
+        if (_smoothCycle) _framesPerUnit = set == "athlete" ? 2.12f : set == "mechanic" ? 2.85f : set == "courier" ? 2.6f
                                          : 220f / ((set == "hoodie" ? 32.4f : 25.1f) * worldHeight);
         else _framesPerUnit = fps * _style.fps * _cycleK / 8f;
         foreach (var name in names)
         {
             var tex = Skins.Load(name, _skin);
             if (tex == null) continue;
-            tex.filterMode = _smoothCycle ? filt : FilterMode.Point;   // painted cycle frames: smooth; pixel art: crisp
+            tex.filterMode = _smoothCycle ? moveFilt : FilterMode.Point;   // painted cycle frames: smooth; pixel art: crisp
             list.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                                    new Vector2(0.5f, 0f), ppu));
         }
@@ -197,9 +202,9 @@ public class CharacterRunner : MonoBehaviour
             _poses[pose] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                                          new Vector2(0.5f, 0f), ppu);
         }
-        _jumpSeq = LoadSeq(set + "_jump_", ppu, filt);
-        _fallSeq = LoadSeq(set + "_fall_", ppu, filt);
-        _landSeq = LoadSeq(set + "_land_", ppu, filt);
+        _jumpSeq = LoadSeq(set + "_jump_", ppu, moveFilt);
+        _fallSeq = LoadSeq(set + "_fall_", ppu, moveFilt);
+        _landSeq = LoadSeq(set + "_land_", ppu, moveFilt);
         _idleSeq = LoadSeq(set + "_idle_", ppu, filt, IDLE_MS.Length);
         _hurtSeq = LoadSeq(set + "_hurt_", ppu, filt, HURT_MS.Length);
         _victSeq = LoadSeq(set + "_victory_", ppu, filt, VICT_MS.Length);
