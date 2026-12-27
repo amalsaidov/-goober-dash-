@@ -189,6 +189,13 @@ public class SpectateHud : MonoBehaviour
         if (_hint) _hint.gameObject.SetActive(true);
         // Kris 00:25: СМОТРЕТЬ / ПРИЗРАК also when out — shown once the result shrank into the top strip
         if (_tabs) _tabs.SetActive(!Out || Compact);
+        if (_tabs)
+        {   // C5: out + compact → the tabs shrink and tuck under the strip (full size they covered the middle of the race you watch)
+            bool small = Out && Compact;
+            var trt = (RectTransform)_tabs.transform;
+            trt.anchoredPosition = new Vector2(0f, small ? -300f : -310f);
+            trt.localScale = Vector3.one * (small ? 0.62f : 1f);
+        }
         if (_flyGo) _flyGo.SetActive(Ghosting && !Out);
         if (_homeGo)
         {

@@ -8,18 +8,21 @@ using UnityEngine.UI;
 /// Built in code (own overlay canvas), unscaled time; thumbnails Resources/UI/final_{lava,saw,climb}.png.
 public class SuperSplash : MonoBehaviour
 {
-    static readonly string[] Keys = { "lava", "saw", "climb" };
-    static readonly Color[] Accent = { new Color(1f, 0.42f, 0.18f), new Color(0.55f, 0.82f, 1f), new Color(1f, 0.55f, 0.78f) };
+    static readonly string[] Keys = { "lava", "saw", "climb", "beat" };
+    static readonly Color[] Accent = { new Color(1f, 0.42f, 0.18f), new Color(0.55f, 0.82f, 1f), new Color(1f, 0.55f, 0.78f), new Color(0.45f, 0.95f, 0.85f) };
 
+    const int NC = 4;
     public static bool Running { get; private set; }
 
     /// Mode index → names/rules (RU/EN).
     static string Name(int m, bool ru) => m == 0 ? (ru ? "ЛАВА В КРАТЕРЕ" : "LAVA CRATER")
                                        : m == 1 ? (ru ? "ПИЛОРАМА" : "SAW DODGE")
-                                       : (ru ? "КТО ПЕРВЫЙ НАВЕРХ" : "FIRST TO THE TOP");
+                                       : m == 2 ? (ru ? "КТО ПЕРВЫЙ НАВЕРХ" : "FIRST TO THE TOP")
+                                       : (ru ? "ПОЛ ПО БИТЕ" : "BEAT FLOOR");
     static string Rule(int m, bool ru) => m == 0 ? (ru ? "Лава поднимается — последний живой побеждает" : "The lava rises — last one standing wins")
                                        : m == 1 ? (ru ? "Пилы ускоряются — последний живой побеждает" : "The saws speed up — last one standing wins")
-                                       : (ru ? "Сложный подъём — первый на вершине побеждает" : "A hard climb — first on the summit wins");
+                                       : m == 2 ? (ru ? "Сложный подъём — первый на вершине побеждает" : "A hard climb — first on the summit wins")
+                                       : (ru ? "Плитки исчезают в ритм — последний на полу побеждает" : "Tiles drop on the beat — last one standing wins");
 
     /// Runs the splash for the picked mode; yields until it is gone.
     public static IEnumerator Play(int picked)
@@ -36,9 +39,9 @@ public class SuperSplash : MonoBehaviour
     CanvasGroup _group;
     Image _dim;
     Text _title, _sub, _name, _rule;
-    RectTransform[] _cards = new RectTransform[3];
-    Image[] _frames = new Image[3];
-    CanvasGroup[] _cardGroups = new CanvasGroup[3];
+    RectTransform[] _cards = new RectTransform[NC];
+    Image[] _frames = new Image[NC];
+    CanvasGroup[] _cardGroups = new CanvasGroup[NC];
     bool _ru;
 
     static Font F => Resources.Load<Font>("Fonts/RussoOne") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -63,11 +66,11 @@ public class SuperSplash : MonoBehaviour
         _sub = Label(transform, "sub", new Vector2(0, 320), new Vector2(1600, 70), 44, new Color(0.96f, 0.92f, 0.82f));
         _sub.text = _ru ? "Испытание 4 из 4 · выбираем режим…" : "Trial 4 of 4 · picking the mode…";
 
-        var thumbs = new Texture2D[3];
-        for (int i = 0; i < 3; i++) thumbs[i] = Resources.Load<Texture2D>("UI/final_" + Keys[i]);
-        for (int i = 0; i < 3; i++)
+        var thumbs = new Texture2D[NC];
+        for (int i = 0; i < NC; i++) thumbs[i] = Resources.Load<Texture2D>("UI/final_" + Keys[i]);
+        for (int i = 0; i < NC; i++)
         {
-            var card = Rect(transform, "card" + i, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 560, -40), new Vector2(520, 330));
+            var card = Rect(transform, "card" + i, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2((i - 1.5f) * 450, -40), new Vector2(425, 290));
             _cards[i] = card;
             _cardGroups[i] = card.gameObject.AddComponent<CanvasGroup>();
             _frames[i] = card.gameObject.AddComponent<Image>(); _frames[i].color = new Color(1f, 1f, 1f, 0.18f); _frames[i].raycastTarget = false;
@@ -78,7 +81,7 @@ public class SuperSplash : MonoBehaviour
             strip.color = new Color(0.08f, 0.05f, 0.12f, 0.95f); strip.raycastTarget = false;
             var acc = Rect(card, "acc", new Vector2(0, 0), new Vector2(1, 0), new Vector2(8, 62), new Vector2(-8, 68), true).gameObject.AddComponent<Image>();
             acc.color = Accent[i]; acc.raycastTarget = false;
-            var nm = Label(card, "name", Vector2.zero, Vector2.zero, 34, Accent[i]);
+            var nm = Label(card, "name", Vector2.zero, Vector2.zero, 30, Accent[i]);
             var nrt = nm.rectTransform; nrt.anchorMin = new Vector2(0, 0); nrt.anchorMax = new Vector2(1, 0); nrt.pivot = new Vector2(0.5f, 0);
             nrt.offsetMin = new Vector2(10, 8); nrt.offsetMax = new Vector2(-10, 62);
             nm.text = Name(i, _ru);
@@ -105,11 +108,11 @@ public class SuperSplash : MonoBehaviour
         _group.alpha = 1f;
 
         // roulette: ~11-13 steps, intervals growing, the last step lands on the picked card
-        int steps = 10 + ((picked - 10 % 3) % 3 + 3) % 3;   // steps % 3 == picked → we land on it (starting at card 0)
+        int steps = 12 + ((picked - 12 % NC) % NC + NC) % NC;   // steps % NC == picked → we land on it (starting at card 0)
         int cur = 0;
         for (int k = 0; k <= steps && !_skip; k++)
         {
-            cur = k % 3;
+            cur = k % NC;
             Highlight(cur, false);
             Sfx.Play("click", 0.7f, 0.02f, 0.12f);
             float wait = Mathf.Lerp(0.07f, 0.34f, Mathf.Pow(k / (float)steps, 2.2f));
@@ -130,7 +133,7 @@ public class SuperSplash : MonoBehaviour
             float pop = 1f + 0.12f * Mathf.Sin(p * Mathf.PI * 0.5f) + 0.05f * Mathf.Sin(Mathf.Clamp01(t / 0.45f) * Mathf.PI);
             _cards[picked].localScale = Vector3.one * pop;
             _name.transform.localScale = Vector3.one * Mathf.Lerp(1.6f, 1f, p);
-            for (int i = 0; i < 3; i++) if (i != picked) _cardGroups[i].alpha = Mathf.Lerp(1f, 0.28f, p);
+            for (int i = 0; i < NC; i++) if (i != picked) _cardGroups[i].alpha = Mathf.Lerp(1f, 0.28f, p);
             yield return null;
         }
         for (float t = 0; t < 0.25f; t += Time.unscaledDeltaTime) { _group.alpha = 1f - t / 0.25f; yield return null; }
@@ -138,7 +141,7 @@ public class SuperSplash : MonoBehaviour
 
     void Highlight(int on, bool final)
     {
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < NC; i++)
         {
             bool me = i == on;
             _frames[i].color = me ? Accent[i] : new Color(1f, 1f, 1f, 0.18f);
