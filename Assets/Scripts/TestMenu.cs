@@ -75,10 +75,13 @@ public class TestMenu : MonoBehaviour
         var bt = LobbyV2.T(back.transform, L("‹  BACK", "‹  НАЗАД"), 32, LobbyV2.Txt, LobbyV2.Heavy, TextAnchor.MiddleCenter); LobbyV2.Stretch(bt.rectTransform);
         LobbyV2.Click(back.GetComponent<Button>(), () => { Hide(); UIManager.Instance?.ShowMainMenu(); });
 
-        var title = LobbyV2.T(transform, L("TEST", "ТЕСТ"), 60, LobbyV2.Yel, LobbyV2.Heavy, TextAnchor.MiddleLeft);
-        LobbyV2.Place(title.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(284, -30), new Vector2(240, 96));
-        var sub = LobbyV2.T(transform, L("any map or final · one tap", "любая карта или финал · один тап"), 28, LobbyV2.Mut, LobbyV2.Semi, TextAnchor.MiddleLeft);
-        LobbyV2.Place(sub.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(440, -52), new Vector2(560, 50));
+        // KRIS 12-28 15:4x: this grid is the PRACTICE screen of the normal game (CHOOSE MODE → PRACTICE, lobby chip)
+        var title = LobbyV2.T(transform, L("PRACTICE", "ТРЕНИРОВКА"), 60, LobbyV2.Yel, LobbyV2.Heavy, TextAnchor.MiddleLeft);
+        float tw = Mathf.Min(title.preferredWidth + 8f, 460f);
+        LobbyV2.Place(title.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(284, -30), new Vector2(tw, 96));
+        var sub = LobbyV2.T(transform, L("all maps and finals · one tap = play", "все карты и финалы · тап = играть"), 28, LobbyV2.Mut, LobbyV2.Semi, TextAnchor.MiddleLeft);
+        LobbyV2.Place(sub.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(284 + tw + 24, -52), new Vector2(520, 50));
+        sub.horizontalOverflow = HorizontalWrapMode.Wrap; sub.verticalOverflow = VerticalWrapMode.Truncate; sub.resizeTextForBestFit = true; sub.resizeTextMinSize = 18; sub.resizeTextMaxSize = 28;
 
         var seg = LobbyV2.Panel(transform, "Seg", LobbyV2.Dark, 10);
         LobbyV2.Place(seg.gameObject, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-48, -36), new Vector2(620, 84));

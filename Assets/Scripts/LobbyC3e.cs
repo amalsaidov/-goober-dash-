@@ -150,7 +150,8 @@ public partial class LobbyV2
             _test.anchoredPosition = new Vector2(fr.xMax + 16f, -fr.y);
             var acc = Go("acc", tb.transform, typeof(Image)).GetComponent<Image>(); acc.color = Yel; acc.raycastTarget = false;
             Place(acc.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(22, 0), new Vector2(8, 40));
-            var tt = T(tb.transform, L("TEST", "ТЕСТ"), 34, Txt, Heavy, TextAnchor.MiddleLeft); Stretch(tt.rectTransform, 46, 0, 8, 0);
+            var tt = T(tb.transform, L("PRACTICE", "ТРЕНИРОВКА"), 30, Txt, Heavy, TextAnchor.MiddleLeft); Stretch(tt.rectTransform, 42, 0, 10, 0);   // KRIS 15:4x
+            tt.resizeTextForBestFit = true; tt.resizeTextMinSize = 18; tt.resizeTextMaxSize = 30;
             Click(tb.GetComponent<Button>(), () => TestMenu.Show());
         }
 

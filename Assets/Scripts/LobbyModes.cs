@@ -31,7 +31,16 @@ public partial class LobbyV2
         ApplyModeWidget();
     }
 
-    static string MName(int i) => i == 5 ? L("Event: King of the hill", "Событие: Царь горы") : ModeName(i);
+    static string MName(int i) => i == 5 ? L("Event: King of the hill", "Событие: Царь горы") : i == 4 ? L("Practice · all maps", "Тренировка · все карты") : ModeName(i);
+    /// KRIS 12-28 15:4x: rows on screen top→bottom (PRACTICE second from the top); indices stay the MatchMode ids
+    static readonly int[] MOrder = { 0, 4, 1, 2, 3, 5 };
+    /// KRIS 12-28 15:4x: PRACTICE opens the all-maps grid (every map + final, one tap = play it) instead of a solo Hanami run
+    void OpenPractice()
+    {
+        Debug.Log("[Modes] practice → all maps");
+        if (ModesOpen) CloseModes();
+        TestMenu.Show();
+    }
     static string MMeta(int i)
     {
         switch (i)
@@ -39,7 +48,7 @@ public partial class LobbyV2
             case 0: return L("1 race · 8 players · ~2 min", "1 забег · 8 игроков · ~2 мин");
             case 2: return L("League points · from level " + RankedLevel, "Очки лиги · с " + RankedLevel + " уровня");
             case 3: return L("Private match by code", "Свой матч по коду");
-            case 4: return L("Solo · no timer · no score", "Соло · без таймера · без очков");
+            case 4: return L("Every map and final · one tap = play", "Все карты и финалы · тап = играть");
             case 5: return EventLeft();
             default: return L("Show · 32 → 16 → 8 → 4 → 1", "Шоу · 32 → 16 → 8 → 4 → 1");
         }
@@ -51,7 +60,7 @@ public partial class LobbyV2
             case 0: return L("One race of 8 on the rotation map, no knockouts.\nTop 3 on the podium, coins for your place.", "Один забег на 8 на карте ротации, без вылетов.\nТоп-3 на пьедестал, монеты за место.");
             case 2: return L("Same rounds, but every place counts\nfor your league. Unlocks at level " + RankedLevel + ".", "Те же раунды, но каждое место —\nочки лиги. Откроется на " + RankedLevel + " уровне.");
             case 3: return L("Make a room, share the code,\nrace only with your friends.", "Создай комнату, дай код друзьям\nи гоняй только своей компанией.");
-            case 4: return L("Just you on the map — learn the routes and shortcuts.\nThe clock counts up; no places, no coins.", "Только ты на карте — учи маршруты и срезки.\nСекундомер вместо таймера, без мест и монет.");
+            case 4: return L("Pick any map or super-round final and play it\nright away — learn the routes, try the finals.", "Выбери любую карту или супер-финал и сразу\nиграй — учи маршруты, пробуй финалы.");
             case 5: return L("Stay on top of the hill the longest.\nA weekend event.", "Продержись на вершине дольше всех.\nСобытие выходных.");
             default: return L("4 trials in a row — race, two more, the final.\nHalf the field drops out after each. One wins.", "4 испытания подряд — забег, ещё два и финал.\nПосле каждого вылетает половина. Победит один.");
         }
@@ -120,6 +129,7 @@ public partial class LobbyV2
     {
         if (!_built) return;
         if (ModesOpen) { FindMatch(); return; }
+        if (LobbyMode == 4) { OpenPractice(); return; }
         RaceManager.Mode = (RaceManager.MatchMode)LobbyMode;
         Debug.Log("[Modes] quick play: " + RaceManager.Mode);
         MainMenuManager.Instance?.OnPlay();
@@ -131,6 +141,7 @@ public partial class LobbyV2
         // task 50: locked Ranked no longer opens a wireframe mockup — the toast below says from which level
         if (lk != null && _modeSel == 5) { OpenStub("events"); return; }
         if (lk != null) { Toast(MName(_modeSel) + " · " + (_modeSel == 2 && CoinHud.Level < RankedLevel ? L("from level " + RankedLevel, "с " + RankedLevel + " уровня") : L("coming soon", "скоро"))); return; }
+        if (_modeSel == 4) { OpenPractice(); return; }
         SaveMode(_modeSel);
         RaceManager.Mode = (RaceManager.MatchMode)_modeSel;
         Debug.Log("[Modes] find match: " + RaceManager.Mode);
@@ -231,7 +242,7 @@ public partial class LobbyV2
             case 0: ci = new[] { "users", "clock", "flag", "star" }; ct = new[] { L("8 players", "8 игроков"), L("~2 min", "~2 мин"), L("1 race", "1 забег"), L("up to 60 coins", "до 60 монет") }; break;
             case 2: ci = new[] { "users", "trophy", "flag", "star" }; ct = new[] { L("32 players", "32 игрока"), L("league", "лига"), L("4 rounds", "4 раунда"), L("league points", "очки лиги") }; break;
             case 3: ci = new[] { "friends", "users", "star" }; ct = new[] { L("room code", "код комнаты"), L("2–32 players", "2–32 игрока"), L("no rewards", "без наград") }; break;
-            case 4: ci = new[] { "user", "clock", "map", "star" }; ct = new[] { L("solo", "соло"), L("stopwatch", "секундомер"), L("Hanami", "Ханами"), L("no rewards", "без наград") }; break;
+            case 4: ci = new[] { "map", "crown", "users", "star" }; ct = new[] { L("all maps", "все карты"), L("all finals", "все финалы"), L("bots or friends", "боты или друзья"), L("no rewards", "без наград") }; break;
             case 5: ci = new[] { "clock", "star" }; ct = new[] { EventLeft(), L("special prize", "особый приз") }; break;
             default: ci = new[] { "users", "clock", "flag", "star" }; ct = new[] { L("32 players", "32 игрока"), L("4-6 min", "4-6 мин"), L("4 trials", "4 испытания"), L("up to 80 coins", "до 80 монет") }; break;
         }
@@ -251,6 +262,12 @@ public partial class LobbyV2
         rn.horizontalOverflow = HorizontalWrapMode.Wrap; rn.verticalOverflow = VerticalWrapMode.Truncate; rn.resizeTextForBestFit = true; rn.resizeTextMaxSize = 34; rn.resizeTextMinSize = 22;
         var rm = T(co.transform, MMeta(i), 21, Mut, Semi); Place(rm.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(90, -66), new Vector2(520, 26));
         var ch = Icon(co.transform, "chev", 30, Mut); Place(ch.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-24, 0), new Vector2(30, 30));
+        if (i == 4)
+        {   // KRIS 15:4x: PRACTICE must be easy to find → yellow edge, icon, chevron and name
+            ri.color = Yel; ch.color = Yel; rn.color = Yel;
+            var ce = Go("edge", co.transform, typeof(Image)); ce.GetComponent<Image>().color = Yel; ce.GetComponent<Image>().raycastTarget = false;
+            var cer = (RectTransform)ce.transform; cer.anchorMin = Vector2.zero; cer.anchorMax = new Vector2(0, 1); cer.pivot = new Vector2(0, 0.5f); cer.offsetMin = new Vector2(0, 14); cer.offsetMax = new Vector2(6, -14);
+        }
         if (lk != null)
         {
             var lp = Panel(co.transform, "Lock", In2, 6); var lt = T(lp.transform, lk, 21, Mut, Bold);
@@ -265,12 +282,14 @@ public partial class LobbyV2
     void SelectMode(int k, bool tap)
     {
         if (_modes == null) return;
+        if (tap && k == 4) { OpenPractice(); return; }   // KRIS 15:4x: one tap on PRACTICE = the all-maps grid
         if (tap && k == _modeSel && (MLock(k) == null || k == 2 || k == 5)) { FindMatch(); return; }   // second tap on the open card = go
         _modeSel = k;
         if (tap && MLock(k) == null) SaveMode(k);
         float y = 0f;
-        for (int i = 0; i < _rows.Count; i++)
+        foreach (int i in MOrder)
         {
+            if (i >= _rows.Count) continue;
             bool on = i == k; var r = _rows[i];
             r.anchoredPosition = new Vector2(0, -y); r.sizeDelta = new Vector2(780, on ? CardH : RowH);
             r.Find("ex").gameObject.SetActive(on); r.Find("co").gameObject.SetActive(!on);
@@ -280,7 +299,7 @@ public partial class LobbyV2
         var lk = MLock(k); bool ok = lk == null;
         _findImg.color = ok ? Yel : Hex(0x3a4152, 0.97f);
         _findIc.texture = Resources.Load<Texture2D>(ok ? "UI2/ic_search" : "UI2/ic_lock"); _findIc.color = ok ? Ink : Mut;
-        _findT.text = ok ? L("FIND MATCH", "НАЙТИ МАТЧ") : lk; _findT.color = ok ? Ink : Mut;
+        _findT.text = !ok ? lk : k == 4 ? L("ALL MAPS", "ВСЕ КАРТЫ") : L("FIND MATCH", "НАЙТИ МАТЧ"); _findT.color = ok ? Ink : Mut;
         float tw = _findT.preferredWidth, total = 56 + 20 + tw;
         if (total > 520f) { _findT.fontSize = Mathf.Max(48, Mathf.FloorToInt(74 * (520f - 76f) / tw)); tw = _findT.preferredWidth; total = 76 + tw; }
         Place(_findIc.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(-total / 2f, 0), new Vector2(56, 56));
