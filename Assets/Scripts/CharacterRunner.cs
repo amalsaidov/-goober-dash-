@@ -333,11 +333,12 @@ public class CharacterRunner : MonoBehaviour
         _atkUntil = Time.time + startup + active + recovery; _face = dir;
     }
     public void AttackEnd() { _atkUntil = -9f; }
-    bool AttackPosing(float now) => now < _atkUntil && _atkK >= 0 && _atkK <= 2;
+    bool AttackPosing(float now) => now < _atkUntil && _atkK >= 0 && _atkK <= 3;   // 3 = dive kick (KRIS 19:0x)
     bool AttackHitFrame(float now) => AttackPosing(now) && now - _atkT0 >= _atkA0 && now - _atkT0 < _atkA1 + 0.04f;
     Sprite AttackSprite(float now)
     {
         bool hit = AttackHitFrame(now);
+        if (_atkK == 3) return Pose("dash") ?? (_pushSeq.Length >= 4 ? _pushSeq[0] : Pose("jump"));   // dive kick: the lunge pose, tilted nose-down below
         if (_pushSeq.Length >= 4) return _atkK == 2 ? _pushSeq[hit ? 0 : 3] : _pushSeq[hit ? 1 : 2];
         return hit ? Pose("dash") : Pose("land") ?? Pose("idle");
     }
@@ -608,7 +609,8 @@ public class CharacterRunner : MonoBehaviour
             rot = Mathf.Sin(t * 1.3f) * _style.sway;
         }
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb)) { y = -y; rot = -rot; }   // CV2: upside down on the ceiling (feet up)
-        float ax = AttackHitFrame(Time.time) && !Opts.ReduceMotion ? 0.16f * _face : 0f;   // combat: the body snaps into the hit
+        if (_atkK == 3 && AttackPosing(Time.time)) rot = -24f * _face;   // KRIS 19:0x dive kick: the body leans along the diagonal
+        float ax = _atkK != 3 && AttackHitFrame(Time.time) && !Opts.ReduceMotion ? 0.16f * _face : 0f;   // combat: the body snaps into the hit
         _t.localPosition = new Vector3(ax, y, 0f);
         _t.localRotation = Quaternion.Euler(0f, 0f, rot);
         if (sy != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x, ls.y * sy, ls.z); }

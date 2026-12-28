@@ -150,6 +150,13 @@ public class PlayerController : MonoBehaviour
         // feet box as wide as the body — standing on a ledge corner still counts as grounded
         if (_footW <= 0f) { var c2 = GetComponent<Collider2D>(); _footW = c2 != null ? c2.bounds.size.x * 0.9f : groundCheckRadius * 2f; }
         isGrounded = Physics2D.OverlapBox(groundCheck.position, new Vector2(_footW, groundCheckRadius * 1.2f), 0f, groundLayer);
+        // KRIS 18:4x heads variant A: a crowd's heads are a floor for the human (run across, jump from them)
+        _headOn = null;
+        if (!isGrounded && RacerBody.Heads == 'a' && rb.linearVelocity.y <= 0.5f)
+        {
+            if (_body == null) _body = GetComponent<RacerBody>();
+            if (_body != null) { _headOn = _body.HeadUnder(); isGrounded = _headOn != null; }
+        }
 
         if (isGrounded)
             coyoteTimer = coyoteTime;
@@ -446,6 +453,7 @@ public class PlayerController : MonoBehaviour
             rb.linearVelocity += new Vector2(0f, g * (1f - HANG_G) * Time.fixedDeltaTime);
             _hangT -= Time.fixedDeltaTime;
         }
+        if (RacerBody.Heads == 'a' && _body != null) { if (_headOn != null && canControl) _body.HeadsAFixed(_headOn, moveInput); else _body.HeadsAOff(); }
         if (!isDashing && canControl)
         {
             if (wallJumpLockTimer > 0f)
@@ -486,6 +494,7 @@ public class PlayerController : MonoBehaviour
                 if (_atk == null) _atk = GetComponent<RacerAttack>();
                 if (_atk != null) ivx *= _atk.MoveMul;
                 if (_body != null && Time.time < _body.StumbleUntil) ivx *= 0.5f;
+                if (_body != null && Time.time < _body.DuckUntil) ivx *= 0.7f;   // heads B: stomped
                 if (_body != null) _body.IntentVx = ivx;
                 if (_body != null && Time.time < _body.KnockUntil) ivx *= 0.35f;   // T9: launched — only a little steering until you land
                 float ext = _body != null ? _body.ExtVx : 0f;
@@ -748,6 +757,13 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocity = new Vector2(_dashDir * Mathf.Min(Mathf.Abs(rb.linearVelocity.x), CurrentSpeed), rb.linearVelocity.y);
     }
     public float Facing => _facing;
+    /// KRIS 19:0x dive-kick bounce / heads variant A: one jump is allowed for this long even in the air (coyote-style)
+    public void GrantJumpWindow(float t) { coyoteTimer = Mathf.Max(coyoteTimer, t); jumpsRemaining = Mathf.Max(jumpsRemaining, 1); _walkedOff = false; }
+    /// heads variant B: jump held now or pressed within the buffer (a stomp then gives the full jump)
+    public bool JumpHeldOrBuffered => _jumpHeldNow || jumpBufferTimer > 0f;
+    /// heads variant B: carry this horizontal speed through the bounce (decays toward the input like a kick carry)
+    public void BoostCarry(float vx) { _superVx = vx; _superT = 0.55f; _carryTau = 0.45f; _kickCarry = _kickArm = false; }
+    RacerBody _headOn; public RacerBody HeadOn => _headOn;
     public void RefillAirJump() { jumpsRemaining = Mathf.Max(jumpsRemaining, MAX_JUMPS - 1); }   // after letting go of a rope ((D): no air jump with MAX_JUMPS 1)
 
     void Respawn()

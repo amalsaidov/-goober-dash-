@@ -16,6 +16,8 @@ public class RacerBody : MonoBehaviour
     [System.NonSerialized] public float KnockUntil = -9f;
     /// combat slice 1: hit from behind → own input ×0.5 until this time (RacerAttack)
     [System.NonSerialized] public float StumbleUntil = -9f;
+    /// KRIS 18:4x heads variant B: stomped — ducks, input ×0.7 until this time
+    [System.NonSerialized] public float DuckUntil = -9f;
     /// plan #14 REN «Second Wind»: my dash shoves are ×1.25 until this time
     [System.NonSerialized] public float ShoveBoostUntil = -9f;
     Collider2D _col;
@@ -51,7 +53,9 @@ public class RacerBody : MonoBehaviour
             _matrixSet = true;
             Physics2D.IgnoreLayerCollision(BotLayer, BotLayer, true);
             // review aid ?solo=1: the human passes through bots (clean trajectory logs without shoves)
-            Physics2D.IgnoreLayerCollision(pl, BotLayer, (Application.absoluteURL ?? "").Contains("solo=1"));
+            // KRIS 18:4x heads variant C (?heads=c): no standing on racers at all — the human and the bots don't collide,
+            // bodies interact only through the contact push (ContactPass), attacks and dash shoves (DashOverlapPass)
+            Physics2D.IgnoreLayerCollision(pl, BotLayer, (Application.absoluteURL ?? "").Contains("solo=1") || Heads == 'c');
             Physics2D.IgnoreLayerCollision(BotLayer, LayerMask.NameToLayer("Ground"), false);
         }
     }
@@ -80,7 +84,7 @@ public class RacerBody : MonoBehaviour
         if (_slide && _log && vyNow > 0.6f && _vyPre < 0.6f && Time.time - _slideT0 < 0.6f) { SlideHops++; Debug.Log($"[ShoveLog] HOP {name} vy={vyNow:F1} pre={_vyPre:F1} act={(_ai != null ? _ai.Act : "human")}"); }
         _vyPre = vyNow; PassTick();
         int step = Mathf.RoundToInt(Time.fixedTime / Mathf.Max(0.001f, Time.fixedDeltaTime));
-        if (step != _cpStep) { _cpStep = step; ContactPass(); }   // once per physics step for all racers
+        if (step != _cpStep) { _cpStep = step; ContactPass(); if (Heads == 'c') DashOverlapPass(); }   // once per physics step for all racers
         _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
         // review-2 #5: a dash hit is a short sharp shove (capped 12, exp decay tau 0.18 s ≈ gone in 0.4 s), not 2 s of forced sliding
         if (Time.time < KnockUntil) { ExtVx = Mathf.MoveTowards(ExtVx, 0f, 5f * Time.fixedDeltaTime); _dashShove = false; _slide = false; }
@@ -111,10 +115,129 @@ public class RacerBody : MonoBehaviour
     void OnCollisionStay2D(Collision2D c) => Touch(c);
     void OnCollisionEnter2D(Collision2D c) => Touch(c);
 
+    // ── KRIS 12-28 18:4x HEADS: what happens when a racer lands on another one (?heads=a|b|c; default = the old slide-off) ──
+    //   A soft floor: the human runs across a crowd's heads like ground (no snag, normal jump), slides off after 0.4 s idle
+    //   B stomp-bounce: landing on a head bounces you up-forward (60 % jump, full if jump held, speed +10 %), the stomped one ducks
+    //   C pass-through: the human and the bots never collide (see Awake); contact push / attacks / dash shoves only
+    static char _heads;
+    public static char Heads
+    {
+        get
+        {
+            if (_heads == 0) { var u = Application.absoluteURL ?? ""; int i = u.IndexOf("heads="); _heads = i >= 0 && i + 6 < u.Length && "abc".IndexOf(u[i + 6]) >= 0 ? u[i + 6] : '0'; }
+            return _heads;
+        }
+    }
+    public static int Stomps;
+    /// A: the racer whose head my feet stand on (null = none)
+    public RacerBody HeadUnder()
+    {
+        if (Col == null) return null;
+        Bounds me = Col.bounds;
+        RacerBody best = null; float bo = 0.12f;
+        foreach (var o in All)
+        {
+            if (o == null || o == this || !o.isActiveAndEnabled || o.Col == null || !o.Col.enabled || GhostFly.IsPhys(o)) continue;
+            Bounds b = o.Col.bounds;
+            float gap = me.min.y - b.max.y;
+            if (gap < -0.12f || gap > 0.1f) continue;
+            float ov = Mathf.Min(me.max.x, b.max.x) - Mathf.Max(me.min.x, b.min.x);
+            if (ov > bo) { bo = ov; best = o; }
+        }
+        return best;
+    }
+    float _headIdle; int _headSlide;
+    /// A: the end of the head row nearer to me (-1 left / +1 right) — a row = racers whose heads touch at about my height
+    int NearerRowEnd(RacerBody under)
+    {
+        float top = under.Col.bounds.max.y, l = under.Col.bounds.min.x, r = under.Col.bounds.max.x;
+        for (int pass = 0; pass < 3; pass++)
+            foreach (var o in All)
+            {
+                if (o == null || o == this || o.Col == null) continue;
+                Bounds b = o.Col.bounds; if (Mathf.Abs(b.max.y - top) > 0.3f) continue;
+                if (b.max.x >= l - 0.15f && b.min.x < l) l = b.min.x;
+                if (b.min.x <= r + 0.15f && b.max.x > r) r = b.max.x;
+            }
+        float x = _rb.position.x;
+        return x - l <= r - x ? -1 : 1;
+    }
+    /// A: called by PlayerController every physics step while the human is on heads — step-up assist + the 0.4 s idle slide
+    public void HeadsAFixed(RacerBody under, float moveInput)
+    {
+        Bounds me = Col.bounds;
+        float vx = _rb.linearVelocity.x;
+        if (Mathf.Abs(vx) > 1f)
+        {
+            // a smooth surface: a head a little higher just ahead lifts me onto it instead of catching my box's corner
+            int dir = vx > 0 ? 1 : -1; float lift = 0f;
+            foreach (var o in All)
+            {
+                if (o == null || o == this || o.Col == null || !o.Col.enabled) continue;
+                Bounds b = o.Col.bounds;
+                float edge = dir > 0 ? b.min.x - me.max.x : me.min.x - b.max.x;
+                if (edge < -0.3f || edge > 0.2f) continue;
+                float up = b.max.y - me.min.y;
+                if (up > 0.02f && up < 0.6f) lift = Mathf.Max(lift, up);
+            }
+            if (lift > 0f) { _rb.position += new Vector2(0f, lift + 0.01f); if (_rb.linearVelocity.y < 0f) _rb.linearVelocity = new Vector2(vx, 0f); }
+        }
+        // never stuck on top: idle on heads for 0.4 s → slide off toward the nearer end of the row
+        if (Mathf.Abs(moveInput) > 0.1f) { _headIdle = 0f; _headSlide = 0; return; }
+        _headIdle += Time.fixedDeltaTime;
+        if (_headIdle < 0.4f) return;
+        if (_headSlide == 0) _headSlide = NearerRowEnd(under);
+        ExtVx = _headSlide * 6f;
+    }
+    public void HeadsAOff() { _headIdle = 0f; _headSlide = 0; }
+
+    /// B: I landed on `under`'s head
+    void Stomp(RacerBody under)
+    {
+        if (_stompCd > 0f) return;
+        _stompCd = 0.3f;
+        float jf = _pc != null ? _pc.jumpForce : 16f;
+        bool full = _pc != null && _pc.JumpHeldOrBuffered;
+        float vx = _rb.linearVelocity.x;
+        _rb.linearVelocity = new Vector2(vx, jf * (full ? 1f : 0.6f));
+        if (Mathf.Abs(vx) > 0.5f) { if (_pc != null) _pc.BoostCarry(vx * 1.1f); else ExtVx = vx * 0.1f; }
+        under.DuckUntil = Time.time + 0.25f;
+        var ucr = under.GetComponent<CharacterRunner>(); if (ucr != null) ucr.Hurt(0.2f);
+        Stomps++;
+        if (_human || under._human)
+        {
+            Sfx.PlayPitched("bonk", 0.4f, 1.6f, 0.03f, 0.06f);
+            DashFx.DjPuff(new Vector2(_rb.position.x, under.Col.bounds.max.y), 6);
+        }
+        if (_log || _cpLog) Debug.Log($"[Heads] STOMP {name} on {under.name} vy={_rb.linearVelocity.y:F1} full={full}");
+    }
+
+    /// C: no collisions between the human and the bots → dash shoves are resolved from overlaps here
+    static void DashOverlapPass()
+    {
+        foreach (var h in All)
+        {
+            if (h == null || !h._human || h.Col == null) continue;
+            Bounds hb = h.Col.bounds;
+            foreach (var o in All)
+            {
+                if (o == null || o == h || o._human || o.Col == null || !o.isActiveAndEnabled) continue;
+                if (!h.Dashing && !o.Dashing) continue;
+                Bounds ob = o.Col.bounds;
+                if (!hb.Intersects(ob) || Mathf.Abs(hb.center.y - ob.center.y) > 0.45f) continue;
+                o.TouchWith(h); h.TouchWith(o);
+            }
+        }
+    }
+
     void Touch(Collision2D c)
     {
         var other = c.rigidbody != null ? c.rigidbody.GetComponent<RacerBody>() : null;
         if (other == null) return;
+        TouchWith(other);
+    }
+    void TouchWith(RacerBody other)
+    {
         if (Time.time < KnockUntil) return;   // T9: mid-launch nobody's walk cancels the flight
         Vector2 d = (Vector2)transform.position - (Vector2)other.transform.position;
         // KRIS 12-28 03:5x: a body hit must not HOP me. The box-vs-box contact solve of a 26 u/s dasher (or of a shove
@@ -129,6 +252,8 @@ public class RacerBody : MonoBehaviour
         // slides off sideways and keeps falling; the one below is untouched.
         if (d.y > 0.45f)
         {
+            if (Heads == 'a' && _human) { if (_rb.linearVelocity.y > 0f && _rb.linearVelocity.y < 2f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 0f); return; }   // soft floor: no side push
+            if (Heads == 'b' && _vyPre <= 0.5f) { Stomp(other); return; }
             float side = Mathf.Abs(d.x) > 0.05f ? Mathf.Sign(d.x) : (GetInstanceID() & 1) == 0 ? 1f : -1f;
             ExtVx = side * 6f;
             if (_rb.linearVelocity.y > 0f && _rb.linearVelocity.y < 2f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 0f);

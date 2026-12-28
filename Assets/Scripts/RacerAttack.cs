@@ -14,8 +14,8 @@ using UnityEngine.InputSystem;
 [DefaultExecutionOrder(10)]
 public class RacerAttack : MonoBehaviour
 {
-    public enum Kind { Jab1 = 0, Jab2 = 1, Shove = 2, Lunge = 3, Slam = 4, Weapon = 5 }
-    enum Ph { Idle, Startup, Active, Recovery, Fall, Lag }
+    public enum Kind { Jab1 = 0, Jab2 = 1, Shove = 2, Lunge = 3, Slam = 4, Weapon = 5, Dive = 6 }
+    enum Ph { Idle, Startup, Active, Recovery, Fall, Lag, Dive }
 
     struct Spec { public float su, ac, rc, w, h, kb, vy, hurt, lockAfter; }
     static readonly Spec[] SPECS =
@@ -25,7 +25,14 @@ public class RacerAttack : MonoBehaviour
         new Spec { su = 0.10f, ac = 0.10f, rc = 0.20f, w = 1.2f, h = 1.2f, kb = 13.5f, vy = 0f, hurt = 0.30f, lockAfter = 0f },   // shove = string finisher (KRIS 15:5x: no lockout, the fist is unlimited)
         new Spec { su = 0f,    ac = 0.26f, rc = 0f,    w = 1.4f, h = 1.3f, kb = 13f, vy = 0f,   hurt = 0.30f, lockAfter = 1.2f }, // lunge
         new Spec { su = 0f,    ac = 0f,    rc = 0f,    w = 1.0f, h = 0.7f, kb = 5f,  vy = 0f,   hurt = 0.25f, lockAfter = 1.2f }, // slam (KRIS 12-28 03:5x: no pop on hits)
+        new Spec { su = 0f,    ac = 0f,    rc = 0f,    w = 1.0f, h = 1.0f, kb = 0f,  vy = 0f,   hurt = 0f,    lockAfter = 0f },   // (5 = weapon: WSpec)
+        new Spec { su = 0f,    ac = 0.35f, rc = 0.12f, w = 0.9f, h = 0.9f, kb = 12f, vy = 0f,   hurt = 0.30f, lockAfter = 0.35f }, // DIVE KICK (KRIS 12-28 19:0x)
     };
+    // KRIS 12-28 19:0x: air attack = DIVE KICK along the facing, ~37 deg below horizontal at 16 u/s for up to 0.35 s;
+    // a hit = kb 12 along the kick + the kicker bounces up-back (keeps control, one jump granted); landing without a hit =
+    // 0.12 s recovery, no shockwave. DOWN + attack in the air keeps the old straight-down slam.
+    const float DIVE_V = 16f, DIVE_ANG = 37f, DIVE_T = 0.35f, DIVE_MIN_H = 0.6f, DIVE_BOUNCE_VY = 9f, DIVE_BOUNCE_VX = 3.5f;
+    bool _botDown; public static int Dives, DiveHits;
     const float CHAIN = 0.35f, DROP_LOCK = 0f, LUNGE_WIN = 0.12f, SLAM_MIN_H = 1.2f, SLAM_VY = -20f, SLAM_R = 1.6f, LAG = 0.18f;
     const float FIST_GRACE = 0.28f, GRACE = 1.0f, HW = 0.42f, BUFFER = 0.15f;
 
@@ -36,7 +43,7 @@ public class RacerAttack : MonoBehaviour
     readonly List<RacerBody> _hitThis = new List<RacerBody>(), _cand = new List<RacerBody>();
     /// KRIS 15:4x RING: training dummies hit by this swing (once each) + whether any was hit (a weapon swing then counts as landed)
     readonly List<TrainingDummy> _dumThis = new List<TrainingDummy>(); bool _dumHit;
-    string MoveName() => _k == Kind.Weapon ? WeaponDefs.Name(WeaponKind) : _k <= Kind.Jab2 ? (Ru ? "КУЛАК" : "JAB") : _k == Kind.Shove ? (Ru ? "ТОЛЧОК" : "SHOVE") : _k == Kind.Lunge ? (Ru ? "РЫВОК" : "LUNGE") : (Ru ? "УДАР СВЕРХУ" : "SLAM");
+    string MoveName() => _k == Kind.Dive ? (Ru ? "УДАР НОГОЙ" : "DIVE KICK") : _k == Kind.Weapon ? WeaponDefs.Name(WeaponKind) : _k <= Kind.Jab2 ? (Ru ? "КУЛАК" : "JAB") : _k == Kind.Shove ? (Ru ? "ТОЛЧОК" : "SHOVE") : _k == Kind.Lunge ? (Ru ? "РЫВОК" : "LUNGE") : (Ru ? "УДАР СВЕРХУ" : "SLAM");
     const int MAX_PER_SWING = 2;
     readonly Dictionary<int, float> _graceBy = new Dictionary<int, float>();
     float _hitA = -9f, _hitB = -9f;
@@ -104,7 +111,7 @@ public class RacerAttack : MonoBehaviour
     public float Resist { get { HeroFlavour(); return _resist; } }
     public bool Locked => Time.time < _lockUntil;
     /// HUD: 0..1 how ready the button is (1 = ready), and how many string hits are in (pips)
-    public float Ready01 { get { if (_ph != Ph.Idle && (_k == Kind.Lunge || _k == Kind.Slam || _k == Kind.Shove || _k == Kind.Weapon)) return 0f; float l = _lockUntil - Time.time; return l <= 0f ? 1f : 1f - Mathf.Clamp01(l / 1.2f); } }
+    public float Ready01 { get { if (_ph != Ph.Idle && (_k == Kind.Lunge || _k == Kind.Slam || _k == Kind.Dive || _k == Kind.Shove || _k == Kind.Weapon)) return 0f; float l = _lockUntil - Time.time; return l <= 0f ? 1f : 1f - Mathf.Clamp01(l / 1.2f); } }
     /// fist jab/shove in progress (the HUD keeps the button lit: the fist has no charges)
     public bool FistBusy => _ph != Ph.Idle && (_k <= Kind.Shove);
     public int StringHits => Time.time < _chainUntil || (_ph != Ph.Idle && _k <= Kind.Shove) ? _strIdx + 1 : 0;
@@ -210,6 +217,15 @@ public class RacerAttack : MonoBehaviour
 
     /// bots: same rules as the human's button
     public bool BotPress(int dir) => Allowed && (_rp == null || !_rp.hasFinished) && Press(dir);
+    /// bots in the air: dive kick (down = false) or the straight slam (down = true)
+    public bool BotAirPress(int dir, bool down) { _botDown = down; bool ok = BotPress(dir); _botDown = false; return ok; }
+    public bool Diving => _ph == Ph.Dive;
+    bool DownHeld()
+    {
+        if (!_human) return _botDown;
+        var kb = Keyboard.current; var gp = Gamepad.current;
+        return (kb != null && (kb.sKey.isPressed || kb.downArrowKey.isPressed)) || (gp != null && (gp.dpad.down.isPressed || gp.leftStick.ReadValue().y < -0.6f));
+    }
 
     /// pick the move from the context; false = can't start now (buffered by the caller)
     bool Press(int dir)
@@ -230,7 +246,12 @@ public class RacerAttack : MonoBehaviour
         _dir = dir;
         if (HasWeapon) { Begin(Kind.Weapon); return true; }   // #13: a weapon in hand = one big swing (ground or air)
         if (Dashing || now - _dashEndT <= LUNGE_WIN) { Begin(Kind.Lunge); return true; }
-        if (!Grounded && HeightAboveGround() >= SLAM_MIN_H) { Begin(Kind.Slam); return true; }
+        if (!Grounded)
+        {
+            float hag = HeightAboveGround();
+            if (hag >= SLAM_MIN_H && DownHeld()) { Begin(Kind.Slam); return true; }
+            if (hag >= DIVE_MIN_H) { Begin(Kind.Dive); return true; }
+        }
         int next = now < _chainUntil && _strIdx >= 0 && _strIdx < 2 ? _strIdx + 1 : 0;
         Begin((Kind)next);
         return true;
@@ -265,6 +286,14 @@ public class RacerAttack : MonoBehaviour
             _ph = Ph.Active; _strIdx = -1;
             Fx.Arc(this, 2.2f, new Color(1f, 0.92f, 0.75f, 1f));
             if (Audible) Sfx.PlayPitched("dash", 0.45f, 1.1f, 0.02f, 0.04f);
+        }
+        else if (k == Kind.Dive)
+        {
+            _ph = Ph.Dive; _strIdx = -1; Dives++;
+            DiveVel();
+            _cr?.Attack(3, _dir, 0f, DIVE_T, 0.1f);
+            Fx.Arc(this, 1.5f, new Color(1f, 0.95f, 0.8f, 0.85f), 0.14f);
+            if (Audible) Sfx.PlayPitched("dash", 0.45f, 1.3f, 0.02f, 0.04f);
         }
         else
         {
@@ -338,13 +367,52 @@ public class RacerAttack : MonoBehaviour
                 break;
             case Ph.Lag:
                 MoveMul = 0f;
-                if (t >= LAG) { _lockUntil = now + sp.lockAfter; Cancel(); }
+                if (t >= (_k == Kind.Dive ? sp.rc : LAG)) { _lockUntil = now + sp.lockAfter; Cancel(); }
+                break;
+            case Ph.Dive:
+                MoveMul = 1f;
+                if (Grounded && t > 0.03f) { _ph = Ph.Lag; _phT = now; MoveMul = 0f; DashFx.DjPuff(new Vector2(transform.position.x, FeetY), SortOrder()); }   // no slam shockwave
+                else if (t >= sp.ac || (_pc != null && _pc.IsWallSliding)) { _lockUntil = now + sp.lockAfter; Cancel(); }
                 break;
         }
     }
 
+    void DiveVel()
+    {
+        float a = DIVE_ANG * Mathf.Deg2Rad;
+        _rb.linearVelocity = new Vector2(_dir * DIVE_V * Mathf.Cos(a), -DIVE_V * Mathf.Sin(a));
+    }
+    void DiveFixed()
+    {
+        if (Time.time - _phT >= DIVE_T) return;
+        DiveVel();
+        // hitbox at the leading foot: ahead and below the body centre
+        var box = new Bounds(new Vector3(transform.position.x + _dir * 0.55f, transform.position.y - 0.35f, 0f), new Vector3(0.95f, 0.95f, 1f));
+        RacerBody best = null; float bd = 99f;
+        foreach (var o in RacerBody.All)
+        {
+            if (!Victim(o) || _hitThis.Contains(o)) continue;
+            var ob = o.Col.bounds; ob.center = new Vector3(ob.center.x, ob.center.y, 0f); ob.size = new Vector3(ob.size.x, ob.size.y, 1f);
+            if (!box.Intersects(ob)) continue;
+            float d = Mathf.Abs(ob.center.x - transform.position.x); if (d < bd) { bd = d; best = o; }
+        }
+        bool dum = TrainingDummy.All.Count > 0 && TrainingDummy.HitBox(box, _dir, SPECS[6].kb * _kbMul, false, MoveName(), _dumThis, null, true) > 0;
+        if (best == null && !dum) return;
+        if (best != null)
+        {
+            _hitThis.Add(best);
+            if (Land(best, _dir, SPECS[6].kb * _kbMul, 0f, SPECS[6].hurt, false, Kind.Dive, (Vector2)best.Col.bounds.center - Vector2.right * _dir * 0.3f)) DiveHits++;
+        }
+        // the kicker bounces up-back off the target and keeps control (one jump granted for a chain)
+        _rb.linearVelocity = new Vector2(-_dir * DIVE_BOUNCE_VX, DIVE_BOUNCE_VY);
+        if (_pc != null) _pc.GrantJumpWindow(0.35f);
+        if (_log) Debug.Log($"[Atk] DIVE-HIT {name} -> {(best != null ? best.name : "dummy")} x={transform.position.x:F1}");
+        _lockUntil = Time.time + 0.2f; Cancel();
+    }
+
     void FixedUpdate()
     {
+        if (_ph == Ph.Dive && _rb != null) { DiveFixed(); return; }
         if (_ph == Ph.Fall && _rb != null)
         {
             _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Min(_rb.linearVelocity.y, SLAM_VY));
@@ -571,7 +639,7 @@ public class RacerAttack : MonoBehaviour
         var ovx = o.Rb.linearVelocity.x; var ocr = o.GetComponent<CharacterRunner>();
         int vf = Mathf.Abs(ovx) > 1f ? (ovx > 0 ? 1 : -1) : ocr != null ? ocr.Face : 0;
         if (k <= Kind.Jab2) o.StumbleUntil = Mathf.Max(o.StumbleUntil, now + 0.15f);   // KRIS 15:5x: a punched racer visibly stumbles (~0.15 s run interrupt)
-        if (k != Kind.Slam && vf == dir) { kb *= k == Kind.Weapon ? 1f : k == Kind.Shove || k == Kind.Lunge ? 0.75f : 0.5f;   /* KRIS 10:2x: racers are mostly hit from behind — the finisher / weapons must still carry */ o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
+        if (k != Kind.Slam && k != Kind.Dive && vf == dir) { kb *= k == Kind.Weapon ? 1f : k == Kind.Shove || k == Kind.Lunge ? 0.75f : 0.5f;   /* KRIS 10:2x: racers are mostly hit from behind — the finisher / weapons must still carry */ o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
         if (va != null) kb *= va._resist;
         var vsk = o.GetComponent<RacerSkill>(); if (vsk != null && vsk.Anchored) kb *= 0.3f;   // #14 GORO anchored after a quake
         bool wind = k == Kind.Lunge && _body != null && now < _body.ShoveBoostUntil;          // #14 REN second-wind lunge

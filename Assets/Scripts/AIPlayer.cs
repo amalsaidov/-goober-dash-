@@ -398,6 +398,7 @@ public class AIPlayer : MonoBehaviour
 
         // right after takeoff the ground check still overlaps for a frame or two — don't drop the plan
         bool justJumped = _flight != null && (jumpQueued || rb.linearVelocity.y > 1f);
+        if (!isGrounded) MaybeDive(feet);
         if (isGrounded && !justJumped)
         {
             if (BotSim.Active && _flight != null && feet.y < _flight.to.y - 1.5f)
@@ -653,6 +654,41 @@ public class AIPlayer : MonoBehaviour
         if (ahead > 1.3f && dashCooldownTimer <= 0f && !DashHitsSaw(dir, feet)) { SetAct("lunge"); StartCoroutine(LungeCo(dir)); }
         else if (ahead <= 1.6f) { SetAct("jab"); StartCoroutine(StringCo(dir, Random.value < 0.5f ? 3 : Random.Range(1, 3))); }
         else _jostleCd = 1.5f;
+    }
+    /// KRIS 12-28 19:0x: in the air above-behind a rival → DIVE KICK (forward-down 37 deg, ~4.5 u ahead / 3.4 u down).
+    /// Only on camera, only onto a racer standing on the ground, never when the bounce-back would land over a pit.
+    float _diveCd;
+    void MaybeDive(Vector2 feet)
+    {
+        if (BotSim.Active || persona == Persona.AFK || BotStand) return;
+        _diveCd -= Time.deltaTime;
+        if (_diveCd > 0f || isDashing || rb.linearVelocity.y > 3f) return;
+        if (_atk == null) _atk = GetComponent<RacerAttack>();
+        if (_atk == null || !RacerAttack.Allowed || _atk.Busy || _atk.Locked || _atk.HasWeapon) return;
+        if (!RacerAttack.OnCamera(transform.position)) return;
+        if (_body == null) _body = GetComponent<RacerBody>();
+        int fwd = rb.linearVelocity.x > 0.5f ? 1 : rb.linearVelocity.x < -0.5f ? -1 : (_navDir != 0 ? _navDir : 1);
+        RacerBody target = null;
+        foreach (var o in RacerBody.All)
+        {
+            if (o == null || o == _body || !o.isActiveAndEnabled) continue;
+            var rp = o.GetComponent<RacePlayer>(); if (rp != null && (rp.hasFinished || rp.InGrace)) continue;
+            if (Mathf.Abs(o.Rb.linearVelocity.y) > 0.6f) continue;   // a standing / running racer
+            Vector2 d = (Vector2)o.transform.position - (Vector2)transform.position;
+            float ax = d.x * fwd, down = -d.y;
+            if (ax < 0.6f || ax > 4.2f || down < 0.4f || down > 3.2f) continue;
+            if (Mathf.Abs(down - ax * 0.75f) > 1.3f) continue;   // roughly on the 37 deg line
+            target = o; if (o.IsHuman) break;
+        }
+        _diveCd = 0.4f;
+        if (target == null) return;
+        float chance = persona == Persona.Pro || persona == Persona.Speedy ? 0.5f : persona == Persona.Normal ? 0.3f : 0.12f;
+        if (!target.IsHuman) chance *= 0.5f;
+        if (Random.value > chance) { _diveCd = 1.5f; return; }
+        // the bounce goes up-back: there must be a floor under where it comes down
+        Vector2 back = new Vector2(target.transform.position.x - fwd * 1.6f, target.transform.position.y + 0.5f);
+        if (!Physics2D.Raycast(back, Vector2.down, 3f, groundLayer.value != 0 ? groundLayer.value : LayerMask.GetMask("Ground"))) { _diveCd = 1f; return; }
+        if (_atk.BotAirPress(fwd, false)) { SetAct("dive"); _diveCd = 3f; }
     }
     /// plan #13: holding a pickup weapon — swing at the nearest racer in reach (front first, a quick turn for one right behind);
     /// the human is the favourite, other bots only where the camera sees it (same rule as the bare-hand attack)
@@ -1183,6 +1219,7 @@ public class AIPlayer : MonoBehaviour
             if (SkillSpeed > 0f && Mathf.Abs(runVx) > 0.5f) runVx = Mathf.Sign(runVx) * Mathf.Min(Mathf.Abs(runVx) + SkillSpeed, 13.5f);   // #14 YUKI tailwind
             if (_atk != null) runVx *= _atk.MoveMul;                                   // combat slice 1: swing slows, slam lag stops
             if (_body != null && Time.time < _body.StumbleUntil) runVx *= 0.5f;        // hit from behind = stumble
+            if (_body != null && Time.time < _body.DuckUntil) runVx *= 0.7f;           // heads B: stomped
             if (_body != null) _body.IntentVx = runVx;
             rb.linearVelocity = new Vector2(runVx + (_body != null ? _body.ExtVx : 0f), rb.linearVelocity.y);
         }
