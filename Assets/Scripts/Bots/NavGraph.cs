@@ -74,6 +74,13 @@ public class NavGraph
         foreach (var k in _kills) if (k.max.x > x - range && k.min.x < x + range) return true;
         return false;
     }
+    /// ORCH 19:3x bot audit #2: a static kill box (spiked ceiling) less than `h` above these feet, within ±1.6 u in x?
+    public bool KillAbove(Vector2 feet, float h)
+    {
+        foreach (var k in _kills)
+            if (k.min.y > feet.y + 0.4f && k.min.y < feet.y + h && k.max.x > feet.x - 1.6f && k.min.x < feet.x + 1.6f) return true;
+        return false;
+    }
     static readonly List<Surface> _landBuf = new List<Surface>();
     /// U72: free-flight landing test for a body whose feet are at `feet` with velocity (vx, vy), steering held constant:
     /// 1 = lands on a surface, -1 = touches spikes first, 0 = unknown (falls past everything nearby).
@@ -371,7 +378,7 @@ public class NavGraph
     {
         for (int kind = 0; kind <= MaxKind; kind++)
         {
-            Edge bestE = null; float bestT = float.MaxValue;
+            Edge bestE = null; float bestT = float.MaxValue, bestCmp = float.MaxValue;
             // takeoff samples across a, ALWAYS including both edges (a drop must leave from the edge,
             // and the stepped samples didn't always land on it)
             float stp = Mathf.Max(0.6f, (a.x1 - a.x0) / 6f);
@@ -391,7 +398,14 @@ public class NavGraph
             {
                 float edgeX = dir > 0 ? a.x1 : a.x0;
                 if (kind == 0 && Mathf.Abs(tx - edgeX) > 0.01f) continue;   // drops leave from the edge
-                if (Flight(a, b, tx, dir, kind, out float t, out float lx) && t < bestT) { bestT = t; bestE = new Edge { from = a, to = b, takeoffX = tx, dir = dir, kind = kind, landX = lx, time = t }; }
+                // ORCH 19:3x bot audit #1: flight times from every take-off are ~equal (the arc is vertical-bound), so the
+                // first sample (the FAR edge) used to win → 5.8 u leaps at a crumble's lip (O x23 → 28.8). Tie-break by the
+                // horizontal distance to the landing: take off from the spot nearest the target.
+                if (Flight(a, b, tx, dir, kind, out float t, out float lx))
+                {
+                    float cmp = t + Mathf.Abs(lx - tx) / runSpeed * 0.5f;
+                    if (cmp < bestCmp) { bestCmp = cmp; bestT = t; bestE = new Edge { from = a, to = b, takeoffX = tx, dir = dir, kind = kind, landX = lx, time = t }; }
+                }
             }
             if (bestE != null) { edges.Add(bestE); return true; }   // simplest working move only
         }

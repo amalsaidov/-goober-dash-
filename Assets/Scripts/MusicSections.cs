@@ -58,7 +58,7 @@ public class MusicSections : MonoBehaviour
             int s = f >= 2f / 3f ? 2 : f >= 1f / 3f ? 1 : 0;
             if (s > Section)
             {
-                if (s >= 2) EnterDrop();
+                if (s >= 2 && !RaceManager.Training) EnterDrop();   // cycle 34 note: no «THE DROP! FINAL THIRD» in the solo RING / training
                 Section = s;
                 Debug.Log($"[Music] section {s} at {Time.time - _raceT0:F1}s (share {f:F2})");
             }

@@ -180,6 +180,17 @@ public class AIPlayer : MonoBehaviour
     }
     /// waiting = stop, but never on the overhang past the surface's end (the spikes start right there)
     static int LipNudge(NavGraph.Surface s, Vector2 feet) => s == null ? 0 : feet.x < s.x0 - 0.05f ? 1 : feet.x > s.x1 + 0.05f ? -1 : 0;
+    bool UnderMill()
+    {
+        Vector2 p = transform.position;
+        foreach (var w in Windmill.All)
+        {
+            if (w == null) continue;
+            Vector2 h = w.transform.position; float r = w.radius + 1.2f;
+            if (Mathf.Abs(p.x - h.x) < r && p.y < h.y + 0.5f && p.y > h.y - r - 3.6f) return true;
+        }
+        return false;
+    }
     bool HopHitsSaw()
     {
         var ng = NavGraph.Current; float G = ng != null ? ng.gravity : 35f;
@@ -473,6 +484,14 @@ public class AIPlayer : MonoBehaviour
                 var bl = BlinkPlatform.Of(e.to.col);
                 if (bl != null && !bl.SafeLanding(e.kind == 0 ? 0.35f : Mathf.Max(0.2f, e.time))) { HazardWait(now); _navDir = 0; return; }
             }
+            // ORCH 19:3x bot audit #1/#6: the landing is a crumble plate that is shaking or gone (the bot ahead just broke it) →
+            // wait at the take-off (the old rule only saw plates within 0.8 u of the feet's height: O lava rows 158 deaths / 4 runs).
+            // Jumps only: a flush walk-on (kind 0) keeps the old CrumbleAheadUnsafe rule — a crowd waiting right at a flush plate
+            // kept re-cracking it with their toes (37 stuck-resets in one O run)
+            if (!jumpQueued && e.kind != 0 && Mathf.Abs(d) < 0.9f && HazardWaitOk(now) && CrumblePlatform.All.Count > 0 && e.to != null && e.to.col != null
+                && e.to.col.TryGetComponent<CrumblePlatform>(out var crp) && crp.Unsafe
+                && (e.from.col == null || !e.from.col.TryGetComponent<CrumblePlatform>(out _)))   // already on a crumble: never stop on it
+            { HazardWait(now); _navDir = LipNudge(s, feet); SetAct("wait-crumble"); return; }
             if (e.kind == 0)
             {
                 _navDir = e.dir;            // walk / run off the edge
@@ -1007,6 +1026,10 @@ public class AIPlayer : MonoBehaviour
                 // playtest 12-28 P2: no ROUTE jump mid-slide either (a shoved bot taking off at 16 read as the pop) — drop the plan, re-plan after
                 if (_flight != null && _body != null && _body.SlideLock) { _flight = null; return; }
                 if (_flight == null && isGrounded && MovingHazard.All.Count > 0 && HopHitsSaw()) return;   // U72: no fun/rage hop into a saw
+                // ORCH 19:3x bot audit #2 (O spiked ceiling corridor: 76 deaths / 4 runs from fun / rage hops): no free hop under spikes
+                if (_flight == null && isGrounded && NavGraph.Current != null && NavGraph.Current.KillAbove(transform.position + Vector3.down * 0.69f, 5f)) return;
+                // … nor into a windmill's sweep (O last bridge: fun hops under the arms batted bots into the lava)
+                if (_flight == null && isGrounded && Windmill.All.Count > 0 && UnderMill()) return;
                 if (_flight == null) SetAct("hop");
                 if (jumpsRemaining > 0)
                 {
@@ -1022,8 +1045,56 @@ public class AIPlayer : MonoBehaviour
     float _dbgT; Vector3 _dbgPos;
     static int _urlBotLog = -1; static bool UrlBotLog { get { if (_urlBotLog < 0) _urlBotLog = (Application.absoluteURL ?? "").Contains("botlog=1") ? 1 : 0; return _urlBotLog == 1; } }   // review aid: [BotStuck] in the browser
     float _footW;
+    /// ORCH 19:3x bot audit #7: two flush floor blocks at the same height — the box body's bottom corner catches the next
+    /// block's top corner (navDir set, grounded, vx 0 for 9-17 s until the 8-s reset: O 30.5,46 · 159.7,36.5 · C 92.7,46.4 · 57.2,8).
+    /// Pressing on for 0.25 s with no wall face above the feet and floor continuing ahead → lift 0.05 u over the seam.
+    float _seamT; static readonly RaycastHit2D[] _seamBuf = new RaycastHit2D[6];
+    bool SolidRay(Vector2 o, Vector2 d, float len, int mask)
+    {
+        int n = Physics2D.RaycastNonAlloc(o, d, _seamBuf, len, mask);
+        for (int i = 0; i < n; i++)
+        {
+            var c = _seamBuf[i].collider; if (c == null || c.isTrigger || c == _col) continue;
+            if (c.attachedRigidbody != null && c.attachedRigidbody.GetComponent<RacerBody>() != null) continue;
+            return true;
+        }
+        return false;
+    }
+    static readonly Collider2D[] _ptBuf = new Collider2D[6];
+    Collider2D SolidAt(Vector2 pt, int mask)
+    {
+        int n = Physics2D.OverlapPointNonAlloc(pt, _ptBuf, mask);
+        for (int i = 0; i < n; i++)
+        {
+            var c = _ptBuf[i]; if (c == null || c.isTrigger || c == _col) continue;
+            if (c.attachedRigidbody != null && c.attachedRigidbody.GetComponent<RacerBody>() != null) continue;
+            return c;
+        }
+        return null;
+    }
+    void SeamUnstick()
+    {
+        if (_col == null || !isGrounded || _navDir == 0 || isDashing || jumpQueued || _climb != null || Mathf.Abs(rb.linearVelocity.x) > 0.4f
+            || (_body != null && _body.Sliding)) { _seamT = 0f; return; }
+        _seamT += Time.deltaTime; if (_seamT < 0.25f) return;
+        _seamT = 0f;
+        if (_rp == null) _rp = GetComponent<RacePlayer>();
+        if (_rp != null && _rp.hasFinished) return;
+        var b = _col.bounds; int mask = groundLayer.value != 0 ? groundLayer.value : LayerMask.GetMask("Ground");
+        Vector2 feet = new Vector2(b.center.x, b.min.y);
+        float hw = b.extents.x;
+        // a real seam = the floor under me and the floor just past my leading edge are two different colliders, flush on top
+        var under = SolidAt(new Vector2(feet.x, feet.y - 0.06f), mask); var ahead = SolidAt(new Vector2(feet.x + _navDir * (hw + 0.12f), feet.y - 0.06f), mask);
+        if (under == null || ahead == null || under == ahead || Mathf.Abs(under.bounds.max.y - ahead.bounds.max.y) > 0.08f) return;
+        if (SolidRay(new Vector2(feet.x, feet.y + 0.12f), Vector2.right * _navDir, hw + 0.3f, mask)) return;   // a real wall / step
+        if (!SolidRay(new Vector2(feet.x + _navDir * (hw + 0.2f), feet.y + 0.1f), Vector2.down, 0.25f, mask)) return;   // a ledge: no floor ahead
+        rb.position += new Vector2(_navDir * 0.06f, 0.05f);
+        if (BotSim.Active || UrlBotLog) Debug.Log($"[BotSeam] {name} lifted over a seam at ({feet.x:F1},{feet.y:F2}) dir={_navDir}");
+    }
+
     void StuckCheck()
     {
+        if (NavActive) SeamUnstick();
         // diagnostics: report a bot that hasn't progressed in 3 s
         if ((BotSim.Active || UrlBotLog) && NavActive && Time.time > _dbgT)
         {
@@ -1039,7 +1110,7 @@ public class AIPlayer : MonoBehaviour
 
         // hard reset: no real progress for 8 s (wedged, looping a jump, lost) → go back to the
         // last checkpoint like a player hitting "respawn". Not for AFK zone-outs.
-        if (NavActive && _climb == null && _raceT > _startDelay + 4f && Time.time > _idleUntil + 2f)
+        if (NavActive && _climb == null && !AssistHold && !MateHold && _raceT > _startDelay + 4f && Time.time > _idleUntil + 2f)   // c35: a bot holding a newcomer's slot by the finish is waiting on purpose (R: 14 resets / run)
         {
             if (Time.time > _resetT)
             {
