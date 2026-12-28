@@ -211,10 +211,12 @@ public class PlayerController : MonoBehaviour
             const float cd   = 0.18f;  // short cast — we just need to confirm contact
             Vector2 top      = (Vector2)transform.position + Vector2.up * 0.25f;
             Vector2 bot      = (Vector2)transform.position - Vector2.up * 0.25f;
-            _wallTopR = Physics2D.Raycast(top + Vector2.right * hw, Vector2.right, cd, groundLayer);
-            _wallTopL = Physics2D.Raycast(top - Vector2.right * hw, Vector2.left,  cd, groundLayer);
-            isWallRight = _wallTopR || Physics2D.Raycast(bot + Vector2.right * hw, Vector2.right, cd, groundLayer);
-            isWallLeft  = _wallTopL || Physics2D.Raycast(bot - Vector2.right * hw, Vector2.left,  cd, groundLayer);
+            // KRIS 12-28 14:1x: only a REAL wall counts (face >= 1.2 u, not a one-way plank / thin slab) — the end of a
+            // bamboo plank used to trigger a wall slide / kick and throw the player off the ladder
+            _wallTopR = WallRay(top + Vector2.right * hw, Vector2.right, cd);
+            _wallTopL = WallRay(top - Vector2.right * hw, Vector2.left,  cd);
+            isWallRight = _wallTopR || WallRay(bot + Vector2.right * hw, Vector2.right, cd);
+            isWallLeft  = _wallTopL || WallRay(bot - Vector2.right * hw, Vector2.left,  cd);
         }
         else
         {
@@ -228,6 +230,8 @@ public class PlayerController : MonoBehaviour
         // a ledge corner with the legs no longer glues you under the lip (you fall past / land instead)
         if (isWallRight && _wallTopR && moveInput > 0 && rb.linearVelocity.y < 0f) { isWallSliding = true; wallDir =  1; }
         if (isWallLeft  && _wallTopL && moveInput < 0 && rb.linearVelocity.y < 0f) { isWallSliding = true; wallDir = -1; }
+        if (_dashLog && isWallSliding && !_wasSlideLog) Debug.Log($"[DashLog] WALLSLIDE at x={rb.position.x:F2} y={rb.position.y:F2} wall={(wallDir > 0 ? "right" : "left")}");
+        _wasSlideLog = isWallSliding;
 
         // ── Jump input (keyboard or touch) ───────────────────────────────────
         bool jumpPressed  = (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) || TouchInput.jumpDown;
@@ -360,7 +364,7 @@ public class PlayerController : MonoBehaviour
     // task 44: held-press state + contact prediction for the jump buffer
     bool _djPending; float _lastKickT = -9f;
     const float KICK_VY = 1.12f, WALL_BOOST_VY = 1.25f, WALL_BOOST_WIN = 0.15f;   // KRIS 19:0x P3/P4
-    bool _wallBoostUsed; bool _wallTopR, _wallTopL;
+    bool _wallBoostUsed; bool _wallTopR, _wallTopL, _wasSlideLog;
     void WallBoostFx()
     {
         var feet = groundCheck != null ? groundCheck.position : transform.position;
@@ -384,8 +388,8 @@ public class PlayerController : MonoBehaviour
         if (!ctx || Mathf.Abs(vx) < 0.5f || isWallRight || isWallLeft) return false;
         const float hw = 0.42f; float dir = Mathf.Sign(vx), dist = 0.18f + Mathf.Abs(vx) * BufWindow;
         Vector2 o = (Vector2)transform.position + Vector2.right * dir * hw;
-        return Physics2D.Raycast(o + Vector2.up * 0.25f, Vector2.right * dir, dist, groundLayer)
-            || Physics2D.Raycast(o - Vector2.up * 0.25f, Vector2.right * dir, dist, groundLayer);
+        return WallRay(o + Vector2.up * 0.25f, Vector2.right * dir, dist)
+            || WallRay(o - Vector2.up * 0.25f, Vector2.right * dir, dist);
     }
 
     float _lastAirVy, _padK = 1f;
@@ -523,14 +527,55 @@ public class PlayerController : MonoBehaviour
         const float hw = 0.42f, cd = 0.18f;
         Vector2 top = (Vector2)transform.position + Vector2.up * 0.25f, bot = (Vector2)transform.position - Vector2.up * 0.25f;
         Vector2 d = dir >= 0f ? Vector2.right : Vector2.left;
-        return Physics2D.Raycast(top + d * hw, d, cd, groundLayer) || Physics2D.Raycast(bot + d * hw, d, cd, groundLayer);
+        return WallRay(top + d * hw, d, cd) || WallRay(bot + d * hw, d, cd);
     }
     bool TouchingWall()
     {
         const float hw = 0.42f, cd = 0.18f;
         Vector2 top = (Vector2)transform.position + Vector2.up * 0.25f, bot = (Vector2)transform.position - Vector2.up * 0.25f;
-        return Physics2D.Raycast(top + Vector2.right * hw, Vector2.right, cd, groundLayer) || Physics2D.Raycast(bot + Vector2.right * hw, Vector2.right, cd, groundLayer)
-            || Physics2D.Raycast(top - Vector2.right * hw, Vector2.left, cd, groundLayer) || Physics2D.Raycast(bot - Vector2.right * hw, Vector2.left, cd, groundLayer);
+        return WallRay(top + Vector2.right * hw, Vector2.right, cd) || WallRay(bot + Vector2.right * hw, Vector2.right, cd)
+            || WallRay(top - Vector2.right * hw, Vector2.left, cd) || WallRay(bot - Vector2.right * hw, Vector2.left, cd);
+    }
+
+    // ── KRIS 12-28 14:1x: real-wall test ─────────────────────────────────────
+    // A side contact is a wall (slide / kick / dash-into-wall) only if the touched face is solid (no trigger, no one-way
+    // PlatformEffector plank) and at least WALL_MIN_FACE tall where we touch it. Thin slabs (moving platforms, crumbling /
+    // blinking slabs, crates < 1.2 u, plank ends) never count. Tall box colliders pass on their bounds; anything else
+    // (stacked blocks, composites) is measured by parallel rays up/down from the contact.
+    public const float WALL_MIN_FACE = 1.2f;
+    static readonly RaycastHit2D[] _wrHits = new RaycastHit2D[6];
+    ContactFilter2D _wrFilter; bool _wrInit;
+    bool WallRay(Vector2 o, Vector2 d, float dist)
+    {
+        if (!_wrInit) { _wrFilter = new ContactFilter2D { useTriggers = false }; _wrFilter.SetLayerMask(groundLayer); _wrInit = true; }
+        int n = Physics2D.Raycast(o, d, _wrFilter, _wrHits, dist);
+        for (int i = 0; i < n; i++)
+        {
+            var c = _wrHits[i].collider;
+            if (c == null || c.isTrigger || IsOneWay(c)) continue;
+            if (Mathf.Abs(_wrHits[i].normal.x) < 0.7f && _wrHits[i].fraction > 0f) continue;   // a corner / top, not a side face
+            return FaceTall(c, _wrHits[i].point, o, d, dist);
+        }
+        return false;
+    }
+    static bool IsOneWay(Collider2D c) => c.usedByEffector && c.TryGetComponent<PlatformEffector2D>(out var pe) && pe.useOneWay;
+    bool FaceTall(Collider2D c, Vector2 p, Vector2 o, Vector2 d, float dist)
+    {
+        if (c is BoxCollider2D && Mathf.Abs(c.transform.eulerAngles.z) < 0.5f && c.bounds.size.y >= WALL_MIN_FACE) return true;
+        const float step = 0.15f; float span = step;
+        for (int dir = -1; dir <= 1; dir += 2)
+            for (float off = step; off <= WALL_MIN_FACE + 0.01f; off += step)
+            {
+                if (!SolidSide(new Vector2(o.x, p.y + dir * off), d, dist + 0.06f)) break;
+                span += step; if (span >= WALL_MIN_FACE) return true;
+            }
+        return span >= WALL_MIN_FACE;
+    }
+    bool SolidSide(Vector2 o, Vector2 d, float dist)
+    {
+        int n = Physics2D.Raycast(o, d, _wrFilter, _wrHits, dist);
+        for (int i = 0; i < n; i++) { var c = _wrHits[i].collider; if (c != null && !c.isTrigger && !IsOneWay(c)) return true; }
+        return false;
     }
 
     void EndDash()
