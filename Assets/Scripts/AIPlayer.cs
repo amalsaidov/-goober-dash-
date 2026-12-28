@@ -641,6 +641,7 @@ public class AIPlayer : MonoBehaviour
         if (BotSim.Active || persona == Persona.AFK) return;
         _jostleCd -= Time.deltaTime;
         if (isDashing || !isGrounded || jumpCooldown > 0 || _jostleCd > 0f) return;
+        if (KillBlock.Live.Count > 0 && KillBlock.Sheltered(transform.position)) return;   // ORCH 23:5x (2): no shoves / hits next to a press
         if (_body == null) _body = GetComponent<RacerBody>();
         if (_atk == null) _atk = GetComponent<RacerAttack>();
         bool atkOn = _atk != null && RacerAttack.Allowed && !_atk.Busy && !_atk.Locked;
@@ -970,7 +971,10 @@ public class AIPlayer : MonoBehaviour
         if (CrumblePlatform.All.Count > 0 && isGrounded && !isDashing && RaceManager.Instance != null && RaceManager.Instance.IsRacing && CrumbleAheadUnsafe()) { _navDir = 0; return; }
 
         // CV2 trial E: a crown holder close by → dash into it (steal); within 8 u on the same floor → go after it
-        if (TrialCrown.Active && isGrounded && !isDashing && RaceManager.Instance != null && RaceManager.Instance.IsRacing)
+        // ORCH 23:5x (6): no crown chase / flee / punch in or next to a press corridor — the chase flipped direction inside the
+        // pockets and walked bots into presses 6 and 8 (E: 46 press deaths); there the normal nav times the presses
+        if (TrialCrown.Active && isGrounded && !isDashing && RaceManager.Instance != null && RaceManager.Instance.IsRacing
+            && !(KillBlock.Live.Count > 0 && KillBlock.Near(transform.position, 1.5f)))
         {
             if (_rp == null) _rp = GetComponent<RacePlayer>();
             if (_atk == null) _atk = GetComponent<RacerAttack>();
@@ -1204,7 +1208,8 @@ public class AIPlayer : MonoBehaviour
 
         // hard reset: no real progress for 8 s (wedged, looping a jump, lost) → go back to the
         // last checkpoint like a player hitting "respawn". Not for AFK zone-outs.
-        if (NavActive && _climb == null && !AssistHold && !MateHold && _raceT > _startDelay + 4f && Time.time > _idleUntil + 2f)   // c35: a bot holding a newcomer's slot by the finish is waiting on purpose (R: 14 resets / run)
+        if (NavActive && _climb == null && !AssistHold && !MateHold && _raceT > _startDelay + 4f && Time.time > _idleUntil + 2f
+            && !(KillBlock.Live.Count > 0 && Act != null && Act.StartsWith("press-") && Time.time - ActAt < 1.5f))   // c35: a bot holding a newcomer's slot by the finish is waiting on purpose (R: 14 resets / run)
         {
             if (Time.time > _resetT)
             {
@@ -1224,7 +1229,8 @@ public class AIPlayer : MonoBehaviour
             {
                 stuckTimer = stuckRecoveryTime;
                 float moved = Vector3.Distance(transform.position, lastStuckPos);
-                if (moved < 0.4f && canMove) // barely moved — stuck
+                bool pressQueue = KillBlock.Live.Count > 0 && Act != null && Act.StartsWith("press-") && Time.time - ActAt < 1.5f;   // ORCH 23:5x: waiting for a press on purpose — a recovery hop there jumped whole queues into the strokes
+                if (moved < 0.4f && canMove && !pressQueue) // barely moved — stuck
                 {
                     // Recovery: jump if grounded, or try reversing briefly
                     if (isGrounded && jumpsRemaining > 0)

@@ -43,6 +43,55 @@ public class Checkpoint : MonoBehaviour
         bc.offset = new Vector2(bc.offset.x, ((newTop + bottom) * 0.5f - transform.position.y) / sy);
     }
 
+    // ── ORCH 23:5x (3): a visible checkpoint flag (the trigger was invisible; once touched only a faint 0.4-u green pole
+    // showed, hidden behind the hero). Pole + pennant on the ground the checkpoint respawns on; the pennant turns green and
+    // the lantern glow lights when the player reaches it. Only when the checkpoint really stands on that ground.
+    SpriteRenderer _flag, _flagGlow; float _litT = -9f; Vector3 _flagBase;
+    void BuildFlag()
+    {
+        if (_flag != null || (Application.absoluteURL ?? "").Contains("cpflag=0")) return;
+        var bc = GetComponent<BoxCollider2D>();
+        float bottom = bc != null ? bc.bounds.min.y : transform.position.y - transform.lossyScale.y * 0.5f;
+        Vector3 sp = SpawnPos(); float gy = sp.y - 1f;
+        if (gy < bottom - 0.8f || gy > bottom + Mathf.Max(1.5f, transform.lossyScale.y * 0.5f)) return;   // spawn ground far below: not a standing post
+        var root = new GameObject("cpFlag").transform;               // own root: the trigger's scale (0.4 x h) must not stretch it
+        root.position = new Vector3(transform.position.x, gy, 0.1f);
+        _flagBase = root.position;
+        _flagGlow = Contraption.Part(root, "glow", PowerUp.GlowSprite(), new Vector3(0.3f, 1.35f, 0.05f), Vector3.one * 1.6f, -4);
+        _flagGlow.color = new Color(0.4f, 1f, 0.5f, 0f);
+        Contraption.Part(root, "pole", PoleSprite, Vector3.zero, Vector3.one, 2);
+        _flag = Contraption.Part(root, "pennant", PennantSprite, new Vector3(0.06f, 1.42f, 0f), Vector3.one, 2);
+        _flag.color = new Color(0.9f, 0.27f, 0.22f);
+        root.SetParent(transform.parent, true);
+    }
+    void Update()
+    {
+        if (_flag == null) { if (Time.frameCount % 30 == 0 && Time.timeSinceLevelLoad > 0.5f) BuildFlag(); if (_flag == null) return; }
+        float t = Time.time, lit = _litT > 0f ? Mathf.Clamp01((t - _litT) / 0.25f) : 0f;
+        _flag.transform.localScale = new Vector3(1f + Mathf.Sin(t * 5f + _flagBase.x) * 0.07f, 1f + Mathf.Sin(t * 7f + _flagBase.x) * 0.04f, 1f);
+        _flag.color = Color.Lerp(new Color(0.9f, 0.27f, 0.22f), new Color(0.35f, 0.95f, 0.45f), lit);
+        float pop = _litT > 0f && t - _litT < 0.35f ? Mathf.Sin((t - _litT) / 0.35f * Mathf.PI) * 0.6f : 0f;
+        _flagGlow.color = new Color(0.4f, 1f, 0.5f, lit * (0.45f + 0.08f * Mathf.Sin(t * 3f)) + pop * 0.4f);
+        _flagGlow.transform.localScale = Vector3.one * (1.6f + pop);
+    }
+    static Sprite _poleS, _pennS;
+    // 3 x 24 px at 16 ppu: dark lacquered pole with a gold knob, pivot at its foot
+    static Sprite PoleSprite => _poleS ??= Contraption.Tex(4, 26, (x, y) =>
+    {
+        if (y >= 23) return (x == 0 || x == 3) && (y == 23 || y == 25) ? new Color(0, 0, 0, 0) : (y == 25 || x == 0 || x == 3 ? new Color(0.45f, 0.32f, 0.08f) : Contraption.Gold);
+        if (x == 0 || x == 3) return new Color(0, 0, 0, 0);
+        return x == 1 ? new Color(0.22f, 0.12f, 0.1f) : new Color(0.36f, 0.2f, 0.14f);
+    }, new Vector2(0.5f, 0f), 16);
+    // triangular pennant 11 x 9 px, white (tinted), dark outline, pivot at the pole side
+    static Sprite PennantSprite => _pennS ??= Contraption.Tex(11, 9, (x, y) =>
+    {
+        float half = 4.5f * (1f - x / 11f) + 0.3f, dy = Mathf.Abs(y - 4f);
+        if (dy > half) return new Color(0, 0, 0, 0);
+        bool edge = dy > half - 1.1f || x == 0;
+        if (edge) return new Color(0.12f, 0.08f, 0.1f);
+        return y < 4 && dy > 1.2f ? new Color(0.82f, 0.82f, 0.82f) : Color.white;   // a little shade on the lower half
+    }, new Vector2(0f, 0.5f), 16);
+
     Vector3 SpawnPos()
     {
         if (_hasSpawn) return _spawn;
@@ -80,7 +129,8 @@ public class Checkpoint : MonoBehaviour
         if (pc != null)
         {
             pc.UpdateSpawnPoint(SpawnPos());
-            if (sr) sr.color = new Color(0.2f, 1f, 0.4f, 0.10f);   // faint confirmation tint
+            if (_flag == null && sr) sr.color = new Color(0.2f, 1f, 0.4f, 0.10f);   // faint confirmation tint (no flag here)
+            if (_litT < 0f) _litT = Time.time;
         }
     }
 }

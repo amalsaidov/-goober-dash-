@@ -23,7 +23,7 @@ public class KillBlock : MovingHazard
     public bool smooth, rods = true;
     public string label = "";
 
-    Vector2 _rest; Transform _body, _shadow; SpriteRenderer _bodySr, _shadowSr; readonly List<Transform> _rodT = new List<Transform>();
+    Vector2 _rest; Transform _body, _shadow; SpriteRenderer _bodySr, _shadowSr, _warnSr; readonly List<Transform> _rodT = new List<Transform>();
     int _slamId = -1; float _logT = -9f;
     const float TW_LEN = 0.28f;
 
@@ -121,7 +121,7 @@ public class KillBlock : MovingHazard
         _rest = rest; transform.position = rest;
         Color tint = Color.white;
         _body = new GameObject("block").transform; _body.SetParent(transform, false);
-        _bodySr = _body.gameObject.AddComponent<SpriteRenderer>(); _bodySr.sprite = BlockSprite; _bodySr.sortingOrder = 5;
+        _bodySr = _body.gameObject.AddComponent<SpriteRenderer>(); _bodySr.sprite = BlockSprite; _bodySr.sortingOrder = 7;   // ORCH 23:5x (4): above the map's roof spike strips (5)
         _bodySr.drawMode = SpriteDrawMode.Tiled; _bodySr.tileMode = SpriteTileMode.Continuous; _bodySr.size = size; _bodySr.color = tint;
         // spike strips: teeth point out of the face (SpikeSprite points +x, pivot at its base)
         void Strip(Vector2 faceC, Vector2 outN, float len)
@@ -130,7 +130,7 @@ public class KillBlock : MovingHazard
             Vector2 along = new Vector2(-outN.y, outN.x); float ang = Mathf.Atan2(outN.y, outN.x) * Mathf.Rad2Deg;
             for (int k = 0; k < n; k++)
             {
-                var sr = Contraption.Part(_body, "tooth", SpikeSprite, faceC + along * (-len * 0.5f + w * (k + 0.5f)), new Vector3(spikeLen, w, 1f), 4);
+                var sr = Contraption.Part(_body, "tooth", SpikeSprite, faceC + along * (-len * 0.5f + w * (k + 0.5f)), new Vector3(spikeLen, w, 1f), 6);
                 sr.transform.localRotation = Quaternion.Euler(0, 0, ang);
             }
         }
@@ -154,17 +154,24 @@ public class KillBlock : MovingHazard
                     var r = Contraption.Part(transform, "rod", RodSprite, back + across * (s * acrossLen * 0.28f), new Vector3(0.01f, 0.22f, 1f), 3).transform;
                     r.localRotation = Quaternion.Euler(0, 0, ang); _rodT.Add(r);
                 }
-                var hs = Contraption.Part(transform, "housing", HousingSprite, back - d * 0.2f, Vector3.one, 6);
+                var hs = Contraption.Part(transform, "housing", HousingSprite, back - d * 0.2f, Vector3.one, 8);
                 hs.drawMode = SpriteDrawMode.Sliced; hs.size = across * (acrossLen + 0.3f) + new Vector2(Mathf.Abs(d.x), Mathf.Abs(d.y)) * 0.45f;
             }
             // floor shadow where the leading face lands (grows during the tell and the stroke)
             Rect(move, out var lo, out var hi);
             Vector2 lead = (lo + hi) * 0.5f + d * Vector2.Dot((hi - lo) * 0.5f, new Vector2(Mathf.Abs(d.x), Mathf.Abs(d.y)));
-            _shadowSr = Contraption.Part(transform, "shadow", ShadowSprite, lead - rest - d * 0.02f, Vector3.one, 2);
+            // ORCH 23:5x (1): a clear dark stripe lying ON the floor (it was a 0.11-u ellipse half inside the ground = -3 %)
+            _shadowSr = Contraption.Part(transform, "shadow", ShadowSprite, lead - rest + d * 0.05f, Vector3.one, 2);   // over the grass cap band (≈ ±0.25 u around the surface)
             _shadow = _shadowSr.transform;
             _shadow.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.x, -d.y) * Mathf.Rad2Deg);   // flat side across the stroke
-            _shadow.localScale = new Vector3(acrossLen + 0.4f, 0.5f, 1f);
+            _shadow.localScale = new Vector3(acrossLen + 0.4f, 2f, 1f);
             _shadowSr.color = new Color(0, 0, 0, 0f);
+            // warm warning glow on the striking face during the tell (inside the block, just behind the teeth)
+            float hd = Vector2.Dot(h, new Vector2(Mathf.Abs(d.x), Mathf.Abs(d.y)));
+            _warnSr = Contraption.Part(_body, "warn", WarnSprite, d * (hd - 0.2f), Vector3.one, 8);
+            _warnSr.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.x, -d.y) * Mathf.Rad2Deg);
+            _warnSr.transform.localScale = new Vector3(acrossLen - 0.1f, 0.8f, 1f);
+            _warnSr.color = new Color(1f, 0.5f, 0.12f, 0f);
         }
         Pose(interactive ? Beat.T : 0f, 0f);
     }
@@ -200,12 +207,17 @@ public class KillBlock : MovingHazard
         if (_shadowSr != null)
         {
             float u = Until(t), k = telling ? 1f - u / Mathf.Max(0.01f, tell) : 0f;
-            float a = Mathf.Max(k * 0.45f, e * 0.55f, tw ? 0.15f : 0f);
-            _shadowSr.color = new Color(0.05f, 0.02f, 0.06f, a);
+            float a = Mathf.Max(telling ? 0.4f + 0.45f * k : 0f, e * 0.75f, tw ? 0.3f : 0f);
+            _shadowSr.color = new Color(0.04f, 0.01f, 0.05f, a);
             float m = move.magnitude; Vector2 d = move / m; Vector2 across = new Vector2(Mathf.Abs(d.y), Mathf.Abs(d.x));
             float acrossLen = Vector2.Dot(size, across) + 0.4f;
-            float g = Mathf.Max(0.35f + 0.65f * k, e);
-            _shadow.localScale = new Vector3(acrossLen * g, 0.45f, 1f);
+            float g = Mathf.Max(0.7f + 0.3f * k, e);
+            _shadow.localScale = new Vector3(acrossLen * g, 2f, 1f);
+            if (_warnSr != null)
+            {
+                float wa = telling ? (0.35f + 0.4f * k) * (0.8f + 0.2f * Mathf.Sin(t * 40f)) : tw ? 0.3f : 0f;
+                _warnSr.color = new Color(1f, 0.5f, 0.12f, wa);
+            }
         }
         // the thud: once per stroke when it arrives
         if (move.sqrMagnitude > 0.01f)
@@ -323,6 +335,46 @@ public class KillBlock : MovingHazard
         }
         return false;
     }
+    /// ORCH 23:5x (2): a racer (body centre c) standing in a press pocket or within 2 u of a vertical press column on its own
+    /// floor — body-contact pushes and the bots' blob separation must not move him there (the crowd shoved people into presses)
+    public static bool Sheltered(Vector2 c)
+    {
+        if (Live.Count == 0) return false;
+        float fy = c.y - Contraption.HALF_H;
+        foreach (var k in Live)
+        {
+            if (k == null || !k.isActiveAndEnabled || !k.Vertical) continue;
+            k.Column(out var lo, out var hi);
+            if (lo.y > fy + 1.0f || hi.y < fy + 0.3f) continue;
+            if (c.x > lo.x - 2f - Contraption.HALF_W && c.x < hi.x + 2f + Contraption.HALF_W) return true;   // 2 u: a contact slide carries ~1-2 u
+        }
+        return false;
+    }
+    static float _humStillT = -1f; static int _humStillF = -1;
+    /// a racer stands in the pocket [a0, a1] (forward coordinate x*dir) on this floor? An idle human stops counting after 3 s
+    /// (otherwise a player parked in a pocket would hold the whole field behind him)
+    static bool PocketTaken(float a0, float a1, int dir, float feetY)
+    {
+        foreach (var r in RacerBody.All)
+        {
+            if (r == null || !r.isActiveAndEnabled || GhostFly.IsPhys(r)) continue;
+            Vector2 p = r.transform.position;
+            if (Mathf.Abs(p.y - Contraption.HALF_H - feetY) > 0.5f) continue;
+            float a = p.x * dir; if (a <= a0 + 0.05f || a >= a1 - 0.05f) continue;
+            if (r.IsHuman)
+            {
+                if (Time.frameCount != _humStillF)
+                {
+                    _humStillF = Time.frameCount;
+                    bool still = r.Rb != null && r.Rb.linearVelocity.sqrMagnitude < 0.25f;
+                    _humStillT = still ? (_humStillT < 0f ? Time.time : _humStillT) : -1f;
+                }
+                if (_humStillT >= 0f && Time.time - _humStillT > 3f) continue;
+            }
+            return true;
+        }
+        return false;
+    }
     static readonly List<KillBlock> _row = new List<KillBlock>();
     /// A bot walking along a floor through vertical presses: returns true when it is in / at a corridor and sets the walk
     /// direction: dir = cross now, 0 = wait (centred in the pocket), -dir = step back out of a press.
@@ -343,7 +395,7 @@ public class KillBlock : MovingHazard
         float v = Mathf.Max(2.5f, speed * 0.8f);
         // forward coordinate: a = x * dir; each column = [a0, a1] in that frame
         float x = feet.x * dir;
-        KillBlock cur = null, nxt = null, prev = null; float c0 = 0, c1 = 0, n0 = 1e9f, n1 = 0, p1 = -1e9f;
+        KillBlock cur = null, nxt = null, prev = null; float c0 = 0, c1 = 0, n0 = 1e9f, n1 = 0, p1 = -1e9f, nn0 = 1e9f;
         foreach (var k in _row)
         {
             k.Column(out var lo, out var hi);
@@ -360,8 +412,17 @@ public class KillBlock : MovingHazard
             move = tf <= tb ? dir : -dir; return true;
         }
         if (nxt == null || n0 - (x + HW) > 2.2f) return false;                // nothing close ahead: normal nav
+        foreach (var k in _row)
+        {   // the column after the next one: [n1, nn0] is the pocket the crossing ends in
+            if (k == nxt) continue;
+            k.Column(out var lo, out var hi);
+            float a0 = Mathf.Min(lo.x * dir, hi.x * dir);
+            if (a0 >= n1 - 0.01f && a0 < nn0) nn0 = a0;
+        }
+        // ORCH 23:5x (2): never step into a pocket someone already stands in — wait in this one
+        bool taken = nn0 - n1 < 3.2f && PocketTaken(n1, nn0, dir, feet.y);
         float tc = (n1 - (x - HW)) / v + 0.18f;                               // cross the whole next column
-        if (nxt.ClearFor(feet.y, tc + 0.12f)) { move = dir; return true; }
+        if (!taken && nxt.ClearFor(feet.y, tc + 0.12f)) { move = dir; return true; }
         // wait: centred in the pocket (or 1 u before the first press)
         float want = prev != null && n0 - p1 < 3.2f ? (p1 + n0) * 0.5f : n0 - HW - 1.0f;
         float dx = want - x;
@@ -418,7 +479,15 @@ public class KillBlock : MovingHazard
     }
     static Sprite ShadowSprite => _shadowS ??= Contraption.Tex(32, 8, (x, y) =>
     {
-        float dx = (x - 15.5f) / 16f, dy = (y - 3.5f) / 4f; float r = dx * dx + dy * dy;
-        return r < 1f ? new Color(1f, 1f, 1f, 1f - r * 0.6f) : new Color(0, 0, 0, 0);
+        float ex = Mathf.Clamp01(Mathf.Min(x + 0.5f, 31.5f - x) / 4f);          // soft 4-px ends
+        float ey = y <= 5 ? 1f : 1f - (y - 5) / 3.5f;                          // solid on the floor, soft top
+        return new Color(1f, 1f, 1f, ex * ey);
     }, new Vector2(0.5f, 0.5f), 32);
+    static Sprite _warnS;
+    // the striking face's glow: brightest at the face (y 0), fading into the block
+    static Sprite WarnSprite => _warnS ??= Contraption.Tex(16, 8, (x, y) =>
+    {
+        float ex = Mathf.Clamp01(Mathf.Min(x + 0.5f, 15.5f - x) / 2f);
+        return new Color(1f, 1f, 1f, ex * (1f - y / 8f));
+    }, new Vector2(0.5f, 0.5f), 16);
 }

@@ -83,6 +83,11 @@ public class RacerBody : MonoBehaviour
         float vyNow = _rb.linearVelocity.y;
         if (_slide && _log && vyNow > 0.6f && _vyPre < 0.6f && Time.time - _slideT0 < 0.6f) { SlideHops++; Debug.Log($"[ShoveLog] HOP {name} vy={vyNow:F1} pre={_vyPre:F1} act={(_ai != null ? _ai.Act : "human")}"); }
         _vyPre = vyNow; PassTick();
+        // ORCH 23:5x (2): next to a press a bot never collides with the human (the box solve nudged a player standing in a
+        // pocket ~0.5 u into the press column); they pass through each other there
+        if (!_human && _passOf == null && KillBlock.Live.Count > 0 && InPocket)
+            foreach (var o in All)
+                if (o != null && o._human && o.isActiveAndEnabled && Mathf.Abs(o._rb.position.x - _rb.position.x) < 1.6f && Mathf.Abs(o._rb.position.y - _rb.position.y) < 1.4f) { PassThrough(o); break; }
         int step = Mathf.RoundToInt(Time.fixedTime / Mathf.Max(0.001f, Time.fixedDeltaTime));
         if (step != _cpStep) { _cpStep = step; ContactPass(); if (Heads == 'c') DashOverlapPass(); }   // once per physics step for all racers
         _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
@@ -90,6 +95,7 @@ public class RacerBody : MonoBehaviour
         if (Time.time < KnockUntil) { ExtVx = Mathf.MoveTowards(ExtVx, 0f, 5f * Time.fixedDeltaTime); _dashShove = false; _slide = false; }
         // KRIS 12-27 21:1x: a dash shove / attack shove TRANSFERS MOMENTUM — the victim slides by inertia (low friction,
         // smooth exponential decay τ 0.42 s ≈ 0.9 s of drift, 5–6 u), no hop / no knock-up; in the air he keeps his vy
+        else if (_slide && _tau == CP_TAU && InPocket) { ExtVx = 0f; _slide = false; _tau = SLIDE_TAU; }   // ORCH 23:5x (2): a crowd nudge never carries anyone into a press
         else if (_slide) { ExtVx *= Mathf.Exp(-Time.fixedDeltaTime / _tau); _slideDx += ExtVx * Time.fixedDeltaTime; if (Mathf.Abs(ExtVx) < 0.3f) { ExtVx = 0f; _slide = false; _tau = SLIDE_TAU; if (_log) Debug.Log($"[ShoveLog] {name} slide end extDx={_slideDx:F2} t={Time.time - _slideT0:F2} vy={_rb.linearVelocity.y:F1}"); } else if (_human || OnCamera()) SlideDust(); }
         else if (_dashShove) { ExtVx *= Mathf.Exp(-Time.fixedDeltaTime / 0.18f); if (Mathf.Abs(ExtVx) < 0.3f) { ExtVx = 0f; _dashShove = false; } }
         else ExtVx = Mathf.MoveTowards(ExtVx, 0f, 14f * Time.fixedDeltaTime);   // slower decay = the shoved one keeps sliding (Kris: more push inertia)
@@ -100,11 +106,14 @@ public class RacerBody : MonoBehaviour
         if (!_human && !_slide && Mathf.Abs(_rb.linearVelocity.y) < 0.05f)
         {
             Vector2 me = _rb.position; float lim = Mathf.Max(SLIDE_MAX, Mathf.Abs(ExtVx));   // a weapon slide (up to 24) is not cut back to 15
+            int pocket = -1;
             foreach (var o in All)
             {
                 if (o == this || o._human) continue;
                 Vector2 d = me - o._rb.position;
                 if (Mathf.Abs(d.y) > 0.8f || Mathf.Abs(d.x) > 0.7f) continue;
+                if (pocket < 0) pocket = InPocket ? 1 : 0;
+                if (pocket == 1) break;   // ORCH 23:5x (2): no blob separation in a press pocket
                 float side = Mathf.Abs(d.x) > 0.02f ? Mathf.Sign(d.x) : (GetInstanceID() > o.GetInstanceID() ? 1f : -1f);
                 ExtVx += side * 1.4f * (1f - Mathf.Abs(d.x) / 0.7f) * Time.fixedDeltaTime * 10f;
             }
@@ -301,7 +310,8 @@ public class RacerBody : MonoBehaviour
             else
             {
                 float push = other.IntentVx * 0.95f;
-                if (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx)) { ExtVx = push; _dashShove = false; }
+                if (InPocket) push = 0f;   // ORCH 23:5x (2): a walk never pushes anyone into a press
+                if (push != 0f && Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx)) { ExtVx = push; _dashShove = false; }
             }
         }
         // I press into them → they're heavy: I slow down while pushing (not while dashing)
@@ -386,8 +396,8 @@ public class RacerBody : MonoBehaviour
                     // head-on: both lose speed and are pushed apart
                     if (now < a._cpRecvUntil && now < b._cpRecvUntil) continue;
                     _cpPair[key] = now + CP_PAIR_CD;
-                    if (now >= b._cpRecvUntil) b.CpGive(s * Mathf.Min(CP_CAP, CP_HEAD * close * Mathf.Clamp(ma / mb, 0.6f, 1.6f)), now);
-                    if (now >= a._cpRecvUntil) a.CpGive(-s * Mathf.Min(CP_CAP, CP_HEAD * close * Mathf.Clamp(mb / ma, 0.6f, 1.6f)), now);
+                    if (now >= b._cpRecvUntil && !b.InPocket) b.CpGive(s * Mathf.Min(CP_CAP, CP_HEAD * close * Mathf.Clamp(ma / mb, 0.6f, 1.6f)), now);
+                    if (now >= a._cpRecvUntil && !a.InPocket) a.CpGive(-s * Mathf.Min(CP_CAP, CP_HEAD * close * Mathf.Clamp(mb / ma, 0.6f, 1.6f)), now);
                     if (_cpLog) Debug.Log($"[Contact] HEAD {a.name} <-> {b.name} close={close:F1} ext {a.ExtVx:F1}/{b.ExtVx:F1}");
                 }
                 else
@@ -396,7 +406,7 @@ public class RacerBody : MonoBehaviour
                     // pusher P, the other R gains speed in P's direction (a nudge forward when both run the same way)
                     bool aP = ua >= -ub;
                     var P = aP ? a : b; var R = aP ? b : a; float dir = aP ? s : -s, mp = aP ? ma : mb, mr = aP ? mb : ma;
-                    if (now < R._cpRecvUntil) continue;
+                    if (now < R._cpRecvUntil || R.InPocket) continue;   // ORCH 23:5x (2): no contact push next to a press
                     _cpPair[key] = now + CP_PAIR_CD;
                     R.CpGive(dir * Mathf.Min(CP_CAP, CP_GAIN * close * Mathf.Clamp(mp / mr, 0.6f, 1.6f)), now);
                     float lose = CP_LOSE * close * Mathf.Clamp(mr / mp, 0.6f, 1.6f);
@@ -437,6 +447,9 @@ public class RacerBody : MonoBehaviour
     }
     /// true while a shove's momentum is carrying me (controllers let it fight input less)
     public bool Sliding => _slide;
+    /// ORCH 23:5x (2): in a press pocket / within 1 u of a press column (cached per physics step)
+    bool InPocket { get { if (_pocketStep != _cpStep) { _pocketStep = _cpStep; _pocket = KillBlock.Sheltered(_rb != null ? _rb.position : (Vector2)transform.position); } return _pocket; } }
+    int _pocketStep = -2; bool _pocket;
     /// playtest 12-28 P2: grounded and still carried by a shove → bots hold every jump until the slide fades
     public bool SlideLock => _slide && Mathf.Abs(ExtVx) > 3f && Mathf.Abs(Rb.linearVelocity.y) < 0.6f;
     bool OnCamera() { var c = Camera.main; if (c == null) return false; var v = c.WorldToViewportPoint(transform.position); return v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f; }
