@@ -437,6 +437,8 @@ public class AIPlayer : MonoBehaviour
             if (s.goal || s.best == null)
             {
                 _navDir = Mathf.Abs(g.finishX - feet.x) < 0.2f ? 1 : (g.finishX > feet.x ? 1 : -1);
+                if (!jumpQueued && KillBlock.Live.Count > 0 && Mathf.Abs(g.finishX - feet.x) > 0.6f && KillBlock.Plan(feet, _navDir, speed, out int kg))
+                { int fd = _navDir; _navDir = kg; SetAct(kg == 0 ? "press-wait" : kg == fd ? "press-go" : "press-back"); return; }
                 MaybeFunJump(now);
                 if (!jumpQueued) MaybeJostle(null);   // combat: the run-in to the finish is the classic brawl spot
                 return;
@@ -466,6 +468,9 @@ public class AIPlayer : MonoBehaviour
             // never aim the takeoff past the ledge: a jump queued in mid-air is a fall
             if (e.kind != 0) tx = Mathf.Clamp(tx, e.from.x0 + 0.3f, e.from.x1 - 0.3f);
             float d = tx - feet.x;
+            // KRIS 18:5x press corridor: cross a press only when it stays up long enough, else wait centred in the pocket
+            if (!jumpQueued && KillBlock.Live.Count > 0 && Mathf.Abs(d) > 0.6f && KillBlock.Plan(feet, d > 0 ? 1 : -1, speed, out int kd))
+            { _navDir = kd; SetAct(kd == 0 ? "press-wait" : kd == (d > 0 ? 1 : -1) ? "press-go" : "press-back"); return; }
             // U72: never park inside a saw's sweep (e.g. waiting for a piston right under a saw arm): a blade comes by
             // within 0.6 s of beat time → move on, or step back if forward runs into it
             if (!jumpQueued && MovingHazard.All.Count > 0 && StayHit(feet))
@@ -667,7 +672,7 @@ public class AIPlayer : MonoBehaviour
         Vector2 feet = (Vector2)transform.position + Vector2.down * 0.69f;
         if (!atkOn)
         {
-            if (!DashHitsSaw(dir, feet)) { SetAct("jostle"); StartCoroutine(DoDash()); }
+            if (!KillBlock.Near(feet, 8f) && !DashHitsSaw(dir, feet)) { SetAct("jostle"); StartCoroutine(DoDash()); }
             return;
         }
         if (ahead > 1.3f && dashCooldownTimer <= 0f && !DashHitsSaw(dir, feet)) { SetAct("lunge"); StartCoroutine(LungeCo(dir)); }
@@ -763,7 +768,7 @@ public class AIPlayer : MonoBehaviour
         if (!isDashing && dashCooldownTimer <= 0 && isGrounded && jumpCooldown <= 0 && _navDir != 0)
         {
             float room = Mathf.Abs(e.takeoffX - transform.position.x);
-            if (room > 9f && !DashHitsSaw(_navDir, (Vector2)transform.position + Vector2.down * 0.69f)) { SetAct("dash"); StartCoroutine(DoDash()); }   // never dash into a takeoff spot / a saw
+            if (room > 9f && !KillBlock.Near(transform.position, 8f) && !DashHitsSaw(_navDir, (Vector2)transform.position + Vector2.down * 0.69f)) { SetAct("dash"); StartCoroutine(DoDash()); }   // never dash into a takeoff spot / a saw
         }
     }
 
@@ -921,7 +926,7 @@ public class AIPlayer : MonoBehaviour
         {
             bool safeAhead = Physics2D.Raycast(
                 transform.position + Vector3.right * 1.8f, Vector2.down, 2f, groundLayer);
-            if (safeAhead && !DashHitsSaw(_navDir != 0 ? _navDir : 1, (Vector2)transform.position + Vector2.down * 0.69f)) StartCoroutine(DoDash());
+            if (safeAhead && !KillBlock.Near(transform.position, 8f) && !DashHitsSaw(_navDir != 0 ? _navDir : 1, (Vector2)transform.position + Vector2.down * 0.69f)) StartCoroutine(DoDash());
         }
 
         // ── Jump decision ────────────────────────────────────────────────
@@ -999,6 +1004,8 @@ public class AIPlayer : MonoBehaviour
     /// KRIS 12-28 04:3x: crown chases / flees ran blindly into the (now deadly) spiked press → wait while the step ahead is dangerous
     int CrownSafeDir(int dir)
     {
+        // KRIS 18:5x press corridor: chasing / fleeing through presses = same pocket timing as the race nav
+        if (KillBlock.Live.Count > 0 && KillBlock.Plan((Vector2)transform.position + Vector2.down * Contraption.HALF_H, dir, speed, out int km)) return km;
         if (!CrownStepUnsafe(dir, false)) return dir;
         Vector2 p = transform.position;
         return MovingHazard.AnyDanger(p, 0.8f, 0.8f) ? -dir : 0;   // too close to its edge → step back, else wait here
@@ -1007,6 +1014,7 @@ public class AIPlayer : MonoBehaviour
     {
         if (MovingHazard.All.Count == 0) return false;
         Vector2 p = transform.position;
+        if (dash && KillBlock.Near(p, 8f)) return true;   // KRIS 18:5x: never dash through a press corridor
         if (MovingHazard.AnyInside(p)) return false;   // already under it: keep going, get out
         if (MovingHazard.AnyDanger(p + new Vector2(dir * 1.1f, 0f), 0.5f, 0.8f) || MovingHazard.AnyDanger(p + new Vector2(dir * 1.9f, 0f), 0.5f, 0.8f)) return true;
         return dash && (MovingHazard.AnyDanger(p + new Vector2(dir * 3f, 0f), 0.45f, 0.5f) || MovingHazard.AnyDanger(p + new Vector2(dir * 5.5f, 0f), 0.45f, 0.6f));

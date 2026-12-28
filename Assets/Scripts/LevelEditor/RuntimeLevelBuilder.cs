@@ -746,6 +746,9 @@ public static class RuntimeLevelBuilder
                 if (!interactive) sp.enabled = false; else AccessFx.Hazard(go);
                 break;
             }
+            case BlockType.KillBlock:  // KRIS 18:5x (b) composable hazard (press corridor parts)
+                go = KillBlock.Build(parent, b, interactive).gameObject;
+                break;
             case BlockType.Dummy:      // KRIS 15:4x RING
             {
                 go = new GameObject("Dummy"); go.transform.SetParent(parent, false);
@@ -1025,6 +1028,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Dummy:    return new Vector2(1.4f, 2f);
             case BlockType.Pedestal: return new Vector2(1f, 1f);
             case BlockType.Plate:    return new Vector2(6f, 1.6f);
+            case BlockType.KillBlock:return new Vector2(2.5f, 3f);
         }
         return new Vector2(2f, 1f);
     }

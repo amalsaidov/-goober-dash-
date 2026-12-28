@@ -65,7 +65,8 @@ public enum BlockType
     GiantMallet = 52, // T6 giant mochi-mallet press: block = column (x = centre, y0 = floor top, y1 = gantry beam), w = head width; speed = beats per slam (default 4), distance = phase beats; squash = spat sideways, slam shockwave throws neighbours (no death)
     Dummy = 53,       // KRIS 15:4x RING training dummy: x = its mark, y0 = floor top; speed = 0 roly-poly / 1 light (slides, floor ruler `distance` u) / 2 heavy (kb x0.25)
     Pedestal = 54,    // KRIS 15:4x RING armory pedestal: x, y = the floating item; speed = weapon class 0 stick / 1 fan / 2 hammer / 3 throw (-1 random); distance = respawn s (default 1)
-    Plate = 55        // KRIS 14:3x exhibit plate (decor): x, y = board centre, w x h = board; beat = "EN title|EN text|RU title|RU text"
+    Plate = 55,       // KRIS 14:3x exhibit plate (decor): x, y = board centre, w x h = board; beat = "EN title|EN text|RU title|RU text"
+    KillBlock = 56    // KRIS 18:5x (b) composable hazard part: block w x h at rest (x,y), speed = period beat-s, distance = phase beat-s; beat = "spk=LRTB;mv=dx,dy;at=0,0.6;dn;hd;up;tl;tw;ease=smooth" (KillBlock.cs)
 }
 
 /// <summary>

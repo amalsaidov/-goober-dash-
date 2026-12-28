@@ -47,6 +47,20 @@ public class DashFx : MonoBehaviour
             }
     }
 
+    /// KRIS 12-28 18:5x press corridor: a slab hits the floor = a dust line puffing out along the impact face
+    public static void SlamDust(Vector2 at, float width, int sortOrder)
+    {
+        if (Opts.ReduceMotion || !OnScreen(at)) return;
+        var fx = Inst; int n = Mathf.Clamp(Mathf.RoundToInt(width * 2.4f), 4, 10);
+        for (int i = 0; i < n; i++)
+        {
+            float k = (i + Random.Range(0.1f, 0.9f)) / n, sx = Mathf.Lerp(-1f, 1f, k);
+            fx.Spawn(at + new Vector2(sx * width * 0.5f, Random.Range(0f, 0.12f)),
+                     new Vector2(Mathf.Sign(sx) * Random.Range(1.6f, 3.2f), Random.Range(0.2f, 1.2f)),
+                     DUST, Random.Range(0.28f, 0.4f), Random.Range(0.8f, 1.15f), 0.4f, sortOrder - 1);
+        }
+    }
+
     /// DJ0: double jump = a small smoke cloud kicked off under the feet (puffs spread sideways and sink, grey-white)
     public static void DjPuff(Vector2 feet, int sortOrder)
     {

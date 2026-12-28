@@ -98,6 +98,8 @@ public static class EditorCatalog
             new Field("Swing (s)", "Качание (с)", 0, 2.4f, 9.6f, 1.2f), new Field("Phase (0-1)", "Сдвиг (0-1)", 1, 0f, 0.95f, 0.05f));
         E(BlockType.GiantMallet, Cat.Hazards, "Spiked press (wide)", "Шипастый пресс", 5f, 8f, Resize.Both, new Color(0.85f, 0.62f, 0.35f), 4f, 0f, false,   // T6
             new Field("Beats per slam", "Битов на удар", 0, 3f, 8f, 1f), new Field("Phase (beats)", "Сдвиг (биты)", 1, 0f, 7f, 1f));
+        E(BlockType.KillBlock, Cat.Hazards, "Kill block (+mover)", "Блок-убийца (+ход)", 2.5f, 3f, Resize.Both, new Color(0.55f, 0.5f, 0.58f), 2.4f, 0f, false,   // KRIS 18:5x (b)
+            new Field("Period (s)", "Период (с)", 0, 0.6f, 9.6f, 0.3f), new Field("Phase (s)", "Сдвиг (с)", 1, 0f, 9.6f, 0.15f));
         E(BlockType.Lava,     Cat.Hazards, "Lava", "Лава", 6f, 3f, Resize.Both, new Color(1f, 0.35f, 0.08f));
         E(BlockType.Geyser,   Cat.Hazards, "Lava geyser", "Лавовый гейзер", 2f, 6f, Resize.Height, new Color(1f, 0.55f, 0.1f), 2.4f, 0f, false,
             new Field("Cycle (s)", "Цикл (с)", 0, 1.2f, 6f, 0.6f), new Field("Phase (s)", "Сдвиг (с)", 1, 0f, 6f, 0.3f));
