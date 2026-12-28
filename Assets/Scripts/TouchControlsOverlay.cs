@@ -59,8 +59,9 @@ public class TouchControlsOverlay : MonoBehaviour
     /// Hide the pause button where there is no PauseManager (map-editor test mode).
     public void SetPauseVisible(bool v)
     {
+        _pauseWant = v;
         var t = _controls != null ? _controls.transform.Find("TC_Pause") : null;
-        if (t != null) t.gameObject.SetActive(v);
+        if (t != null) t.gameObject.SetActive(v && !_desk);
     }
 
     /// D1 spectating: hide the move/jump/dash buttons but keep the pause button.
@@ -85,9 +86,9 @@ public class TouchControlsOverlay : MonoBehaviour
     {
         bool joy = Opts.Joystick && !_editing;
         foreach (var k in new[] { "Left", "Right", "Jump", "Dash" })
-            if (_btns.TryGetValue(k, out var rt) && rt != null) rt.gameObject.SetActive(_moveVisible && !(joy && (k == "Left" || k == "Right")));
-        _atkModeShown = null;   // AttackVisual re-applies the ATTACK button visibility
-        if (_stick != null) _stick.gameObject.SetActive(_moveVisible && joy);
+            if (_btns.TryGetValue(k, out var rt) && rt != null) rt.gameObject.SetActive(_moveVisible && !_desk && !(joy && (k == "Left" || k == "Right")));
+        _atkModeShown = null; _skShown = null;   // AttackVisual / SkillVisual re-apply the combat button visibility
+        if (_stick != null) _stick.gameObject.SetActive(_moveVisible && joy && !_desk);
         if (!joy) { _stickId = -1; if (_knob) _knob.anchoredPosition = Vector2.zero; }
     }
 
@@ -108,8 +109,10 @@ public class TouchControlsOverlay : MonoBehaviour
             rt.anchoredPosition = p;
             rt.sizeDelta = _defSize[n] * _baseScale[sn] * SizeMul(n);
             ClampOnScreen(rt);
+            rt.localScale = Vector3.one;
         }
         PlaceStick();
+        if (_desk) DeskPlace();
     }
 
     /// the joystick sits where the ◀ ▶ pair is (same anchors, centred between them)
@@ -180,8 +183,54 @@ public class TouchControlsOverlay : MonoBehaviour
         if (_editing || _trying) { _wasVisible = v; return; }
         if (!v) ResetState();   // never carry a held button into the menu / next countdown
         bool show = v && TouchMode;   // U60: keyboard/mouse devices get key hints instead of on-screen buttons
-        if (_controls != null) _controls.SetActive(show);
+        // playtest P3: desktop keeps a compact combat HUD (ATTACK / weapon / SKILL with J / K key caps), nothing else
+        SetDesk(v && !show);
+        if (_controls != null) _controls.SetActive(show || _desk);
         KeyHints(v && !show);
+    }
+
+    // ── playtest 12-28 P3: desktop combat HUD ──────────────────────────────
+    bool _desk, _pauseWant = true;
+    const float DESK_SCALE = 0.76f;
+    void SetDesk(bool on)
+    {
+        if (_desk == on) return;
+        _desk = on;
+        if (_controls != null) { var p = _controls.transform.Find("TC_Pause"); if (p != null) p.gameObject.SetActive(_pauseWant && !on); }
+        ApplyMoveScheme();
+        ApplyLayout();   // restores the touch spots + scale, or places the desk pair (DeskPlace)
+        foreach (var n in new[] { "Attack", "Skill" }) { var k = KeyCap(n); if (k != null) k.SetActive(on); }
+    }
+    /// bottom-right, side by side, smaller than on a phone: ATTACK [J] then SKILL [K] at the edge
+    void DeskPlace()
+    {
+        if (_atkRt != null) { _atkRt.anchorMin = _atkRt.anchorMax = new Vector2(1f, 0f); _atkRt.sizeDelta = _defSize["Attack"]; _atkRt.anchoredPosition = new Vector2(-262f, 104f); _atkRt.localScale = Vector3.one * DESK_SCALE; }
+        if (_skRt != null) { _skRt.anchorMin = _skRt.anchorMax = new Vector2(1f, 0f); _skRt.sizeDelta = _defSize["Attack"]; _skRt.anchoredPosition = new Vector2(-100f, 104f); _skRt.localScale = Vector3.one * DESK_SCALE; }
+    }
+    /// a keyboard key cap on the button's upper-left rim (desk only)
+    GameObject KeyCap(string n)
+    {
+        if (!_btns.TryGetValue(n, out var b) || b == null) return null;
+        var tr = b.Find("KeyCap"); if (tr != null) return tr.gameObject;
+        var go = new GameObject("KeyCap", typeof(RectTransform), typeof(Image));
+        var rt = (RectTransform)go.transform; rt.SetParent(b, false);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.12f, 0.88f); rt.sizeDelta = new Vector2(62, 62);
+        var im = go.GetComponent<Image>(); im.sprite = UIKit.Round(); im.type = Image.Type.Sliced; im.color = new Color(0.98f, 0.95f, 0.88f, 1f); im.raycastTarget = false;
+        var sh = go.AddComponent<Shadow>(); sh.effectColor = new Color(0.25f, 0.1f, 0.2f, 0.9f); sh.effectDistance = new Vector2(0, -5);
+        var tg = new GameObject("T", typeof(RectTransform), typeof(Text));
+        var trt = (RectTransform)tg.transform; trt.SetParent(rt, false); trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = trt.offsetMax = Vector2.zero;
+        var t = tg.GetComponent<Text>(); t.font = Resources.Load<Font>("Fonts/RussoOne") ?? UIKit.Font(); t.fontSize = 40; t.alignment = TextAnchor.MiddleCenter;
+        t.color = new Color(0.22f, 0.1f, 0.18f, 1f); t.raycastTarget = false; t.text = n == "Attack" ? "J" : "K";
+        go.SetActive(false);
+        return go;
+    }
+    /// J / K held on the keyboard flash the desk buttons like a thumb press
+    void DeskKeys()
+    {
+        if (!_desk) return;
+        var kb = UnityEngine.InputSystem.Keyboard.current; if (kb == null) return;
+        Visual("Attack", _atkRt, kb.jKey.isPressed || Keybinds.Held("attack"));
+        Visual("Skill", _skRt, kb.kKey.isPressed);
     }
 
     // ── U60 desktop vs touch ───────────────────────────────────────────────
@@ -212,7 +261,7 @@ public class TouchControlsOverlay : MonoBehaviour
         var ts = UnityEngine.InputSystem.Touchscreen.current;
         if (ts == null || !ts.primaryTouch.press.wasPressedThisFrame) return;
         _touchKnown = 1;
-        if (_want && !_editing && !_trying) { if (_controls != null) _controls.SetActive(true); KeyHints(false); }
+        if (_want && !_editing && !_trying) { SetDesk(false); if (_controls != null) _controls.SetActive(true); KeyHints(false); }
     }
 
     GameObject _hints; CanvasGroup _hintsCg; float _hintsT;
@@ -225,7 +274,7 @@ public class TouchControlsOverlay : MonoBehaviour
             _hints = new GameObject("TC_KeyHints", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
             _hints.transform.SetParent(_controls.transform.parent, false);
             var r = _hints.GetComponent<RectTransform>();
-            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 0f); r.anchoredPosition = new Vector2(0, 26); r.sizeDelta = new Vector2(1040, 58);
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 0f); r.anchoredPosition = new Vector2(0, 26); r.sizeDelta = new Vector2(1180, 58);
             var bg = _hints.GetComponent<Image>(); bg.color = new Color(0.08f, 0.05f, 0.12f, 0.62f); bg.raycastTarget = false;
             _hintsCg = _hints.GetComponent<CanvasGroup>(); _hintsCg.blocksRaycasts = false; _hintsCg.interactable = false;
             var t = new GameObject("T", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
@@ -234,9 +283,10 @@ public class TouchControlsOverlay : MonoBehaviour
             t.font = UIKit.Font(); t.fontSize = 26; t.alignment = TextAnchor.MiddleCenter; t.color = new Color(0.96f, 0.92f, 0.82f, 0.95f);
             t.raycastTarget = false; t.fontStyle = FontStyle.Italic; t.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
+        bool atk = RacerAttack.ModeOn;   // P3: the combat keys join the strip where ATTACK exists
         _hints.GetComponentInChildren<Text>(true).text = OptsText.Ru
-            ? "A / D  бег      ПРОБЕЛ  прыжок      SHIFT  рывок      ESC  пауза"
-            : "A / D  run      SPACE  jump      SHIFT  dash      ESC  pause";
+            ? (atk ? "A / D  бег     ПРОБЕЛ  прыжок     SHIFT  рывок     J  удар     ESC  пауза" : "A / D  бег      ПРОБЕЛ  прыжок      SHIFT  рывок      ESC  пауза")
+            : (atk ? "A / D  run     SPACE  jump     SHIFT  dash     J  hit     ESC  pause" : "A / D  run      SPACE  jump      SHIFT  dash      ESC  pause");
         _hints.transform.SetAsLastSibling();
         _hintsCg.alpha = 1f; _hintsT = 0f; _hints.SetActive(true);
     }
@@ -457,7 +507,7 @@ public class TouchControlsOverlay : MonoBehaviour
         float r = RacerAttack.Allowed ? _hatk.Ready01 : 0.35f;
         for (int i = 0; i < _atkRt.childCount; i++)
         {
-            var ch = _atkRt.GetChild(i); if (ch.name.StartsWith("APip") || ch.name == "Cap") continue;
+            var ch = _atkRt.GetChild(i); if (ch.name.StartsWith("APip") || ch.name == "Cap" || ch.name == "KeyCap") continue;
             var g = ch.GetComponent<Graphic>(); if (g == null) continue;
             var c = g.color; c.a = r >= 1f ? 1f : 0.3f + 0.4f * r; g.color = c;
         }
@@ -546,7 +596,10 @@ public class TouchControlsOverlay : MonoBehaviour
         _skRing.fillAmount = ready ? 1f : r;
         _skRing.color = ready ? new Color(col.r, col.g, col.b, 0.95f) : new Color(col.r, col.g, col.b, 0.55f);
         float pulse = _skPulse > 0f ? 1f + 0.18f * Mathf.Sin((0.45f - _skPulse) / 0.45f * Mathf.PI) : 1f;
-        _skRt.localScale = new Vector3(pulse, pulse, 1f);
+        float bs = _desk ? DESK_SCALE : 1f;
+        _skRt.localScale = new Vector3(pulse * bs, pulse * bs, 1f);
+        float rf = Time.unscaledTime - RacerSkill.RefusedAt;   // P4: refused press → a short 'no' wiggle
+        _skRt.localRotation = rf < 0.35f ? Quaternion.Euler(0f, 0f, Mathf.Sin(rf * 55f) * 12f * (1f - rf / 0.35f)) : Quaternion.identity;
         int sec = Mathf.CeilToInt(_hsk.SecondsLeft);
         bool showSec = RacerSkill.Allowed && !ready && sec > 0;
         _skSec.text = showSec ? sec.ToString() : "";
@@ -560,7 +613,7 @@ public class TouchControlsOverlay : MonoBehaviour
         WatchFirstTouch(); TickHints();
         PollTouches();
         MouseStick();
-        DashCooldownVisual(); AttackVisual(); SkillVisual();
+        DashCooldownVisual(); AttackVisual(); SkillVisual(); DeskKeys();
         // S1 part 3: extra keyboard keys from Settings ▸ Controls ▸ Keyboard (the default keys keep working too)
         bool kL = Keybinds.Held("left"), kR = Keybinds.Held("right"), kJ = Keybinds.Held("jump"), kD = Keybinds.Held("dash");
         bool jumpHeld = _jumpHeld || kJ;
@@ -873,8 +926,9 @@ public class TouchControlsOverlay : MonoBehaviour
     public void BeginTry()
     {
         if (_trying || _editing) return;
+        _wasVisible = _want;   // P3: desk mode keeps _controls on; the touch-or-not decision is SetVisible's
+        SetDesk(false);
         _trying = true;
-        _wasVisible = _controls != null && _controls.activeSelf;
         ResetState();
         if (_tryDim != null) Destroy(_tryDim);   // rebuilt each time so the language is current
         BuildTryUI();
@@ -890,7 +944,7 @@ public class TouchControlsOverlay : MonoBehaviour
         _trying = false;
         ResetState();
         if (_tryDim) _tryDim.SetActive(false);
-        if (_controls) _controls.SetActive(_wasVisible && TouchMode);
+        SetVisible(_wasVisible);
     }
 
     void MouseStick()
@@ -959,8 +1013,9 @@ public class TouchControlsOverlay : MonoBehaviour
     {
         if (_editing) return;
         if (_trying) EndTry();
+        _wasVisible = _want;
+        SetDesk(false);
         _editing = true;
-        _wasVisible = _controls != null && _controls.activeSelf;
         ApplyMoveScheme();   // the editor always shows ◀ ▶ (the joystick takes their place)
         if (_controls) _controls.SetActive(true);
         if (_editDim == null) BuildEditUI();
@@ -977,9 +1032,9 @@ public class TouchControlsOverlay : MonoBehaviour
         foreach (var b in _btns.Values) { var im = b.GetComponent<Image>(); if (im) im.color = new Color(1f, 1f, 1f, 0.82f); }
         if (_editDim) _editDim.SetActive(false);
         if (_editBar) _editBar.SetActive(false);
-        if (_controls) _controls.SetActive(_wasVisible && TouchMode);
         SetOpacity(_opacity);
         ApplyMoveScheme();
+        SetVisible(_wasVisible);
     }
 
     void BuildEditUI()

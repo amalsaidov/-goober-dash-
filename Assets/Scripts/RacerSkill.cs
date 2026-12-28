@@ -141,11 +141,11 @@ public class RacerSkill : MonoBehaviour
         if (!Ready || !Allowed || !HasSkill) return false;
         if (_rp != null && _rp.hasFinished) return false;
         var h = Me;
-        if (h == Hero.Goro && !Grounded) return false;   // the quake needs feet on the ground
+        if (h == Hero.Goro && !Grounded) { Refuse(); return false; }   // the quake needs feet on the ground
         if (h == Hero.Hana && !PadGround(out _, Grounded ? 0.7f : 3.5f))
         {   // the pad needs a still floor under her (in a hop: the floor ≤ 3.5 u below, the bloom grows there)
             if (_log && _human) { var gh = Physics2D.Raycast(new Vector2(transform.position.x, FeetY + 0.1f), Vector2.down, 3.5f, LayerMask.GetMask("Ground")); Debug.Log($"[Skill] HANA refused grounded={Grounded} floor={(gh.collider != null ? gh.collider.name + " rb=" + (gh.collider.attachedRigidbody != null ? gh.collider.attachedRigidbody.bodyType.ToString() : "-") : "none")}"); }
-            return false;
+            Refuse(); return false;
         }
         float now = Time.time;
         _castT = now; _readyAt = now + Cooldown; _cdLen = Cooldown; Casts++; if (_human) HumanCasts++;
@@ -156,6 +156,18 @@ public class RacerSkill : MonoBehaviour
         if (_human) { Haptics.Buzz(1); }
         if (_log) Debug.Log($"[Skill] CAST {name} {h} x={transform.position.x:F1} y={transform.position.y:F1} human={_human}");
         return true;
+    }
+
+    /// playtest 12-28 P4: a press that cannot fire says so (no cooldown is spent) instead of doing nothing
+    float _refuseT = -9f;
+    public static float RefusedAt = -9f;
+    void Refuse()
+    {
+        if (!_human || Time.time - _refuseT < 0.9f) return;
+        _refuseT = Time.time; RefusedAt = Time.unscaledTime;
+        UIManager.Instance?.ShowMessage(Ru ? "ЗДЕСЬ НЕЛЬЗЯ" : "CAN'T USE HERE", new Color(1f, 0.62f, 0.55f, 1f));
+        Sfx.PlayPitched("bonk", 0.35f, 1.35f, 0.02f, 0.03f);
+        Haptics.Buzz(0);
     }
 
     // ── REN · Second Wind ─────────────────────────────────────────────────
