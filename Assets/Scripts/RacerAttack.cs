@@ -20,9 +20,9 @@ public class RacerAttack : MonoBehaviour
     struct Spec { public float su, ac, rc, w, h, kb, vy, hurt, lockAfter; }
     static readonly Spec[] SPECS =
     {
-        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 4f,  vy = 0f,   hurt = 0.10f, lockAfter = 0f },   // jab 1
-        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 5f,  vy = 0f,   hurt = 0.10f, lockAfter = 0f },   // jab 2
-        new Spec { su = 0.10f, ac = 0.10f, rc = 0.20f, w = 1.2f, h = 1.2f, kb = 8f,  vy = 0f,   hurt = 0.30f, lockAfter = 0.9f }, // shove
+        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 6f,  vy = 0f,   hurt = 0.10f, lockAfter = 0f },   // jab 1 (KRIS 10:2x: fist ×1.5)
+        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 6.5f, vy = 0f,  hurt = 0.10f, lockAfter = 0f },   // jab 2
+        new Spec { su = 0.10f, ac = 0.10f, rc = 0.20f, w = 1.2f, h = 1.2f, kb = 12f, vy = 0f,   hurt = 0.30f, lockAfter = 0.9f }, // shove (standing victim ≥ 3.5 u)
         new Spec { su = 0f,    ac = 0.26f, rc = 0f,    w = 1.4f, h = 1.3f, kb = 13f, vy = 0f,   hurt = 0.30f, lockAfter = 1.2f }, // lunge
         new Spec { su = 0f,    ac = 0f,    rc = 0f,    w = 1.0f, h = 0.7f, kb = 5f,  vy = 0f,   hurt = 0.25f, lockAfter = 1.2f }, // slam (KRIS 12-28 03:5x: no pop on hits)
     };
@@ -69,7 +69,8 @@ public class RacerAttack : MonoBehaviour
         {
             Sfx.PlayPitched("shield", 0.8f, 1.15f, 0.05f, 0.03f);
             int hh = WeaponDefs.D[k].hits;   // KRIS 12-28 03:5x: say what it does
-            UIManager.Instance?.ShowMessage(WeaponDefs.Name(k) + (Ru ? $": удар ×{hh}" : $": hit ×{hh}"), new Color(1f, 0.85f, 0.4f));
+            string what = k == WeaponDefs.Bamboo ? (Ru ? "размах" : "sweep") : k == WeaponDefs.Fan ? (Ru ? "ветер" : "gust") : (Ru ? "волна" : "quake");
+            UIManager.Instance?.ShowMessage(WeaponDefs.Name(k) + $": {what} ×{hh}", new Color(1f, 0.85f, 0.4f));
             Haptics.Buzz(1);
         }
         else if (Audible) Sfx.PlayPitched("shield", 0.35f, 1.3f, 0.08f, 0.05f);
@@ -282,7 +283,7 @@ public class RacerAttack : MonoBehaviour
                 {
                     _ph = Ph.Active; _phT = now;
                     if (_held != null) _held.Swing(150f, -30f, sp.ac);
-                    Fx.Arc(this, WeaponKind == WeaponDefs.Fan ? 3.0f : 2.5f, WeaponKind == WeaponDefs.Fan ? new Color(1f, 0.8f, 0.92f, 0.95f) : new Color(1f, 0.9f, 0.6f, 0.95f));
+                    WeaponFx(sp);
                 }
                 else if (_k != Kind.Weapon && t >= sp.su + _suAdd) { _ph = Ph.Active; _phT = now; Fx.Arc(this, _k == Kind.Shove ? 1.9f : 1.4f, _k == Kind.Shove ? new Color(1f, 0.85f, 0.55f, 0.95f) : new Color(1f, 1f, 1f, 0.85f)); }
                 break;
@@ -357,21 +358,32 @@ public class RacerAttack : MonoBehaviour
 
     void Sweep(Spec sp)
     {
+        if (_k == Kind.Weapon && WeaponKind == WeaponDefs.Mallet) { MalletRing(sp); return; }
         float w = sp.w + (_k == Kind.Lunge ? _lungeW : 0f);
         int maxV = _k == Kind.Weapon && HasWeapon ? WeaponDefs.D[WeaponKind].victims : MAX_PER_SWING;
+        bool cone = _k == Kind.Weapon && WeaponKind == WeaponDefs.Fan;
         var box = new Bounds(new Vector3(transform.position.x + _dir * (HW + w * 0.5f - 0.15f), transform.position.y, 0f), new Vector3(w + 0.3f, sp.h, 1f));
+        int botCap = 0;
         // one swing hits at most MAX_PER_SWING racers, nearest first (a jab into a 30-bot blob must not bowl the whole pack)
         _cand.Clear();
         foreach (var o in RacerBody.All)
         {
             if (!Victim(o) || _hitThis.Contains(o)) continue;
             var ob = o.Col.bounds; ob.center = new Vector3(ob.center.x, ob.center.y, 0f); ob.size = new Vector3(ob.size.x, ob.size.y, 1f);
-            if (box.Intersects(ob)) _cand.Add(o);
+            if (!box.Intersects(ob)) continue;
+            if (cone)   // KRIS 10:2x fan: a widening wind cone (±0.8 u at the hand → ±1.8 u at 5 u)
+            {
+                float dx = Mathf.Abs(ob.center.x - transform.position.x), dy = Mathf.Abs(ob.center.y - transform.position.y);
+                if (dy - ob.extents.y > 0.8f + dx * 0.2f) continue;
+            }
+            _cand.Add(o);
         }
         if (_cand.Count > 1) { float x0 = transform.position.x; _cand.Sort((p, q) => Mathf.Abs(p.transform.position.x - x0).CompareTo(Mathf.Abs(q.transform.position.x - x0))); }
         foreach (var o in _cand)
         {
             if (_hitThis.Count >= maxV) break;
+            // splash weapons in a bot's hand: at most 3 other bots per swing (routes stay valid), the human always counts
+            if (_k == Kind.Weapon && !_human && !o.IsHuman) { if (botCap >= 3) continue; botCap++; }
             var ob = o.Col.bounds;
             _hitThis.Add(o);
             bool sharp = _k == Kind.Lunge;
@@ -379,6 +391,61 @@ public class RacerAttack : MonoBehaviour
             {
                 if (_pc != null) _pc.CancelDash(); if (_ai != null) _ai.CancelDash();
             }
+        }
+    }
+
+    /// KRIS 10:2x mallet: the head hits the ground in front of me → every racer standing within r (both sides) is blown away from me
+    void MalletRing(Spec sp)
+    {
+        float r = sp.w; Vector2 at = new Vector2(transform.position.x, FeetY);
+        int maxV = WeaponDefs.D[WeaponDefs.Mallet].victims, botCap = 0;
+        _cand.Clear();
+        foreach (var o in RacerBody.All)
+        {
+            if (!Victim(o) || _hitThis.Contains(o)) continue;
+            var ob = o.Col.bounds;
+            float dx = ob.center.x - at.x; if (Mathf.Abs(dx) > r + ob.extents.x) continue;
+            if (ob.min.y > at.y + 1.0f || ob.max.y < at.y - 0.3f) continue;   // standing on (about) my floor, or a low hop
+            _cand.Add(o);
+        }
+        if (_cand.Count > 1) { float x0 = at.x; _cand.Sort((p, q) => Mathf.Abs(p.transform.position.x - x0).CompareTo(Mathf.Abs(q.transform.position.x - x0))); }
+        foreach (var o in _cand)
+        {
+            if (_hitThis.Count >= maxV) break;
+            if (!_human && !o.IsHuman) { if (botCap >= 3) continue; botCap++; }
+            _hitThis.Add(o);
+            int side = o.transform.position.x >= at.x ? 1 : -1;
+            float near = 1f - 0.25f * Mathf.Clamp01((Mathf.Abs(o.transform.position.x - at.x) - 1f) / Mathf.Max(0.1f, r - 1f));   // edge of the ring ×0.75
+            Land(o, side, sp.kb * _kbMul * near, sp.vy, sp.hurt, false, Kind.Weapon, (Vector2)o.Col.bounds.center - Vector2.right * side * 0.3f);
+        }
+    }
+
+    /// KRIS 10:2x: what each item visibly does at the moment it connects
+    void WeaponFx(Spec sp)
+    {
+        int k = WeaponKind; bool vis = Audible;
+        if (k == WeaponDefs.Bamboo)
+        {
+            // a long staff trail: a big arc reaching ~3.5 u + a fainter, wider after-image
+            Fx.Arc(this, sp.w + 1.45f, new Color(0.75f, 1f, 0.6f, 0.95f), 0.20f);
+            Fx.Arc(this, sp.w + 1.9f, new Color(1f, 1f, 0.85f, 0.45f), 0.26f);
+            if (vis) Sfx.PlayPitched("dash", 0.5f, 0.85f, 0.02f, 0.04f);
+        }
+        else if (k == WeaponDefs.Fan)
+        {
+            Fx.Arc(this, 2.6f, new Color(1f, 0.82f, 0.94f, 0.9f), 0.16f);
+            Fx.Wave(this, sp.w, new Color(1f, 0.85f, 0.95f, 0.85f));
+            if (vis) Sfx.PlayPitched("speed", 0.55f, 1.25f, 0.02f, 0.05f);
+        }
+        else
+        {
+            Vector2 at = new Vector2(transform.position.x + _dir * 0.7f, FeetY);
+            Fx.Ring(at, sp.w, SortOrder(), new Color(1f, 0.8f, 0.45f, 0.95f));
+            Fx.Ring(at, sp.w * 0.6f, SortOrder(), new Color(1f, 1f, 0.85f, 0.7f));
+            DashFx.DjPuff(at, SortOrder());
+            DashFx.DjPuff(at + Vector2.right * 1.2f, SortOrder()); DashFx.DjPuff(at - Vector2.right * 1.2f, SortOrder());
+            if (vis) { Sfx.PlayPitched("land", 1f, 0.6f, 0.02f, 0.04f); Sfx.PlayPitched("rumble", 0.5f, 1.3f, 0.05f, 0.05f); }
+            if (_human || OnCamera(at)) CameraFollow.Instance?.Shake(_human ? 0.16f : 0.08f, 0.12f);
         }
     }
 
@@ -438,21 +505,22 @@ public class RacerAttack : MonoBehaviour
         // from behind (the victim already moves / faces my way): half knockback + a short stumble, never a free boost
         var ovx = o.Rb.linearVelocity.x; var ocr = o.GetComponent<CharacterRunner>();
         int vf = Mathf.Abs(ovx) > 1f ? (ovx > 0 ? 1 : -1) : ocr != null ? ocr.Face : 0;
-        if (k != Kind.Slam && vf == dir) { kb *= k == Kind.Weapon ? 0.7f : 0.5f; o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
+        if (k != Kind.Slam && vf == dir) { kb *= k == Kind.Weapon ? 1f : k == Kind.Shove || k == Kind.Lunge ? 0.75f : 0.5f;   /* KRIS 10:2x: racers are mostly hit from behind — the finisher / weapons must still carry */ o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
         if (va != null) kb *= va._resist;
         var vsk = o.GetComponent<RacerSkill>(); if (vsk != null && vsk.Anchored) kb *= 0.3f;   // #14 GORO anchored after a quake
         bool wind = k == Kind.Lunge && _body != null && now < _body.ShoveBoostUntil;          // #14 REN second-wind lunge
         if (wind) kb *= 1.2f;
         if (!_human && !o.IsHuman) kb *= 0.5f;   // bot↔bot brawls stay small (routes stay valid)
-        o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 24f : wind ? 18f : RacerBody.SLIDE_MAX);
+        o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 28f : wind ? 18f : RacerBody.SLIDE_MAX);
         if (hurt > 0f && ocr != null) ocr.Hurt(Mathf.Abs(o.Rb.linearVelocity.y) < 0.6f ? Mathf.Min(hurt, 0.12f) : hurt);   // grounded: short flinch → skid pose
         bool big = k >= Kind.Shove;
-        Fx.Star(fxAt, k == Kind.Weapon ? 2.3f : big ? 1.7f : 1.1f, SortOrder() + 1);
+        Fx.Star(fxAt, k == Kind.Weapon ? 2.6f : big ? 1.7f : 1.1f, SortOrder() + 1);
         if (_human || o.IsHuman)
         {
             if (_human) Hits++; else HitsTaken++;
             if (big) { if (_human) RacerBody.Bonks++; else RacerBody.Bonked++; }
             Sfx.PlayPitched("bonk", big ? 0.9f : 0.5f, big ? 1f : 1.35f, 0.03f, 0.08f);
+            if (k == Kind.Weapon) Sfx.PlayPitched("land", 0.8f, 1.5f, 0.03f, 0.05f);   // KRIS 10:2x: a thwack on every weapon hit
             if (big) { CameraFollow.Instance?.Shake(k == Kind.Weapon ? 0.16f : 0.12f, k == Kind.Lunge || k == Kind.Weapon ? 0.12f : 0.08f); HitStop.Do(0.05f); }
             if (_human) Haptics.Buzz(1);
         }
@@ -526,13 +594,30 @@ public class RacerAttack : MonoBehaviour
         static int Layer(RacerAttack a) { var b = a._cr != null ? a._cr.BodyRenderer : null; return b != null ? b.sortingLayerID : 0; }
         static int _layer0;
 
-        public static void Arc(RacerAttack a, float size, Color c)
+        public static void Arc(RacerAttack a, float size, Color c, float life = 0.16f)
         {
             if (Opts.ReduceMotion || (!a._human && !OnCamera(a.transform.position))) return;
-            var f = Make(ArcSprite(), a.transform.position, 0.16f, size * 0.85f, size * 1.1f, c, a.SortOrder() + 1, Layer(a));
+            var f = Make(ArcSprite(), a.transform.position, life, size * 0.85f, size * 1.1f, c, a.SortOrder() + 1, Layer(a));
             _layer0 = Layer(a);
             f._follow = a.transform; f._off = new Vector3(a._dir * 0.25f, 0.05f, 0f);
             f._sx = a._dir < 0 ? -1f : 1f;
+        }
+        /// KRIS 10:2x fan: a wind wave — a crescent that flies forward `reach` u and widens (cone), plus speed streaks
+        public static void Wave(RacerAttack a, float reach, Color c)
+        {
+            if (Opts.ReduceMotion || (!a._human && !OnCamera(a.transform.position))) return;
+            int d = a._dir < 0 ? -1 : 1; Vector3 p0 = a.transform.position + new Vector3(d * 0.4f, 0.05f, 0f);
+            for (int i = 0; i < 2; i++)
+            {
+                float life = 0.30f + i * 0.06f;
+                var f = Make(ArcSprite(), p0, life, 1.3f, 3.6f - i * 0.5f, new Color(c.r, c.g, c.b, c.a * (i == 0 ? 1f : 0.55f)), a.SortOrder() + 1, Layer(a));
+                f._sx = d; f._v = new Vector3(d * (reach - 0.8f) / life, 0f, 0f); f._squash = 1f; f._xs = 0.45f;
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                var f = Make(PowerUp.GlowSprite(), p0 + new Vector3(0f, (i - 1.5f) * 0.45f, 0f), 0.28f, 0.9f, 0.5f, new Color(1f, 1f, 1f, 0.8f), a.SortOrder() + 1, Layer(a));
+                f._v = new Vector3(d * (reach + 0.5f) / 0.28f, (i - 1.5f) * 1.2f, 0f); f._squash = 0.12f; f._xs = 1.6f;
+            }
         }
         public static void Star(Vector2 at, float size, int order)
         {
@@ -545,14 +630,15 @@ public class RacerAttack : MonoBehaviour
             var f = Make(RingSprite(), at, 0.28f, 0.4f, r * 2f, c, order, _layer0);
             f._squash = 0.35f;
         }
-        float _squash = 1f, _sx = 1f;
+        float _squash = 1f, _sx = 1f, _xs = 1f; Vector3 _v;
         void Update()
         {
             float u = (Time.time - _t0) / _life;
             if (u >= 1f) { Destroy(gameObject); return; }
             float s = Mathf.Lerp(_s0, _s1, 1f - (1f - u) * (1f - u));
-            transform.localScale = new Vector3(s * _sx, s * _squash, 1f);
+            transform.localScale = new Vector3(s * _sx * _xs, s * _squash, 1f);
             if (_follow != null) transform.position = _follow.position + _off;
+            else if (_v != Vector3.zero) transform.position += _v * Time.deltaTime;
             var c = _c; c.a *= 1f - u * u; _sr.color = c;
         }
     }

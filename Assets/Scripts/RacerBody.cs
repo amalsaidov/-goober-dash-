@@ -195,8 +195,8 @@ public class RacerBody : MonoBehaviour
     bool OnCamera() { var c = Camera.main; if (c == null) return false; var v = c.WorldToViewportPoint(transform.position); return v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f; }
     void SlideDust(bool now = false)
     {
-        if (!now) { _dustT -= Time.fixedDeltaTime; if (_dustT > 0f) return; }
-        _dustT = 0.09f;
+        if (!now) { _dustT -= Time.fixedDeltaTime; if (_dustT > 0f) return; if (Mathf.Abs(ExtVx) < 4f) return; }
+        _dustT = _human ? 0.1f : 0.17f;   // c24: longer weapon slides — lighter dust trail so a brawl doesn't paint the floor pink
         if (Mathf.Abs(_rb.linearVelocity.y) > 0.5f && !now) return;   // dust only while sliding on the ground
         var b = Col.bounds; int so = _cr != null && _cr.BodyRenderer != null ? _cr.BodyRenderer.sortingOrder + 1 : 50;
         JoinPuff.Burst(new Vector3(b.center.x, b.min.y, 0f), so, -Mathf.Sign(ExtVx));

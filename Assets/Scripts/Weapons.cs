@@ -7,6 +7,11 @@ using UnityEngine;
 /// the jab string, 2–3 landed swings, then it breaks (splinters + puff). Knockback ≥ 2× the bare-hand shove, delivered
 /// as the KRIS 21:1x momentum slide (the mallet adds a small launch). A spawn point brings a new random item 9 s after
 /// it was taken. Bots pick them up by running through and swing at racers in reach. Same mode gate as ATTACK.
+/// KRIS 12-28 10:2x buff: every item is OBVIOUSLY stronger than the fist (shove kb 12) and shows its effect —
+///   BAMBOO reach ~3.5 u, splash (up to 6 in the arc), kb 21, long green trail arc + thwack;
+///   FAN a wind wave cone ~5 u (up to 8), kb 17, travelling wave + streaks;
+///   MALLET a ground slam: shockwave ring r 3 around the hitter (both sides, up to 6 grounded), kb 26.
+/// w = reach in front (mallet: the ring radius), h = box height (fan: the cone's far height).
 public static class WeaponDefs
 {
     public const int Bamboo = 0, Fan = 1, Mallet = 2, COUNT = 3;
@@ -17,11 +22,11 @@ public static class WeaponDefs
     }
     public static readonly Def[] D =
     {
-        new Def { file = "weapon_bamboo", en = "BAMBOO STAFF", ru = "БАМБУК", hits = 3, victims = 2, kb = 17f, vy = 0f, w = 1.9f, h = 1.5f,
+        new Def { file = "weapon_bamboo", en = "BAMBOO STAFF", ru = "БАМБУК", hits = 3, victims = 6, kb = 21f, vy = 0f, w = 3.0f, h = 1.8f,
                   su = 0.10f, ac = 0.10f, rc = 0.18f, lockAfter = 0.30f, hurt = 0.35f, len = 1.45f, grip = new Vector2(0.10f, 0.06f), axis = 50f, glow = new Color(0.55f, 1f, 0.45f, 0.5f) },
-        new Def { file = "weapon_fan",    en = "PAPER FAN",    ru = "ВЕЕР",   hits = 3, victims = 3, kb = 16f, vy = 0f, w = 2.4f, h = 1.9f,
+        new Def { file = "weapon_fan",    en = "PAPER FAN",    ru = "ВЕЕР",   hits = 3, victims = 8, kb = 17f, vy = 0f, w = 5.0f, h = 3.6f,
                   su = 0.08f, ac = 0.12f, rc = 0.18f, lockAfter = 0.30f, hurt = 0.30f, len = 1.0f, grip = new Vector2(0.22f, 0.12f), axis = 62f, glow = new Color(1f, 0.6f, 0.85f, 0.5f) },
-        new Def { file = "weapon_mallet", en = "MOCHI MALLET", ru = "МОЛОТ",  hits = 2, victims = 2, kb = 22f, vy = 0f, w = 1.8f, h = 1.6f,
+        new Def { file = "weapon_mallet", en = "MOCHI MALLET", ru = "МОЛОТ",  hits = 2, victims = 6, kb = 26f, vy = 0f, w = 3.0f, h = 1.6f,
                   su = 0.18f, ac = 0.10f, rc = 0.25f, lockAfter = 0.45f, hurt = 0.45f, len = 1.4f, grip = new Vector2(0.06f, 0.05f), axis = 47f, glow = new Color(1f, 0.8f, 0.4f, 0.5f) },
     };
     static readonly Sprite[] _spr = new Sprite[COUNT];
