@@ -522,7 +522,7 @@ public class AIPlayer : MonoBehaviour
                     if (coarse || ArcHit(e, feet))
                     { HazardWait(now); _navDir = LipNudge(s, feet); SetAct("wait-jump"); return; }
                 }
-                if (!jumpQueued && jumpCooldown <= 0f)
+                if (!jumpQueued && jumpCooldown <= 0f && (_body == null || !_body.SlideLock))
                 {
                     bool botch = mistakeChance > 0f && Random.value < mistakeChance * 0.5f;
                     float j = persona == Persona.Pro ? 0.12f : 0.35f;   // nobody jumps from the exact same pixel
@@ -960,6 +960,8 @@ public class AIPlayer : MonoBehaviour
                 // KRIS 12-28 03:5x: a shoved bot must not hop (fun / rage / pile hops read as «the shove made him jump»)
                 if (_body == null) _body = GetComponent<RacerBody>();
                 if (_flight == null && _body != null && _body.Sliding) return;
+                // playtest 12-28 P2: no ROUTE jump mid-slide either (a shoved bot taking off at 16 read as the pop) — drop the plan, re-plan after
+                if (_flight != null && _body != null && _body.SlideLock) { _flight = null; return; }
                 if (_flight == null && isGrounded && MovingHazard.All.Count > 0 && HopHitsSaw()) return;   // U72: no fun/rage hop into a saw
                 if (_flight == null) SetAct("hop");
                 if (jumpsRemaining > 0)

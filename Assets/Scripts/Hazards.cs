@@ -132,7 +132,7 @@ public class Crusher : MovingHazard
     Transform _spikes;
     public const float HOUSING = 0.8f, DEPTH = 0.9f, TELL = Beat.LEN, SLAM = 0.14f, HOLD = 0.5f, RISE = 0.8f;
     Transform _slab, _rodA, _rodB; SpriteRenderer _lamp, _mark; Vector2 _base;
-    int _slamCycle = -1;
+    int _slamCycle = -1; float _wallLogT = -9f;
 
     public void Init(Vector2 housingCentre)
     {
@@ -214,6 +214,7 @@ public class Crusher : MovingHazard
         if (_slab == null) return;
         float t = Beat.T;
         if (!Deadly(t)) return;
+        bool holding = Cyc(t) >= SLAM + Time.fixedDeltaTime;
         Rect(Ext(t), out var lo, out var hi);
         var col = RacerBody.All;
         for (int i = col.Count - 1; i >= 0; i--)
@@ -224,6 +225,24 @@ public class Crusher : MovingHazard
             const float m = 0.12f;   // a hair of mercy at the edges
             if (p.x + Contraption.HALF_W - m < lo.x || p.x - Contraption.HALF_W + m > hi.x || p.y + Contraption.HALF_H - m < lo.y || p.y - Contraption.HALF_H + m > hi.y) continue;
             var rp = r.GetComponent<RacePlayer>(); if (rp == null || rp.hasFinished) continue;
+            // playtest 12-28 P8: once the slab rests on the floor (HOLD) its flat sides are a WALL — only the face kills
+            // (whoever was under it died during the stroke); a racer touching the side is pushed back out, not crushed
+            if (holding)
+            {
+                Vector2 L = new Vector2(Mathf.Abs(dir.y), Mathf.Abs(dir.x)), cen = (lo + hi) * 0.5f;
+                float sOff = Vector2.Dot(p - cen, L), halfL = thick * 0.5f, bodyL = L.x > 0.5f ? Contraption.HALF_W : Contraption.HALF_H;
+                if (Mathf.Abs(sOff) > halfL - bodyL * 0.5f)
+                {
+                    float sg = Mathf.Sign(sOff);
+                    Vector2 np = p + L * ((cen.x * L.x + cen.y * L.y) + sg * (halfL + bodyL + 0.01f) - Vector2.Dot(p, L));
+                    var rb = r.Rb; rb.position = np;
+                    float vIn = Vector2.Dot(rb.linearVelocity, L) * sg;
+                    if (vIn < 0f) rb.linearVelocity -= L * (vIn * sg);
+                    if (Vector2.Dot(new Vector2(r.ExtVx, 0f), L) * sg < 0f) r.ExtVx = 0f;
+                    if (r.IsHuman && Time.time - _wallLogT > 1f) { _wallLogT = Time.time; Debug.Log($"[Crusher] wall {r.name} at ({p.x:F1},{p.y:F1}) -> {np.x:F1}"); }
+                    continue;
+                }
+            }
             if (r.IsHuman || (Application.absoluteURL ?? "").Contains("botlog=1")) Debug.Log($"[Crusher] {r.name} crushed at ({p.x:F1},{p.y:F1}) act={(r.GetComponent<AIPlayer>() is AIPlayer ai ? ai.Act : "-")} vx={r.Rb.linearVelocity.x:F1}");
             rp.Why = "crusher"; rp.Respawn();
         }

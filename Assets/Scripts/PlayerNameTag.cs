@@ -94,14 +94,23 @@ public class PlayerNameTag : MonoBehaviour
         if (_tm != null && !me) { var tc = _tm.color; if (tc.a > 0.56f) { tc.a = 0.55f; _tm.color = tc; if (_shadow != null) { var sc = _shadow.color; sc.a = 0.5f; _shadow.color = sc; } } }
         if (_tm != null && !Mathf.Approximately(_tm.characterSize, cs)) { _tm.characterSize = cs; if (_shadow != null) _shadow.characterSize = cs; }
         // Sit ABOVE the head (old tags were under the feet, hidden in the platform)
+        // playtest 12-28 P1: the first renderer found was the hidden 1 u root box (alpha 0), so «ТЫ» sat on the face —
+        // take the hero art (CharacterRunner.BodyRenderer) and glide the tag between poses (idle canvas is taller than run)
         if (_targetR == null || !_targetR.enabled || !_targetR.gameObject.activeInHierarchy)
-            foreach (var r in _target.GetComponentsInChildren<SpriteRenderer>())
-                if (r.enabled && r.sprite != null) { _targetR = r; break; }
-        float top = _targetR != null ? _targetR.bounds.max.y : _target.position.y + 1f;
+        {
+            _targetR = null;
+            if (_target.TryGetComponent<CharacterRunner>(out var crn) && crn.BodyRenderer != null && crn.BodyRenderer.enabled) _targetR = crn.BodyRenderer;
+            else foreach (var r in _target.GetComponentsInChildren<SpriteRenderer>())
+                if (r.enabled && r.sprite != null && r.color.a > 0.05f) { _targetR = r; break; }
+        }
+        float rawOff = (_targetR != null ? _targetR.bounds.max.y : _target.position.y + 1f) - _target.position.y;
+        if (float.IsNaN(_topSm) || Mathf.Abs(rawOff - _topSm) > 1.5f) _topSm = rawOff;
+        else _topSm = Mathf.MoveTowards(_topSm, rawOff, 3f * Time.deltaTime);
+        float top = _target.position.y + _topSm;
         if (_layoutFrame != Time.frameCount) Layout();
         if (_ghost == null) _target.TryGetComponent(out _ghost);
         if (_ghost != null && _ghost.Active) top = Mathf.Max(top, _ghost.HaloTop - 0.2f);   // A5/E1: clear the petal halo
-        transform.position = new Vector3(_target.position.x, top + 0.32f + _row * 0.42f, -0.1f);
+        transform.position = new Vector3(_target.position.x, top + 0.22f + _row * 0.42f, -0.1f);
         if (_tm != null && string.IsNullOrEmpty(_tm.text) && _target.name == "Player")
         { _tm.text = (LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? "ТЫ" : "YOU"; _tm.color = new Color(1f, 0.824f, 0.227f); }
         if (_shadow != null && _shadow.text != _tm.text) _shadow.text = _tm.text;
@@ -160,7 +169,7 @@ public class PlayerNameTag : MonoBehaviour
     // not used by a close tag already placed: a start line 0.85 u apart alternates low/high (both readable),
     // a real pile fans upward as before.
     static int _layoutFrame = -1;
-    int _row; float _halfW = 0.5f; MeshRenderer _mr;
+    int _row; float _halfW = 0.5f, _topSm = float.NaN; MeshRenderer _mr;
     static readonly System.Collections.Generic.List<PlayerNameTag> _sorted = new System.Collections.Generic.List<PlayerNameTag>();
     static void Layout()
     {

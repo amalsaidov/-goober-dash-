@@ -56,13 +56,29 @@ public class RacerBody : MonoBehaviour
         }
     }
 
+    RacerBody _passOf; float _passUntil;
+    /// P5: ignore the body contact with this (idle human) for ≥ 0.4 s, restored in FixedUpdate when we no longer overlap
+    public void PassThrough(RacerBody human)
+    {
+        if (Col == null || human.Col == null) return;
+        if (_passOf != null && _passOf != human) Physics2D.IgnoreCollision(Col, _passOf.Col, false);
+        Physics2D.IgnoreCollision(Col, human.Col, true); _passOf = human; _passUntil = Time.time + 0.4f;
+    }
+    void PassTick()
+    {
+        if (_passOf == null || Time.time < _passUntil) return;
+        if (_passOf.Col == null || Col == null) { _passOf = null; return; }
+        if (Col.Distance(_passOf.Col).isOverlapped) { _passUntil = Time.time + 0.1f; return; }   // re-enabling while overlapped = solver pop
+        Physics2D.IgnoreCollision(Col, _passOf.Col, false); _passOf = null;
+    }
+
     bool _dashShove;
     float _vyPre, _slideMaxVy; static bool _hopFix = true; public static int PopFixes, SlideHops;
     void FixedUpdate()
     {
         float vyNow = _rb.linearVelocity.y;
         if (_slide && _log && vyNow > 0.6f && _vyPre < 0.6f && Time.time - _slideT0 < 0.6f) { SlideHops++; Debug.Log($"[ShoveLog] HOP {name} vy={vyNow:F1} pre={_vyPre:F1} act={(_ai != null ? _ai.Act : "human")}"); }
-        _vyPre = vyNow;
+        _vyPre = vyNow; PassTick();
         _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
         // review-2 #5: a dash hit is a short sharp shove (capped 12, exp decay tau 0.18 s ≈ gone in 0.4 s), not 2 s of forced sliding
         if (Time.time < KnockUntil) { ExtVx = Mathf.MoveTowards(ExtVx, 0f, 5f * Time.fixedDeltaTime); _dashShove = false; _slide = false; }
@@ -74,7 +90,8 @@ public class RacerBody : MonoBehaviour
         // Bots don't physically collide with each other, so they used to run as one blob and take off from the
         // same pixel → a pile of overlapping bodies in the air (Kris 2026-12-22 screenshot). While on the ground,
         // overlapping bots ease apart a little so they jump at different moments. Small + ground-only: routes stay valid.
-        if (!_human && Mathf.Abs(_rb.linearVelocity.y) < 0.05f)
+        // playtest 12-28 P2: not while I'm sliding from a shove (the pack's separation nudges ate 1-3 u of the flight)
+        if (!_human && !_slide && Mathf.Abs(_rb.linearVelocity.y) < 0.05f)
         {
             Vector2 me = _rb.position; float lim = Mathf.Max(SLIDE_MAX, Mathf.Abs(ExtVx));   // a weapon slide (up to 24) is not cut back to 15
             foreach (var o in All)
@@ -148,6 +165,12 @@ public class RacerBody : MonoBehaviour
                     if (fresh) { Bonk(other); if (_human && !other._human) _bonkCd = 1.2f; other.EndMyDash(); SlideDust(true); HitFx(dir); }   // the attacker spends its speed on me
                 }
             }
+            else if (_human && !other._human && Mathf.Abs(IntentVx) < 0.5f && Mathf.Abs(_vyPre) < 0.6f && !Dashing)
+            {
+                // playtest 12-28 P5: a bot pack walking into a STANDING human carried him ~27 u off a ledge (walk push + box solve).
+                // Now a walking bot slips through a grounded idle human (dash shoves / attacks still hit); collision returns once apart.
+                other.PassThrough(this);
+            }
             else
             {
                 float push = other.IntentVx * 0.95f;
@@ -163,10 +186,12 @@ public class RacerBody : MonoBehaviour
         }
     }
 
-    public const float SLIDE_TAU = 0.42f, SLIDE_MIN = 12f, SLIDE_MAX = 15f, MUTUAL_V = 5.5f;
+    public const float SLIDE_TAU = 0.58f, SLIDE_MIN = 12f, SLIDE_MAX = 15f, MUTUAL_V = 5.5f;
     bool _slide; float _dustT, _slideDx, _slideT0; static bool _log; static bool _logInit;
     /// true while a shove's momentum is carrying me (controllers let it fight input less)
     public bool Sliding => _slide;
+    /// playtest 12-28 P2: grounded and still carried by a shove → bots hold every jump until the slide fades
+    public bool SlideLock => _slide && Mathf.Abs(ExtVx) > 3f && Mathf.Abs(Rb.linearVelocity.y) < 0.6f;
     bool OnCamera() { var c = Camera.main; if (c == null) return false; var v = c.WorldToViewportPoint(transform.position); return v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f; }
     void SlideDust(bool now = false)
     {
