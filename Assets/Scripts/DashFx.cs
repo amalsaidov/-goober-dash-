@@ -117,6 +117,27 @@ public class DashFx : MonoBehaviour
                      0.22f, 0.6f, 0.3f, sortOrder - 1);
     }
 
+    /// KRIS 12-29 00:0x COMET afterimage: a tinted copy of the body sprite that fades out where it was (own small pool)
+    struct G { public SpriteRenderer sr; public float t, life, a; }
+    readonly List<G> _gs = new List<G>();
+    public static void Ghost(SpriteRenderer src, Color tint, float life)
+    {
+        if (src == null || src.sprite == null || !OnScreen(src.transform.position)) return;
+        var fx = Inst; int idx = -1;
+        for (int i = 0; i < fx._gs.Count; i++) if (!fx._gs[i].sr.enabled) { idx = i; break; }
+        if (idx < 0)
+        {
+            if (fx._gs.Count >= 24) return;
+            var go = new GameObject("ghost"); go.transform.SetParent(fx.transform, false);
+            fx._gs.Add(new G { sr = go.AddComponent<SpriteRenderer>() }); idx = fx._gs.Count - 1;
+        }
+        var g = fx._gs[idx]; var t = g.sr.transform;
+        g.sr.enabled = true; g.sr.sprite = src.sprite; g.sr.flipX = src.flipX; g.sr.color = tint;
+        g.sr.sortingLayerID = src.sortingLayerID; g.sr.sortingOrder = src.sortingOrder - 1;
+        t.position = src.transform.position + new Vector3(0f, 0f, 0.05f); t.rotation = src.transform.rotation; t.localScale = src.transform.lossyScale;
+        g.t = 0f; g.life = life; g.a = tint.a; fx._gs[idx] = g;
+    }
+
     void Spawn(Vector2 at, Vector2 v, Color col, float s0, float s1, float life, int order, bool streak = false)
     {
         int idx = -1;
@@ -152,6 +173,14 @@ public class DashFx : MonoBehaviour
             p.sr.transform.localScale = new Vector3(Mathf.Lerp(p.s0x, p.s1x, k), Mathf.Lerp(p.s0y, p.s1y, k), 1f);
             var c = p.sr.color; c.a = p.a * (1f - k * k); p.sr.color = c;
             _ps[i] = p;
+        }
+        for (int i = 0; i < _gs.Count; i++)
+        {
+            var g = _gs[i]; if (!g.sr.enabled) continue;
+            g.t += dt;
+            if (g.t >= g.life) { g.sr.enabled = false; _gs[i] = g; continue; }
+            var c = g.sr.color; c.a = g.a * (1f - g.t / g.life); g.sr.color = c;
+            _gs[i] = g;
         }
     }
 }

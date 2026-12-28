@@ -355,12 +355,39 @@ public class CharacterRunner : MonoBehaviour
     public void AttackEnd() { _atkUntil = -9f; }
     /// KRIS 12-29 00:1x: the string turns mid-step (startup frames) — the pose faces the new way, the step plays on
     public void AttackTurn(int dir) { _atkDir = dir; _face = dir; }
-    bool AttackPosing(float now) => now < _atkUntil && _atkK >= 0 && _atkK <= 3;   // 3 = dive kick (KRIS 19:0x)
+    bool AttackPosing(float now) => now < _atkUntil && ((_atkK >= 0 && _atkK <= 3) || _atkK == 5);   // 3 = dive kick (KRIS 19:0x), 5 = COMET (KRIS 12-29 00:0x)
+    /// KRIS 12-29 00:0x COMET: landed during the strike -> hold the landing-skid frame for `lag` s
+    float _cometLandT = -9f, _ghostT;
+    public void CometLand(float lag) { _cometLandT = Time.time; _atkUntil = Time.time + lag; }
+    public bool CometFlying => _atkK == 5 && AttackPosing(Time.time) && _cometLandT < _atkT0 && Time.time - _atkT0 < _atkA1;
+    /// comet frames: the coil (frames before the hit frame) over the first <= 0.16 s, then hit .. loop start once, then the
+    /// loop range while it flies; a landing shows the last frame (skid)
+    Sprite CometSprite(float now)
+    {
+        var m = _mvComet; int n = m.fr.Length;
+        if (_cometLandT >= _atkT0) return m.fr[n - 1];
+        float t = now - _atkT0;
+        int hit = Mathf.Clamp(m.hit < 0 ? m.loopA : m.hit, 0, n - 1);
+        float preMs = 0f; for (int k = 0; k < hit; k++) preMs += m.ms[k];
+        float P = Mathf.Min(0.16f, preMs / 1000f);
+        if (t < P && hit > 0) return m.fr[Mathf.Clamp((int)(t / P * hit), 0, hit - 1)];
+        float u = (t - P) * 1000f;
+        int a = Mathf.Clamp(m.loopA, hit, n - 1), b = Mathf.Clamp(m.loopB, a, n - 1);
+        int i = hit;
+        while (i < a && u >= m.ms[i]) { u -= m.ms[i]; i++; }
+        if (i < a) return m.fr[i];
+        float lp = 0f; for (int k = a; k <= b; k++) lp += m.ms[k];
+        u = lp > 0f ? u % lp : 0f; i = a;
+        while (i < b && u >= m.ms[i]) { u -= m.ms[i]; i++; }
+        return m.fr[i];
+    }
     bool AttackHitFrame(float now) => AttackPosing(now) && now - _atkT0 >= _atkA0 && now - _atkT0 < _atkA1 + 0.04f;
     Sprite AttackSprite(float now)
     {
         bool hit = AttackHitFrame(now);
         if (_atkSeq != null && _atkK != 3) return _atkSeq[MsFrame(_atkStep.ms, (now - _atkT0 + _atkOff) * 1000f, false)];   // combo step frames
+        if (_atkK == 5 && _mvComet != null) return CometSprite(now);    // COMET: own frames (spin / flying strike drawn in)
+        if (_atkK == 5) return Pose("dash") ?? Pose("jump");
         if (_atkK == 3 && _mvAir != null) return _mvAir.At(now - _atkT0);   // own air-kick frames (tilt drawn in)
         if (_atkK == 3) return Pose("dash") ?? (_pushSeq.Length >= 4 ? _pushSeq[0] : Pose("jump"));   // dive kick: the lunge pose, tilted nose-down below
         if (_pushSeq.Length >= 4) return _atkK == 2 ? _pushSeq[hit ? 0 : 3] : _pushSeq[hit ? 1 : 2];
@@ -601,6 +628,14 @@ public class CharacterRunner : MonoBehaviour
         if (!Ghost) ApplyStyle();
         DeathBeatVisual();
         FlashTick();
+        // COMET: afterimages + speed lines while it flies (after the pose is final this frame)
+        if (CometFlying && Time.time - _atkT0 > 0.05f && !Opts.ReduceMotion && _sr != null && _sr.enabled && Time.time >= _ghostT)
+        {
+            _ghostT = Time.time + 0.045f;
+            DashFx.Ghost(_sr, new Color(0.82f, 0.9f, 1f, 0.42f), 0.18f);   // cool pale copies (never the old magenta rim)
+            DashFx.Streak((Vector2)transform.position, _face, _sr.sortingOrder);
+            DashFx.Streak((Vector2)transform.position + Vector2.up * 0.3f, _face, _sr.sortingOrder);
+        }
         // PlayerController re-tints the root box every frame (BaseColor, wall/jump flashes),
         // which restores its alpha -> a coloured square behind the art. Keep it hidden.
         if (_root != null && _root.color.a > 0f) { var c = _root.color; c.a = 0f; _root.color = c; }
@@ -654,7 +689,8 @@ public class CharacterRunner : MonoBehaviour
         }
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb)) { y = -y; rot = -rot; }   // CV2: upside down on the ceiling (feet up)
         if (_atkK == 3 && AttackPosing(Time.time) && _mvAir == null) rot = -24f * _face;   // KRIS 19:0x dive kick: the body leans along the diagonal
-        float ax = _atkK != 3 && _atkSeq == null && AttackHitFrame(Time.time) && !Opts.ReduceMotion ? 0.16f * _face : 0f;   // combat: the body snaps into the hit
+        if (_atkK == 5 && AttackPosing(Time.time) && _mvComet == null) rot = -10f * _face;
+        float ax = _atkK != 3 && _atkK != 5 && _atkSeq == null && AttackHitFrame(Time.time) && !Opts.ReduceMotion ? 0.16f * _face : 0f;   // combat: the body snaps into the hit
         _t.localPosition = new Vector3(ax, y, 0f);
         _t.localRotation = Quaternion.Euler(0f, 0f, rot);
         if (sy != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x, ls.y * sy, ls.z); }

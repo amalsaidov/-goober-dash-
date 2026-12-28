@@ -14,8 +14,8 @@ using UnityEngine.InputSystem;
 [DefaultExecutionOrder(10)]
 public class RacerAttack : MonoBehaviour
 {
-    public enum Kind { Jab1 = 0, Jab2 = 1, Shove = 2, Lunge = 3, Slam = 4, Weapon = 5, Dive = 6 }
-    enum Ph { Idle, Startup, Active, Recovery, Fall, Lag, Dive }
+    public enum Kind { Jab1 = 0, Jab2 = 1, Shove = 2, Lunge = 3, Slam = 4, Weapon = 5, Dive = 6, Comet = 7 }
+    enum Ph { Idle, Startup, Active, Recovery, Fall, Lag, Dive, Comet }
 
     struct Spec { public float su, ac, rc, w, h, kb, vy, hurt, lockAfter; }
     static readonly Spec[] SPECS =
@@ -27,7 +27,18 @@ public class RacerAttack : MonoBehaviour
         new Spec { su = 0f,    ac = 0f,    rc = 0f,    w = 1.0f, h = 0.7f, kb = 5f,  vy = 0f,   hurt = 0.25f, lockAfter = 1.2f }, // slam (KRIS 12-28 03:5x: no pop on hits)
         new Spec { su = 0f,    ac = 0f,    rc = 0f,    w = 1.0f, h = 1.0f, kb = 0f,  vy = 0f,   hurt = 0f,    lockAfter = 0f },   // (5 = weapon: WSpec)
         new Spec { su = 0f,    ac = 0.35f, rc = 0.12f, w = 0.9f, h = 0.9f, kb = 12f, vy = 0f,   hurt = 0.30f, lockAfter = 0.35f }, // DIVE KICK (KRIS 12-28 19:0x)
+        new Spec { su = 0.06f, ac = 0.45f, rc = 0.25f, w = 1.5f, h = 1.3f, kb = 16f, vy = 7f,   hurt = 0.35f, lockAfter = 0.3f },  // COMET (KRIS 12-29 00:0x)
     };
+    // KRIS 12-29 00:0x COMET: ATTACK in the air while the dash boost is live (dashing, or <= 0.6 s after the dash started) =
+    // a flying strike along the facing (8 deg down) at 22 u/s for 0.45 s after a 0.06 s coil; bigger box, kb 16 + pop 7 (the
+    // victim flies in an arc), hit-stop 0.08 s, camera nudge, afterimages + speed lines; it flies on through (70 % speed, up
+    // to 2 victims); landing without a hit = 0.25 s recovery on the spot (punishable), with a hit 0.1 s. One per dash.
+    const float COMET_V = 22f, COMET_ANG = 8f, COMET_WIN = 0.6f, COMET_MIN_H = 0.35f, COMET_WHIFF = 0.25f, COMET_HITLAG = 0.1f;
+    float _dashStartT = -9f, _cometLag; bool _cometUsed = true, _cometHit, _botComet;
+    public static int Comets, CometHits, CometWhiffs;
+    /// the comet is available now (air, boost live, not used on this dash)
+    public bool CometReady => !_cometUsed && (Dashing || Time.time - _dashStartT <= COMET_WIN);
+    public float DashStartT => _dashStartT;
     // KRIS 12-28 19:0x: air attack = DIVE KICK along the facing, ~37 deg below horizontal at 16 u/s for up to 0.35 s;
     // a hit = kb 12 along the kick + the kicker bounces up-back (keeps control, one jump granted); landing without a hit =
     // 0.12 s recovery, no shockwave. DOWN + attack in the air keeps the old straight-down slam.
@@ -53,7 +64,7 @@ public class RacerAttack : MonoBehaviour
     List<ComboStep> _str; ComboStep _step; bool _wStr, _wStrLanded;
     public static int ComboSteps, ComboFinishers;
     bool StepOn => _step != null && (_k <= Kind.Shove || (_k == Kind.Weapon && _wStr));
-    string MoveName() => StepOn ? (Ru ? _step.ru : _step.en) : _k == Kind.Dive ? (Ru ? "УДАР НОГОЙ" : "DIVE KICK") : _k == Kind.Weapon ? WeaponDefs.Name(WeaponKind) : _k <= Kind.Jab2 ? (Ru ? "КУЛАК" : "JAB") : _k == Kind.Shove ? (Ru ? "ТОЛЧОК" : "SHOVE") : _k == Kind.Lunge ? (Ru ? "РЫВОК" : "LUNGE") : (Ru ? "УДАР СВЕРХУ" : "SLAM");
+    string MoveName() => StepOn ? (Ru ? _step.ru : _step.en) : _k == Kind.Comet ? (Ru ? "КОМЕТА" : "COMET") : _k == Kind.Dive ? (Ru ? "УДАР НОГОЙ" : "DIVE KICK") : _k == Kind.Weapon ? WeaponDefs.Name(WeaponKind) : _k <= Kind.Jab2 ? (Ru ? "КУЛАК" : "JAB") : _k == Kind.Shove ? (Ru ? "ТОЛЧОК" : "SHOVE") : _k == Kind.Lunge ? (Ru ? "РЫВОК" : "LUNGE") : (Ru ? "УДАР СВЕРХУ" : "SLAM");
     const int MAX_PER_SWING = 2;
     readonly Dictionary<int, float> _graceBy = new Dictionary<int, float>();
     float _hitA = -9f, _hitB = -9f;
@@ -142,7 +153,7 @@ public class RacerAttack : MonoBehaviour
     public float Resist { get { HeroFlavour(); return _resist; } }
     public bool Locked => Time.time < _lockUntil;
     /// HUD: 0..1 how ready the button is (1 = ready), and how many string hits are in (pips)
-    public float Ready01 { get { if (_ph != Ph.Idle && (_k == Kind.Lunge || _k == Kind.Slam || _k == Kind.Dive || _k == Kind.Shove || _k == Kind.Weapon)) return 0f; float l = _lockUntil - Time.time; return l <= 0f ? 1f : 1f - Mathf.Clamp01(l / 1.2f); } }
+    public float Ready01 { get { if (_ph != Ph.Idle && (_k == Kind.Lunge || _k == Kind.Slam || _k == Kind.Dive || _k == Kind.Comet || _k == Kind.Shove || _k == Kind.Weapon)) return 0f; float l = _lockUntil - Time.time; return l <= 0f ? 1f : 1f - Mathf.Clamp01(l / 1.2f); } }
     /// fist jab/shove in progress (the HUD keeps the button lit: the fist has no charges)
     public bool FistBusy => _ph != Ph.Idle && (_k <= Kind.Shove);
     public int StringHits => Time.time < _chainUntil || (_ph != Ph.Idle && (_k <= Kind.Shove || (_k == Kind.Weapon && _wStr))) ? _strIdx + 1 : 0;
@@ -209,6 +220,7 @@ public class RacerAttack : MonoBehaviour
     {
         bool dash = Dashing;
         if (_wasDash && !dash) _dashEndT = Time.time;
+        if (!_wasDash && dash) { _dashStartT = Time.time; _cometUsed = false; }   // COMET: one per dash
         _wasDash = dash;
         if (_rp != null && _rp.lastRespawnTime != _respawnSeen) { _respawnSeen = _rp.lastRespawnTime; Cancel(); DropWeapon(false); }
         if (_rp != null && _rp.hasFinished && _ph != Ph.Idle) Cancel();
@@ -267,6 +279,8 @@ public class RacerAttack : MonoBehaviour
     public bool BotPress(int dir) => Allowed && (_rp == null || !_rp.hasFinished) && Press(dir);
     /// bots in the air: dive kick (down = false) or the straight slam (down = true)
     public bool BotAirPress(int dir, bool down) { _botDown = down; bool ok = BotPress(dir); _botDown = false; return ok; }
+    /// bots: the COMET (only when they mean it — a plain bot press in the air never turns into one)
+    public bool BotComet(int dir) { _botComet = true; bool ok = BotPress(dir); _botComet = false; return ok && _k == Kind.Comet; }
     public bool Diving => _ph == Ph.Dive;
     bool DownHeld()
     {
@@ -305,6 +319,8 @@ public class RacerAttack : MonoBehaviour
             }
             _wStr = false; Begin(Kind.Weapon); return true;
         }
+        if (!Grounded && CometReady && (_human || _botComet) && !DownHeld() && HeightAboveGround() >= COMET_MIN_H) { Begin(Kind.Comet); return true; }
+        if (_botComet) return false;
         if (Dashing || now - _dashEndT <= LUNGE_WIN) { Begin(Kind.Lunge); return true; }
         if (!Grounded)
         {
@@ -388,6 +404,16 @@ public class RacerAttack : MonoBehaviour
             _ph = Ph.Active; _strIdx = -1;
             Fx.Arc(this, 2.2f, new Color(1f, 0.92f, 0.75f, 1f));
             if (Audible) Sfx.PlayPitched("dash", 0.45f, 1.1f, 0.02f, 0.04f);
+        }
+        else if (k == Kind.Comet)
+        {
+            _ph = Ph.Comet; _strIdx = -1; _cometUsed = true; _cometHit = false; Comets++;
+            if (_pc != null) _pc.CancelDash(); if (_ai != null) _ai.CancelDash();   // the strike owns the motion from here
+            var cs = SPECS[7];
+            _cr?.Attack(5, _dir, cs.su, cs.ac, cs.rc);
+            Fx.Arc(this, 2.4f, new Color(1f, 0.85f, 0.95f, 0.95f), 0.18f);
+            if (Audible) { Sfx.PlayPitched("dash", 0.55f, 0.95f, 0.02f, 0.04f); Sfx.PlayPitched("speed", 0.4f, 1.2f, 0.02f, 0.05f); }
+            if (_human) CameraFollow.Instance?.Shake(0.06f, 0.08f);   // a small nudge on the launch
         }
         else if (k == Kind.Dive)
         {
@@ -494,7 +520,27 @@ public class RacerAttack : MonoBehaviour
                 break;
             case Ph.Lag:
                 MoveMul = 0f;
-                if (t >= (_k == Kind.Dive ? sp.rc : LAG)) { _lockUntil = now + sp.lockAfter; Cancel(); }
+                if (t >= (_k == Kind.Comet ? _cometLag : _k == Kind.Dive ? sp.rc : LAG)) { _lockUntil = now + sp.lockAfter; Cancel(); }
+                break;
+            case Ph.Comet:
+                MoveMul = 1f;
+                if (Grounded && t > sp.su + 0.03f)
+                {
+                    _cometLag = _cometHit ? COMET_HITLAG : COMET_WHIFF; if (!_cometHit) CometWhiffs++;
+                    _ph = Ph.Lag; _phT = now; MoveMul = 0f;
+                    _rb.linearVelocity = new Vector2(_rb.linearVelocity.x * 0.25f, 0f);
+                    _cr?.CometLand(_cometLag);
+                    DashFx.Brake(new Vector2(transform.position.x, FeetY), _dir, SortOrder());
+                    if (Audible) Sfx.PlayPitched("land", 0.6f, 1.1f, 0.02f, 0.05f);
+                    if (_log) Debug.Log($"[Atk] COMET-LAND {name} hit={_cometHit} lag={_cometLag:F2} x={transform.position.x:F1}");
+                }
+                else if (t >= sp.su + sp.ac || (_pc != null && _pc.IsWallSliding))
+                {
+                    if (!_cometHit) CometWhiffs++;
+                    _lockUntil = now + sp.lockAfter; Cancel();
+                    _rb.linearVelocity = new Vector2(_dir * 9f, Mathf.Min(_rb.linearVelocity.y, 0f));   // hand over at run speed, then gravity
+                    if (_log) Debug.Log($"[Atk] COMET-END {name} hit={_cometHit} x={transform.position.x:F1} y={transform.position.y:F1}");
+                }
                 break;
             case Ph.Dive:
                 MoveMul = 1f;
@@ -537,8 +583,38 @@ public class RacerAttack : MonoBehaviour
         _lockUntil = Time.time + 0.2f; Cancel();
     }
 
+    void CometFixed()
+    {
+        var cs = SPECS[7]; float t = Time.time - _phT;
+        if (t < cs.su) { _rb.linearVelocity = new Vector2(_dir * 4f, Mathf.Max(_rb.linearVelocity.y * 0.2f, 0.5f)); return; }   // the coil: a short hang
+        if (t >= cs.su + cs.ac) return;
+        // blocked by a wall: the strike stops there
+        if (t > cs.su + 0.06f && Mathf.Abs(_rb.linearVelocity.x) < 2f) { _phT = Time.time - cs.su - cs.ac; return; }
+        float v = COMET_V * (_cometHit ? 0.7f : 1f), a = COMET_ANG * Mathf.Deg2Rad;
+        _rb.linearVelocity = new Vector2(_dir * v * Mathf.Cos(a), -v * Mathf.Sin(a));
+        if (_hitThis.Count >= MAX_PER_SWING) return;
+        var box = new Bounds(new Vector3(transform.position.x + _dir * 0.6f, transform.position.y - 0.1f, 0f), new Vector3(cs.w, cs.h, 1f));
+        foreach (var o in RacerBody.All)
+        {
+            if (_hitThis.Count >= MAX_PER_SWING) break;
+            if (!Victim(o) || _hitThis.Contains(o)) continue;
+            var ob = o.Col.bounds; ob.center = new Vector3(ob.center.x, ob.center.y, 0f); ob.size = new Vector3(ob.size.x, ob.size.y, 1f);
+            if (!box.Intersects(ob)) continue;
+            _hitThis.Add(o);
+            if (Land(o, _dir, cs.kb * _kbMul, cs.vy, cs.hurt, false, Kind.Comet, (Vector2)ob.center - Vector2.right * _dir * 0.3f)) { _cometHit = true; CometHits++; }
+            if (_log) Debug.Log($"[Atk] COMET-HIT {name} -> {o.name} x={transform.position.x:F1}");
+        }
+        if (TrainingDummy.All.Count > 0 && TrainingDummy.HitBox(box, _dir, cs.kb * _kbMul, false, MoveName(), _dumThis, null, true) > 0)
+        {
+            if (!_cometHit) { CometHits++; if (_human) { HitStop.Do(0.08f); CameraFollow.Instance?.Shake(0.18f, 0.12f); Haptics.Buzz(1); } }
+            _cometHit = true;
+            if (_log) Debug.Log($"[Atk] COMET-HIT {name} -> dummy x={transform.position.x:F1}");
+        }
+    }
+
     void FixedUpdate()
     {
+        if (_ph == Ph.Comet && _rb != null) { CometFixed(); return; }
         if (_ph == Ph.Dive && _rb != null) { DiveFixed(); return; }
         if (_ph == Ph.Fall && _rb != null)
         {
@@ -773,13 +849,13 @@ public class RacerAttack : MonoBehaviour
         var ovx = o.Rb.linearVelocity.x; var ocr = o.GetComponent<CharacterRunner>();
         int vf = Mathf.Abs(ovx) > 1f ? (ovx > 0 ? 1 : -1) : ocr != null ? ocr.Face : 0;
         if (k <= Kind.Jab2) o.StumbleUntil = Mathf.Max(o.StumbleUntil, now + 0.15f);   // KRIS 15:5x: a punched racer visibly stumbles (~0.15 s run interrupt)
-        if (k != Kind.Slam && k != Kind.Dive && vf == dir) { kb *= k == Kind.Weapon ? 1f : k == Kind.Shove || k == Kind.Lunge ? 0.75f : 0.5f;   /* KRIS 10:2x: racers are mostly hit from behind — the finisher / weapons must still carry */ o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
+        if (k != Kind.Slam && k != Kind.Dive && k != Kind.Comet && vf == dir) { kb *= k == Kind.Weapon ? 1f : k == Kind.Shove || k == Kind.Lunge ? 0.75f : 0.5f;   /* KRIS 10:2x: racers are mostly hit from behind — the finisher / weapons must still carry */ o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
         if (va != null) kb *= va._resist;
         var vsk = o.GetComponent<RacerSkill>(); if (vsk != null && vsk.Anchored) kb *= 0.3f;   // #14 GORO anchored after a quake
         bool wind = k == Kind.Lunge && _body != null && now < _body.ShoveBoostUntil;          // #14 REN second-wind lunge
         if (wind) kb *= 1.2f;
         if (!_human && !o.IsHuman) kb *= 0.5f;   // bot↔bot brawls stay small (routes stay valid)
-        o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 28f : wind ? 18f : RacerBody.SLIDE_MAX, k > Kind.Jab2);   // jabs: a sharp skid, not a momentum slide
+        o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 28f : wind || k == Kind.Comet ? 18f : RacerBody.SLIDE_MAX, k > Kind.Jab2);   // jabs: a sharp skid, not a momentum slide
         if (TrialCrown.Active && _rp != null) TrialCrown.OnHit(_rp, o.GetComponent<RacePlayer>());   // KRIS 15:5x: a landed fist / weapon hit takes the crown
         if (hurt > 0f && ocr != null) ocr.Hurt(Mathf.Abs(o.Rb.linearVelocity.y) < 0.6f ? Mathf.Min(hurt, 0.12f) : hurt);   // grounded: short flinch → skid pose
         bool big = k >= Kind.Shove;
@@ -791,7 +867,8 @@ public class RacerAttack : MonoBehaviour
             Sfx.PlayPitched("bonk", big ? 0.9f : 0.5f, big ? 1f : 1.35f, 0.03f, 0.08f);
             if (k == Kind.Weapon) Sfx.PlayPitched("land", 0.8f, 1.5f, 0.03f, 0.05f);   // KRIS 10:2x: a thwack on every weapon hit
             bool fin = StepOn && _step.fin && _str != null && _str.Count > 1;
-            if (big) { CameraFollow.Instance?.Shake(k == Kind.Weapon ? 0.16f : 0.12f, k == Kind.Lunge || k == Kind.Weapon || fin ? 0.12f : 0.08f); HitStop.Do(fin ? 0.06f : 0.05f); }
+            if (k == Kind.Comet) { CameraFollow.Instance?.Shake(0.18f, 0.12f); HitStop.Do(0.08f); }
+            else if (big) { CameraFollow.Instance?.Shake(k == Kind.Weapon ? 0.16f : 0.12f, k == Kind.Lunge || k == Kind.Weapon || fin ? 0.12f : 0.08f); HitStop.Do(fin ? 0.06f : 0.05f); }
             if (_human) Haptics.Buzz(1);
         }
         if (_log) Debug.Log($"[Atk] HIT {name} -> {o.name} {k} kb={kb:F1} vy={vy:F1}");

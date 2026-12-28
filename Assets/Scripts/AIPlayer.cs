@@ -409,6 +409,7 @@ public class AIPlayer : MonoBehaviour
 
         // right after takeoff the ground check still overlaps for a frame or two — don't drop the plan
         bool justJumped = _flight != null && (jumpQueued || rb.linearVelocity.y > 1f);
+        if (!isGrounded) MaybeComet();
         if (!isGrounded) MaybeDive(feet);
         if (isGrounded && !justJumped)
         {
@@ -576,7 +577,7 @@ public class AIPlayer : MonoBehaviour
                 && ((!MovingHazard.AnyInside(feet + Vector2.up * 0.7f) && HazardWaitOk(now) && MovingHazard.AnyCoarseDanger(new Vector2(feet.x + _navDir * 1.2f, feet.y + 0.7f), 0.7f, 0.6f))
                     || WalkHit(_navDir, feet)))   // U72: exact saw check, never ignored
             { HazardWait(now); _navDir = LipNudge(s, feet); SetAct("wait-walk"); return; }
-            if (!jumpQueued) { MaybeDash(e); MaybeJostle(e); }
+            if (!jumpQueued) { MaybeCometSetup(e); MaybeDash(e); MaybeJostle(e); }
         }
         else
         {
@@ -681,6 +682,91 @@ public class AIPlayer : MonoBehaviour
     }
     /// KRIS 12-28 19:0x: in the air above-behind a rival → DIVE KICK (forward-down 37 deg, ~4.5 u ahead / 3.4 u down).
     /// Only on camera, only onto a racer standing on the ground, never when the bounce-back would land over a pit.
+    /// KRIS 12-29 00:0x COMET: rarely, on camera — airborne with the dash boost live and a rival level ahead (1.2..5.5 u);
+    /// rolled once per dash; never when the 10 u strike line has no floor under it (a comet must not carry a bot into a pit)
+    float _cometRollT = -9f; public static int BotComets;
+    void MaybeComet()
+    {
+        if (BotSim.Active || persona == Persona.AFK || persona == Persona.Noob || BotStand) return;
+        if (_atk == null) _atk = GetComponent<RacerAttack>();
+        if (_atk == null || !RacerAttack.Allowed || !_atk.CometReady || _atk.Busy || _atk.HasWeapon) return;
+        if (_cometPlan)   // the hop-comet set up on the ground: strike as soon as the hop clears the floor
+        {
+            if (Time.time - _cometPlanT > 0.6f) { _cometPlan = false; return; }
+            int dir0 = _navDir != 0 ? _navDir : (rb.linearVelocity.x >= 0f ? 1 : -1);
+            if (_atk.BotComet(dir0)) { _cometPlan = false; SetAct("comet"); BotComets++; _diveCd = 2f; }
+            return;
+        }
+        if (_atk.DashStartT == _cometRollT) return;
+        if (!CometBots && !RacerAttack.OnCamera(transform.position)) return;
+        if (_body == null) _body = GetComponent<RacerBody>();
+        int fwd = rb.linearVelocity.x > 0.5f ? 1 : rb.linearVelocity.x < -0.5f ? -1 : (_navDir != 0 ? _navDir : 1);
+        RacerBody target = null;
+        foreach (var o in RacerBody.All)
+        {
+            if (o == null || o == _body || !o.isActiveAndEnabled) continue;
+            var rp = o.GetComponent<RacePlayer>(); if (rp != null && (rp.hasFinished || rp.InGrace)) continue;
+            Vector2 d = (Vector2)o.transform.position - (Vector2)transform.position;
+            float ax = d.x * fwd;
+            if (ax < 1.2f || ax > 5.5f || d.y > 0.6f || d.y < -1.4f) continue;
+            target = o; if (o.IsHuman) break;
+        }
+        if (target == null) return;
+        _cometRollT = _atk.DashStartT;
+        float chance = persona == Persona.Pro || persona == Persona.Speedy ? 0.3f : 0.15f;
+        if (!target.IsHuman) chance *= 0.5f;
+        if (Random.value > chance) return;
+        int gm = groundLayer.value != 0 ? groundLayer.value : LayerMask.GetMask("Ground");
+        for (int i = 1; i <= 3; i++)
+        {
+            float x = transform.position.x + fwd * 3.2f * i, y = transform.position.y - 0.45f * i;
+            if (!Physics2D.Raycast(new Vector2(x, y), Vector2.down, 4f, gm)) return;
+        }
+        if (_atk.BotComet(fwd)) { SetAct("comet"); BotComets++; _diveCd = 2f; }
+    }
+    /// bots never dash into a takeoff, so the air-dash comet above almost never comes up for them: on a long flat run with a
+    /// rival level 3.5..8 u ahead (on camera), rarely, a bot dashes + hops and strikes (floor checked under the whole line)
+    float _cometSetupCd, _cometPlanT; bool _cometPlan, _cometInit;
+    static int _urlCometBots = -1; static bool CometBots { get { if (_urlCometBots < 0) _urlCometBots = (Application.absoluteURL ?? "").Contains("cometbots=1") ? 1 : 0; return _urlCometBots == 1; } }   // review aid: bots always take the comet chance
+    float _clT; void CLog(string why) { if (!CometBots || Time.time < _clT) return; _clT = Time.time + 2f; Debug.Log($"[CometGate] {name} {why} x={transform.position.x:F1}"); }
+    void MaybeCometSetup(NavGraph.Edge e)
+    {
+        if (BotSim.Active || persona == Persona.AFK || persona == Persona.Noob || BotStand || _cometPlan) return;
+        if (!_cometInit) { _cometInit = true; _cometSetupCd = Random.Range(2f, 6f); }
+        _cometSetupCd -= Time.deltaTime;
+        if (_cometSetupCd > 0f) return;
+        if (isDashing || !isGrounded || jumpCooldown > 0f || _navDir == 0) return;
+        if (_atk == null) _atk = GetComponent<RacerAttack>();
+        if (_atk == null || !RacerAttack.Allowed || _atk.Busy || _atk.Locked || _atk.HasWeapon) return;
+        if (!CometBots && !RacerAttack.OnCamera(transform.position)) return;
+        _cometSetupCd = 1f;
+        if (KillBlock.Near(transform.position, 10f)) { CLog("kill"); return; }
+        if (_body == null) _body = GetComponent<RacerBody>();
+        RacerBody target = null;
+        foreach (var o in RacerBody.All)
+        {
+            if (o == null || o == _body || !o.isActiveAndEnabled) continue;
+            var rp = o.GetComponent<RacePlayer>(); if (rp != null && (rp.hasFinished || rp.InGrace)) continue;
+            Vector2 d = (Vector2)o.transform.position - (Vector2)transform.position;
+            float ax = d.x * _navDir;
+            if (ax < 3.5f || ax > 8f || Mathf.Abs(d.y) > 0.8f) continue;
+            target = o; if (o.IsHuman) break;
+        }
+        if (target == null) { CLog("notarget"); return; }
+        float chance = persona == Persona.Pro || persona == Persona.Speedy ? 0.12f : 0.06f;
+        if (!target.IsHuman) chance *= 0.5f;
+        if (CometBots) chance = 1f;
+        if (Random.value > chance) return;
+        Vector2 feet = (Vector2)transform.position + Vector2.down * 0.69f;
+        if (DashHitsSaw(_navDir, feet)) { CLog("saw"); return; }
+        int gm = groundLayer.value != 0 ? groundLayer.value : LayerMask.GetMask("Ground");
+        for (int i = 1; i <= 4; i++)
+            if (!Physics2D.Raycast(new Vector2(transform.position.x + _navDir * 3f * i, transform.position.y + 0.5f), Vector2.down, 3.5f, gm)) { CLog("nofloor" + i); return; }
+        StartCoroutine(DoDash());
+        rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce * 0.6f);
+        _cometPlan = true; _cometPlanT = Time.time; _cometSetupCd = CometBots ? 3f : 7f; SetAct("comet-hop");
+        if (CometBots) Debug.Log($"[Atk] comet-hop {name} x={transform.position.x:F1} target={target.name}");
+    }
     float _diveCd;
     void MaybeDive(Vector2 feet)
     {
