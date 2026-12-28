@@ -253,7 +253,7 @@ public class RacerBody : MonoBehaviour
         if (d.y > 0.45f)
         {
             if (Heads == 'a' && _human) { if (_rb.linearVelocity.y > 0f && _rb.linearVelocity.y < 2f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 0f); return; }   // soft floor: no side push
-            if (Heads == 'b' && _vyPre <= 0.5f && !RaceManager.PreStart && !RaceManager.FeetLocked && !RaceManager.InHub) { Stomp(other); return; }   // no bouncing on the start line / in the hub
+            if (Heads == 'b' && _vyPre <= 0.5f && Time.time - RacerAttack.RaceStartT > 1.2f && !RaceManager.PreStart && !RaceManager.FeetLocked && !RaceManager.InHub) { Stomp(other); return; }   // no bouncing on the start line / in the hub
             float side = Mathf.Abs(d.x) > 0.05f ? Mathf.Sign(d.x) : (GetInstanceID() & 1) == 0 ? 1f : -1f;
             ExtVx = side * 6f;
             if (_rb.linearVelocity.y > 0f && _rb.linearVelocity.y < 2f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 0f);

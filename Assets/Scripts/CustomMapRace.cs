@@ -67,7 +67,9 @@ public class CustomMapRace : MonoBehaviour
         _scan = level.startSpan > 0f ? level.startSpan : level.blocks.Exists(b => b.Type == BlockType.Gate) ? 32f : SCAN;
         // M9: a map whose every gate is LEFT of the start runs leftwards → the line faces left (human in front = leftmost)
         _faceLeft = level.blocks.Exists(b => b.Type == BlockType.Gate) && level.blocks.TrueForAll(b => b.Type != BlockType.Gate || b.x < s.x);
-        if (!LineUp(racers, s))
+        StartTower.Clear();
+        StartSpread.Arm(level.name);
+        if (!TowerUp(racers, s) && !LineUp(racers, s))
         {   // no usable floor found around the start: old pack layout
             int bi = 0;
             for (int i = 0; i < racers.Length; i++)
@@ -123,6 +125,30 @@ public class CustomMapRace : MonoBehaviour
         }
         Debug.Log($"[StartLine] n={n} floor=[{L:F1},{R:F1}] gap={gap:F2} front={front:F1}");
         return true;
+    }
+
+    /// KRIS 14:2x fair start: stack the racers on trapdoor decks above the start floor (StartTower) instead of a long line.
+    static bool TowerUp(RacePlayer[] racers, Vector3 s)
+    {
+        if (racers.Length == 0 || TestLaunch.Has("startat=")) return false;
+        _groundMask = LayerMask.GetMask("Ground");
+        if (_groundMask == 0) return false;
+        Physics2D.SyncTransforms();
+        _halfH = 0.7f;
+        foreach (var r in racers)
+        {
+            var c = r.GetComponent<Collider2D>();
+            if (c != null && c.enabled && r.gameObject.activeInHierarchy && c.bounds.extents.y > 0.1f) { _halfH = c.bounds.extents.y; break; }
+        }
+        if (!Spot(s.x, s.y, out float y0)) return false;
+        float L = s.x, R = s.x;
+        for (float x = s.x - 0.1f; x >= s.x - 14f; x -= 0.1f) { if (!Spot(x, s.y, out float gy) || Mathf.Abs(gy - y0) > 0.05f) break; L = x; }
+        for (float x = s.x + 0.1f; x <= s.x + 14f; x += 0.1f) { if (!Spot(x, s.y, out float gy) || Mathf.Abs(gy - y0) > 0.05f) break; R = x; }
+        bool trap = false;
+        var hit = Physics2D.Raycast(new Vector2(s.x, y0 + 0.2f), Vector2.down, 0.5f, _groundMask);
+        if (hit.collider != null && hit.collider.GetComponent<TrapdoorStart>() != null) trap = true;
+        var parent = GameObject.Find("CustomTrack");
+        return StartTower.Build(racers, s, y0, L, R, _halfH, _groundMask, parent != null ? parent.transform : null, trap);
     }
 
     /// Standing spot at x: solid floor within ~1.5 u of the start height, nothing solid or harmful in the body box.

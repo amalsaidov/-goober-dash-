@@ -67,6 +67,11 @@ public class CameraFollow : MonoBehaviour
     }   // set by RuntimeLevelBuilder for the current map
     /// task 49 (G9): after a far respawn the view stays on the death spot (poof) for a beat, then CUTS to the checkpoint —
     /// no 30 u whip-pan across the map
+    /// StartTower: after the countdown frame, follow the target again from where the view is now (no cut, no jolt)
+    public void EaseFromHere()
+    {
+        _base = transform.position; _hasBase = true; _camY = _camTargetY = transform.position.y; _camYVel = 0f; _vel = Vector3.zero;
+    }
     public void HoldThenSnap(float t) { _holdUntil = Time.time + t; }
     float _holdUntil;
     Vector3 _vel; float _look; float _camY = float.MinValue, _camTargetY, _camYVel;

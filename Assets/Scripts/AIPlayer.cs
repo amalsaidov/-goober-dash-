@@ -388,7 +388,7 @@ public class AIPlayer : MonoBehaviour
         Vector2 feet = _col != null ? new Vector2(_col.bounds.center.x, _col.bounds.min.y) : (Vector2)transform.position;
 
         // AFK at the start / random mid-race zone-outs
-        if (_raceT < _startDelay) { _navDir = 0; return; }
+        if (_raceT < _startDelay && !StartTower.ZeroDelay) { _navDir = 0; return; }   // ?startdelay=0: fairness measurement (KRIS 14:2x)
         if (persona == Persona.AFK && now > _nextIdleCheck)
         {
             _nextIdleCheck = now + 6f;
