@@ -3,8 +3,8 @@ using UnityEngine;
 
 /// CONTENT-v2 trial B «Кузница они» (Docs/handmaps/cv2_trial_b.py):
 ///   LavaPool (BlockType 33): a lava pit / river. Touching the lava = back to the last checkpoint (KillZone strip).
-///   OniGuardian (BlockType 34): an oni mask hangs over a stretch of floor. On the beat it sleeps (5 beats) → wakes (1 beat:
-///                             eyes glow, it shakes, a drum) → watches (2 beats: eyes open, a red gaze sweeps the floor).
+///   OniGuardian (BlockType 34): KRIS 12-28 10:0x/10:1x a giant kokeshi JUDGE stands at the far end of a floor stretch. Back turned (5 beats) → turns (1 beat:
+///                             3 turn frames, drum thumps, 3 pips going out) → faces the runners (2 beats: glowing eyes, the WHOLE stretch washed red).
 ///                             Whoever moves (runs or jumps) while it watches is sent back to the checkpoint. Being shoved
 ///                             does not count — only your own movement. Bots freeze too (each with its own reaction time).
 public class LavaPool : MonoBehaviour
@@ -78,23 +78,25 @@ public class OniGuardian : MonoBehaviour
 {
     public static readonly List<OniGuardian> All = new List<OniGuardian>();
     void OnEnable() { All.Add(this); }
-    void OnDisable() { All.Remove(this); }
+    void OnDisable() { All.Remove(this); if (JudgeHud.Owner == this) JudgeHud.Hide(); }
 
     public float x0, x1, floorY, maskY;
-    /// CV2 trial A «Тропа тэнгу»: the same judge as a red tengu mask (long nose, white brows, little black cap) on a quicker
-    /// cycle (sleep 3 → warn 1 → watch 2 beats). Oni (trial B): sleep 5 → warn 1 → watch 2.
+    /// CV2 trial A «Тропа тэнгу»: quicker cycle (sleep 3 → warn 1 → watch 2 beats). Trial B: sleep 5 → warn 1 → watch 2.
+    /// (The look is the same kokeshi judge on both since KRIS 12-28 10:1x; the flag only sets the tempo.)
     public bool tengu;
     public int PERIOD = 8, SLEEP = 5, WARN = 1;
     public void SetTengu() { tengu = true; PERIOD = 6; SLEEP = 3; WARN = 1; }
     public enum State { Sleep, Warn, Watch }
     const float GRACE = 0.15f;                                 // beat-s after the eyes open before moving counts
+    public const float FIG_H = 5.47f;                          // judge sprite height in units (208 px at 38 ppu)
 
-    Transform _mask, _cone; SpriteRenderer _msr, _csr, _halo, _bang;
-    readonly List<SpriteRenderer> _marks = new List<SpriteRenderer>();
+    SpriteRenderer _fig, _glow, _wash, _strip, _postL, _postR;
+    readonly List<SpriteRenderer> _pips = new List<SpriteRenderer>();
     readonly Dictionary<RacerBody, float> _zapT = new Dictionary<RacerBody, float>();
     readonly List<(SpriteRenderer sr, float t0)> _fx = new List<(SpriteRenderer, float)>();
-    State _last = State.Sleep;
-    float MaskX => x0 + (x1 - x0) * 0.66f;
+    State _last = State.Sleep; int _lastPips = 3; float _caughtT = -9f, _humanCaughtT = -9f; State _hudState = (State)(-1);
+    float FigX => x1 - 2.4f;
+    float WashTop => floorY + Mathf.Max(FIG_H + 1.2f, maskY - floorY + 0.4f);
 
     /// state + beat-seconds since it began
     public State StateAt(float beatT, out float el)
@@ -105,6 +107,12 @@ public class OniGuardian : MonoBehaviour
         el = q - (SLEEP + WARN) * L; return State.Watch;
     }
     public State Now(out float el) => StateAt(Beat.T, out el);
+    /// beat-seconds until the judge faces the runners (0 while it watches)
+    float UntilWatch()
+    {
+        float L = Beat.LEN, q = Mathf.Repeat(Beat.T, PERIOD * L), w = (SLEEP + WARN) * L;
+        return q < w ? w - q : 0f;
+    }
 
     /// bots: should a racer standing at x hold still right now? (react = its reaction time in beat-s into the warning)
     public static bool Freeze(float x, float react)
@@ -124,58 +132,102 @@ public class OniGuardian : MonoBehaviour
 
     void Start()
     {
-        float mx = MaskX;
-        // rope up into the dark + a dim red moon-halo behind the mask (the scheme's look)
-        Contraption.Part(transform, "rope", RopeSprite, new Vector3(mx, maskY + 1.6f + 6f, 0.2f), new Vector3(0.16f, 12f, 1f), -6);
-        _halo = Contraption.Part(transform, "halo", PowerUp.GlowSprite(), new Vector3(mx, maskY, 0.5f), new Vector3(11f, 11f, 1f), -8);
-        _halo.color = new Color(0.85f, 0.25f, 0.35f, 0.28f);
-        _cone = Contraption.Part(transform, "gaze", ConeSprite, new Vector3(mx, maskY - 0.6f, 0.45f), new Vector3(16f, (maskY - 0.6f - floorY) / 8f, 1f), -5).transform;
-        _csr = _cone.GetComponent<SpriteRenderer>(); _csr.color = new Color(1f, 0.25f, 0.2f, 0f);
-        _msr = Contraption.Part(transform, "mask", tengu ? TSleepSprite : SleepSprite, new Vector3(mx, maskY, 0.1f), Vector3.one, 3);
-        _mask = _msr.transform;
-        _bang = Contraption.Part(transform, "warn", BangSprite, new Vector3(mx + 2.6f, maskY + 1.6f, 0.05f), Vector3.one, 4);
-        _bang.enabled = false;
-        // the watched floor: red marks along it (brighten while it watches)
-        for (float x = x0 + 0.6f; x < x1 - 0.4f; x += 1.8f)
+        float w = x1 - x0, top = WashTop, cx = (x0 + x1) * 0.5f;
+        // the whole watched stretch: one hard-edged colour block floor → above the judge's head (green safe / amber / red)
+        _wash = Contraption.Part(transform, "zone", Px, new Vector3(cx, (floorY + top) * 0.5f, 0.4f), new Vector3(w, top - floorY, 1f), 1);
+        // a bright band on the floor surface + a post at each end so the limits read at a glance
+        _strip = Contraption.Part(transform, "zoneFloor", Px, new Vector3(cx, floorY + 0.06f, -0.05f), new Vector3(w, 0.14f, 1f), 14);
+        _postL = Contraption.Part(transform, "postL", Px, new Vector3(x0 + 0.09f, (floorY + top) * 0.5f, 0.38f), new Vector3(0.18f, top - floorY, 1f), 2);
+        _postR = Contraption.Part(transform, "postR", Px, new Vector3(x1 - 0.09f, (floorY + top) * 0.5f, 0.38f), new Vector3(0.18f, top - floorY, 1f), 2);
+        // the judge: on the floor at the far end, behind the ground tiles' lip and the racers
+        _glow = Contraption.Part(transform, "judgeGlow", PowerUp.GlowSprite(), new Vector3(FigX, floorY + FIG_H * 0.72f, 0.46f), new Vector3(6.5f, 6.5f, 1f), -7);
+        _fig = Contraption.Part(transform, "judge", Frame("back"), new Vector3(FigX, floorY - 0.06f, 0.44f), Vector3.one, -6);
+        for (int i = 0; i < 3; i++)
         {
-            var m = Contraption.Part(transform, "mark", MarkSprite, new Vector3(x, floorY + 0.1f, -0.05f), new Vector3(1.0f, 0.16f, 1f), 14);
-            m.color = new Color(1f, 0.35f, 0.3f, 0.45f); _marks.Add(m);
+            var p = Contraption.Part(transform, "pip", Dot, new Vector3(FigX + (i - 1) * 0.75f, floorY + FIG_H + 0.65f, 0.3f), Vector3.one * 0.55f, 15);
+            _pips.Add(p);
         }
     }
+
+    static readonly Color GREEN = new Color(0.35f, 0.95f, 0.45f), AMBER = new Color(1f, 0.72f, 0.2f), RED = new Color(1f, 0.16f, 0.14f);
 
     void Update()
     {
         var s = Now(out float el);
         var cam = Camera.main;
         bool near = cam == null || (cam.transform.position.x > x0 - 20f && cam.transform.position.x < x1 + 20f);
-        if (s != _last)
+        float L = Beat.LEN, t = Time.time; bool rm = Opts.ReduceMotion;
+        int pips = s == State.Watch ? 0 : Mathf.Clamp(Mathf.CeilToInt(UntilWatch() / L - 0.001f), 0, 3);
+        if (s != _last || pips != _lastPips)
         {
-            if (s == State.Warn && near) { Sfx.Play("beep", 0.8f); HumanHint(); }
-            _last = s;
+            if (near && pips < _lastPips && s != State.Watch) Sfx.PlayPitched("bonk", 0.55f, 0.55f, 0.02f, 0f);   // taiko-ish thump per pip
+            if (near && s == State.Watch && _last != State.Watch) Sfx.Play("beep", 0.8f);
+            _last = s; _lastPips = pips;
         }
+        HudFor(s, near);
         if (!near) return;
-        float t = Time.time; bool rm = Opts.ReduceMotion;
-        _msr.sprite = tengu ? (s == State.Sleep ? TSleepSprite : s == State.Warn ? TWarnSprite : TWatchSprite)
-                            : (s == State.Sleep ? SleepSprite : s == State.Warn ? WarnSprite : WatchSprite);
-        float bob = s == State.Sleep && !rm ? 0.18f * Mathf.Sin(t * 2.2f) : 0f;
-        float shake = s == State.Warn && !rm ? 0.09f * Mathf.Sin(t * 70f) : 0f;
-        _mask.position = new Vector3(MaskX + shake, maskY + bob, 0.1f);
-        _bang.enabled = s == State.Warn && (rm || Mathf.Repeat(t * 6f, 1f) < 0.65f);
-        float ha = s == State.Watch ? 0.45f : s == State.Warn ? 0.36f : 0.24f;
-        _halo.color = new Color(s == State.Sleep ? 0.75f : 1f, 0.22f, 0.3f, ha);
-        float ca = s == State.Watch ? Mathf.Clamp01(el / 0.12f) * (0.30f + (rm ? 0f : 0.06f * Mathf.Sin(t * 16f))) : 0f;
-        _csr.color = new Color(1f, 0.22f, 0.18f, ca);
-        if (s == State.Watch) _cone.rotation = Quaternion.Euler(0f, 0f, rm ? 0f : 16f * Mathf.Sin(el * 2.6f));
-        Color mc = s == State.Watch ? new Color(1f, 0.25f, 0.2f, 0.95f) : s == State.Warn ? new Color(1f, 0.6f, 0.3f, 0.75f) : new Color(1f, 0.35f, 0.3f, 0.45f);
-        for (int i = 0; i < _marks.Count; i++) _marks[i].color = mc;
+
+        // figure frame
+        string f;
+        if (t - _caughtT < 0.45f && s == State.Watch) f = "caught";
+        else if (s == State.Warn) { int k = Mathf.Clamp((int)(el / (WARN * L) * 3f), 0, 2); f = "turn_" + (k + 1); }
+        else if (s == State.Watch) f = el < 0.1f ? "front" : "front_glow";
+        else if (el < 0.36f * L) { int k = Mathf.Clamp((int)(el / (0.36f * L) * 3f), 0, 2); f = k == 0 ? "turn_3" : k == 1 ? "turn_2" : "turn_1"; }   // turning back
+        else f = "back";
+        _fig.sprite = Frame(f);
+        float shake = s == State.Warn && !rm ? 0.05f * Mathf.Sin(t * 60f) : 0f;
+        _fig.transform.position = new Vector3(FigX + shake, floorY - 0.06f, 0.44f);
+        _glow.color = s == State.Watch ? new Color(1f, 0.2f, 0.18f, 0.55f) : s == State.Warn ? new Color(1f, 0.7f, 0.3f, 0.35f) : new Color(1f, 0.95f, 0.85f, 0.22f);
+
+        // zone colour (no red at all while safe)
+        Color c = s == State.Watch ? RED : s == State.Warn ? AMBER : GREEN;
+        float wa = s == State.Watch ? Mathf.Clamp01(el / 0.08f) * (0.30f + (rm ? 0f : 0.04f * Mathf.Sin(t * 14f))) : s == State.Warn ? 0.15f : 0.065f;
+        _wash.color = new Color(c.r, c.g, c.b, wa);
+        _strip.color = new Color(c.r, c.g, c.b, s == State.Sleep ? 0.7f : 0.95f);
+        var pc = new Color(c.r, c.g, c.b, 0.9f);
+        _postL.color = pc; _postR.color = pc;
+        for (int i = 0; i < _pips.Count; i++)
+        {
+            bool on = i < pips;
+            _pips[i].enabled = s != State.Watch;
+            _pips[i].color = on ? (pips == 1 ? AMBER : Color.white) : new Color(0.15f, 0.12f, 0.16f, 0.75f);
+        }
         for (int i = _fx.Count - 1; i >= 0; i--)
         {
-            var f = _fx[i]; float k = (t - f.t0) / 0.6f;
-            if (f.sr == null || k >= 1f) { if (f.sr != null) Destroy(f.sr.gameObject); _fx.RemoveAt(i); continue; }
-            f.sr.transform.localScale = Vector3.one * Mathf.Lerp(1.5f, 4.5f, k);
-            f.sr.color = new Color(1f, 0.2f, 0.15f, 0.8f * (1f - k));
+            var fx = _fx[i]; float k = (t - fx.t0) / 0.6f;
+            if (fx.sr == null || k >= 1f) { if (fx.sr != null) Destroy(fx.sr.gameObject); _fx.RemoveAt(i); continue; }
+            fx.sr.transform.localScale = Vector3.one * Mathf.Lerp(1.5f, 4.5f, k);
+            fx.sr.color = new Color(1f, 0.2f, 0.15f, 0.8f * (1f - k));
         }
     }
+
+    // the big state word for the human inside (or right before) the stretch
+    void HudFor(State s, bool near)
+    {
+        RacerBody h = null;
+        for (int i = 0; i < RacerBody.All.Count; i++) { var r = RacerBody.All[i]; if (r != null && r.IsHuman) { h = r; break; } }
+        var rm = RaceManager.Instance;
+        bool inside = false;
+        if (h != null && near && (rm == null || rm.IsRacing) && !SpectateHud.Out)
+        {
+            Vector2 p = h.transform.position;
+            var rp = h.GetComponent<RacePlayer>();
+            inside = p.x > x0 - 2.5f && p.x < x1 && p.y < WashTop + 1f && p.y > floorY - 3f && (rp == null || !rp.hasFinished);
+        }
+        if (inside && s != _hudState) { _hudState = s; Debug.Log("[Judge] zone " + s); }   // test scripts follow the judge
+        if (Time.time - _humanCaughtT < 1.3f)                          // «ДВИГАЛСЯ!» holds over the respawn
+        { JudgeHud.Show(this, Ru ? "ДВИГАЛСЯ!" : "YOU MOVED!", Ru ? "назад к флажку" : "back to the flag", RED); return; }
+        if (!inside) { if (JudgeHud.Owner == this) JudgeHud.Hide(); return; }
+        if (!PlayerPrefs.HasKey("judge_hint1"))
+        {
+            PlayerPrefs.SetInt("judge_hint1", 1);
+            UIManager.Instance?.ShowMessage(Ru ? "Не двигайся, пока кукла смотрит" : "Don't move while the doll is looking", new Color(1f, 0.85f, 0.55f), true);
+        }
+        if (s == State.Watch) JudgeHud.Show(this, Ru ? "ЗАМРИ!" : "FREEZE!", Ru ? "кукла смотрит" : "the doll is looking", RED);
+        else if (s == State.Warn) JudgeHud.Show(this, Ru ? "ГОТОВЬСЯ…" : "GET READY…", Ru ? "сейчас повернётся" : "she's turning", AMBER);
+        else JudgeHud.Show(this, Ru ? "БЕГИ!" : "RUN!", Ru ? "кукла отвернулась" : "she's turned away", GREEN);
+    }
+    static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
 
     void FixedUpdate()
     {
@@ -187,23 +239,25 @@ public class OniGuardian : MonoBehaviour
         {
             var r = RacerBody.All[i]; if (r == null) continue;
             Vector2 p = r.transform.position;
-            if (p.x < x0 + 0.3f || p.x > x1 || p.y > maskY + 2f) continue;
+            if (p.x < x0 + 0.3f || p.x > x1 || p.y > WashTop) continue;
             if (_zapT.TryGetValue(r, out float zt) && Time.time - zt < 1.2f) continue;
             var rb = r.Rb;
             bool moving = Mathf.Abs(r.IntentVx) > 0.5f || r.Dashing || (rb != null && rb.linearVelocity.y > 2.5f);
             if (!moving) continue;
             var rp = r.GetComponent<RacePlayer>(); if (rp == null || rp.hasFinished) continue;
             _zapT[r] = Time.time;
+            _caughtT = Time.time;
             Zap(p);
             rp.Why = tengu ? "tengu" : "oni";
-            rp.Respawn();
-            if (r.TryGetComponent<AIPlayer>(out var ai)) ai.ResetWaypoint();
             if (rp.isHuman)
             {
-                bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-                UIManager.Instance?.ShowMessage(tengu ? (ru ? "ТЭНГУ УВИДЕЛ! НАЗАД" : "THE TENGU SAW YOU! BACK") : (ru ? "ОНИ УВИДЕЛ! НАЗАД" : "THE ONI SAW YOU! BACK"), new Color(1f, 0.4f, 0.35f), true);
+                _humanCaughtT = Time.time;
+                JudgeHud.Show(this, Ru ? "ДВИГАЛСЯ!" : "YOU MOVED!", Ru ? "назад к флажку" : "back to the flag", RED, true);
                 CameraFollow.Instance?.Shake(0.18f, 0.18f);
+                Debug.Log($"[Judge] caught human at ({p.x:F1},{p.y:F1})");
             }
+            rp.Respawn();
+            if (r.TryGetComponent<AIPlayer>(out var ai)) ai.ResetWaypoint();
         }
     }
 
@@ -214,164 +268,74 @@ public class OniGuardian : MonoBehaviour
         _fx.Add((sr, Time.time));
     }
 
-    void HumanHint()
+    // ── art: kokeshi judge frames (Resources/Judge, 176×256, 38 ppu, pivot = base centre) ──
+    static readonly Dictionary<string, Sprite> _frames = new Dictionary<string, Sprite>();
+    static Sprite Frame(string n)
     {
-        foreach (var r in RacerBody.All)
-        {
-            if (r == null || !r.IsHuman) continue;
-            float x = r.transform.position.x;
-            if (x < x0 - 3f || x > x1) return;
-            bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-            UIManager.Instance?.ShowMessage(ru ? "ЗАМРИ!" : "FREEZE!", new Color(1f, 0.55f, 0.3f));
-            return;
-        }
+        if (!_frames.TryGetValue(n, out var s)) { s = Resources.Load<Sprite>("Judge/judge_" + n); _frames[n] = s; }
+        return s;
+    }
+    static Sprite _px, _dot;
+    static Sprite Px => _px ??= Contraption.Tex(1, 1, (x, y) => Color.white, new Vector2(0.5f, 0.5f), 1);
+    static Sprite Dot => _dot ??= Contraption.Tex(9, 9, (x, y) =>
+    {
+        float dx = x - 4f, dy = y - 4f, r = dx * dx + dy * dy;
+        if (r > 17f) return Contraption.C;
+        return r > 10f ? new Color(0.08f, 0.05f, 0.08f) : Color.white;
+    }, new Vector2(0.5f, 0.5f), 9);
+}
+
+/// KRIS 12-28 10:0x: the judge's big state word (ЗАМРИ! / ГОТОВЬСЯ… / БЕГИ! / ДВИГАЛСЯ!) on its own overlay canvas
+public static class JudgeHud
+{
+    public static OniGuardian Owner { get; private set; }
+    static GameObject _root; static UnityEngine.UI.Text _word, _sub; static string _lastWord; static float _popT;
+
+    public static void Show(OniGuardian owner, string word, string sub, Color c, bool punch = false)
+    {
+        Ensure(); if (_root == null) return;
+        Owner = owner;
+        if (!_root.activeSelf) _root.SetActive(true);
+        if (_lastWord != word || punch) { _popT = Time.unscaledTime; _lastWord = word; }
+        _word.text = word; _word.color = c;
+        _sub.text = sub;
+        float k = Mathf.Clamp01((Time.unscaledTime - _popT) / 0.18f);
+        float sc = Opts.ReduceMotion ? 1f : Mathf.Lerp(1.35f, 1f, 1f - (1f - k) * (1f - k));
+        _word.transform.localScale = new Vector3(sc, sc, 1f);
     }
 
-    // ── art: own pixel oni (purple lacquer mask, ivory horns, gold brows) ──
-    static Sprite _sleep, _warn, _watch, _coneS, _rope, _mark, _bangS;
-    static Sprite SleepSprite => _sleep ??= Mask(0);
-    static Sprite WarnSprite => _warn ??= Mask(1);
-    static Sprite WatchSprite => _watch ??= Mask(2);
-    const int MW = 30, MH = 32;
-    static Sprite Mask(int eyes) => Contraption.Tex(MW, MH, (x, y) => MaskPx(x, y, eyes), new Vector2(0.5f, 0.5f), 6.5f);
-    static Color MaskPx(int x, int y, int eyes)
+    public static void Hide()
     {
-        Color OL = new Color(0.10f, 0.04f, 0.12f), P0 = new Color(0.50f, 0.22f, 0.62f), P1 = new Color(0.64f, 0.32f, 0.76f), P2 = new Color(0.36f, 0.13f, 0.46f);
-        Color HORN = Contraption.Ivory, HORN2 = new Color(0.80f, 0.70f, 0.55f), GOLD = Contraption.Gold;
-        float cx = 14.5f;
-        float dx = x - cx;
-        // horns: two curved spikes from the temples
-        for (int sgn = -1; sgn <= 1; sgn += 2)
-        {
-            float hx = cx + sgn * 8.5f;
-            if (y >= 23 && y <= 31)
-            {
-                float k = (y - 23) / 8f;                                      // 0 at the base → 1 at the tip
-                float c = hx + sgn * (2.2f * k);
-                float half = 2.0f * (1f - k) + 0.3f;
-                if (Mathf.Abs(x - c) <= half + 0.6f) return Mathf.Abs(x - c) > half - 0.4f ? OL : (x - c) * sgn > 0 ? HORN2 : HORN;
-            }
-        }
-        // face: a rounded shield (wider at the cheeks, narrower at the chin)
-        float fy = (y - 13f) / 12f;                                           // -1 chin … +1 forehead
-        float hw = y > 13 ? 12.5f - Mathf.Max(0f, fy - 0.55f) * 9f : 12.5f - (-fy) * (-fy) * 6.5f;
-        if (y < 1 || y > 25 || Mathf.Abs(dx) > hw + 0.01f) return Contraption.C;
-        if (Mathf.Abs(dx) > hw - 1f || y == 1 || y == 25) return OL;
-        Color face = dx < -6f ? P1 : dx > 7f ? P2 : P0;
-        // brows: angry gold slants
-        for (int sgn = -1; sgn <= 1; sgn += 2)
-        {
-            float bx = sgn * dx;                                              // 1.5 … 10 from the centre
-            if (bx > 1.5f && bx < 10.5f)
-            {
-                float by = 18f + (bx - 1.5f) * 0.45f;
-                if (y >= by - 0.5f && y <= by + 1.5f) return y >= by + 1f ? OL : GOLD;
-            }
-        }
-        // eyes
-        for (int sgn = -1; sgn <= 1; sgn += 2)
-        {
-            float ex = cx + sgn * 5.5f, ey = 14.5f;
-            float ax = Mathf.Abs(x - ex), ay = y - ey;
-            if (eyes == 0) { if (ax <= 3f && Mathf.Abs(ay - (-0.5f + ax * ax * 0.08f)) < 0.6f) return OL; }    // closed: a sleepy arc
-            else if (eyes == 1)
-            {
-                if (ax <= 3f && ay >= -0.5f && ay <= 1.2f) return ay > 0.7f || ax > 2.4f ? OL : new Color(1f, 0.85f, 0.3f);
-            }
-            else
-            {
-                float r = (ax * ax) / 9f + (ay * ay) / 5.5f;
-                if (r <= 1f) return r > 0.7f ? OL : (ax < 1.2f && Mathf.Abs(ay) < 1.4f ? new Color(0.75f, 0.02f, 0.05f) : new Color(1f, 0.92f, 0.45f));
-            }
-        }
-        // nose + snarling mouth with two fangs
-        if (y >= 10 && y <= 11 && Mathf.Abs(dx) <= 1.6f) return P2;
-        if (y >= 4 && y <= 7 && Mathf.Abs(dx) <= 6.5f)
-        {
-            if (y == 7 || y == 4 || Mathf.Abs(dx) > 5.6f) return OL;
-            bool fang = (Mathf.Abs(dx + 3.5f) < 1f || Mathf.Abs(dx - 3.5f) < 1f) && y >= 5;
-            if (fang) return HORN;
-            return new Color(0.45f, 0.05f, 0.08f);
-        }
-        return face;
+        Owner = null; _lastWord = null;
+        if (_root != null && _root.activeSelf) _root.SetActive(false);
     }
-    // ── art: own pixel tengu (red lacquer face, a long nose pointing at the runners, bushy white brows, a small black cap) ──
-    static Sprite _tsleep, _twarn, _twatch;
-    static Sprite TSleepSprite => _tsleep ??= TMask(0);
-    static Sprite TWarnSprite => _twarn ??= TMask(1);
-    static Sprite TWatchSprite => _twatch ??= TMask(2);
-    const int TW = 40, TH = 34;
-    static Sprite TMask(int eyes) => Contraption.Tex(TW, TH, (x, y) => TenguPx(x, y, eyes), new Vector2(0.55f, 0.47f), 7.6f);
-    static Color TenguPx(int x, int y, int eyes)
+
+    static void Ensure()
     {
-        Color OL = new Color(0.12f, 0.03f, 0.05f), R0 = new Color(0.84f, 0.16f, 0.17f), R1 = new Color(0.96f, 0.34f, 0.30f), R2 = new Color(0.58f, 0.08f, 0.11f);
-        Color BROW = new Color(0.98f, 0.97f, 0.94f), BROW2 = new Color(0.78f, 0.78f, 0.82f), CAP = new Color(0.10f, 0.09f, 0.13f), CAP2 = new Color(0.26f, 0.24f, 0.32f);
-        const float cx = 23.5f, cy = 15f, R = 11.5f;
-        float dx = x - cx, dy = y - cy;
-        // the nose: a long tapered cone from the middle of the face out to the left, tilting slightly up
-        if (x >= 2 && x <= 22)
-        {
-            float k = (x - 2f) / 20f;                                         // 0 at the tip → 1 at the root
-            float ny = 13.2f + (1f - k) * 2.6f, half = 0.55f + k * 2.0f;
-            float d = Mathf.Abs(y - ny);
-            if (d <= half + 0.55f)
-            {
-                if (x == 2 || d > half - 0.35f) return OL;
-                return y > ny + half * 0.25f ? R1 : (y < ny - half * 0.5f ? R2 : R0);
-            }
-        }
-        // the small black cap (tokin) on the forehead
-        if (y >= 25 && y <= 31 && Mathf.Abs(x - 25f) <= 4.5f - (y - 25) * 0.35f)
-        {
-            float hw = 4.5f - (y - 25) * 0.35f;
-            return (Mathf.Abs(x - 25f) > hw - 1f || y == 31) ? OL : (x < 25 ? CAP2 : CAP);
-        }
-        float rr = Mathf.Sqrt(dx * dx + (dy * 1.05f) * (dy * 1.05f));
-        if (rr > R + 0.5f) return Contraption.C;
-        if (rr > R - 0.6f) return OL;
-        Color face = dx < -5f ? R1 : dx > 6f ? R2 : R0;
-        // bushy white brows: thick slants rising outward
-        for (int sgn = -1; sgn <= 1; sgn += 2)
-        {
-            float bx = sgn * dx;
-            if (bx > 1.0f && bx < 10.5f)
-            {
-                float by = 18.5f + (bx - 1f) * 0.5f;
-                if (y >= by - 1f && y <= by + 1.5f) return y < by - 0.2f ? BROW2 : BROW;
-            }
-        }
-        // eyes
-        for (int sgn = -1; sgn <= 1; sgn += 2)
-        {
-            float ex = cx + sgn * 5f, ey = 15.5f;
-            float ax = Mathf.Abs(x - ex), ay = y - ey;
-            if (eyes == 0) { if (ax <= 2.6f && Mathf.Abs(ay - (-0.5f + ax * ax * 0.1f)) < 0.6f) return OL; }
-            else if (eyes == 1) { if (ax <= 2.6f && ay >= -0.5f && ay <= 1.1f) return ay > 0.6f || ax > 2.0f ? OL : new Color(1f, 0.85f, 0.3f); }
-            else
-            {
-                float r = (ax * ax) / 7.5f + (ay * ay) / 5f;
-                if (r <= 1f) return r > 0.65f ? OL : (ax < 1.1f && Mathf.Abs(ay) < 1.3f ? new Color(0.08f, 0.02f, 0.04f) : new Color(1f, 0.86f, 0.28f));
-            }
-        }
-        // a stern mouth under the nose
-        if (y == 7 && Mathf.Abs(dx - 1f) <= 4f) return OL;
-        if (y == 8 && (Mathf.Abs(dx - 5f) < 0.6f || Mathf.Abs(dx + 3f) < 0.6f)) return OL;
-        return face;
+        if (_root != null) return;
+        var font = UIManager.Instance != null && UIManager.Instance.messageText != null ? UIManager.Instance.messageText.font : null;
+        if (font == null) return;
+        _root = new GameObject("JudgeHud");
+        var cv = _root.AddComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 40;
+        var cs = _root.AddComponent<UnityEngine.UI.CanvasScaler>();
+        cs.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize; cs.referenceResolution = new Vector2(1920, 1080); cs.matchWidthOrHeight = 1f;
+        _word = MakeText(font, "word", 128, -265f, 170f);
+        _sub = MakeText(font, "sub", 44, -370f, 60f);
+        _sub.color = new Color(1f, 0.97f, 0.9f, 0.95f);
+        _root.SetActive(false);
     }
-    static Sprite ConeSprite => _coneS ??= Contraption.Tex(48, 32, (x, y) =>
+
+    static UnityEngine.UI.Text MakeText(Font font, string n, int size, float y, float h)
     {
-        float k = 1f - y / 31f;                                               // 0 at the eyes (top) → 1 at the floor
-        float half = 1.5f + k * 22.5f, dx = Mathf.Abs(x - 23.5f);
-        if (dx > half) return Contraption.C;
-        float edge = Mathf.Clamp01((half - dx) / 3f);
-        return new Color(1f, 1f, 1f, edge * (0.55f + 0.45f * k));
-    }, new Vector2(0.5f, 1f), 3f);
-    static Sprite RopeSprite => _rope ??= Contraption.Tex(1, 8, (x, y) => (y % 2 == 0) ? new Color(0.30f, 0.16f, 0.12f) : new Color(0.18f, 0.08f, 0.07f), new Vector2(0.5f, 0.5f), 8);
-    static Sprite MarkSprite => _mark ??= Contraption.Tex(4, 1, (x, y) => Color.white, new Vector2(0.5f, 0.5f), 4);
-    static Sprite BangSprite => _bangS ??= Contraption.Tex(5, 11, (x, y) =>
-    {
-        bool bar = y >= 4 && x >= 1 && x <= 3, dot = y <= 2 && x >= 1 && x <= 3;
-        if (!(bar || dot)) return Contraption.C;
-        return new Color(1f, 0.85f, 0.3f);
-    }, new Vector2(0.5f, 0.5f), 6f);
+        var go = new GameObject(n); go.transform.SetParent(_root.transform, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(0f, y); rt.sizeDelta = new Vector2(1400f, h);
+        var t = go.AddComponent<UnityEngine.UI.Text>();
+        t.font = font; t.fontSize = size; t.fontStyle = FontStyle.Bold; t.alignment = TextAnchor.MiddleCenter;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow; t.raycastTarget = false;
+        var ol = go.AddComponent<UnityEngine.UI.Outline>(); ol.effectColor = new Color(0.05f, 0.02f, 0.06f, 0.95f); ol.effectDistance = new Vector2(size * 0.04f, -size * 0.04f);
+        var sh = go.AddComponent<UnityEngine.UI.Shadow>(); sh.effectColor = new Color(0f, 0f, 0f, 0.6f); sh.effectDistance = new Vector2(0f, -size * 0.07f);
+        return t;
+    }
 }
