@@ -105,6 +105,8 @@ public class RacerAttack : MonoBehaviour
     public bool Locked => Time.time < _lockUntil;
     /// HUD: 0..1 how ready the button is (1 = ready), and how many string hits are in (pips)
     public float Ready01 { get { if (_ph != Ph.Idle && (_k == Kind.Lunge || _k == Kind.Slam || _k == Kind.Shove || _k == Kind.Weapon)) return 0f; float l = _lockUntil - Time.time; return l <= 0f ? 1f : 1f - Mathf.Clamp01(l / 1.2f); } }
+    /// fist jab/shove in progress (the HUD keeps the button lit: the fist has no charges)
+    public bool FistBusy => _ph != Ph.Idle && (_k <= Kind.Shove);
     public int StringHits => Time.time < _chainUntil || (_ph != Ph.Idle && _k <= Kind.Shove) ? _strIdx + 1 : 0;
 
     static void ReadUrl()

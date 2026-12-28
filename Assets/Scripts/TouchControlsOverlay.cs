@@ -504,7 +504,8 @@ public class TouchControlsOverlay : MonoBehaviour
         if (_atkModeShown != show) { _atkModeShown = show; _atkRt.gameObject.SetActive(show); }
         if (!show || _editing) return;
         if (_hatk == null || !_hatk.isActiveAndEnabled) { _hatk = _hpc != null ? _hpc.GetComponent<RacerAttack>() : null; if (_hatk == null) return; }
-        float r = RacerAttack.Allowed ? _hatk.Ready01 : 0.35f;
+        // KRIS 12-28 18:3x: the bare fist is unlimited — never dim it between punches (only weapons / lunge / slam show a cooldown)
+        float r = !RacerAttack.Allowed ? 0.35f : _hatk.WeaponKind < 0 && _hatk.FistBusy ? 1f : _hatk.Ready01;
         for (int i = 0; i < _atkRt.childCount; i++)
         {
             var ch = _atkRt.GetChild(i); if (ch.name.StartsWith("APip") || ch.name == "Cap" || ch.name == "KeyCap") continue;
@@ -548,8 +549,8 @@ public class TouchControlsOverlay : MonoBehaviour
             return;
         }
         cap.text = OptsText.Ru ? "УДАР" : "HIT"; cap.color = Color.white;
-        int n = _hatk.StringHits;
-        for (int i = 0; i < 3; i++) _atkPips[i].color = i < n ? new Color(1f, 0.824f, 0.227f, 1f) : new Color(1f, 1f, 1f, 0.35f);
+        // KRIS 12-28 18:3x «удары до сих пор ограничены тремя разами»: the 3 string pips read as 3 charges — the bare fist shows none
+        for (int i = 0; i < 3; i++) _atkPips[i].color = Color.clear;
     }
 
     // plan #14: SKILL button — only in skill rounds and for heroes whose power exists; radial cooldown ring in the hero colour

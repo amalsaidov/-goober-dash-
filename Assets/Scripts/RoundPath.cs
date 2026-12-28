@@ -44,7 +44,7 @@ public class RoundPath : MonoBehaviour
     /// type of the trial as it is played today (trials 2–3 are races until SH3/SH4 arenas land)
     public static string TrialType(int no) => no >= TRIALS ? (RU ? "ФИНАЛ" : "FINAL")
         : DefaultLevels.SetShow && DefaultLevels.SetId(no) == "E" ? (RU ? "СХВАТКА" : "CROWN BRAWL")
-        : DefaultLevels.SetShow && DefaultLevels.SetId(no) == "C" ? (RU ? "ВАЛУН" : "BOULDER")
+        : DefaultLevels.SetShow && DefaultLevels.SetId(no) == "C" && BoulderChase.WillRun(no) ? (RU ? "ВАЛУН" : "BOULDER")
         : no == 1 && BoulderChase.WillRun(1) ? (RU ? "ВАЛУН" : "BOULDER") : (RU ? "ЗАБЕГ" : "RACE");
 
     /// SH1 trial card before every race trial: «ИСПЫТАНИЕ 2 ИЗ 4», 4 pips, the map name, [ЗАБЕГ] chip + the funnel/rule.

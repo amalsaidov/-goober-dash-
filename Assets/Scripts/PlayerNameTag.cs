@@ -104,13 +104,14 @@ public class PlayerNameTag : MonoBehaviour
                 if (r.enabled && r.sprite != null && r.color.a > 0.05f) { _targetR = r; break; }
         }
         float rawOff = (_targetR != null ? _targetR.bounds.max.y : _target.position.y + 1f) - _target.position.y;
-        if (float.IsNaN(_topSm) || Mathf.Abs(rawOff - _topSm) > 1.5f) _topSm = rawOff;
+        // KRIS 12-28 18:3x (iPad): «ТЫ» sat on the head while the smoothed top lagged a taller pose — rise at once, only sink smoothly
+        if (float.IsNaN(_topSm) || rawOff > _topSm || Mathf.Abs(rawOff - _topSm) > 1.5f) _topSm = rawOff;
         else _topSm = Mathf.MoveTowards(_topSm, rawOff, 3f * Time.deltaTime);
         float top = _target.position.y + _topSm;
         if (_layoutFrame != Time.frameCount) Layout();
         if (_ghost == null) _target.TryGetComponent(out _ghost);
         if (_ghost != null && _ghost.Active) top = Mathf.Max(top, _ghost.HaloTop - 0.2f);   // A5/E1: clear the petal halo
-        transform.position = new Vector3(_target.position.x, top + 0.22f + _row * 0.42f, -0.1f);
+        transform.position = new Vector3(_target.position.x, top + (me ? 0.34f : 0.22f) + _row * 0.42f, -0.1f);
         if (_tm != null && string.IsNullOrEmpty(_tm.text) && _target.name == "Player")
         { _tm.text = (LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? "ТЫ" : "YOU"; _tm.color = new Color(1f, 0.824f, 0.227f); }
         if (_shadow != null && _shadow.text != _tm.text) _shadow.text = _tm.text;

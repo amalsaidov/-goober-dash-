@@ -20,7 +20,7 @@ public class TestMenu : MonoBehaviour
 
     static readonly (string id, string en, string ru)[] MapTags = {
         ("H", "RACE · MAIN", "ЗАБЕГ · ГЛАВНАЯ"), ("F", "RACE", "ЗАБЕГ"), ("O", "RACE", "ЗАБЕГ"), ("L", "RACE", "ЗАБЕГ"),
-        ("R", "RACE", "ЗАБЕГ"), ("S", "RACE", "ЗАБЕГ"), ("C", "RACE · SNAKE", "ЗАБЕГ · ЗМЕЯ"), ("M", "RACE · SNAKE", "ЗАБЕГ · ЗМЕЯ"),
+        ("R", "RACE", "ЗАБЕГ"), ("S", "RACE", "ЗАБЕГ"), ("C", "BOULDER · NEW MAP SOON", "ВАЛУН · СКОРО НОВАЯ КАРТА"), ("M", "RACE · SNAKE", "ЗАБЕГ · ЗМЕЯ"),
         ("E", "CROWN BRAWL", "СХВАТКА ЗА КОРОНЫ"), ("A", "SHOW FINAL", "ФИНАЛ ШОУ"), ("K", "MECHANISMS", "МЕХАНИЗМЫ"),
         ("B", "OLD FORGE", "СТАРАЯ КУЗНИЦА"), ("W", "WALL-JUMP LAB", "ПОЛИГОН СТЕНЫ") };
     static readonly string[] FinalKeys = { "lava", "saw", "climb", "beat", "chain", "knock", "crown" };

@@ -19,8 +19,12 @@ public class BoulderChase : MonoBehaviour
         if (BotSim.Active || LevelSession.LevelToPlay != null || CaptureMode.ElimTest) return false;
         if (RaceManager.SurvivalOn || RaceManager.ClimbFinal) return false;
         if (CustomMapRace.Current != null && (CustomMapRace.Current.name == "Oni Forge" || CustomMapRace.Current.name == "Flip Courtyard" || CustomMapRace.Current.name == "Tengu Trail" || CustomMapRace.Current.name == "Hanami Shrine" || CustomMapRace.Current.name == "Oni Forge Volcano" || CustomMapRace.Current.name == "Hanami Matsuri")) return false;   // CV2 trials A / B / E have no boulder (their own rooms)
-        if (SkillRating.Assist >= 2 && !(CustomMapRace.Current != null && CustomMapRace.Current.name == "Boulder Mountain") && !(Application.absoluteURL ?? "").Contains("boulder=1")) return false;   // task 41: no boulder in the very first show (the boulder trial itself keeps it)
-        return !(Application.absoluteURL ?? "").Contains("boulder=0");
+        if ((Application.absoluteURL ?? "").Contains("boulder=0")) return false;
+        if ((Application.absoluteURL ?? "").Contains("boulder=1")) return true;
+        // KRIS 12-28 18:3x «шар почему идёт вверх?»: the boulder trial is OUT of the show rotation until its own descent map
+        // (CAVE) exists — it rolls only on Boulder Mountain started from PRACTICE (or the ?trial=C review link)
+        bool boulderMap = CustomMapRace.Current != null && CustomMapRace.Current.name == "Boulder Mountain";
+        return boulderMap && (TestMenu.ReturnHere || string.Equals(DefaultLevels.UrlTrial(), "C", System.StringComparison.OrdinalIgnoreCase));
     }
 
     public static void Begin()
@@ -44,7 +48,15 @@ public class BoulderChase : MonoBehaviour
             Puff(new Vector2(p.x + Random.Range(-R, R), _splashY + 0.3f), new Vector2(Random.Range(-3f, 3f), Random.Range(5f, 11f)),
                  new Color(0.65f, 0.85f, 1f, 0.9f), 0.35f, 0.9f, 0.9f, true);
         var cam = Camera.main;
-        if (cam != null && Vector2.Distance(cam.transform.position, p) < 20f) { CameraFollow.Instance?.Shake(0.25f, 0.25f); Sfx.Play("bonk", 0.8f); }
+        if (cam != null && OnScreen(cam, p) && Vector2.Distance(cam.transform.position, p) < 14f) { CameraFollow.Instance?.Shake(0.25f * Near(cam, p), 0.25f); Sfx.Play("bonk", 0.8f); }
+    }
+    /// 1 within 6 u of the camera centre, fading to 0 at 14 u
+    static float Near(Camera cam, Vector2 p) => Mathf.Clamp01((14f - Vector2.Distance(cam.transform.position, p)) / 8f);
+    /// any part of the stone inside the camera view
+    static bool OnScreen(Camera cam, Vector2 p)
+    {
+        float h = cam.orthographicSize, w = h * cam.aspect; Vector2 c = cam.transform.position;
+        return Mathf.Abs(p.x - c.x) < w + R && Mathf.Abs(p.y - c.y) < h + R;
     }
     const float R = 2.7f;           // world radius (racer ≈ 1.4 tall)
     const float GRACE = 2.2f;       // s after GO before it starts rolling
@@ -277,9 +289,12 @@ public class BoulderChase : MonoBehaviour
         if (cam != null)
         {
             float d = Vector2.Distance(cam.transform.position, c);
-            near = Mathf.Clamp01(1f - d / 18f);
+            near = Mathf.Clamp01(1f - d / 18f);   // rumble volume only
+            // KRIS 12-28 18:3x «из-за него шатается всё бесконечно, даже если я далеко»: shake only by proximity (full within 6 u,
+            // zero by 14 u), only while the stone is on screen, and as short thumps (one per roll beat) — never a continuous tremor
             _shakeT -= dt;
-            if (near > 0f && _shakeT <= 0f) { _shakeT = 0.12f; CameraFollow.Instance?.Shake(0.03f + 0.13f * near * near, 0.16f); }
+            float sh = OnScreen(cam, c) ? Near(cam, c) : 0f;
+            if (sh > 0f && _shakeT <= 0f && Mathf.Abs(dx) > 0.004f) { _shakeT = 0.85f; CameraFollow.Instance?.Shake(0.05f + 0.10f * sh * sh, 0.14f); }
         }
         if (_au != null) _au.volume = Opts.Get("s_sfx") == 0 ? 0f : Opts.Pct("s_sfx") * (0.12f + 0.75f * near);
         Warn(cam, c, human, humRem);
@@ -324,7 +339,7 @@ public class BoulderChase : MonoBehaviour
             Puff(pp + Random.insideUnitCircle * 0.4f, new Vector2(Random.Range(-2.5f, 3.5f), Random.Range(2f, 6f)),
                  k < 6 ? new Color(0.42f, 0.36f, 0.45f, 1f) : new Color(0.9f, 0.82f, 0.72f, 0.8f), k < 6 ? 0.18f : 0.6f, k < 6 ? 0.12f : 1.6f, 0.7f, k < 6);
         var cam = Camera.main;
-        if (cam != null && Vector2.Distance(cam.transform.position, pp) < 14f) { CameraFollow.Instance?.Shake(0.28f, 0.22f); Sfx.Play("bonk", 0.9f); }
+        if (cam != null && OnScreen(cam, pp) && Vector2.Distance(cam.transform.position, pp) < 14f) { CameraFollow.Instance?.Shake(0.28f * Near(cam, pp), 0.22f); Sfx.Play("bonk", 0.9f); }
         if (p.isHuman) Haptics.Buzz(2);
         rm?.BoulderCatch(p);
     }
