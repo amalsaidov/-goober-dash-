@@ -1,0 +1,303 @@
+{
+ "ppu": 116,
+ "heldScale": 0.81,
+ "sets": [
+  {
+   "id": "ren",
+   "trail": "#FF5A4D",
+   "owner": "hero",
+   "rarity": 1,
+   "stick": {
+    "sprite": "weapon_ren_stick",
+    "grip": [
+     0.105,
+     0.097
+    ],
+    "axis": 49.7,
+    "len": 1.526
+   },
+   "fan": {
+    "sprite": "weapon_ren_fan",
+    "grip": [
+     0.083,
+     0.084
+    ],
+    "axis": 46.2,
+    "len": 1.086
+   },
+   "hammer": {
+    "sprite": "weapon_ren_hammer",
+    "grip": [
+     0.075,
+     0.081
+    ],
+    "axis": 49.4,
+    "len": 1.534
+   },
+   "thrown": {
+    "sprite": "weapon_ren_thrown",
+    "grip": [
+     0.5,
+     0.5
+    ],
+    "axis": 90.0,
+    "len": 0.466,
+    "proj": [
+     "weapon_ren_thrown_proj_00",
+     "weapon_ren_thrown_proj_01",
+     "weapon_ren_thrown_proj_02",
+     "weapon_ren_thrown_proj_03"
+    ],
+    "spin": true,
+    "fps": 12
+   }
+  },
+  {
+   "id": "hana",
+   "trail": "#FFD23F",
+   "owner": "hero",
+   "rarity": 1,
+   "stick": {
+    "sprite": "weapon_hana_stick",
+    "grip": [
+     0.077,
+     0.076
+    ],
+    "axis": 47.4,
+    "len": 1.517
+   },
+   "fan": {
+    "sprite": "weapon_hana_fan",
+    "grip": [
+     0.266,
+     0.209
+    ],
+    "axis": 49.3,
+    "len": 1.086
+   },
+   "hammer": {
+    "sprite": "weapon_hana_hammer",
+    "grip": [
+     0.1,
+     0.095
+    ],
+    "axis": 53.2,
+    "len": 1.448
+   },
+   "thrown": {
+    "sprite": "weapon_hana_thrown",
+    "grip": [
+     0.5,
+     0.5
+    ],
+    "axis": 90.0,
+    "len": 0.466,
+    "proj": [
+     "weapon_hana_thrown_proj_00",
+     "weapon_hana_thrown_proj_01",
+     "weapon_hana_thrown_proj_02",
+     "weapon_hana_thrown_proj_03"
+    ],
+    "spin": true,
+    "fps": 12
+   }
+  },
+  {
+   "id": "mechanic",
+   "trail": "#FF9A2E",
+   "owner": "hero",
+   "rarity": 1,
+   "stick": {
+    "sprite": "weapon_mechanic_stick",
+    "grip": [
+     0.106,
+     0.093
+    ],
+    "axis": 45.6,
+    "len": 1.466
+   },
+   "fan": {
+    "sprite": "weapon_mechanic_fan",
+    "grip": [
+     0.067,
+     0.12
+    ],
+    "axis": 42.3,
+    "len": 1.086
+   },
+   "hammer": {
+    "sprite": "weapon_mechanic_hammer",
+    "grip": [
+     0.083,
+     0.088
+    ],
+    "axis": 45.9,
+    "len": 1.466
+   },
+   "thrown": {
+    "sprite": "weapon_mechanic_thrown",
+    "grip": [
+     0.5,
+     0.5
+    ],
+    "axis": 90.0,
+    "len": 0.466,
+    "proj": [
+     "weapon_mechanic_thrown_proj_00",
+     "weapon_mechanic_thrown_proj_01",
+     "weapon_mechanic_thrown_proj_02",
+     "weapon_mechanic_thrown_proj_03"
+    ],
+    "spin": true,
+    "fps": 12
+   }
+  },
+  {
+   "id": "athlete",
+   "trail": "#C77DFF",
+   "owner": "hero",
+   "rarity": 1,
+   "stick": {
+    "sprite": "weapon_athlete_stick",
+    "grip": [
+     0.11,
+     0.098
+    ],
+    "axis": 44.6,
+    "len": 1.491
+   },
+   "fan": {
+    "sprite": "weapon_athlete_fan",
+    "grip": [
+     0.23,
+     0.277
+    ],
+    "axis": 38.6,
+    "len": 1.086
+   },
+   "hammer": {
+    "sprite": "weapon_athlete_hammer",
+    "grip": [
+     0.092,
+     0.103
+    ],
+    "axis": 45.9,
+    "len": 1.379
+   },
+   "thrown": {
+    "sprite": "weapon_athlete_thrown",
+    "grip": [
+     0.5,
+     0.5
+    ],
+    "axis": 90.0,
+    "len": 0.466,
+    "proj": [
+     "weapon_athlete_thrown_proj_00"
+    ],
+    "spin": false,
+    "fps": 0
+   }
+  },
+  {
+   "id": "courier",
+   "trail": "#F2B36B",
+   "owner": "hero",
+   "rarity": 1,
+   "stick": {
+    "sprite": "weapon_courier_stick",
+    "grip": [
+     0.105,
+     0.11
+    ],
+    "axis": 46.9,
+    "len": 1.466
+   },
+   "fan": {
+    "sprite": "weapon_courier_fan",
+    "grip": [
+     0.08,
+     0.3
+    ],
+    "axis": 31.4,
+    "len": 1.086
+   },
+   "hammer": {
+    "sprite": "weapon_courier_hammer",
+    "grip": [
+     0.103,
+     0.079
+    ],
+    "axis": 53.7,
+    "len": 1.517
+   },
+   "thrown": {
+    "sprite": "weapon_courier_thrown",
+    "grip": [
+     0.5,
+     0.5
+    ],
+    "axis": 90.0,
+    "len": 0.466,
+    "proj": [
+     "weapon_courier_thrown_proj_00",
+     "weapon_courier_thrown_proj_01",
+     "weapon_courier_thrown_proj_02",
+     "weapon_courier_thrown_proj_03"
+    ],
+    "spin": true,
+    "fps": 12
+   }
+  },
+  {
+   "id": "ninja",
+   "trail": "#7C8CFF",
+   "owner": "skin",
+   "rarity": 4,
+   "stick": {
+    "sprite": "weapon_ninja_stick",
+    "grip": [
+     0.082,
+     0.09
+    ],
+    "axis": 45.0,
+    "len": 1.379
+   },
+   "fan": {
+    "sprite": "weapon_ninja_fan",
+    "grip": [
+     0.31,
+     0.357
+    ],
+    "axis": 51.9,
+    "len": 1.086
+   },
+   "hammer": {
+    "sprite": "weapon_ninja_hammer",
+    "grip": [
+     0.09,
+     0.094
+    ],
+    "axis": 48.7,
+    "len": 1.388
+   },
+   "thrown": {
+    "sprite": "weapon_ninja_thrown",
+    "grip": [
+     0.5,
+     0.5
+    ],
+    "axis": 90.0,
+    "len": 0.466,
+    "proj": [
+     "weapon_ninja_thrown_proj_00",
+     "weapon_ninja_thrown_proj_01",
+     "weapon_ninja_thrown_proj_02",
+     "weapon_ninja_thrown_proj_03"
+    ],
+    "spin": true,
+    "fps": 12
+   }
+  }
+ ]
+}

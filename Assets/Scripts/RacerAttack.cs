@@ -55,7 +55,7 @@ public class RacerAttack : MonoBehaviour
     public int WeaponKind { get; private set; } = -1;
     public int WeaponHits { get; private set; }
     public bool HasWeapon => WeaponKind >= 0;
-    float _wpnT, _wpnGoneT = -9f; WeaponHeld _held; static int _wpnMe = -1; const float WPN_IDLE = 30f;
+    float _wpnT, _wpnGoneT = -9f; WeaponHeld _held; string _wset; static int _wpnMe = -1; const float WPN_IDLE = 30f;
     Spec WSpec(int k) { var d = WeaponDefs.D[k]; return new Spec { su = d.su, ac = d.ac, rc = d.rc, w = d.w, h = d.h, kb = d.kb, vy = d.vy, hurt = d.hurt, lockAfter = d.lockAfter }; }
     Spec Cur => _k == Kind.Weapon && WeaponKind >= 0 ? WSpec(WeaponKind) : SPECS[(int)_k];
     /// a racer runs through a spawn point: false = hands already full
@@ -64,24 +64,25 @@ public class RacerAttack : MonoBehaviour
         if (HasWeapon || k < 0 || k >= WeaponDefs.COUNT) return false;
         if (_rp != null && _rp.hasFinished) return false;
         WeaponKind = k; WeaponHits = WeaponDefs.D[k].hits; _wpnT = Time.time; WeaponDefs.Picks++;
-        var go = new GameObject("WeaponHeld"); _held = go.AddComponent<WeaponHeld>(); _held.owner = transform; _held.kind = k; _held.cr = _cr; _held.Init();
+        _wset = WeaponSkins.Resolve(_cr != null ? _cr.SetName : "hoodie", _human, _cr != null ? _cr.Skin : 0);   // KRIS 10:3x: own look per hero / skin
+        var go = new GameObject("WeaponHeld"); _held = go.AddComponent<WeaponHeld>(); _held.owner = transform; _held.kind = k; _held.cr = _cr; _held.set = _wset; _held.Init();
         if (_human)
         {
             Sfx.PlayPitched("shield", 0.8f, 1.15f, 0.05f, 0.03f);
             int hh = WeaponDefs.D[k].hits;   // KRIS 12-28 03:5x: say what it does
-            string what = k == WeaponDefs.Bamboo ? (Ru ? "размах" : "sweep") : k == WeaponDefs.Fan ? (Ru ? "ветер" : "gust") : (Ru ? "волна" : "quake");
+            string what = k == WeaponDefs.Stick ? (Ru ? "размах" : "sweep") : k == WeaponDefs.Fan ? (Ru ? "ветер" : "gust") : k == WeaponDefs.Hammer ? (Ru ? "волна" : "quake") : (Ru ? "кидай" : "toss");
             UIManager.Instance?.ShowMessage(WeaponDefs.Name(k) + $": {what} ×{hh}", new Color(1f, 0.85f, 0.4f));
             Haptics.Buzz(1);
         }
         else if (Audible) Sfx.PlayPitched("shield", 0.35f, 1.3f, 0.08f, 0.05f);
-        if (WeaponDefs.Log) Debug.Log($"[Wpn] PICK {name} k={k} x={transform.position.x:F1} y={transform.position.y:F1} human={_human}");
+        if (WeaponDefs.Log) Debug.Log($"[Wpn] PICK {name} k={k} set={_wset} x={transform.position.x:F1} y={transform.position.y:F1} human={_human}");
         return true;
     }
     /// broken (last hit) / lost (respawn, finish, unused for 30 s)
     void DropWeapon(bool broke)
     {
         if (!HasWeapon) return;
-        if (broke) { WeaponDefs.Breaks++; WeaponHeld.BreakFx(transform.position + Vector3.right * (_dir * 0.6f), WeaponKind, SortOrder() + 1); if (Audible) Sfx.PlayPitched("land", 0.7f, 1.6f, 0.02f, 0.05f); }
+        if (broke) { WeaponDefs.Breaks++; if (WeaponKind != WeaponDefs.Thrown) WeaponHeld.BreakFx(transform.position + Vector3.right * (_dir * 0.6f), _held != null ? _held.Spr : WeaponDefs.Sprite(WeaponKind), SortOrder() + 1); if (Audible) Sfx.PlayPitched("land", 0.7f, 1.6f, 0.02f, 0.05f); }
         if (WeaponDefs.Log) Debug.Log($"[Wpn] {(broke ? "BREAK" : "LOST")} {name} k={WeaponKind}");
         WeaponKind = -1; WeaponHits = 0;
         if (_held != null) Destroy(_held.gameObject); _held = null;
@@ -98,7 +99,7 @@ public class RacerAttack : MonoBehaviour
     {
         if (_urlRead) return; _urlRead = true;
         string u = Application.absoluteURL ?? "";
-        int wi = u.IndexOf("wpnme="); if (wi >= 0 && wi + 6 < u.Length) _wpnMe = Mathf.Clamp(u[wi + 6] - '0', 0, 2);
+        int wi = u.IndexOf("wpnme="); if (wi >= 0 && wi + 6 < u.Length) _wpnMe = Mathf.Clamp(u[wi + 6] - '0', 0, WeaponDefs.COUNT - 1);
         _off = u.Contains("noattack=1"); _log = u.Contains("atklog=1"); _now = u.Contains("atknow=1");   // review aid: no 3 s start grace
     }
     /// the mode allows attacks at all (button shown)
@@ -159,7 +160,7 @@ public class RacerAttack : MonoBehaviour
         if (_rp != null && _rp.hasFinished && _ph != Ph.Idle) Cancel();
         if (HasWeapon && ((_rp != null && _rp.hasFinished) || !ModeOn || (_ph == Ph.Idle && Time.time - _wpnT > WPN_IDLE))) DropWeapon(Time.time - _wpnT > WPN_IDLE);
 
-        // review aid ?wpnme=K (0 bamboo, 1 fan, 2 mallet): the human gets that weapon again 1.5 s after the last one is gone
+        // review aid ?wpnme=K (0 stick, 1 fan, 2 hammer, 3 thrown): the human gets that weapon again 1.5 s after the last one is gone
         if (_human && _wpnMe >= 0 && !HasWeapon && Allowed && Time.time - _wpnGoneT > 1.5f) GiveWeapon(_wpnMe);
         if (!HasWeapon && _wpnGoneT < _wpnT) _wpnGoneT = Time.time;
         // KRIS 12-28 03:5x: one first-use line saying what ATTACK does (twice per session at most)
@@ -234,7 +235,7 @@ public class RacerAttack : MonoBehaviour
             _strIdx = -1; _chainUntil = -9f; _ph = Ph.Startup;
             _cr?.Attack(2, _dir, sp.su, sp.ac, sp.rc);
             if (_held != null) _held.Swing(105f, 150f, sp.su);
-            if (Audible) Sfx.PlayPitched("dash", 0.4f, WeaponKind == WeaponDefs.Mallet ? 0.8f : 1.05f, 0.02f, 0.05f);
+            if (Audible && WeaponKind != WeaponDefs.Thrown) Sfx.PlayPitched("dash", 0.4f, WeaponKind == WeaponDefs.Mallet ? 0.8f : 1.05f, 0.02f, 0.05f);
         }
         else if (k <= Kind.Shove)
         {
@@ -289,7 +290,7 @@ public class RacerAttack : MonoBehaviour
                 break;
             case Ph.Active:
                 MoveMul = _k == Kind.Lunge ? 1f : 0.85f;
-                Sweep(sp);
+                if (!(_k == Kind.Weapon && WeaponKind == WeaponDefs.Thrown)) Sweep(sp);   // a throw hits through its projectile
                 if (_k == Kind.Lunge)
                 {
                     if (t >= sp.ac || (!Dashing && now - _dashEndT > LUNGE_WIN)) { _lockUntil = now + sp.lockAfter; Cancel(); }
@@ -297,7 +298,8 @@ public class RacerAttack : MonoBehaviour
                 else if (_k == Kind.Weapon && t >= sp.ac)
                 {
                     _ph = Ph.Recovery; _phT = now;
-                    if (_hitThis.Count > 0) { WeaponHits--; WeaponDefs.HitsLanded++; if (WeaponDefs.Log) Debug.Log($"[Wpn] SWING-HIT {name} k={WeaponKind} victims={_hitThis.Count} left={WeaponHits}"); }
+                    if (WeaponKind == WeaponDefs.Thrown) WeaponHits--;   // every throw uses one
+                    else if (_hitThis.Count > 0) { WeaponHits--; WeaponDefs.HitsLanded++; if (WeaponDefs.Log) Debug.Log($"[Wpn] SWING-HIT {name} k={WeaponKind} victims={_hitThis.Count} left={WeaponHits}"); }
                 }
                 else if (t >= sp.ac) { _ph = Ph.Recovery; _phT = now; _chainUntil = now + _chain; }
                 break;
@@ -420,14 +422,50 @@ public class RacerAttack : MonoBehaviour
         }
     }
 
+    /// KRIS 10:3x THROWN: the projectile touched something at p — the first racer there gets a medium shove (true = it's spent)
+    public bool ProjectileHit(Vector2 p, float r, int dir)
+    {
+        foreach (var o in RacerBody.All)
+        {
+            if (o == null || o == _body || !o.isActiveAndEnabled || o.Col == null) continue;
+            var rp = o.GetComponent<RacePlayer>();
+            if (rp != null && (rp.hasFinished || rp.InGrace)) continue;
+            if (GhostFly.IsPhys(o)) continue;
+            if (ChainDuo.Active && rp != null && _rp != null && ChainDuo.Mate(_rp) == rp) continue;
+            var b = o.Col.bounds;
+            float dx = Mathf.Max(b.min.x - p.x, 0f, p.x - b.max.x), dy = Mathf.Max(b.min.y - p.y, 0f, p.y - b.max.y);
+            if (dx * dx + dy * dy > r * r) continue;
+            var d = WeaponDefs.D[WeaponDefs.Thrown];
+            bool landed = Land(o, dir, d.kb * _kbMul, d.vy, d.hurt, false, Kind.Weapon, p);
+            if (landed) WeaponDefs.HitsLanded++;
+            if (WeaponDefs.Log) Debug.Log($"[Wpn] THROW-HIT {name} -> {o.name} landed={landed} x={p.x:F1} y={p.y:F1}");
+            return true;
+        }
+        return false;
+    }
+
     /// KRIS 10:2x: what each item visibly does at the moment it connects
     void WeaponFx(Spec sp)
     {
         int k = WeaponKind; bool vis = Audible;
+        Color tr = WeaponSkins.Trail(_wset, new Color(0.75f, 1f, 0.6f));   // KRIS 10:3x: the set's trail colour
+        if (k == WeaponDefs.Thrown)
+        {
+            var go = new GameObject("WpnProjectile");
+            go.transform.position = transform.position + new Vector3(_dir * 0.45f, 0.35f, 0f);
+            var pj = go.AddComponent<WeaponProjectile>(); pj.owner = this; pj.dir = _dir < 0 ? -1 : 1; pj.order = SortOrder();
+            var b = _cr != null ? _cr.BodyRenderer : null; pj.layer = b != null ? b.sortingLayerID : 0;
+            pj.Init(_wset);
+            if (_held != null) _held.Hide(sp.ac + sp.rc + 0.05f);
+            Fx.Arc(this, 1.6f, new Color(tr.r, tr.g, tr.b, 0.8f), 0.14f);
+            if (vis) Sfx.PlayPitched("dash", 0.45f, 1.45f, 0.02f, 0.05f);
+            if (WeaponDefs.Log) Debug.Log($"[Wpn] THROW {name} set={_wset} dir={_dir} left={WeaponHits - 1}");
+            return;
+        }
         if (k == WeaponDefs.Bamboo)
         {
             // a long staff trail: a big arc reaching ~3.5 u + a fainter, wider after-image
-            Fx.Arc(this, sp.w + 1.45f, new Color(0.75f, 1f, 0.6f, 0.95f), 0.20f);
+            Fx.Arc(this, sp.w + 1.45f, Color.Lerp(new Color(tr.r, tr.g, tr.b, 0.95f), new Color(1f, 1f, 1f, 0.95f), 0.35f), 0.20f);
             Fx.Arc(this, sp.w + 1.9f, new Color(1f, 1f, 0.85f, 0.45f), 0.26f);
             if (vis) Sfx.PlayPitched("dash", 0.5f, 0.85f, 0.02f, 0.04f);
         }

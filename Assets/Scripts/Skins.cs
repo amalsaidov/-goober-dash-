@@ -7,6 +7,10 @@ public static class Skins
 {
     public static readonly string[] NAMES  = { "ORIGINAL", "SAKURA", "FROST", "GOLD", "NEON", "SHADOW" };
     public static readonly int[]    PRICES = { 0, 150, 150, 400, 700, 1000 };
+    /// KRIS 12-28 11:0x: rarity tier per outfit (1 COMMON … 5 EXCLUSIVE; cosmetic only, follows the price)
+    public static readonly int[]    RARITY = { 1, 2, 2, 3, 4, 5 };
+    /// KRIS 12-28 10:3x: the weapon set an outfit brings (weapon_skins.json id; "" = the hero's own set)
+    public static readonly string[] WEAPON_SET = { "", "", "", "", "", "" };
     public static readonly Color[]  SWATCH =
     {
         new Color(0.85f, 0.25f, 0.30f), new Color(1f, 0.55f, 0.80f), new Color(0.45f, 0.85f, 1f),

@@ -259,12 +259,31 @@ public partial class LobbyV2
         }
     }
 
+    /// KRIS 12-28 11:0x: a small pip in the worn outfit's rarity colour right after the nickname
+    Image _rarPip;
+    void RarityPip()
+    {
+        if (_name == null) return;
+        int tier = Skins.RARITY[Mathf.Clamp(Skins.Selected, 0, Skins.RARITY.Length - 1)];
+        if (_rarPip == null)
+        {
+            _rarPip = Panel(_name.transform, "RarPip", Rarity.COL[tier], 8);
+            var r = _rarPip.rectTransform; r.anchorMin = r.anchorMax = new Vector2(0f, 0.5f); r.pivot = new Vector2(0f, 0.5f); r.sizeDelta = new Vector2(16, 16);
+            _rarPip.raycastTarget = false;
+        }
+        _rarPip.color = Rarity.COL[tier];
+        var g = _rarPip.GetComponent<RarityGlow>(); if (tier == 5 && g == null) _rarPip.gameObject.AddComponent<RarityGlow>(); else if (tier != 5 && g != null) Destroy(g);
+        float w = Mathf.Min(_name.preferredWidth, _name.rectTransform.rect.width > 0 ? _name.rectTransform.rect.width : 290f);
+        _rarPip.rectTransform.anchoredPosition = new Vector2(w + 10f, 0f);
+    }
+
     // ── data ────────────────────────────────────────────────────────────────────────────────────
     void Refresh()
     {
         if (!_built || _name == null) return;
         RefreshMapName();
         Set(_name, (ProfilePanel.Nick ?? "Player").ToUpperInvariant());
+        RarityPip();
         _ava.texture = Customize.AvaTex();   // U9: chosen portrait (default = the hero you play)
         { string fr = Customize.FrameId; _avaFrame.gameObject.SetActive(fr != "basic"); if (fr != "basic") _avaFrame.texture = Customize.FrameTex(fr); }
         int lv = CoinHud.Level, xp = CoinHud.Xp, need = Mathf.Max(1, CoinHud.XpToNext(lv));

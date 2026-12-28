@@ -235,7 +235,11 @@ public partial class LobbyV2
         var art = Panel(card.transform, "Art", Hex(0x1d2333), 10); var ar = art.rectTransform; Stretch(ar, 12, narrow ? 150 : 156, 12, 12);
         var stage = (RectTransform)Go("ArtStage", art.transform).transform; Stretch(stage, 0, 0, 0, 38);
         ItemArt(stage, c);
-        var kd = T(art.transform, ItKind(c), 22, Mut, Semi, TextAnchor.MiddleCenter);
+        // KRIS 11:0x: outfits show their rarity tier (coloured chip label + frame)
+        int rar = Cat(c) == 0 ? Skins.RARITY[Idx(c) % Skins.RARITY.Length] : 0;
+        if (rar > 0 && !worn) { var rf = Panel(card.transform, "rar", Rarity.COL[rar], 12); Stretch(rf.rectTransform); rf.transform.SetAsFirstSibling(); var ri = Panel(card.transform, "rarIn", Pan, 12); Stretch(ri.rectTransform, 3, 3, 3, 3); ri.transform.SetSiblingIndex(1); card.color = new Color(0, 0, 0, 0); }
+        var kd = T(art.transform, rar > 0 ? Rarity.Name(rar) : ItKind(c), 22, rar > 0 ? Rarity.COL[rar] : Mut, rar > 0 ? HeavyI : Semi, TextAnchor.MiddleCenter);
+        if (rar == 5) kd.gameObject.AddComponent<RarityGlow>().tier = 5;
         var kr = kd.rectTransform; kr.anchorMin = new Vector2(0, 1); kr.anchorMax = new Vector2(1, 1); kr.pivot = new Vector2(0.5f, 1); kr.offsetMin = new Vector2(8, -40); kr.offsetMax = new Vector2(-8, -6);
         kd.resizeTextForBestFit = true; kd.resizeTextMinSize = 14; kd.resizeTextMaxSize = 22;
         var nm = T(card.transform, ItName(c), 34, Txt, Heavy, TextAnchor.MiddleCenter);

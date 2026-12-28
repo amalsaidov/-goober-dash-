@@ -55,6 +55,8 @@ public class CharacterRunner : MonoBehaviour
     public static void SessionChoice(int idx) { _choice = Mathf.Abs(idx) % SETS.Length; }
 
     int _skin;
+    /// outfit colour skin of this racer (0 = original) — weapon look resolution (KRIS 10:3x)
+    public int Skin => _skin;
     SpriteRenderer _root, _sr;
     Rigidbody2D    _rb;
     Transform      _t;

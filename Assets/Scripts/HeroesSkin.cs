@@ -21,6 +21,23 @@ public class HeroesSkin : MonoBehaviour
     }
 
     bool _done;
+    /// KRIS 12-28 11:0x: rarity chip on a hero card (top-centre), tier colour, dark caption
+    static void RarityChip(Transform card, int tier)
+    {
+        if (card.Find("Rarity") != null) return;
+        var go = new GameObject("Rarity", typeof(RectTransform), typeof(Image));
+        var rt = (RectTransform)go.transform; rt.SetParent(card, false);
+        // bottom-left corner inside the card (the SELECTED tag owns the top edge)
+        rt.anchorMin = rt.anchorMax = new Vector2(0f, 0f); rt.pivot = new Vector2(0f, 0f);
+        rt.sizeDelta = new Vector2(104, 22); rt.anchoredPosition = new Vector2(10, 7);
+        var im = go.GetComponent<Image>(); im.color = Rarity.COL[Mathf.Clamp(tier, 1, 5)]; im.raycastTarget = false;
+        if (tier == 5) go.AddComponent<RarityGlow>().tier = 5;
+        var tg = new GameObject("t", typeof(RectTransform), typeof(Text)); var tr = (RectTransform)tg.transform; tr.SetParent(rt, false);
+        tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one; tr.offsetMin = tr.offsetMax = Vector2.zero;
+        var tx = tg.GetComponent<Text>(); tx.font = UIKit.Font(); tx.fontSize = 15; tx.fontStyle = FontStyle.BoldAndItalic; tx.alignment = TextAnchor.MiddleCenter;
+        tx.color = new Color(0.08f, 0.06f, 0.12f, 1f); tx.raycastTarget = false; tx.horizontalOverflow = HorizontalWrapMode.Overflow;
+        LocalizedText.Pair(tx, Rarity.EN[Mathf.Clamp(tier, 1, 5)], Rarity.RU[Mathf.Clamp(tier, 1, 5)]);
+    }
     void OnEnable() { if (!_done) Apply(); }
 
     void Apply()
@@ -40,6 +57,7 @@ public class HeroesSkin : MonoBehaviour
                 var im = pick.arrow.GetComponent<Image>(); if (im && sel) { im.sprite = sel; im.type = Image.Type.Simple; im.color = Color.white; }
                 var tx = pick.arrow.GetComponentInChildren<Text>(); if (tx) tx.fontStyle = FontStyle.Italic;
             }
+            RarityChip(t, Rarity.Hero(pick.index));   // KRIS 11:0x
             pick.normal = new Color(0.55f, 0.5f, 0.65f, 0.45f);
             pick.SetSelected(pick.index == Mathf.Max(0, CharacterRunner.PlayerChoice));
         }

@@ -14,7 +14,11 @@ using UnityEngine;
 /// w = reach in front (mallet: the ring radius), h = box height (fan: the cone's far height).
 public static class WeaponDefs
 {
-    public const int Bamboo = 0, Fan = 1, Mallet = 2, COUNT = 3;
+    /// KRIS 12-28 10:3x: weapon CLASSES (map pickups are generic class icons; in the hand each hero holds his own look,
+    /// Resources/weapon_skins.json). Gameplay numbers are per class only — a look never changes stats.
+    public const int Stick = 0, Fan = 1, Hammer = 2, Thrown = 3, COUNT = 4;
+    public const int Bamboo = Stick, Mallet = Hammer;   // pre-10:3x names
+    public static readonly string[] CLS = { "stick", "fan", "hammer", "thrown" };
     public struct Def
     {
         public string file, en, ru; public int hits, victims; public float kb, vy, w, h, su, ac, rc, lockAfter, hurt, len;
@@ -22,15 +26,18 @@ public static class WeaponDefs
     }
     public static readonly Def[] D =
     {
-        new Def { file = "weapon_bamboo", en = "BAMBOO STAFF", ru = "БАМБУК", hits = 3, victims = 6, kb = 21f, vy = 0f, w = 3.0f, h = 1.8f,
+        new Def { file = "weapon_bamboo", en = "STICK",  ru = "ПАЛКА",  hits = 3, victims = 6, kb = 21f, vy = 0f, w = 3.0f, h = 1.8f,
                   su = 0.10f, ac = 0.10f, rc = 0.18f, lockAfter = 0.30f, hurt = 0.35f, len = 1.45f, grip = new Vector2(0.10f, 0.06f), axis = 50f, glow = new Color(0.55f, 1f, 0.45f, 0.5f) },
-        new Def { file = "weapon_fan",    en = "PAPER FAN",    ru = "ВЕЕР",   hits = 3, victims = 8, kb = 17f, vy = 0f, w = 5.0f, h = 3.6f,
+        new Def { file = "weapon_fan",    en = "FAN",    ru = "ВЕЕР",   hits = 3, victims = 8, kb = 17f, vy = 0f, w = 5.0f, h = 3.6f,
                   su = 0.08f, ac = 0.12f, rc = 0.18f, lockAfter = 0.30f, hurt = 0.30f, len = 1.0f, grip = new Vector2(0.22f, 0.12f), axis = 62f, glow = new Color(1f, 0.6f, 0.85f, 0.5f) },
-        new Def { file = "weapon_mallet", en = "MOCHI MALLET", ru = "МОЛОТ",  hits = 2, victims = 6, kb = 26f, vy = 0f, w = 3.0f, h = 1.6f,
+        new Def { file = "weapon_mallet", en = "HAMMER", ru = "МОЛОТ",  hits = 2, victims = 6, kb = 26f, vy = 0f, w = 3.0f, h = 1.6f,
                   su = 0.18f, ac = 0.10f, rc = 0.25f, lockAfter = 0.45f, hurt = 0.45f, len = 1.4f, grip = new Vector2(0.06f, 0.05f), axis = 47f, glow = new Color(1f, 0.8f, 0.4f, 0.5f) },
+        // THROWN (new): 3 throws; the projectile flies ~8 u in a flat arc, the FIRST racer it touches gets a medium shove
+        new Def { file = "weapon_ren_thrown", en = "THROW", ru = "БРОСОК", hits = 3, victims = 1, kb = 15f, vy = 0f, w = 8.0f, h = 1.0f,
+                  su = 0.07f, ac = 0.06f, rc = 0.14f, lockAfter = 0.35f, hurt = 0.30f, len = 0.466f, grip = new Vector2(0.5f, 0.5f), axis = 90f, glow = new Color(0.37f, 0.85f, 1f, 0.5f) },
     };
     static readonly Sprite[] _spr = new Sprite[COUNT];
-    /// the item sprite, pivot on the grip, `len` world units across its longest side
+    /// the generic item sprite (fallback when a set has no art), pivot on the grip, `len` world units across its longest side
     public static Sprite Sprite(int k)
     {
         if (k < 0 || k >= COUNT) return null;
@@ -41,27 +48,145 @@ public static class WeaponDefs
         float ppu = Mathf.Max(tex.width, tex.height) / D[k].len;
         return _spr[k] = UnityEngine.Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), D[k].grip, ppu);
     }
-    /// HUD: the item centred (for the ATTACK button icon)
+    /// HUD + map pickup: the generic CLASS pictogram (icon_<class>, 256 px, centred)
     static readonly Sprite[] _icon = new Sprite[COUNT];
     public static Sprite Icon(int k)
     {
         if (k < 0 || k >= COUNT) return null;
         if (_icon[k] != null) return _icon[k];
-        var tex = Resources.Load<Texture2D>("Weapons/" + D[k].file);
+        var tex = Resources.Load<Texture2D>("Weapons/icon_" + CLS[k]);
+        if (tex == null) tex = Resources.Load<Texture2D>("Weapons/" + D[k].file);
         if (tex == null) return null;
         return _icon[k] = UnityEngine.Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
     }
-    public static string Name(int k)
-    {
-        bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
-        return k < 0 || k >= COUNT ? "" : ru ? D[k].ru : D[k].en;
-    }
-    public static int RandomKind() { float r = Random.value; return r < 0.4f ? Bamboo : r < 0.75f ? Fan : Mallet; }
+    static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+    public static string Name(int k) => k < 0 || k >= COUNT ? "" : Ru ? D[k].ru : D[k].en;
+    public static int RandomKind() { float r = Random.value; return r < 0.3f ? Stick : r < 0.55f ? Fan : r < 0.75f ? Hammer : Thrown; }
 
     static bool _logRead, _log;
     public static bool Log { get { if (!_logRead) { _logRead = true; var u = Application.absoluteURL ?? ""; _log = u.Contains("wpnlog=1") || u.Contains("atklog=1"); } return _log; } }
     /// race stats (log / results): pickups, landed weapon swings, breaks
     public static int Picks, HitsLanded, Breaks;
+}
+
+/// KRIS 12-28 10:3x / 11:0x: per-hero and per-skin weapon LOOKS + rarity (cosmetic only).
+/// Resources/weapon_skins.json: { ppu, heldScale, sets: [ { id, trail, owner, rarity, stick|fan|hammer|thrown: { sprite, grip, axis, len, proj[], spin, fps } } ] }
+/// Resolution for a racer: equipped weapon set (future store item, human only) > the outfit skin's set > the hero's own set > generic.
+[System.Serializable] public class WeaponArt { public string sprite; public float[] grip; public float axis, len; public string[] proj; public bool spin; public float fps; }
+[System.Serializable] public class WeaponSet
+{
+    public string id, trail, owner; public int rarity = 1; public WeaponArt stick, fan, hammer, thrown;
+    public WeaponArt Get(int k) => k == 0 ? stick : k == 1 ? fan : k == 2 ? hammer : k == 3 ? thrown : null;
+}
+[System.Serializable] public class WeaponSetTable { public float ppu = 116f, heldScale = 1f; public List<WeaponSet> sets = new List<WeaponSet>(); }
+
+public static class WeaponSkins
+{
+    static WeaponSetTable _t;
+    static WeaponSetTable T
+    {
+        get
+        {
+            if (_t != null) return _t;
+            var ta = Resources.Load<TextAsset>("weapon_skins");
+            try { _t = ta != null ? JsonUtility.FromJson<WeaponSetTable>(ta.text) : null; } catch { _t = null; }
+            if (_t == null) _t = new WeaponSetTable();
+            if (_t.sets == null) _t.sets = new List<WeaponSet>();
+            return _t;
+        }
+    }
+    public static WeaponSet Find(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        foreach (var s in T.sets) if (s != null && s.id == id) return s;
+        return null;
+    }
+    /// hero set name (CharacterRunner.SETS) → its default weapon set id
+    public static string HeroDefault(string hero) => hero == "hoodie" ? "ren" : hero == "flowers" ? "hana" : hero;
+    static string _url; static bool _urlRead;
+    /// the equipped weapon set (a store purchase will just set this id; review aid ?wset=<id>)
+    public static string Equipped
+    {
+        get
+        {
+            if (!_urlRead) { _urlRead = true; var u = Application.absoluteURL ?? ""; int i = u.IndexOf("wset="); if (i >= 0) { int e = u.IndexOf('&', i); _url = u.Substring(i + 5, (e < 0 ? u.Length : e) - i - 5); } }
+            return !string.IsNullOrEmpty(_url) ? _url : PlayerPrefs.GetString("weapon_set", "");
+        }
+        set { PlayerPrefs.SetString("weapon_set", value ?? ""); PlayerPrefs.Save(); }
+    }
+    public static string Resolve(string hero, bool human, int skin)
+    {
+        if (human && Find(Equipped) != null) return Equipped;
+        string sk = skin > 0 && skin < Skins.WEAPON_SET.Length ? Skins.WEAPON_SET[skin] : null;
+        if (Find(sk) != null) return sk;
+        string d = HeroDefault(hero);
+        return Find(d) != null ? d : null;
+    }
+    public static int Rarity(string id) { var s = Find(id); return s != null ? Mathf.Clamp(s.rarity, 1, 5) : 1; }
+    public static Color Trail(string id, Color fallback)
+    {
+        var s = Find(id);
+        return s != null && ColorUtility.TryParseHtmlString(s.trail, out var c) ? c : fallback;
+    }
+    static readonly Dictionary<string, Sprite> _cache = new Dictionary<string, Sprite>();
+    static Sprite Make(string file, Vector2 pivot, float ppu)
+    {
+        string key = file + "@" + pivot.x.ToString("F3") + "," + pivot.y.ToString("F3") + "/" + ppu.ToString("F1");
+        if (_cache.TryGetValue(key, out var hit) && hit != null) return hit;
+        var tex = Resources.Load<Texture2D>("Weapons/" + file);
+        if (tex == null) return null;
+        tex.wrapMode = TextureWrapMode.Clamp;
+        return _cache[key] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), pivot, ppu);
+    }
+    /// held sprite of class k in set id (grip pivot; ORCH 11:0x: every held set scaled by one factor so a stick is ~1.5 u)
+    public static Sprite Held(string id, int k, out float axis)
+    {
+        axis = k >= 0 && k < WeaponDefs.COUNT ? WeaponDefs.D[k].axis : 50f;
+        var a = Find(id)?.Get(k);
+        if (a == null || string.IsNullOrEmpty(a.sprite)) return null;
+        var g = a.grip != null && a.grip.Length >= 2 ? new Vector2(a.grip[0], a.grip[1]) : new Vector2(0.1f, 0.1f);
+        var s = Make(a.sprite, g, T.ppu / Mathf.Max(0.3f, T.heldScale));
+        if (s != null) axis = a.axis;
+        return s;
+    }
+    /// projectile frames (THROWN), centred, at hero density
+    public static Sprite[] Proj(string id, out float fps)
+    {
+        fps = 12f;
+        var a = Find(id)?.thrown;
+        if (a == null || a.proj == null || a.proj.Length == 0)
+        {
+            if (id != "ren") return Proj("ren", out fps);
+            return null;
+        }
+        fps = a.fps > 0f ? a.fps : 12f;
+        var list = new List<Sprite>();
+        foreach (var f in a.proj) { var s = Make(f, new Vector2(0.5f, 0.5f), T.ppu); if (s != null) list.Add(s); }
+        return list.Count > 0 ? list.ToArray() : null;
+    }
+    public static bool Spins(string id) { var a = Find(id)?.thrown; return a == null || a.spin; }
+}
+
+/// KRIS 12-28 11:0x: rarity tiers for hero outfits and weapon sets (cosmetic only)
+public static class Rarity
+{
+    public static readonly string[] EN = { "", "COMMON", "RARE", "EPIC", "LEGENDARY", "EXCLUSIVE" };
+    public static readonly string[] RU = { "", "ОБЫЧНЫЙ", "РЕДКИЙ", "ЭПИЧЕСКИЙ", "ЛЕГЕНДАРНЫЙ", "ЭКСКЛЮЗИВ" };
+    public static readonly Color[] COL =
+    {
+        Color.white, new Color(0.92f, 0.92f, 0.95f), new Color(0.35f, 0.88f, 0.42f), new Color(0.32f, 0.62f, 1f),
+        new Color(0.72f, 0.42f, 1f), new Color(1f, 0.80f, 0.22f),
+    };
+    public static string Name(int r) { r = Mathf.Clamp(r, 1, 5); bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian; return ru ? RU[r] : EN[r]; }
+    /// tier colour; EXCLUSIVE (5) shimmers (animated glow)
+    public static Color Col(int r)
+    {
+        r = Mathf.Clamp(r, 1, 5); var c = COL[r];
+        if (r == 5) { float u = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f); c = Color.Lerp(c, new Color(1f, 0.97f, 0.75f), u * 0.6f); }
+        return c;
+    }
+    /// hero defaults are COMMON (Kris 11:0x)
+    public static int Hero(int heroIndex) => 1;
 }
 
 /// spawn table: Resources/Levels/weapon_spawns.json  { "maps": [ { "name": "Hanami Matsuri", "p": [x, y, kind, …] } ] }  (kind −1 = random)
@@ -104,8 +229,9 @@ public class WeaponPickup : MonoBehaviour
     public int fixedKind = -1;
     public static readonly List<WeaponPickup> All = new List<WeaponPickup>();
     const float R = 0.75f, RESPAWN = 9f;
+    float _itemS = 1f; static Sprite _white;
     int _kind; float _gone = -1f, _popT = -9f; Vector3 _home;
-    SpriteRenderer _sr, _glow; Transform _item;
+    SpriteRenderer _sr, _glow, _ped, _pedTop; Transform _item; TextMesh _cap, _capSh;
 
     void OnEnable() { All.Add(this); }
     void OnDisable() { All.Remove(this); }
@@ -119,6 +245,12 @@ public class WeaponPickup : MonoBehaviour
         _glow = g.AddComponent<SpriteRenderer>(); _glow.sprite = PowerUp.GlowSprite(); _glow.sortingOrder = 2;
         var it = new GameObject("item"); it.transform.SetParent(transform, false); _item = it.transform;
         _sr = it.AddComponent<SpriteRenderer>(); _sr.sortingOrder = 4;
+        // KRIS 10:3x: a generic class icon on a small glowing pedestal + a short caption (ПАЛКА / ВЕЕР / МОЛОТ / БРОСОК)
+        var white = _white ??= Contraption.Tex(1, 1, (x, y) => Color.white, new Vector2(0.5f, 0.5f), 1f);
+        _ped = Contraption.Part(transform, "pedestal", white, new Vector3(0f, -0.74f, 0f), new Vector3(0.95f, 0.22f, 1f), 3);
+        _ped.color = new Color(0.20f, 0.13f, 0.17f, 0.95f);
+        _pedTop = Contraption.Part(transform, "pedTop", white, new Vector3(0f, -0.61f, 0f), new Vector3(1.1f, 0.07f, 1f), 3);
+        _cap = Caption(new Vector3(0f, 0.86f, 0f), 6, out _capSh);
         Roll();
     }
 
@@ -128,31 +260,54 @@ public class WeaponPickup : MonoBehaviour
         var tex = WeaponDefs.Icon(_kind);
         _sr.sprite = tex;
         // icon sprites are 100 ppu (~2.5 u) → show at ~1.15 u
-        if (tex != null) { float s = 1.15f / Mathf.Max(tex.bounds.size.x, tex.bounds.size.y); _item.localScale = new Vector3(s, s, 1f); }
+        if (tex != null) { _itemS = 1.05f / Mathf.Max(tex.bounds.size.x, tex.bounds.size.y); _item.localScale = new Vector3(_itemS, _itemS, 1f); }
         _glow.color = WeaponDefs.D[_kind].glow;
+        var gc = WeaponDefs.D[_kind].glow; _pedTop.color = new Color(gc.r, gc.g, gc.b, 0.95f);
+        _cap.text = _capSh.text = WeaponDefs.Name(_kind); _cap.color = Color.Lerp(Color.white, new Color(gc.r, gc.g, gc.b, 1f), 0.35f);
         _popT = Time.time;
+    }
+    TextMesh Caption(Vector3 at, int order, out TextMesh shadow)
+    {
+        var f = UIKit.Font();
+        TextMesh Mk(string n, Vector3 p, int o)
+        {
+            var go = new GameObject(n); go.transform.SetParent(transform, false); go.transform.localPosition = p;
+            var tm = go.AddComponent<TextMesh>(); tm.font = f; go.GetComponent<MeshRenderer>().sharedMaterial = f.material;
+            tm.fontSize = 48; tm.characterSize = 0.055f; tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.fontStyle = FontStyle.Bold;
+            go.GetComponent<MeshRenderer>().sortingOrder = o; return tm;
+        }
+        shadow = Mk("capSh", at + new Vector3(0.035f, -0.035f, 0f), order); shadow.color = new Color(0f, 0f, 0f, 0.75f);
+        return Mk("cap", at, order + 1);
+    }
+    void Show(bool on)
+    {
+        _sr.enabled = _glow.enabled = on;
+        if (_cap != null) { _cap.gameObject.SetActive(on); _capSh.gameObject.SetActive(on); }
     }
 
     void Update()
     {
         bool on = RacerAttack.ModeOn;
         if (_sr == null) return;
-        if (!on) { _sr.enabled = _glow.enabled = false; return; }
+        if (_ped != null) _ped.enabled = _pedTop.enabled = on;
+        if (!on) { Show(false); return; }
         if (_gone >= 0f)
         {
             _gone += Time.deltaTime;
-            if (_gone < RESPAWN) { _sr.enabled = _glow.enabled = false; return; }
+            if (_gone < RESPAWN) { Show(false); return; }
             _gone = -1f; Roll();
         }
-        _sr.enabled = _glow.enabled = true;
+        Show(true);
         float t = Time.time;
         float pop = Mathf.Clamp01((t - _popT) / 0.35f); pop = 1f + Mathf.Sin(pop * Mathf.PI) * 0.35f * (1f - pop) + (pop < 1f ? (pop - 1f) * 0.6f : 0f);
-        transform.position = _home + Vector3.up * Mathf.Sin(t * 2.2f + _home.x) * 0.14f;
-        transform.localScale = Vector3.one * Mathf.Max(0.05f, pop);
+        // the item bobs over a still pedestal + caption
+        _item.localPosition = Vector3.up * Mathf.Sin(t * 2.2f + _home.x) * 0.14f;
+        _item.localScale = Vector3.one * (_itemS * Mathf.Max(0.05f, pop));
         _item.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 1.7f + _home.x * 0.3f) * 9f);
         _glow.transform.localScale = Vector3.one * (2.3f + Mathf.Sin(t * 4.5f) * 0.25f);
+        _glow.transform.localPosition = _item.localPosition;
         if (!RacerAttack.Allowed) return;   // visible from the start, takeable once attacks are live (GO + 3 s)
-        Vector2 c = transform.position;
+        Vector2 c = _item.position;
         foreach (var o in RacerBody.All)
         {
             if (o == null || !o.isActiveAndEnabled || o.Col == null) continue;
@@ -162,7 +317,7 @@ public class WeaponPickup : MonoBehaviour
             if (GhostFly.IsPhys(o)) continue;
             var rp = o.GetComponent<RacePlayer>(); if (rp != null && rp.hasFinished) continue;
             var atk = o.GetComponent<RacerAttack>(); if (atk == null || !atk.GiveWeapon(_kind)) continue;
-            _gone = 0f; _sr.enabled = _glow.enabled = false;
+            _gone = 0f; Show(false);
             if (o.IsHuman || RacerAttack.OnCamera(c)) PickFx(c);
             break;
         }
@@ -174,13 +329,21 @@ public class WeaponPickup : MonoBehaviour
 /// the item in a racer's hand: follows the hand, rests over the shoulder, winds up and swings with the attack
 public class WeaponHeld : MonoBehaviour
 {
-    public Transform owner; public int kind; public CharacterRunner cr;
-    SpriteRenderer _sr; float _ang = 105f, _from, _to, _t0 = -9f, _dur; int _face = 1;
+    public Transform owner; public int kind; public CharacterRunner cr; public string set;
+    SpriteRenderer _sr; float _ang = 105f, _from, _to, _t0 = -9f, _dur, _axis; int _face = 1;
+    public Sprite Spr => _sr != null ? _sr.sprite : null;
     public void Init()
     {
-        _sr = gameObject.AddComponent<SpriteRenderer>(); _sr.sprite = WeaponDefs.Sprite(kind);
+        _sr = gameObject.AddComponent<SpriteRenderer>();
+        // KRIS 10:3x: the hero's own look of this class (weapon_skins.json), else the generic sprite
+        var s = WeaponSkins.Held(set, kind, out _axis);
+        if (s == null) { s = WeaponDefs.Sprite(kind); _axis = WeaponDefs.D[kind].axis; }
+        _sr.sprite = s;
         Order();
     }
+    /// THROWN: the item left the hand (hidden until the throw recovers)
+    public void Hide(float secs) { _hideUntil = Time.time + secs; }
+    float _hideUntil = -9f;
     void Order()
     {
         var b = cr != null ? cr.BodyRenderer : null;
@@ -196,19 +359,28 @@ public class WeaponHeld : MonoBehaviour
         else _ang = 105f + Mathf.Sin(Time.time * 6f) * 4f;
         if (_t0 > 0f && Time.time - _t0 > _dur + 0.5f) _t0 = -9f;
         if (cr != null) _face = cr.Face < 0 ? -1 : 1;
-        var def = WeaponDefs.D[kind];
-        transform.position = owner.position + new Vector3(_face * 0.22f, -0.12f, 0f);
         transform.localScale = new Vector3(_face, 1f, 1f);
-        transform.rotation = Quaternion.Euler(0f, 0f, _face * (_ang - def.axis));
-        if (cr != null && cr.BodyRenderer != null) { _sr.enabled = cr.BodyRenderer.enabled; Order(); }
+        if (kind == WeaponDefs.Thrown)
+        {
+            // a small item kept upright in the hand, raised over the shoulder on the wind-up (not rotated with the swing)
+            float lift = Mathf.Clamp01((_ang - 90f) / 60f);
+            transform.position = owner.position + new Vector3(_face * (0.30f - lift * 0.25f), -0.05f + lift * 0.55f, 0f);
+            transform.rotation = Quaternion.Euler(0f, 0f, _face * (_ang - 105f) * 0.25f);
+        }
+        else
+        {
+            transform.position = owner.position + new Vector3(_face * 0.22f, -0.12f, 0f);
+            transform.rotation = Quaternion.Euler(0f, 0f, _face * (_ang - _axis));
+        }
+        if (cr != null && cr.BodyRenderer != null) { _sr.enabled = cr.BodyRenderer.enabled && Time.time >= _hideUntil; Order(); }
     }
 
     /// broken: a few splinters fly off + a puff
-    public static void BreakFx(Vector3 at, int kind, int order)
+    public static void BreakFx(Vector3 at, Sprite spr, int order)
     {
         if (!RacerAttack.OnCamera(at)) return;
         DashFx.DjPuff(at, order);
-        var spr = WeaponDefs.Sprite(kind); if (spr == null) return;
+        if (spr == null) return;
         for (int i = 0; i < 4; i++)
         {
             var go = new GameObject("WpnShard"); var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = spr; sr.sortingOrder = order;
@@ -229,4 +401,69 @@ public class WeaponHeld : MonoBehaviour
             var c = _sr.color; c.a = 1f - _t / 0.6f; _sr.color = c;
         }
     }
+}
+
+/// KRIS 12-28 10:3x THROWN class: a spinning projectile in the thrower's set look; flies ~8 u in a flat arc
+/// (vx 16, vy 3, g 12 → back to hand height at 8 u), stops on walls/floors, the FIRST racer it touches gets a medium shove.
+public class WeaponProjectile : MonoBehaviour
+{
+    public const float VX = 16f, VY0 = 3f, G = 12f, LIFE = 0.75f, R = 0.32f;
+    public RacerAttack owner; public int dir = 1; public int order = 30, layer;
+    Sprite[] _fr; float _fps = 12f, _t; bool _spin; Vector2 _v; SpriteRenderer _sr; Color _trail; float _ghostT;
+    public static int Thrown, Hits;
+    public void Init(string set)
+    {
+        _fr = WeaponSkins.Proj(set, out _fps); _spin = WeaponSkins.Spins(set);
+        _trail = WeaponSkins.Trail(set, WeaponDefs.D[WeaponDefs.Thrown].glow);
+        _sr = gameObject.AddComponent<SpriteRenderer>(); _sr.sortingOrder = order + 1; _sr.sortingLayerID = layer;
+        if (_fr != null) _sr.sprite = _fr[0];
+        transform.localScale = new Vector3(dir * 1.35f, 1.35f, 1f);
+        _v = new Vector2(dir * VX, VY0); Thrown++;
+    }
+    void Update()
+    {
+        float dt = Time.deltaTime; _t += dt;
+        if (_t > LIFE || owner == null) { End(false); return; }
+        if (_fr != null && _fr.Length > 1) _sr.sprite = _fr[(int)(_t * _fps * (_spin ? 1.6f : 1f)) % _fr.Length];
+        if (!_spin) transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(_v.y, Mathf.Abs(_v.x)) * Mathf.Rad2Deg * dir);
+        Vector2 p = transform.position, step = _v * dt;
+        _v.y -= G * dt;
+        // walls / floors stop it (Ground layer)
+        var hit = Physics2D.CircleCast(p, R * 0.6f, step.normalized, step.magnitude, LayerMask.GetMask("Ground"));
+        if (hit.collider != null && !hit.collider.isTrigger) { transform.position = hit.centroid; End(false); return; }
+        p += step; transform.position = p;
+        if (owner.ProjectileHit(p, R, dir)) { End(true); return; }
+        // a faint after-image in the set's trail colour
+        if ((_ghostT += dt) > 0.035f && _sr.sprite != null && RacerAttack.OnCamera(p))
+        {
+            _ghostT = 0f;
+            var g = new GameObject("WpnGhost"); var gs = g.AddComponent<SpriteRenderer>(); gs.sprite = _sr.sprite; gs.sortingOrder = order; gs.sortingLayerID = layer;
+            g.transform.position = p; g.transform.rotation = transform.rotation; g.transform.localScale = transform.localScale;
+            g.AddComponent<Ghost>().c = new Color(_trail.r, _trail.g, _trail.b, 0.55f);
+        }
+    }
+    void End(bool hit)
+    {
+        if (hit) Hits++;
+        if (RacerAttack.OnCamera(transform.position)) DashFx.DjPuff(transform.position, order);
+        Destroy(gameObject);
+    }
+    class Ghost : MonoBehaviour
+    {
+        public Color c; float _t; SpriteRenderer _sr;
+        void Update()
+        {
+            if (_sr == null) _sr = GetComponent<SpriteRenderer>();
+            _t += Time.deltaTime; if (_t > 0.18f) { Destroy(gameObject); return; }
+            var k = c; k.a *= 1f - _t / 0.18f; _sr.color = k;
+            transform.localScale *= 1f - Time.deltaTime * 2f;
+        }
+    }
+}
+
+/// KRIS 11:0x: EXCLUSIVE (tier 5) labels shimmer gold
+public class RarityGlow : MonoBehaviour
+{
+    public int tier = 5; UnityEngine.UI.Graphic _g;
+    void Update() { if (_g == null) _g = GetComponent<UnityEngine.UI.Graphic>(); if (_g != null) _g.color = Rarity.Col(tier); }
 }

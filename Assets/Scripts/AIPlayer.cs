@@ -658,7 +658,8 @@ public class AIPlayer : MonoBehaviour
     /// the human is the favourite, other bots only where the camera sees it (same rule as the bare-hand attack)
     void WeaponJostle(bool onCam)
     {
-        float reach = WeaponDefs.D[_atk.WeaponKind].w + 0.35f;
+        bool thrown = _atk.WeaponKind == WeaponDefs.Thrown;   // KRIS 10:3x: a throw reaches ~8 u, forward targets only
+        float reach = thrown ? 7.0f : WeaponDefs.D[_atk.WeaponKind].w + 0.35f;
         RacerBody target = null; float best = 99f; int dir = 1;
         foreach (var o in RacerBody.All)
         {
@@ -667,6 +668,7 @@ public class AIPlayer : MonoBehaviour
             Vector2 d = o.transform.position - transform.position;
             if (Mathf.Abs(d.y) > 0.9f || Mathf.Abs(d.x) > reach) continue;
             int fwd = _navDir != 0 ? _navDir : (d.x >= 0 ? 1 : -1);
+            if (thrown && (Mathf.Abs(d.x) < 0.6f || Mathf.Abs(d.y) > 0.7f)) continue;
             float score = Mathf.Abs(d.x) + (d.x * fwd < 0f ? 0.8f : 0f) - (o.IsHuman ? 0.6f : 0f);
             if (score < best) { best = score; target = o; dir = d.x >= 0 ? 1 : -1; }
         }
