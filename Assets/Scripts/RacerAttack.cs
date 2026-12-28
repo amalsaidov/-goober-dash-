@@ -34,6 +34,9 @@ public class RacerAttack : MonoBehaviour
     Ph _ph = Ph.Idle; Kind _k; float _phT, _lockUntil = -9f, _chainUntil = -9f, _dashEndT = -9f, _bufT = -9f, _respawnSeen;
     bool _wasDash, _queued, _slamOnBody; int _dir = 1, _strIdx = -1;
     readonly List<RacerBody> _hitThis = new List<RacerBody>(), _cand = new List<RacerBody>();
+    /// KRIS 15:4x RING: training dummies hit by this swing (once each) + whether any was hit (a weapon swing then counts as landed)
+    readonly List<TrainingDummy> _dumThis = new List<TrainingDummy>(); bool _dumHit;
+    string MoveName() => _k == Kind.Weapon ? WeaponDefs.Name(WeaponKind) : _k <= Kind.Jab2 ? (Ru ? "КУЛАК" : "JAB") : _k == Kind.Shove ? (Ru ? "ТОЛЧОК" : "SHOVE") : _k == Kind.Lunge ? (Ru ? "РЫВОК" : "LUNGE") : (Ru ? "УДАР СВЕРХУ" : "SLAM");
     const int MAX_PER_SWING = 2;
     readonly Dictionary<int, float> _graceBy = new Dictionary<int, float>();
     float _hitA = -9f, _hitB = -9f;
@@ -59,6 +62,15 @@ public class RacerAttack : MonoBehaviour
     Spec WSpec(int k) { var d = WeaponDefs.D[k]; return new Spec { su = d.su, ac = d.ac, rc = d.rc, w = d.w, h = d.h, kb = d.kb, vy = d.vy, hurt = d.hurt, lockAfter = d.lockAfter }; }
     Spec Cur => _k == Kind.Weapon && WeaponKind >= 0 ? WSpec(WeaponKind) : SPECS[(int)_k];
     /// a racer runs through a spawn point: false = hands already full
+    /// KRIS 15:4x RING armory pedestal: swap = drop the held item for a different one / refill the same one (false = nothing to do)
+    public bool GiveWeapon(int k, bool swap)
+    {
+        if (!swap || !HasWeapon) return GiveWeapon(k);
+        if (Busy || k < 0 || k >= WeaponDefs.COUNT) return false;
+        if (k == WeaponKind) { if (WeaponHits >= WeaponDefs.D[k].hits) return false; WeaponHits = WeaponDefs.D[k].hits; _wpnT = Time.time; return true; }
+        DropWeapon(false);
+        return GiveWeapon(k);
+    }
     public bool GiveWeapon(int k)
     {
         if (HasWeapon || k < 0 || k >= WeaponDefs.COUNT) return false;
@@ -228,7 +240,7 @@ public class RacerAttack : MonoBehaviour
 
     void Begin(Kind k)
     {
-        _k = k; _phT = Time.time; _hitThis.Clear(); _queued = false; _slamOnBody = false;
+        _k = k; _phT = Time.time; _hitThis.Clear(); _dumThis.Clear(); _dumHit = false; _queued = false; _slamOnBody = false;
         var sp = k == Kind.Weapon ? WSpec(WeaponKind) : SPECS[(int)k];
         if (k == Kind.Weapon)
         {
@@ -299,7 +311,7 @@ public class RacerAttack : MonoBehaviour
                 {
                     _ph = Ph.Recovery; _phT = now;
                     if (WeaponKind == WeaponDefs.Thrown) WeaponHits--;   // every throw uses one
-                    else if (_hitThis.Count > 0) { WeaponHits--; WeaponDefs.HitsLanded++; if (WeaponDefs.Log) Debug.Log($"[Wpn] SWING-HIT {name} k={WeaponKind} victims={_hitThis.Count} left={WeaponHits}"); }
+                    else if (_hitThis.Count > 0 || _dumHit) { WeaponHits--; WeaponDefs.HitsLanded++; if (WeaponDefs.Log) Debug.Log($"[Wpn] SWING-HIT {name} k={WeaponKind} victims={_hitThis.Count} left={WeaponHits}"); }
                 }
                 else if (t >= sp.ac) { _ph = Ph.Recovery; _phT = now; _chainUntil = now + _chain; }
                 break;
@@ -380,6 +392,13 @@ public class RacerAttack : MonoBehaviour
             }
             _cand.Add(o);
         }
+        if (TrainingDummy.All.Count > 0)
+        {
+            float px = transform.position.x, py = transform.position.y;
+            System.Func<Bounds, bool> cf = null;
+            if (cone) cf = b => Mathf.Abs(b.center.y - py) - b.extents.y <= 0.8f + Mathf.Abs(b.center.x - px) * 0.2f;
+            if (TrainingDummy.HitBox(box, _dir, sp.kb * _kbMul, _k == Kind.Weapon, MoveName(), _dumThis, cf) > 0) _dumHit = true;
+        }
         if (_cand.Count > 1) { float x0 = transform.position.x; _cand.Sort((p, q) => Mathf.Abs(p.transform.position.x - x0).CompareTo(Mathf.Abs(q.transform.position.x - x0))); }
         foreach (var o in _cand)
         {
@@ -410,6 +429,7 @@ public class RacerAttack : MonoBehaviour
             if (ob.min.y > at.y + 1.0f || ob.max.y < at.y - 0.3f) continue;   // standing on (about) my floor, or a low hop
             _cand.Add(o);
         }
+        if (TrainingDummy.All.Count > 0 && TrainingDummy.HitRing(at, r, sp.kb * _kbMul, true, MoveName(), _dumThis, true) > 0) _dumHit = true;
         if (_cand.Count > 1) { float x0 = at.x; _cand.Sort((p, q) => Mathf.Abs(p.transform.position.x - x0).CompareTo(Mathf.Abs(q.transform.position.x - x0))); }
         foreach (var o in _cand)
         {
@@ -441,6 +461,7 @@ public class RacerAttack : MonoBehaviour
             if (WeaponDefs.Log) Debug.Log($"[Wpn] THROW-HIT {name} -> {o.name} landed={landed} x={p.x:F1} y={p.y:F1}");
             return true;
         }
+        if (TrainingDummy.All.Count > 0 && TrainingDummy.HitPoint(p, r, dir, WeaponDefs.D[WeaponDefs.Thrown].kb * _kbMul, WeaponDefs.Name(WeaponDefs.Thrown))) return true;
         return false;
     }
 
@@ -495,6 +516,7 @@ public class RacerAttack : MonoBehaviour
         DashFx.DjPuff(at, SortOrder());
         if (Audible) { Sfx.PlayPitched("land", 0.9f, 0.75f, 0.02f, 0.04f); }
         if (_human) CameraFollow.Instance?.Shake(0.1f, 0.1f);
+        if (TrainingDummy.All.Count > 0) TrainingDummy.HitRing(at, r + 0.4f, 4f * _kbMul, false, MoveName(), _dumThis, false);
         foreach (var o in RacerBody.All)
         {
             if (!Victim(o) || _hitThis.Contains(o)) continue;

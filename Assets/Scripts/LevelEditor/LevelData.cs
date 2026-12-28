@@ -62,7 +62,10 @@ public enum BlockType
     TiltBlock = 49,   // T52 N6 solid plank rocking ±distance deg (default 30, >= 180 = full turns): speed = beats per cycle (sign = start side)
     OneWay = 50,      // T52 N7 thin plank you jump up through from below and stand on
     GiantBell = 51,   // T6 giant temple bell on a gantry: block = pivot (top centre) down to the bell bottom (h), w = bell width; speed = s per swing (default 8 beats), distance = phase 0..1; bats you along its swing (no death)
-    GiantMallet = 52  // T6 giant mochi-mallet press: block = column (x = centre, y0 = floor top, y1 = gantry beam), w = head width; speed = beats per slam (default 4), distance = phase beats; squash = spat sideways, slam shockwave throws neighbours (no death)
+    GiantMallet = 52, // T6 giant mochi-mallet press: block = column (x = centre, y0 = floor top, y1 = gantry beam), w = head width; speed = beats per slam (default 4), distance = phase beats; squash = spat sideways, slam shockwave throws neighbours (no death)
+    Dummy = 53,       // KRIS 15:4x RING training dummy: x = its mark, y0 = floor top; speed = 0 roly-poly / 1 light (slides, floor ruler `distance` u) / 2 heavy (kb x0.25)
+    Pedestal = 54,    // KRIS 15:4x RING armory pedestal: x, y = the floating item; speed = weapon class 0 stick / 1 fan / 2 hammer / 3 throw (-1 random); distance = respawn s (default 1)
+    Plate = 55        // KRIS 14:3x exhibit plate (decor): x, y = board centre, w x h = board; beat = "EN title|EN text|RU title|RU text"
 }
 
 /// <summary>

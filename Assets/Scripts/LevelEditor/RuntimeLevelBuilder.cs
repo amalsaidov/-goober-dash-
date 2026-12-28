@@ -746,6 +746,22 @@ public static class RuntimeLevelBuilder
                 if (!interactive) sp.enabled = false; else AccessFx.Hazard(go);
                 break;
             }
+            case BlockType.Dummy:      // KRIS 15:4x RING
+            {
+                go = new GameObject("Dummy"); go.transform.SetParent(parent, false);
+                var td = go.AddComponent<TrainingDummy>(); td.Init(Mathf.RoundToInt(b.speed), b.x, b.y - b.h * 0.5f, b.distance);
+                if (!interactive) td.enabled = false;
+                break;
+            }
+            case BlockType.Pedestal:   // KRIS 15:4x RING armory
+            {
+                go = new GameObject("Pedestal"); go.transform.SetParent(parent, false); go.transform.position = b.Pos;
+                if (interactive) { var wp = go.AddComponent<WeaponPickup>(); wp.fixedKind = Mathf.RoundToInt(b.speed); wp.respawn = b.distance > 0.1f && b.distance < 30f ? b.distance : 1f; wp.armory = true; }
+                break;
+            }
+            case BlockType.Plate:      // KRIS 14:3x exhibit plate
+                go = ExhibitPlate.Create(parent, b.Pos, b.w, b.h, b.beat);
+                break;
             case BlockType.OneWay:     // T52 N7 bamboo plank: jump up through it
             {
                 go = Solid(parent, b, new Color(0.62f, 0.78f, 0.36f), true);
@@ -1006,6 +1022,9 @@ public static class RuntimeLevelBuilder
             case BlockType.OneWay:   return new Vector2(3.5f, 0.35f);
             case BlockType.GiantBell:  return new Vector2(3.2f, 7f);
             case BlockType.GiantMallet:return new Vector2(5f, 8f);
+            case BlockType.Dummy:    return new Vector2(1.4f, 2f);
+            case BlockType.Pedestal: return new Vector2(1f, 1f);
+            case BlockType.Plate:    return new Vector2(6f, 1.6f);
         }
         return new Vector2(2f, 1f);
     }

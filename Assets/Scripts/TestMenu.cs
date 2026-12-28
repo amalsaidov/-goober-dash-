@@ -154,6 +154,16 @@ public class TestMenu : MonoBehaviour
     {
         for (int i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
         _mapCards.Clear(); _finalCards.Clear();
+        // KRIS 15:4x part 2: the RING (first room of the dojo) — you alone, three training dummies, a floor ruler, four weapon pedestals
+        Section(L("TRAINING", "ТРЕНИРОВКА"), L("you alone · no timer · hit the dummies", "ты один · без таймера · бей манекены"));
+        var row0 = Grid(240);
+        var ring = DefaultLevels.Trial(RING);
+        if (ring != null)
+        {
+            var rc = Card(row0, L("RING", "РИНГ"), L("DUMMIES + WEAPONS", "МАНЕКЕНЫ + ОРУЖИЕ"), new Color(1f, 0.45f, 0.35f), out var rpic, out _);
+            MapSelectPanel.DrawPreview(rpic, ring, new Vector2(272, 150), new Color(1f, 0.6f, 0.45f));
+            LobbyV2.Click(rc, PickRing);
+        }
         _mapNote = Section(L("MAPS", "КАРТЫ"), "");
         var row = Grid(240);
         foreach (var (id, en, ru) in MapTags)
@@ -225,6 +235,18 @@ public class TestMenu : MonoBehaviour
     }
 
     // ── actions ─────────────────────────────────────────────────────────────────────────────────
+    public const string RING = "G";
+    void PickRing()
+    {
+        if (_friends) { Hint(L("The ring is solo for now — switch to WITH BOTS", "Ринг пока только один — переключи «С БОТАМИ»")); return; }
+        Debug.Log("[TestMenu] ring");
+        TestLaunch.Set("nolobby=1");
+        ReturnHere = true;
+        RaceManager.Mode = RaceManager.MatchMode.Training;   // the human alone, no timer (ReturnToMainMenu resets the mode)
+        DefaultLevels.PickedTrial = RING;
+        Hide();
+        MainMenuManager.QuickRace();
+    }
     void PickMap(string id)
     {
         if (_friends)

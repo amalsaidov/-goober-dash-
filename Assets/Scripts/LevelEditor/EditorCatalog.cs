@@ -129,6 +129,12 @@ public static class EditorCatalog
         E(BlockType.Boost,    Cat.Race, "Boost", "Рывок", 1f, 1f, Resize.None, new Color(1f, 0.55f, 0.15f));
         E(BlockType.Crown,    Cat.Race, "Crown", "Корона", 1f, 0.9f, Resize.None, Gold, 1f, 3.2f, false,
             new Field("Order", "Порядок", 0, 1f, 8f, 1f));
+        // KRIS 15:4x RING / dojo objects
+        E(BlockType.Dummy,    Cat.Race, "Training dummy", "Манекен", 1.4f, 2f, Resize.None, new Color(0.9f, 0.76f, 0.44f), 1f, 16f, false,
+            new Field("0 roly / 1 light / 2 heavy", "0 неваляшка / 1 лёгкий / 2 тяжёлый", 0, 0f, 2f, 1f), new Field("Ruler (u)", "Линейка (кл.)", 1, 4f, 24f, 1f));
+        E(BlockType.Pedestal, Cat.Race, "Weapon pedestal", "Пьедестал оружия", 1f, 1f, Resize.None, new Color(0.55f, 1f, 0.45f), 0f, 1f, false,
+            new Field("Class 0-3 (-1 random)", "Класс 0-3 (-1 случайно)", 0, -1f, 3f, 1f), new Field("Respawn (s)", "Возврат (с)", 1, 1f, 9f, 1f));
+        E(BlockType.Plate,    Cat.Race, "Exhibit plate", "Табличка", 6f, 1.6f, Resize.Both, new Color(0.98f, 0.78f, 0.3f));
     }
 
     public static List<Entry> InCat(Cat c) => All.FindAll(e => e.cat == c);

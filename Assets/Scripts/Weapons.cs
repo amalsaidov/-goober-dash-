@@ -227,6 +227,9 @@ public static class WeaponSpawns
 public class WeaponPickup : MonoBehaviour
 {
     public int fixedKind = -1;
+    /// KRIS 15:4x RING armory: an infinite pedestal brings its item back after `respawn` s (race spawns 9 s), lets you swap the
+    /// held item for this one, and stands on a wooden post down to the floor
+    public float respawn = RESPAWN; public bool armory;
     public static readonly List<WeaponPickup> All = new List<WeaponPickup>();
     const float R = 0.75f, RESPAWN = 9f;
     float _itemS = 1f; static Sprite _white;
@@ -251,6 +254,17 @@ public class WeaponPickup : MonoBehaviour
         _ped.color = new Color(0.20f, 0.13f, 0.17f, 0.95f);
         _pedTop = Contraption.Part(transform, "pedTop", white, new Vector3(0f, -0.61f, 0f), new Vector3(1.1f, 0.07f, 1f), 3);
         _cap = Caption(new Vector3(0f, 0.86f, 0f), 6, out _capSh);
+        if (armory)
+        {
+            float down = Contraption.GroundBelow((Vector2)_home + Vector2.down * 0.8f, 8f);
+            if (down > 0.05f)
+            {
+                var post = Contraption.Part(transform, "post", white, new Vector3(0f, -0.8f - down * 0.5f, 0.01f), new Vector3(0.32f, down, 1f), 2);
+                post.color = new Color(0.45f, 0.29f, 0.17f, 1f);
+                var foot = Contraption.Part(transform, "foot", white, new Vector3(0f, -0.8f - down + 0.08f, 0.01f), new Vector3(0.8f, 0.16f, 1f), 2);
+                foot.color = new Color(0.30f, 0.19f, 0.11f, 1f);
+            }
+        }
         Roll();
     }
 
@@ -294,7 +308,7 @@ public class WeaponPickup : MonoBehaviour
         if (_gone >= 0f)
         {
             _gone += Time.deltaTime;
-            if (_gone < RESPAWN) { Show(false); return; }
+            if (_gone < respawn) { Show(false); return; }
             _gone = -1f; Roll();
         }
         Show(true);
@@ -316,7 +330,7 @@ public class WeaponPickup : MonoBehaviour
             if (dx * dx + dy * dy > R * R) continue;
             if (GhostFly.IsPhys(o)) continue;
             var rp = o.GetComponent<RacePlayer>(); if (rp != null && rp.hasFinished) continue;
-            var atk = o.GetComponent<RacerAttack>(); if (atk == null || !atk.GiveWeapon(_kind)) continue;
+            var atk = o.GetComponent<RacerAttack>(); if (atk == null || !(armory ? atk.GiveWeapon(_kind, true) : atk.GiveWeapon(_kind))) continue;
             _gone = 0f; Show(false);
             if (o.IsHuman || RacerAttack.OnCamera(c)) PickFx(c);
             break;
