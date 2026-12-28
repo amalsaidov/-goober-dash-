@@ -341,11 +341,14 @@ public class WeaponPickup : MonoBehaviour
 }
 
 /// the item in a racer's hand: follows the hand, rests over the shoulder, winds up and swings with the attack
+[DefaultExecutionOrder(200)]   // after CharacterRunner.LateUpdate has posed the body (sprite, flip, lean)
 public class WeaponHeld : MonoBehaviour
 {
     public Transform owner; public int kind; public CharacterRunner cr; public string set;
     SpriteRenderer _sr; float _ang = 105f, _from, _to, _t0 = -9f, _dur, _axis; int _face = 1;
+    float _carry = 105f; bool _carryInit; Vector2 _lastLocal = new Vector2(-0.25f, 0.75f); bool _behind;
     public Sprite Spr => _sr != null ? _sr.sprite : null;
+    public static int Anchored, Fallback;   // review counters: frames placed by a hand anchor vs the fallback
     public void Init()
     {
         _sr = gameObject.AddComponent<SpriteRenderer>();
@@ -361,32 +364,77 @@ public class WeaponHeld : MonoBehaviour
     void Order()
     {
         var b = cr != null ? cr.BodyRenderer : null;
-        if (b != null) { _sr.sortingLayerID = b.sortingLayerID; _sr.sortingOrder = b.sortingOrder + 1; } else _sr.sortingOrder = 30;
+        if (b != null) { _sr.sortingLayerID = b.sortingLayerID; _sr.sortingOrder = b.sortingOrder + (_behind ? -1 : 1); } else _sr.sortingOrder = 30;
     }
     /// animate the pointing angle (deg, for a racer facing right: 0 = forward, 90 = up) from → to over dur
     public void Swing(float from, float to, float dur) { _from = from; _to = to; _t0 = Time.time; _dur = Mathf.Max(0.01f, dur); }
-    public void Rest() { Swing(_ang, 105f, 0.15f); }
+    public void Rest() { Swing(_ang, _carry, 0.15f); }
+
+    // KRIS 12-29 04:0x: the item sits IN THE HAND. Per-frame hand anchors (Resources/hand_anchors.txt, from the
+    // hand_anchors pass: pixel of the near fist in every frame PNG + a carry angle and draw order per item class).
+    static Dictionary<string, float[]> _hand;
+    static float[] Hand(string frame)
+    {
+        if (_hand == null)
+        {
+            _hand = new Dictionary<string, float[]>();
+            var ta = Resources.Load<TextAsset>("hand_anchors");
+            if (ta != null)
+                foreach (var raw in ta.text.Split('\n'))
+                {
+                    if (raw.Length == 0 || raw[0] == '#') continue;
+                    var f = raw.Trim().Split('\t');
+                    if (f.Length < 8) continue;
+                    var v = new float[11];
+                    v[0] = Num(f[1]); v[1] = Num(f[2]);
+                    for (int k = 0; k < 4; k++) { var ab = f[3 + k].Split(' '); v[2 + k * 2] = Num(ab[0]); v[3 + k * 2] = ab.Length > 1 ? Num(ab[1]) : 0f; }
+                    v[10] = Num(f[7]);
+                    _hand[f[0]] = v;
+                }
+        }
+        return frame != null && _hand.TryGetValue(frame, out var a) ? a : null;
+    }
+    static float Num(string s) => float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0f;
+
     void LateUpdate()
     {
         if (owner == null || !owner.gameObject.activeInHierarchy) { Destroy(gameObject); return; }
-        if (_t0 > 0f) { float u = Mathf.Clamp01((Time.time - _t0) / _dur); u = 1f - (1f - u) * (1f - u); _ang = Mathf.LerpAngle(_from, _to, u); }
-        else _ang = 105f + Mathf.Sin(Time.time * 6f) * 4f;
-        if (_t0 > 0f && Time.time - _t0 > _dur + 0.5f) _t0 = -9f;
         if (cr != null) _face = cr.Face < 0 ? -1 : 1;
+        var b = cr != null ? cr.BodyRenderer : null;
+        var sp = b != null ? b.sprite : null;
+        float[] a = sp != null && sp.texture != null ? Hand(sp.texture.name) : null;
+        Vector3 hand; float bodyZ = 0f; bool hide = false;
+        if (b != null && sp != null)
+        {
+            if (a != null)
+            {
+                float ppu = sp.pixelsPerUnit;
+                _lastLocal = new Vector2((a[0] + 0.5f - sp.pivot.x) / ppu, (sp.rect.height - (a[1] + 0.5f) - sp.pivot.y) / ppu);
+                _behind = kind != WeaponDefs.Thrown && a[3 + Mathf.Clamp(kind, 0, 3) * 2] > 0.5f;
+                hide = a[10] > 0.5f; Anchored++;
+            }
+            else Fallback++;   // a pose without an anchor (victory, hurt...): keep the last hand position in body space
+            hand = b.transform.TransformPoint(_lastLocal);
+            bodyZ = b.transform.eulerAngles.z;
+        }
+        else hand = owner.position + new Vector3(_face * 0.22f, -0.12f, 0f);
+        float target = a != null ? a[2 + Mathf.Clamp(kind, 0, 3) * 2] : _carry;
+        float dt = Time.deltaTime;
+        if (!_carryInit) { _carry = target; _carryInit = true; }
+        else _carry = Mathf.LerpAngle(_carry, target, 1f - Mathf.Exp(-dt * 22f));
+        if (_t0 > 0f) { float u = Mathf.Clamp01((Time.time - _t0) / _dur); u = 1f - (1f - u) * (1f - u); _ang = Mathf.LerpAngle(_from, _to, u); }
+        else _ang = _carry;
+        if (_t0 > 0f && Time.time - _t0 > _dur + 0.5f) { _t0 = -9f; _ang = _carry; }
         transform.localScale = new Vector3(_face, 1f, 1f);
+        transform.position = new Vector3(hand.x, hand.y, owner.position.z);
         if (kind == WeaponDefs.Thrown)
         {
-            // a small item kept upright in the hand, raised over the shoulder on the wind-up (not rotated with the swing)
-            float lift = Mathf.Clamp01((_ang - 90f) / 60f);
-            transform.position = owner.position + new Vector3(_face * (0.30f - lift * 0.25f), -0.05f + lift * 0.55f, 0f);
-            transform.rotation = Quaternion.Euler(0f, 0f, _face * (_ang - 105f) * 0.25f);
+            // a small item kept upright in the palm, tilted back a little on the wind-up (not rotated with the swing)
+            float lift = _t0 > 0f ? Mathf.Clamp01((_ang - 90f) / 60f) : 0f;
+            transform.rotation = Quaternion.Euler(0f, 0f, bodyZ + _face * lift * 12f);
         }
-        else
-        {
-            transform.position = owner.position + new Vector3(_face * 0.22f, -0.12f, 0f);
-            transform.rotation = Quaternion.Euler(0f, 0f, _face * (_ang - _axis));
-        }
-        if (cr != null && cr.BodyRenderer != null) { _sr.enabled = cr.BodyRenderer.enabled && Time.time >= _hideUntil; Order(); }
+        else transform.rotation = Quaternion.Euler(0f, 0f, bodyZ + _face * (_ang - _axis));
+        if (b != null) { _sr.enabled = b.enabled && !hide && Time.time >= _hideUntil; Order(); }
     }
 
     /// broken: a few splinters fly off + a puff

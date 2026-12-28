@@ -66,6 +66,7 @@ public static class Skins
         string key = name + "#" + k;
         if (_cache.TryGetValue(key, out var hit) && hit != null) return hit;
         var tex = Recolor(src, k);
+        tex.name = name;   // WeaponHeld finds the frame's hand anchor by the texture name
         _cache[key] = tex;
         return tex;
     }
@@ -78,7 +79,7 @@ public static class Skins
         var prev = RenderTexture.active;
         Graphics.Blit(src, rt);
         RenderTexture.active = rt;
-        var t = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false);
+        var t = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false) { name = src.name };
         t.ReadPixels(new Rect(0, 0, src.width, src.height), 0, 0);
         RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
         var px = t.GetPixels32();
