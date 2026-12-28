@@ -11,6 +11,9 @@ public class ComboStep
     public string clip; public float[] ms; public int hit;
     public float su, ac, rc, hx, hy, hw, hh, kb, vy, hurt;
     public string en, ru; public int index; public bool fin;
+    /// KRIS 12-28 23:5x weapon strings: the held item's angle per body frame (0 = forward, 90 = up, unwrapped so spins read; null = old swing)
+    /// and a tag (throw kind toss/lob/skim/fast, slam = hammer ground ring, gust = fan pop-up, "-")
+    public float[] ang; public string tag = "-";
     public bool Art => clip != "-";
     public bool LegacyBox => hw < 0f;
     /// the first frame (guard) is skipped when the step is chained from the previous one (snappier string)
@@ -26,9 +29,15 @@ public static class ComboTable
     {
         if (_t != null) return;
         _t = new Dictionary<string, List<ComboStep>>();
-        var ta = Resources.Load<TextAsset>("combos");
+        Parse(Resources.Load<TextAsset>("combos"), false);
+        Parse(Resources.Load<TextAsset>("weapon_strings"), true);   // KRIS 23:5x: its keys replace the same keys of combos.txt
+        foreach (var l in _t.Values) for (int i = 0; i < l.Count; i++) l[i].fin = i == l.Count - 1;
+    }
+    static void Parse(TextAsset ta, bool replace)
+    {
         if (ta == null) return;
         var ci = CultureInfo.InvariantCulture;
+        var fresh = new HashSet<string>();
         foreach (var raw in ta.text.Split('\n'))
         {
             var line = raw.TrimEnd('\r');
@@ -45,12 +54,18 @@ public static class ComboTable
                 for (int i = 0; i < s.ms.Length; i++) { float sec = s.ms[i] / 1000f; if (i < s.hit) s.su += sec; else if (i == s.hit) s.ac += sec; else s.rc += sec; }
                 s.hx = float.Parse(f[5], ci); s.hy = float.Parse(f[6], ci); s.hw = float.Parse(f[7], ci); s.hh = float.Parse(f[8], ci);
                 s.kb = float.Parse(f[9], ci); s.vy = float.Parse(f[10], ci); s.hurt = float.Parse(f[11], ci);
+                if (f.Length >= 15 && f[14] != "-" && f[14].Length > 0)
+                {
+                    var a = f[14].Split(','); s.ang = new float[a.Length];
+                    for (int i = 0; i < a.Length; i++) s.ang[i] = float.Parse(a[i], ci);
+                }
+                if (f.Length >= 16 && f[15].Length > 0) s.tag = f[15];
+                if (replace && fresh.Add(f[1])) _t.Remove(f[1]);
                 if (!_t.TryGetValue(f[1], out var l)) _t[f[1]] = l = new List<ComboStep>();
                 if (l.Count < 5) { s.index = l.Count; l.Add(s); }
             }
             catch { }
         }
-        foreach (var l in _t.Values) for (int i = 0; i < l.Count; i++) l[i].fin = i == l.Count - 1;
     }
 
     static readonly List<ComboStep> _none = new List<ComboStep>();

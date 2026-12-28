@@ -339,7 +339,7 @@ public class CharacterRunner : MonoBehaviour
     public int Face => _face;
     // combat slice 1: attack pose (push frames: crouched fist-forward 2/3 = wind-up, extended 0/1 = the hit)
     int _atkK = -1, _atkDir = 1; float _atkT0 = -9f, _atkA0, _atkA1, _atkUntil = -9f, _atkOff;
-    static readonly string[] COMBO_CLS = { "fist", "stick" };
+    static readonly string[] COMBO_CLS = { "fist", "stick", "fan", "hammer", "thrown" };   // KRIS 23:5x: every class has a string
     readonly Dictionary<string, Sprite[]> _combo = new Dictionary<string, Sprite[]>();
     Sprite[] _atkSeq; ComboStep _atkStep;
     /// this hero has frames for the step (else the old push poses are used)

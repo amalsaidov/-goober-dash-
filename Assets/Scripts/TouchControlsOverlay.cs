@@ -496,7 +496,7 @@ public class TouchControlsOverlay : MonoBehaviour
         var ol = go.AddComponent<Outline>(); ol.effectColor = new Color(0f, 0f, 0f, 0.85f); ol.effectDistance = new Vector2(2, -2);
         return t;
     }
-    bool? _atkModeShown; RacerAttack _hatk; Image[] _atkPips; Image _atkIcon; int _atkIconKind = -2;   // -2: the first frame applies (a fresh icon with no sprite showed as a white square)
+    bool? _atkModeShown; RacerAttack _hatk; Image[] _atkPips; Image _atkIcon; Sprite _atkIconSpr; int _atkIconKind = -2;   // -2: the first frame applies (a fresh icon with no sprite showed as a white square)
     void AttackVisual()
     {
         if (_atkRt == null || _controls == null) return;
@@ -533,11 +533,13 @@ public class TouchControlsOverlay : MonoBehaviour
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(108, 108); rt.anchoredPosition = Vector2.zero;
             _atkIcon = go.GetComponent<Image>(); _atkIcon.raycastTarget = false; _atkIcon.preserveAspect = true;
         }
-        if (wk != _atkIconKind)
+        // KRIS 12-28 23:5x (b): the button shows the item exactly as the hero holds it (his look / skin), not the class pictogram
+        var wantSpr = wk >= 0 ? (_hatk.HeldSprite ?? WeaponDefs.Icon(wk)) : null;
+        if (wk != _atkIconKind || wantSpr != _atkIconSpr)
         {
-            _atkIconKind = wk;
+            _atkIconKind = wk; _atkIconSpr = wantSpr;
             _atkIcon.gameObject.SetActive(wk >= 0);
-            if (wk >= 0) { _atkIcon.sprite = WeaponDefs.Icon(wk); _atkIcon.transform.SetAsLastSibling(); }
+            if (wk >= 0) { _atkIcon.sprite = wantSpr; _atkIcon.transform.SetAsLastSibling(); }
             var fist = _atkRt.Find("Icon"); if (fist != null) fist.gameObject.SetActive(wk < 0);
         }
         var cap = Caption(_atkRt);

@@ -33,7 +33,7 @@ public static class WeaponDefs
         new Def { file = "weapon_mallet", en = "HAMMER", ru = "МОЛОТ",  hits = 2, victims = 6, kb = 26f, vy = 0f, w = 3.0f, h = 1.6f,
                   su = 0.18f, ac = 0.10f, rc = 0.25f, lockAfter = 0.45f, hurt = 0.45f, len = 1.4f, grip = new Vector2(0.06f, 0.05f), axis = 47f, glow = new Color(1f, 0.8f, 0.4f, 0.5f) },
         // THROWN (new): 3 throws; the projectile flies ~8 u in a flat arc, the FIRST racer it touches gets a medium shove
-        new Def { file = "weapon_ren_thrown", en = "THROW", ru = "БРОСОК", hits = 3, victims = 1, kb = 15f, vy = 0f, w = 8.0f, h = 1.0f,
+        new Def { file = "weapon_ren_thrown", en = "THROW", ru = "БРОСОК", hits = 4, victims = 1, kb = 15f, vy = 0f, w = 8.0f, h = 1.0f,
                   su = 0.07f, ac = 0.06f, rc = 0.14f, lockAfter = 0.35f, hurt = 0.30f, len = 0.466f, grip = new Vector2(0.5f, 0.5f), axis = 90f, glow = new Color(0.37f, 0.85f, 1f, 0.5f) },
     };
     static readonly Sprite[] _spr = new Sprite[COUNT];
@@ -271,7 +271,8 @@ public class WeaponPickup : MonoBehaviour
     void Roll()
     {
         _kind = fixedKind >= 0 && fixedKind < WeaponDefs.COUNT ? fixedKind : WeaponDefs.RandomKind();
-        var tex = WeaponDefs.Icon(_kind);
+        var tex = armory ? HumanLook(_kind) : null;   // KRIS 23:5x (b): the ring armory shows the item as MY hero holds it
+        if (tex == null) tex = WeaponDefs.Icon(_kind);
         _sr.sprite = tex;
         // icon sprites are 100 ppu (~2.5 u) → show at ~1.15 u
         if (tex != null) { _itemS = 1.05f / Mathf.Max(tex.bounds.size.x, tex.bounds.size.y); _item.localScale = new Vector3(_itemS, _itemS, 1f); }
@@ -299,10 +300,29 @@ public class WeaponPickup : MonoBehaviour
         if (_cap != null) { _cap.gameObject.SetActive(on); _capSh.gameObject.SetActive(on); }
     }
 
+    string _lookSet; float _lookT;
+    Sprite HumanLook(int k)
+    {
+        _lookSet = HumanSet();
+        var h = _lookSet != null ? WeaponSkins.Held(_lookSet, k, out _) : null;
+        if (h == null) return null;
+        string key = _lookSet + "/" + k;
+        if (!_centred.TryGetValue(key, out var c) || c == null)
+            _centred[key] = c = Sprite.Create(h.texture, h.rect, new Vector2(0.5f, 0.5f), h.pixelsPerUnit);   // centred on the pedestal (held pivot = grip)
+        return c;
+    }
+    static readonly Dictionary<string, Sprite> _centred = new Dictionary<string, Sprite>();
+    static string HumanSet()
+    {
+        foreach (var o in RacerBody.All)
+            if (o != null && o.IsHuman) { var cr = o.GetComponent<CharacterRunner>(); if (cr != null) return WeaponSkins.Resolve(cr.SetName, true, cr.Skin); }
+        return null;
+    }
     void Update()
     {
         bool on = RacerAttack.ModeOn;
         if (_sr == null) return;
+        if (armory && Time.time - _lookT > 0.5f && _gone < 0f) { _lookT = Time.time; if (HumanSet() != _lookSet) { var hl = HumanLook(_kind); if (hl != null) { _sr.sprite = hl; _itemS = 1.05f / Mathf.Max(hl.bounds.size.x, hl.bounds.size.y); _item.localScale = new Vector3(_itemS, _itemS, 1f); } } }   // hero swapped in the ring
         if (_ped != null) _ped.enabled = _pedTop.enabled = on;
         if (!on) { Show(false); return; }
         if (_gone >= 0f)
@@ -367,8 +387,39 @@ public class WeaponHeld : MonoBehaviour
         if (b != null) { _sr.sortingLayerID = b.sortingLayerID; _sr.sortingOrder = b.sortingOrder + (_behind ? -1 : 1); } else _sr.sortingOrder = 30;
     }
     /// animate the pointing angle (deg, for a racer facing right: 0 = forward, 90 = up) from → to over dur
-    public void Swing(float from, float to, float dur) { _from = from; _to = to; _t0 = Time.time; _dur = Mathf.Max(0.01f, dur); }
-    public void Rest() { Swing(_ang, _carry, 0.15f); }
+    public void Swing(float from, float to, float dur) { _from = from; _to = to; _t0 = Time.time; _dur = Mathf.Max(0.01f, dur); _rest = false; }
+    public void Rest() { _pMs = null; Swing(_ang, _carry, 0.15f); _rest = true; }
+    bool _rest;   // a return-to-carry swing: it follows the LIVE carry angle and ends there (no 0.5 s hold on a stale angle)
+    /// KRIS 12-28 23:5x weapon strings: the item follows a per-body-frame angle path (unwrapped degrees, spins read) while the
+    /// step's frames play (ms per frame, skip = seconds already skipped by a chained step); the hand comes from the frame anchors
+    float[] _pMs, _pAng; float _pT0, _pSkip;
+    public static int PathSteps;
+    public void Path(float[] ms, float[] ang, float skip)
+    {
+        if (ms == null || ang == null || ang.Length == 0) { Swing(105f, 150f, 0.1f); return; }
+        _pMs = ms; _pAng = ang; _pT0 = Time.time; _pSkip = skip; _t0 = -9f; PathSteps++;
+    }
+    /// angle on the path now; false = the path is over (hand back to the carry pose)
+    bool PathAngle(out float a)
+    {
+        a = _ang;
+        if (_pMs == null) return false;
+        float u = (Time.time - _pT0 + _pSkip) * 1000f;
+        int n = Mathf.Min(_pMs.Length, _pAng.Length);
+        for (int i = 0; i < n; i++)
+        {
+            if (u < _pMs[i] || i == n - 1)
+            {
+                if (i == n - 1 && u >= _pMs[i]) { a = _pAng[i]; _ang = a; Rest(); return false; }
+                // hold the frame's angle for the first 35 % of the frame, then ease toward the next frame's angle
+                float f = Mathf.Clamp01((u / Mathf.Max(1f, _pMs[i]) - 0.35f) / 0.65f); f = f * f * (3f - 2f * f);
+                a = i + 1 < n ? Mathf.Lerp(_pAng[i], _pAng[i + 1], f) : _pAng[i];
+                return true;
+            }
+            u -= _pMs[i];
+        }
+        return false;
+    }
 
     // KRIS 12-29 04:0x: the item sits IN THE HAND. Per-frame hand anchors (Resources/hand_anchors.txt, from the
     // hand_anchors pass: pixel of the near fist in every frame PNG + a carry angle and draw order per item class).
@@ -422,15 +473,25 @@ public class WeaponHeld : MonoBehaviour
         float dt = Time.deltaTime;
         if (!_carryInit) { _carry = target; _carryInit = true; }
         else _carry = Mathf.LerpAngle(_carry, target, 1f - Mathf.Exp(-dt * 22f));
-        if (_t0 > 0f) { float u = Mathf.Clamp01((Time.time - _t0) / _dur); u = 1f - (1f - u) * (1f - u); _ang = Mathf.LerpAngle(_from, _to, u); }
+        bool path = PathAngle(out float pa);
+        if (path) _ang = pa;
+        else if (_t0 > 0f) { float u = Mathf.Clamp01((Time.time - _t0) / _dur); float e = 1f - (1f - u) * (1f - u); _ang = Mathf.LerpAngle(_from, _rest ? _carry : _to, e); if (_rest && u >= 1f) _t0 = -9f; }
         else _ang = _carry;
-        if (_t0 > 0f && Time.time - _t0 > _dur + 0.5f) { _t0 = -9f; _ang = _carry; }
+        if (!path && _t0 > 0f && Time.time - _t0 > _dur + 0.5f) { _t0 = -9f; _ang = _carry; }
+        if (path && kind != WeaponDefs.Thrown && b != null && _sr.sprite != null)
+        {
+            // the tip never goes under the feet (hammer / stick smash from a low hand): lift the angle just enough
+            var r = _sr.sprite.rect; float len = Mathf.Max(r.width, r.height) / _sr.sprite.pixelsPerUnit * 0.8f;
+            float smin = Mathf.Clamp((b.transform.position.y + 0.05f - hand.y) / Mathf.Max(0.2f, len), -1f, 1f);
+            float rad = _ang * Mathf.Deg2Rad, sn = Mathf.Sin(rad);
+            if (sn < smin) { float base0 = Mathf.Asin(smin) * Mathf.Rad2Deg; float k = Mathf.Round((_ang - (Mathf.Cos(rad) >= 0f ? base0 : 180f - base0)) / 360f); _ang = (Mathf.Cos(rad) >= 0f ? base0 : 180f - base0) + k * 360f; }
+        }
         transform.localScale = new Vector3(_face, 1f, 1f);
         transform.position = new Vector3(hand.x, hand.y, owner.position.z);
         if (kind == WeaponDefs.Thrown)
         {
             // a small item kept upright in the palm, tilted back a little on the wind-up (not rotated with the swing)
-            float lift = _t0 > 0f ? Mathf.Clamp01((_ang - 90f) / 60f) : 0f;
+            float lift = _t0 > 0f || path ? Mathf.Clamp01((_ang - 90f) / 60f) : 0f;
             transform.rotation = Quaternion.Euler(0f, 0f, bodyZ + _face * lift * 12f);
         }
         else transform.rotation = Quaternion.Euler(0f, 0f, bodyZ + _face * (_ang - _axis));
@@ -471,6 +532,17 @@ public class WeaponProjectile : MonoBehaviour
 {
     public const float VX = 16f, VY0 = 3f, G = 12f, LIFE = 0.75f, R = 0.32f;
     public RacerAttack owner; public int dir = 1; public int order = 30, layer;
+    /// KRIS 23:5x throw string: quick toss / lob (high arc) / skimmer (low, bounces off the floor) / fastball (flat, hard)
+    public float vx = VX, vy0 = VY0, g = G, life = LIFE, kbMul = 1f; public int bounces;
+    public void Kind(string tag)
+    {
+        switch (tag)
+        {
+            case "lob":  vx = 10f; vy0 = 8.5f; g = 17f; life = 1.15f; break;
+            case "skim": vx = 15f; vy0 = -1.5f; g = 9f; life = 1.0f; bounces = 2; break;
+            case "fast": vx = 25f; vy0 = 1f; g = 3f; life = 0.6f; kbMul = 1.35f; break;
+        }
+    }
     Sprite[] _fr; float _fps = 12f, _t; bool _spin; Vector2 _v; SpriteRenderer _sr; Color _trail; float _ghostT;
     public static int Thrown, Hits;
     public void Init(string set)
@@ -480,21 +552,26 @@ public class WeaponProjectile : MonoBehaviour
         _sr = gameObject.AddComponent<SpriteRenderer>(); _sr.sortingOrder = order + 1; _sr.sortingLayerID = layer;
         if (_fr != null) _sr.sprite = _fr[0];
         transform.localScale = new Vector3(dir * 1.35f, 1.35f, 1f);
-        _v = new Vector2(dir * VX, VY0); Thrown++;
+        _v = new Vector2(dir * vx, vy0); Thrown++;
     }
     void Update()
     {
         float dt = Time.deltaTime; _t += dt;
-        if (_t > LIFE || owner == null) { End(false); return; }
+        if (_t > life || owner == null) { End(false); return; }
         if (_fr != null && _fr.Length > 1) _sr.sprite = _fr[(int)(_t * _fps * (_spin ? 1.6f : 1f)) % _fr.Length];
         if (!_spin) transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(_v.y, Mathf.Abs(_v.x)) * Mathf.Rad2Deg * dir);
         Vector2 p = transform.position, step = _v * dt;
-        _v.y -= G * dt;
+        _v.y -= g * dt;
         // walls / floors stop it (Ground layer)
         var hit = Physics2D.CircleCast(p, R * 0.6f, step.normalized, step.magnitude, LayerMask.GetMask("Ground"));
-        if (hit.collider != null && !hit.collider.isTrigger) { transform.position = hit.centroid; End(false); return; }
+        if (hit.collider != null && !hit.collider.isTrigger)
+        {
+            // skimmer: skips off a floor (not a wall) up to `bounces` times
+            if (bounces > 0 && hit.normal.y > 0.6f && _v.y < 0f) { bounces--; transform.position = hit.centroid + hit.normal * 0.02f; _v.y = Mathf.Max(3.5f, -_v.y * 0.55f); _v.x *= 0.92f; if (RacerAttack.OnCamera(hit.point)) DashFx.DjPuff(hit.point, order); return; }
+            transform.position = hit.centroid; End(false); return;
+        }
         p += step; transform.position = p;
-        if (owner.ProjectileHit(p, R, dir)) { End(true); return; }
+        if (owner.ProjectileHit(p, R, dir, kbMul)) { End(true); return; }
         // a faint after-image in the set's trail colour
         if ((_ghostT += dt) > 0.035f && _sr.sprite != null && RacerAttack.OnCamera(p))
         {

@@ -342,15 +342,16 @@ public class RacerAttack : MonoBehaviour
         return h.collider != null ? h.distance : 99f;
     }
 
-    /// the stick string for my hero when the stick has its default look (baked staff in the frames); null = one swing as before
+    /// KRIS 12-28 23:5x: the string of the held CLASS for my hero (any look: body frames carry no weapon, the real item is drawn
+    /// in the hand by WeaponHeld.Path); null = one swing as before (a hero without frames)
     List<ComboStep> WeaponString()
     {
-        if (!HasWeapon || WeaponKind != WeaponDefs.Stick || _cr == null) return null;
-        string hero = _cr.SetName;
-        if (_wset != WeaponSkins.HeroDefault(hero)) return null;
-        var l = ComboTable.Get(hero, WeaponDefs.CLS[WeaponKind], _wset);
+        if (!HasWeapon || _cr == null) return null;
+        var l = ComboTable.Get(_cr.SetName, WeaponDefs.CLS[WeaponKind], _wset);
         return l.Count > 0 && _cr.HasComboArt(l[0]) ? l : null;
     }
+    public Sprite HeldSprite => _held != null ? _held.Spr : null;
+    string _throwName;
     /// a stick string spends ONE charge when it ends (finisher done or the chain dropped) if any of its steps landed
     void SpendStringCharge()
     {
@@ -374,8 +375,8 @@ public class RacerAttack : MonoBehaviour
         _cr?.Attack(weapon ? 2 : (int)(k == Kind.Shove ? Kind.Shove : Kind.Jab1), _dir, su, sp.ac, sp.rc, _step, _chained ? _step.Skip0 : 0f);
         if (weapon)
         {
-            if (_held != null) _held.Hide(su + sp.ac + sp.rc + 0.03f);   // the staff is baked into the frames
-            if (Audible) Sfx.PlayPitched("dash", 0.4f, 1.05f + 0.06f * i, 0.02f, 0.05f);
+            if (_held != null) _held.Path(_step.ms, _step.ang, _chained ? _step.Skip0 : 0f);   // KRIS 23:5x: the real item swings in the hand
+            if (Audible && WeaponKind != WeaponDefs.Thrown) Sfx.PlayPitched("dash", 0.4f, (WeaponKind == WeaponDefs.Hammer ? 0.8f : 1.05f) + 0.06f * i, 0.02f, 0.05f);
         }
         else if (Audible) Sfx.PlayPitched("dash", _step.fin ? 0.35f : 0.25f, _step.fin ? 1.25f : 1.6f - 0.05f * i, 0.02f, 0.06f);
         if (_log) Debug.Log($"[Atk] {name} STEP {i + 1}/{_str.Count} {_step.en} weapon={weapon} chained={_chained} dir={_dir} q={_qn} x={transform.position.x:F1}");
@@ -482,7 +483,8 @@ public class RacerAttack : MonoBehaviour
                 else if (_k == Kind.Weapon && _wStr && t >= sp.ac)
                 {
                     _ph = Ph.Recovery; _phT = now; _chainUntil = now + sp.rc + _chain;
-                    if (_hitThis.Count > 0 || _dumHit) _wStrLanded = true;
+                    if (WeaponKind == WeaponDefs.Thrown) WeaponHits--;   // a throw string spends one charge per throw
+                    else if (_hitThis.Count > 0 || _dumHit) _wStrLanded = true;
                 }
                 else if (_k == Kind.Weapon && t >= sp.ac)
                 {
@@ -498,7 +500,7 @@ public class RacerAttack : MonoBehaviour
                 {
                     if (_k == Kind.Weapon && _wStr)
                     {
-                        if (_step.fin) { _lockUntil = now + sp.lockAfter; _chainUntil = -9f; _strIdx = -1; Cancel(); SpendStringCharge(); _wStr = false; }
+                        if (_step.fin || (HasWeapon && WeaponHits <= 0)) { _lockUntil = now + sp.lockAfter; _chainUntil = -9f; _strIdx = -1; Cancel(); SpendStringCharge(); _wStr = false; if (HasWeapon && WeaponHits <= 0) DropWeapon(true); }
                         else if (_queued && HasWeapon) { _ph = Ph.Idle; BeginStep(_strIdx + 1, true, true); }
                         else Cancel();
                     }
@@ -648,7 +650,7 @@ public class RacerAttack : MonoBehaviour
 
     void Sweep(Spec sp)
     {
-        if (_k == Kind.Weapon && WeaponKind == WeaponDefs.Mallet) { MalletRing(sp); return; }
+        if (_k == Kind.Weapon && WeaponKind == WeaponDefs.Mallet && (!StepOn || _step.tag == "slam")) { MalletRing(sp); return; }   // KRIS 23:5x: only the slam step rings
         float w = sp.w + (_k == Kind.Lunge ? _lungeW : 0f);
         int maxV = _k == Kind.Weapon && HasWeapon ? WeaponDefs.D[WeaponKind].victims : MAX_PER_SWING;
         bool cone = _k == Kind.Weapon && WeaponKind == WeaponDefs.Fan;
@@ -726,7 +728,7 @@ public class RacerAttack : MonoBehaviour
     }
 
     /// KRIS 10:3x THROWN: the projectile touched something at p — the first racer there gets a medium shove (true = it's spent)
-    public bool ProjectileHit(Vector2 p, float r, int dir)
+    public bool ProjectileHit(Vector2 p, float r, int dir, float kbMul = 1f)
     {
         foreach (var o in RacerBody.All)
         {
@@ -739,12 +741,12 @@ public class RacerAttack : MonoBehaviour
             float dx = Mathf.Max(b.min.x - p.x, 0f, p.x - b.max.x), dy = Mathf.Max(b.min.y - p.y, 0f, p.y - b.max.y);
             if (dx * dx + dy * dy > r * r) continue;
             var d = WeaponDefs.D[WeaponDefs.Thrown];
-            bool landed = Land(o, dir, d.kb * _kbMul, d.vy, d.hurt, false, Kind.Weapon, p);
+            bool landed = Land(o, dir, d.kb * _kbMul * kbMul, d.vy, d.hurt, false, Kind.Weapon, p);
             if (landed) WeaponDefs.HitsLanded++;
             if (WeaponDefs.Log) Debug.Log($"[Wpn] THROW-HIT {name} -> {o.name} landed={landed} x={p.x:F1} y={p.y:F1}");
             return true;
         }
-        if (TrainingDummy.All.Count > 0 && TrainingDummy.HitPoint(p, r, dir, WeaponDefs.D[WeaponDefs.Thrown].kb * _kbMul, WeaponDefs.Name(WeaponDefs.Thrown))) return true;
+        if (TrainingDummy.All.Count > 0 && TrainingDummy.HitPoint(p, r, dir, WeaponDefs.D[WeaponDefs.Thrown].kb * _kbMul * kbMul, _throwName ?? WeaponDefs.Name(WeaponDefs.Thrown))) return true;
         return false;
     }
 
@@ -753,17 +755,36 @@ public class RacerAttack : MonoBehaviour
     {
         int k = WeaponKind; bool vis = Audible;
         Color tr = WeaponSkins.Trail(_wset, new Color(0.75f, 1f, 0.6f));   // KRIS 10:3x: the set's trail colour
+        string tag = StepOn ? _step.tag : null;
         if (k == WeaponDefs.Thrown)
         {
             var go = new GameObject("WpnProjectile");
             go.transform.position = transform.position + new Vector3(_dir * 0.45f, 0.35f, 0f);
             var pj = go.AddComponent<WeaponProjectile>(); pj.owner = this; pj.dir = _dir < 0 ? -1 : 1; pj.order = SortOrder();
+            if (tag != null) { pj.Kind(tag); _throwName = Ru ? _step.ru : _step.en; } else _throwName = null;
             var b = _cr != null ? _cr.BodyRenderer : null; pj.layer = b != null ? b.sortingLayerID : 0;
             pj.Init(_wset);
             if (_held != null) _held.Hide(sp.ac + sp.rc + 0.05f);
             Fx.Arc(this, 1.6f, new Color(tr.r, tr.g, tr.b, 0.8f), 0.14f);
             if (vis) Sfx.PlayPitched("dash", 0.45f, 1.45f, 0.02f, 0.05f);
             if (WeaponDefs.Log) Debug.Log($"[Wpn] THROW {name} set={_wset} dir={_dir} left={WeaponHits - 1}");
+            return;
+        }
+        if (StepOn && k == WeaponDefs.Hammer && tag != "slam")
+        {
+            // KRIS 23:5x hammer string, non-slam steps: a heavy arc + a small thud, no ground ring
+            float reach = _step.hx + _step.hw;
+            Fx.Arc(this, reach + 0.6f, new Color(1f, 0.82f, 0.5f, 0.95f), 0.22f);
+            Fx.Arc(this, reach + 1.0f, new Color(1f, 0.95f, 0.8f, 0.4f), 0.28f);
+            if (vis) Sfx.PlayPitched("land", 0.6f, 0.8f + 0.1f * _step.index, 0.02f, 0.04f);
+            if (_human) CameraFollow.Instance?.Shake(0.07f, 0.08f);
+            return;
+        }
+        if (StepOn && k == WeaponDefs.Fan && tag != "gust" && _step.index != 1)
+        {
+            // flicks / spins: a quick light arc; the wide sweep (step 2) and the gust keep the full wind wave
+            Fx.Arc(this, _step.hx + _step.hw * 0.7f, new Color(1f, 0.82f, 0.94f, 0.9f), 0.14f);
+            if (vis) Sfx.PlayPitched("speed", 0.4f, 1.4f + 0.05f * _step.index, 0.02f, 0.05f);
             return;
         }
         if (k == WeaponDefs.Bamboo)
