@@ -480,6 +480,16 @@ public class NavGraph
         return s.cost + Mathf.Abs(feet.x - tx) / runSpeed;
     }
 
+    /// task 83 / review2 #105: seconds-to-finish only when the feet are on (or within 0.35 u of) a graph surface —
+    /// Nearest() in the air over a fold of the route picked a surface far ahead and the cached best never forgot it.
+    public float RemainingOn(Vector2 feet)
+    {
+        var s = SurfaceAt(feet);
+        if (s == null || s.cost == float.MaxValue) return float.MaxValue;
+        float tx = s.best != null ? s.best.takeoffX : (s.goal ? finishX : (s.x0 + s.x1) * 0.5f);
+        return s.cost + Mathf.Abs(feet.x - tx) / runSpeed;
+    }
+
     public Surface SurfaceAt(Vector2 feet)
     {
         Surface best = null; float bd = 0.35f;

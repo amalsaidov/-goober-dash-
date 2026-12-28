@@ -256,7 +256,8 @@ public class TrialCrown : MonoBehaviour
     public static int Rank(RacePlayer p, IReadOnlyList<RacePlayer> field)
     {
         float s = Score(p); int r = 1;
-        foreach (var q in field) if (q != null && q != p && Score(q) > s + 0.001f) r++;
+        // review2 #105: ties put the human behind (the board lists him after equal scores too) — no green «3 / 8» at 0 s
+        foreach (var q in field) if (q != null && q != p && (Score(q) > s + 0.001f || (p.isHuman && Score(q) > s - 0.001f))) r++;
         return r;
     }
 
@@ -552,7 +553,7 @@ public class TrialCrown : MonoBehaviour
         var rm = RaceManager.Instance; var field = rm.GetActivePlayers();
         int keep = rm.KeepNow > 0 ? rm.KeepNow : 1;
         var rows = new List<RacePlayer>(); foreach (var p in field) if (p != null) rows.Add(p);
-        rows.Sort((a, b) => Score(b).CompareTo(Score(a)));
+        rows.Sort((a, b) => { int c = Score(b).CompareTo(Score(a)); return c != 0 ? c : a.isHuman == b.isHuman ? 0 : a.isHuman ? 1 : -1; });   // ties: human last (= the badge)
         bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
         var sb = new System.Text.StringBuilder();
         sb.Append("<color=#FFD24A><b>").Append(ru ? $"КОРОНА · ТОП-{keep}" : $"CROWN · TOP {keep}").Append("</b></color>\n");

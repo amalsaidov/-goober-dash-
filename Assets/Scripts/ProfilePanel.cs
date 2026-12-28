@@ -410,7 +410,7 @@ public partial class ProfilePanel : MonoBehaviour
         foreach (var r in e.rounds)
         {
             if (sb.Length > 0) sb.Append("   ");
-            sb.Append(r.field <= 4 ? L("prof.round.final") : (RU ? "Р" : "R") + r.r).Append(" #").Append(r.place);
+            sb.Append(r.field <= 4 ? L("prof.round.final") : (RU ? "Р" : "R") + r.r).Append(r.assist ? (RU ? " новичок" : " rookie") : " #" + r.place);   // review2 #104: assisted pass, not a fake place
         }
         var l2 = Label(row.transform, sb.ToString(), 22, UIKit.Muted, TextAnchor.MiddleLeft, new Vector2(400, -22), new Vector2(620, 32), new Vector2(0, 0.5f));
         l2.rectTransform.pivot = new Vector2(0, 0.5f);
@@ -464,7 +464,7 @@ public partial class ProfilePanel : MonoBehaviour
     /// "R2: from #14 to #5" — the biggest climb between two rounds; otherwise the best relative finish.
     public static string BestMoment(MatchLog.Entry e)
     {
-        var rs = new List<MatchLog.RoundRec>(e.rounds); rs.Sort((a, b) => a.r.CompareTo(b.r));
+        var rs = new List<MatchLog.RoundRec>(e.rounds); rs.RemoveAll(r => r.assist); rs.Sort((a, b) => a.r.CompareTo(b.r));   // review2 #104: no «best moment» from an assisted pass
         if (rs.Count == 0) return "";
         if (e.won) return string.Format(L("prof.bm.win"), rs[rs.Count - 1].field > 0 ? rs[rs.Count - 1].field : 4);
         int bi = -1, gain = 0;

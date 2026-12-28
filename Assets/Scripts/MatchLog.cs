@@ -7,7 +7,7 @@ using UnityEngine;
 /// Fed by RaceManager (Begin / Round / End) and the human PlayerController / RacePlayer (jump, dash, fall counters).
 public static class MatchLog
 {
-    [Serializable] public class RoundRec { public int r; public string map = ""; public int place; public int field; }
+    [Serializable] public class RoundRec { public int r; public string map = ""; public int place; public int field; public bool assist; }
     [Serializable] public class Entry
     {
         public long t;                 // unix seconds (local clock) when the match ended
@@ -58,11 +58,11 @@ public static class MatchLog
 
     public static void RoundStart() { _roundT0 = Time.time; }
 
-    public static void Round(int round, string map, int place, int field)
+    public static void Round(int round, string map, int place, int field, bool assist = false)
     {
         if (_cur == null) return;
         _cur.rounds.RemoveAll(x => x.r == round);
-        _cur.rounds.Add(new RoundRec { r = round, map = map ?? "", place = place, field = field });
+        _cur.rounds.Add(new RoundRec { r = round, map = map ?? "", place = place, field = field, assist = assist });
         _cur.time += Mathf.Max(0f, Time.time - _roundT0);
     }
 

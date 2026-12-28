@@ -585,7 +585,9 @@ public class UIManager : MonoBehaviour
 
     public void UpdatePosition(int pos, int total) => UpdatePosition(pos, total, total);
     /// keep = how many advance this round: outside the cut the chip is red, inside green-ish/gold.
-    public void UpdatePosition(int pos, int total, int keep)
+    public void UpdatePosition(int pos, int total, int keep) => UpdatePosition(pos, total, keep, false);
+    /// stalled (review2 #105): no forward progress for 5 s → inside the cut the place turns amber and the ✓ hides (never a green «you're fine» to a player who is stuck)
+    public void UpdatePosition(int pos, int total, int keep, bool stalled)
     {
         if (!positionText) return;
         if (SpectateHud.Out) { if (_lastPos != -2) { _lastPos = -2; ShowOutChip(); } return; }
@@ -597,7 +599,8 @@ public class UIManager : MonoBehaviour
             if (pos != _pendPos) { _pendPos = pos; _pendT = Time.unscaledTime; return; }
             if (Time.unscaledTime - _pendT < 0.25f) return;
         }
-        if (pos == _lastPos && total == _lastPosTotal && keep == _lastKeep) return;
+        if (pos == _lastPos && total == _lastPosTotal && keep == _lastKeep && stalled == _lastStall) return;
+        _lastStall = stalled;
         bool up = _lastPos > 0 && pos < _lastPos;
         _lastPos = pos; _lastPosTotal = total; _lastKeep = keep; _pendPos = -1;
         bool isRussian = LocalizationManager.Instance?.Current == LocalizationManager.Lang.Russian;
@@ -606,16 +609,17 @@ public class UIManager : MonoBehaviour
         positionText.supportRichText = true;
         positionText.text = pos + suf + " / " + total;
         bool outOfCut = keep < total && pos > keep;
-        positionText.color = AccessFx.Ui(outOfCut ? new Color(1f, 0.32f, 0.32f) :
+        bool amber = stalled && !outOfCut && keep < total && !_qFinal;
+        positionText.color = AccessFx.Ui(outOfCut ? new Color(1f, 0.32f, 0.32f) : amber ? new Color(1f, 0.72f, 0.25f) :
                              pos == 1 ? new Color(1f, 0.85f, 0.1f) :
                              pos == 2 ? new Color(0.8f, 0.8f, 0.8f) :
                              pos == 3 ? new Color(0.95f, 0.6f, 0.3f) : new Color(0.55f, 0.95f, 0.6f));
         if (up) StartCoroutine(PunchPos());
         ShowToCut(outOfCut && !_qFinal ? pos - keep : 0);
         // U61: red place = ✕ badge, inside the cut = ✓ badge (never colour alone; no badge in the final / single race)
-        SetMark(positionText.transform.parent, keep < total && !_qFinal ? (outOfCut ? -1 : 1) : 0);
+        SetMark(positionText.transform.parent, keep < total && !_qFinal ? (outOfCut ? -1 : amber ? 0 : 1) : 0);
     }
-    int _lastKeep = -1;
+    int _lastKeep = -1; bool _lastStall;
 
     // ── U26 «ещё 3 места до прохода»: under the qualified chip while you are outside the cut (icon + text, not colour only) ──
     Text _cutText; GameObject _cutRoot; int _cutN = -1;

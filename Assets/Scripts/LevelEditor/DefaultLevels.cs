@@ -267,7 +267,12 @@ public static class DefaultLevels
     public static readonly string[] SET = { "H", "F", "E", "A" };   // KRIS 09:27 (3): new Oni Forge Volcano (F) replaces the old forge B in the show
     /// KRIS 21:28: all new maps live in the main game. PLAY rotates round 1 through the race maps (Hanami Shrine first);
     /// round 2 = the next one in the rotation, round 3 = the crown brawl (E), final = Tengu Trail (A).
-    public static readonly string[] ROTATION = { "H", "F", "O", "L", "R", "S", "C", "M" };
+    /// review2 #102 / task 81: round 1 = the three keepers M / C / R only (H «hang under a wall 2.5 min» and F (6 s exploit) are
+    /// out until their fixes land; L S B K W out of every rotation — files, picker and TEST cards stay). A new profile's first
+    /// 3 shows open on the short Tengu Trail strip (A). Round 2 alternates Snowy Onsen (O) with the next keeper.
+    public static readonly string[] ROTATION = { "M", "C", "R" };
+    public const string ROOKIE_R1 = "A";
+    public static bool RookieShow => SkillRating.ShowsPlayed < 3 && !(Application.absoluteURL ?? "").Contains("rookie=0");
     /// map picker cards (menu): every new map, flagship first
     public static readonly string[] PICKER = { "H", "F", "O", "L", "R", "S", "C", "E", "M" };
     /// map picker choice for the next PLAY (one shot)
@@ -276,6 +281,7 @@ public static class DefaultLevels
     public static string NextPlayTrial(bool advance)
     {
         if (!string.IsNullOrEmpty(PickedTrial)) { string p = PickedTrial; if (advance) PickedTrial = null; return p; }
+        if (RookieShow) return ROOKIE_R1;   // review2 #102: first 3 shows = the 27 s strip
         int k = PlayerPrefs.GetInt("rot_play", 0);
         if (advance) PlayerPrefs.SetInt("rot_play", k + 1);
         return ROTATION[((k % ROTATION.Length) + ROTATION.Length) % ROTATION.Length];
@@ -289,7 +295,10 @@ public static class DefaultLevels
         if (Trial(f) == null) f = ROTATION[0];
         int ri = System.Array.IndexOf(ROTATION, f);
         int b = ri < 0 ? -1 : ri;
-        string r2 = ROTATION[(b + 1 + ROTATION.Length) % ROTATION.Length];
+        string next = ROTATION[(b + 1 + ROTATION.Length) % ROTATION.Length];
+        // review2 #102: round 2 = Snowy Onsen every other show (16 racers), else the next keeper; rookies get the easiest keeper (M)
+        string r2 = f == ROOKIE_R1 ? "M" : (PlayerPrefs.GetInt("rot_play", 0) % 2 == 0 && f != "O" ? "O" : next);
+        if (r2 == f) r2 = next;
         string r3 = f == "E" ? ROTATION[(b + 2 + ROTATION.Length) % ROTATION.Length] : "E";
         _run = new[] { f, r2, r3, "A" };
         Debug.Log($"[Rotation] show: {string.Join(" > ", _run)}");

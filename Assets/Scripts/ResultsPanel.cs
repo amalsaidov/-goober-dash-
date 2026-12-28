@@ -186,8 +186,8 @@ public class ResultsPanel : MonoBehaviour
             MatchLog.RoundRec rr = null;
             foreach (var r in e.rounds) if (r.field == fields[i] || (fields[i] > 4 && r.r == i + 1 && r.field > 4)) { rr = r; break; }
             if (fields[i] == 1 && e.won) rr = null;
-            string pl = rr != null ? "#" + rr.place + (rr.field > 0 ? " / " + rr.field : "") : "";
-            if (pl.Length > 0 && shown) Label(root.transform, pl, 24, me ? gold : Color.white, TextAnchor.MiddleCenter, new Vector2(x, -92), new Vector2(step, 30));
+            string pl = rr != null ? (rr.assist ? (RU ? "проход новичка" : "rookie pass") : "#" + rr.place + (rr.field > 0 ? " / " + rr.field : "")) : "";
+            if (pl.Length > 0 && shown) Label(root.transform, pl, rr != null && rr.assist ? 18 : 24, me ? gold : Color.white, TextAnchor.MiddleCenter, new Vector2(x, -92), new Vector2(step, 30));
             if (me && shown) Label(root.transform, L("res.you"), 22, gold, TextAnchor.MiddleCenter, new Vector2(x, 70), new Vector2(step, 30)).fontStyle = FontStyle.Bold;
         }
     }

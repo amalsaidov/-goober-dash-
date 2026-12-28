@@ -819,6 +819,9 @@ public class RaceManager : MonoBehaviour
         return true;
     }
     readonly Dictionary<RacePlayer, float> _best = new Dictionary<RacePlayer, float>();
+    static bool ProgAir => (Application.absoluteURL ?? "").Contains("progair=1");   // review aid: the old air-sampled progress
+    float _hProg = float.MinValue, _hProgAt; int _hProgRound = -1;   // review2 #105: when the human last moved forward on the route
+    int _racedCount;   // review2 #104: racers in the round that just ended, counted before the cut (IsFinal after the cut lied)
     /// Higher = further along. Route-aware via NavGraph (min seconds-to-finish reached so far, so a fall
     /// doesn't flicker the ranking); falls back to world X on maps without a graph.
     float Progress(RacePlayer p)
@@ -826,10 +829,12 @@ public class RaceManager : MonoBehaviour
         if (p == null) return float.MinValue;
         var g = NavGraph.Current;
         if (g == null) return p.transform.position.x;
-        float r = g.Remaining((Vector2)p.transform.position + Vector2.down * 0.5f);
+        Vector2 feet = (Vector2)p.transform.position + Vector2.down * 0.5f;
         if (!_best.TryGetValue(p, out var b)) b = float.MaxValue;
+        float r = ProgAir ? g.Remaining(feet) : g.RemainingOn(feet);   // task 83: airborne samples (Nearest over a fold) never set the best
         if (r < b) { b = r; _best[p] = b; }
-        return b == float.MaxValue ? float.MinValue : -b;
+        if (b == float.MaxValue) { float n = g.Remaining(feet); return n == float.MaxValue ? float.MinValue : -n; }   // nothing stood on yet: live estimate, not cached
+        return -b;
     }
     /// S1 name tags «Top 3»: is this racer among the first three right now (finished first, then by route progress)
     readonly List<RacePlayer> _top3Tmp = new List<RacePlayer>();
@@ -1033,15 +1038,23 @@ public class RaceManager : MonoBehaviour
         {
             int pos = 1;
             float hp = Progress(human);
+            if (_hProgRound != round) { _hProgRound = round; _hProg = hp; _hProgAt = Time.time; }
+            if (hp > _hProg + 0.3f) { _hProg = hp; _hProgAt = Time.time; }
+            bool hasCp = human.cpSeen.Count > 0, cpMap = Checkpoint.All.Count > 0;
             if (human.hasFinished) pos = finished.IndexOf(human) + 1;   // finished → your real finishing place
             else if (TrialCrown.Active) pos = TrialCrown.Rank(human, players);
             else
             foreach (var p in players)
                 if (_caught.Contains(p)) continue;
-                else if (!p.isHuman && !p.hasFinished && Progress(p) > hp) pos++;
                 else if (!p.isHuman && p.hasFinished && !human.hasFinished) pos++;
+                else if (p.isHuman || p.hasFinished) continue;
+                // review2 #105: a racer who has not reached checkpoint 1 is never ranked above one who has (and vice versa)
+                else if (cpMap && (p.cpSeen.Count > 0) != hasCp) { if (!hasCp) pos++; }
+                else if (Progress(p) > hp) pos++;
             if (OutMe && CaptureMode.ElimTest) pos = players.Count - 2;
-            UIManager.Instance?.UpdatePosition(pos, players.Count, ToKeep(players.Count));
+            // ✓ only while you actually move on: no forward progress for 5 s (races) = no green tick, amber place
+            bool stalled = !human.hasFinished && !TrialCrown.Active && Time.time - _hProgAt > 5f && Time.time - _raceStart > 5f;
+            UIManager.Instance?.UpdatePosition(pos, players.Count, ToKeep(players.Count), stalled);
         }
         if (_assist > 0) TickAssist(human);
 
@@ -1119,7 +1132,8 @@ public class RaceManager : MonoBehaviour
         var ranking = new List<RacePlayer>(finished);
         var runners = new List<RacePlayer>();
         foreach (var p in players) if (!p.hasFinished && !_caught.Contains(p)) runners.Add(p);
-        runners.Sort((a, b) => Progress(b).CompareTo(Progress(a)));
+        bool cpMapEnd = Checkpoint.All.Count > 0;   // review2 #105: the same «checkpoint 1 first» rule as the place badge
+        runners.Sort((a, b) => { if (cpMapEnd && (a.cpSeen.Count > 0) != (b.cpSeen.Count > 0)) return a.cpSeen.Count > 0 ? -1 : 1; return Progress(b).CompareTo(Progress(a)); });
         // CV2 trial E: crown round → by crown seconds (the one who got further wins a tie)
         if (TrialCrown.Active) runners.Sort((a, b) => { int c = TrialCrown.Score(b).CompareTo(TrialCrown.Score(a)); return c != 0 ? c : Progress(b).CompareTo(Progress(a)); });
         if (TrialCrown.Active) { string top = ""; for (int k = 0; k < runners.Count && k < 6; k++) top += $" {runners[k].name}={TrialCrown.Score(runners[k]):F1}"; Debug.Log($"[Crown] end:{top}"); }
@@ -1129,12 +1143,13 @@ public class RaceManager : MonoBehaviour
         if (OutMe && CaptureMode.ElimTest) { int h = ranking.FindIndex(q => q != null && q.isHuman); if (h >= 0) { var hp = ranking[h]; ranking.RemoveAt(h); ranking.Insert(Mathf.Min(ranking.Count, ToKeep(players.Count) + 1), hp); } }
 
         AssistHoldAll(false);
+        bool assistSaved = false;
         if (_assist >= 2 && round == 1 && !OneRound)
         {   // task 41: the very first show always clears round 1 (a stuck newcomer goes through in the last slot)
             int keep = ToKeep(players.Count), hi = ranking.FindIndex(q => q != null && q.isHuman);
-            if (hi >= keep && keep > 0) { var hp = ranking[hi]; ranking.RemoveAt(hi); ranking.Insert(keep - 1, hp); Debug.Log($"[NewPlayer] saved: {hi + 1} -> {keep}"); }
+            if (hi >= keep && keep > 0) { var hp = ranking[hi]; ranking.RemoveAt(hi); ranking.Insert(keep - 1, hp); assistSaved = true; Debug.Log($"[NewPlayer] saved: {hi + 1} -> {keep}"); }
         }
-        { int hi = ranking.FindIndex(q => q != null && q.isHuman); if (hi >= 0) MatchLog.Round(round, CustomMapRace.Current != null ? CustomMapRace.Current.name : "", hi + 1, ranking.Count); }   // U3
+        { int hi = ranking.FindIndex(q => q != null && q.isHuman); if (hi >= 0) MatchLog.Round(round, CustomMapRace.Current != null ? CustomMapRace.Current.name : "", hi + 1, ranking.Count, assistSaved); }   // U3 (review2 #104: an assisted pass is shown as «rookie pass», not a fake place)
         if (OneRound) { yield return StartCoroutine(OneRoundEnd(ranking)); yield break; }   // D3b
         int toKeep = ToKeep(players.Count);
         Debug.Log($"[Round] {round}: {players.Count} raced, {Mathf.Min(toKeep, players.Count)} qualify");
@@ -1158,6 +1173,7 @@ public class RaceManager : MonoBehaviour
             }
         }
 
+        _racedCount = players.Count;
         var newlyOut = new List<RacePlayer>();
         foreach (var p in didntFinish)
         {
@@ -1210,6 +1226,7 @@ public class RaceManager : MonoBehaviour
 
         // ── Next round ───────────────────────────────────────────────────────
         round++;
+        _racedCount = 0;
         // U21: «Путь к победе» overlay for a human still in the match (spectators / bot sim keep the plain message)
         if (!SpectateHud.Out && !BotSim.Active && MatchLog.Current != null && players.Exists(p => p != null && p.isHuman))
         {
@@ -1316,7 +1333,7 @@ public class RaceManager : MonoBehaviour
             if (reward.Length > 0) sub += "\n" + reward;
         }
         if (first && !BotSim.Active)   // U3 match history
-            MatchLog.End(playerWon, place, round, SurvivalOn || ClimbFinal || IsFinal,
+            MatchLog.End(playerWon, place, round, SurvivalOn || ClimbFinal || (round > 1 && (_racedCount > 0 ? _racedCount : players.Count) <= 4),   // review2 #104: cut in round 3 ≠ «reached the final»
                 SurvivalOn ? (CrownFinal ? "Crown Temple" : KnockFinal ? "Knock-Off Temple" : SawFinal ? "Pilorama" : BeatFinal ? "Beat Floor" : "Lava Crater") : SetFinal != null ? SetFinal.name : ChainFinal ? "Chain Tower" : ClimbFinal ? "Sakura Spire" : (CustomMapRace.Current != null ? CustomMapRace.Current.name : ""));
         col = playerWon ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
     }
@@ -1910,7 +1927,7 @@ public class RaceManager : MonoBehaviour
         if (NetRoom.InRace) { ReturnToMainMenu(); return; }   // friends room: back to the room, the host starts the next one
         UIManager.Instance?.HideEndScreen();
         ReviveAllPlayers();
-        round = 1;
+        round = 1; _racedCount = 0;
         _rematch = true;   // same map + difficulty; M2: still through the hub (the waiting moment is part of the match)
         // one-tap rematch: same map, same difficulty (the extra difficulty screen was a dead step)
         UIManager.Instance?.HideHUD();
@@ -1931,7 +1948,7 @@ public class RaceManager : MonoBehaviour
         }
         UIManager.Instance?.HideEndScreen();
         ReviveAllPlayers();
-        round = 1;
+        round = 1; _racedCount = 0;
         UIManager.Instance?.HideHUD();     // HUD belongs to the game, not the menu
         UIManager.Instance?.ShowMainMenu();
         _rematch = false;
