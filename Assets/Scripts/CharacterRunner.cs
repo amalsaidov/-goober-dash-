@@ -229,6 +229,22 @@ public class CharacterRunner : MonoBehaviour
             ds.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), piv, ppu));
         }
         if (_dashBaked && ds.Count != DASH_MS.Length) _dashBaked = false;
+        // KRIS 19:5x / ORCH 20:1x combo strings: per-step frame clips (cropped, own pivot per frame, idle scale, Point)
+        _combo.Clear();
+        foreach (var cls in COMBO_CLS)
+            foreach (var st in ComboTable.Get(set, cls))
+            {
+                if (!st.Art || _combo.ContainsKey(st.clip)) continue;
+                var cl = new List<Sprite>();
+                for (int i = 0; i < st.ms.Length; i++)
+                {
+                    string n = st.clip + i.ToString("00");
+                    var tex = Skins.Load(n, _skin); if (tex == null) break;
+                    tex.filterMode = FilterMode.Point;
+                    cl.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), ComboTable.Pivot(n), ppu));
+                }
+                if (cl.Count == st.ms.Length) _combo[st.clip] = cl.ToArray();
+            }
         _dashSeq = ds.Count >= 2 ? ds.ToArray() : new Sprite[0];
     }
 
@@ -326,18 +342,27 @@ public class CharacterRunner : MonoBehaviour
     public SpriteRenderer BodyRenderer => _sr;
     public int Face => _face;
     // combat slice 1: attack pose (push frames: crouched fist-forward 2/3 = wind-up, extended 0/1 = the hit)
-    int _atkK = -1, _atkDir = 1; float _atkT0 = -9f, _atkA0, _atkA1, _atkUntil = -9f;
-    public void Attack(int kind, int dir, float startup, float active, float recovery)
+    int _atkK = -1, _atkDir = 1; float _atkT0 = -9f, _atkA0, _atkA1, _atkUntil = -9f, _atkOff;
+    static readonly string[] COMBO_CLS = { "fist", "stick" };
+    readonly Dictionary<string, Sprite[]> _combo = new Dictionary<string, Sprite[]>();
+    Sprite[] _atkSeq; ComboStep _atkStep;
+    /// this hero has frames for the step (else the old push poses are used)
+    public bool HasComboArt(ComboStep st) => st != null && st.Art && _combo.ContainsKey(st.clip);
+    public void Attack(int kind, int dir, float startup, float active, float recovery, ComboStep step = null, float skipSec = 0f)
     {
         _atkK = kind; _atkDir = dir; _atkT0 = Time.time; _atkA0 = startup; _atkA1 = startup + active;
         _atkUntil = Time.time + startup + active + recovery; _face = dir;
+        _atkStep = step; _atkOff = skipSec;
+        _atkSeq = step != null && step.Art && _combo.TryGetValue(step.clip, out var seq) ? seq : null;
     }
+    public bool ComboPosing => _atkSeq != null && AttackPosing(Time.time);
     public void AttackEnd() { _atkUntil = -9f; }
     bool AttackPosing(float now) => now < _atkUntil && _atkK >= 0 && _atkK <= 3;   // 3 = dive kick (KRIS 19:0x)
     bool AttackHitFrame(float now) => AttackPosing(now) && now - _atkT0 >= _atkA0 && now - _atkT0 < _atkA1 + 0.04f;
     Sprite AttackSprite(float now)
     {
         bool hit = AttackHitFrame(now);
+        if (_atkSeq != null && _atkK != 3) return _atkSeq[MsFrame(_atkStep.ms, (now - _atkT0 + _atkOff) * 1000f, false)];   // combo step frames
         if (_atkK == 3) return Pose("dash") ?? (_pushSeq.Length >= 4 ? _pushSeq[0] : Pose("jump"));   // dive kick: the lunge pose, tilted nose-down below
         if (_pushSeq.Length >= 4) return _atkK == 2 ? _pushSeq[hit ? 0 : 3] : _pushSeq[hit ? 1 : 2];
         return hit ? Pose("dash") : Pose("land") ?? Pose("idle");
@@ -610,7 +635,7 @@ public class CharacterRunner : MonoBehaviour
         }
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb)) { y = -y; rot = -rot; }   // CV2: upside down on the ceiling (feet up)
         if (_atkK == 3 && AttackPosing(Time.time)) rot = -24f * _face;   // KRIS 19:0x dive kick: the body leans along the diagonal
-        float ax = _atkK != 3 && AttackHitFrame(Time.time) && !Opts.ReduceMotion ? 0.16f * _face : 0f;   // combat: the body snaps into the hit
+        float ax = _atkK != 3 && _atkSeq == null && AttackHitFrame(Time.time) && !Opts.ReduceMotion ? 0.16f * _face : 0f;   // combat: the body snaps into the hit
         _t.localPosition = new Vector3(ax, y, 0f);
         _t.localRotation = Quaternion.Euler(0f, 0f, rot);
         if (sy != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x, ls.y * sy, ls.z); }

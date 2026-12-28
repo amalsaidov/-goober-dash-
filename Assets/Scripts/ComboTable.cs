@@ -1,0 +1,81 @@
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+
+/// KRIS 12-28 19:5x / 20:0x: attack strings as DATA (Resources/combos.txt, written by ~/goober-diag/loop/tools/combo_import.py).
+/// A string = up to 5 steps keyed by (hero, weapon class, skin); lookup falls back skin -> class default -> the generic fist string.
+/// Each step: frame clip (or "-" = the old push frames), per-frame ms, the hit frame (startup = frames before it, active = it,
+/// recovery = the rest), a hitbox in u from the feet pivot, knockback (fist: absolute; weapons: x the weapon's kb), pop, hurt, names.
+public class ComboStep
+{
+    public string clip; public float[] ms; public int hit;
+    public float su, ac, rc, hx, hy, hw, hh, kb, vy, hurt;
+    public string en, ru; public int index; public bool fin;
+    public bool Art => clip != "-";
+    public bool LegacyBox => hw < 0f;
+    /// the first frame (guard) is skipped when the step is chained from the previous one (snappier string)
+    public float Skip0 => hit > 0 ? ms[0] / 1000f : 0f;
+}
+
+public static class ComboTable
+{
+    static Dictionary<string, List<ComboStep>> _t;
+    static readonly Dictionary<string, Vector2> _piv = new Dictionary<string, Vector2>();
+
+    static void Load()
+    {
+        if (_t != null) return;
+        _t = new Dictionary<string, List<ComboStep>>();
+        var ta = Resources.Load<TextAsset>("combos");
+        if (ta == null) return;
+        var ci = CultureInfo.InvariantCulture;
+        foreach (var raw in ta.text.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Length < 3 || line[0] == '#') continue;
+            var f = line.Split('\t');
+            try
+            {
+                if (f[0] == "P" && f.Length >= 4) { _piv[f[1]] = new Vector2(float.Parse(f[2], ci), float.Parse(f[3], ci)); continue; }
+                if (f[0] != "S" || f.Length < 14) continue;
+                var s = new ComboStep { clip = f[2], hit = int.Parse(f[4], ci), en = f[12], ru = f[13] };
+                var ms = f[3].Split(','); s.ms = new float[ms.Length];
+                for (int i = 0; i < ms.Length; i++) s.ms[i] = float.Parse(ms[i], ci);
+                s.hit = Mathf.Clamp(s.hit, 0, s.ms.Length - 1);
+                for (int i = 0; i < s.ms.Length; i++) { float sec = s.ms[i] / 1000f; if (i < s.hit) s.su += sec; else if (i == s.hit) s.ac += sec; else s.rc += sec; }
+                s.hx = float.Parse(f[5], ci); s.hy = float.Parse(f[6], ci); s.hw = float.Parse(f[7], ci); s.hh = float.Parse(f[8], ci);
+                s.kb = float.Parse(f[9], ci); s.vy = float.Parse(f[10], ci); s.hurt = float.Parse(f[11], ci);
+                if (!_t.TryGetValue(f[1], out var l)) _t[f[1]] = l = new List<ComboStep>();
+                if (l.Count < 5) { s.index = l.Count; l.Add(s); }
+            }
+            catch { }
+        }
+        foreach (var l in _t.Values) for (int i = 0; i < l.Count; i++) l[i].fin = i == l.Count - 1;
+    }
+
+    static readonly List<ComboStep> _none = new List<ComboStep>();
+    /// the string for a hero + class ("fist" / "stick" / ...) + optional skin id; null/empty = none for this class
+    public static List<ComboStep> Get(string hero, string cls, string skin = null)
+    {
+        Load();
+        if (!string.IsNullOrEmpty(skin) && _t.TryGetValue($"{hero}/{cls}/{skin}", out var l)) return l;
+        if (_t.TryGetValue($"{hero}/{cls}/*", out l)) return l;
+        if (_t.TryGetValue($"*/{cls}/*", out l)) return l;
+        return cls == "fist" ? Fallback() : _none;
+    }
+    static List<ComboStep> _fb;
+    static List<ComboStep> Fallback()
+    {
+        if (_fb != null) return _fb;
+        // no data file: the pre-combo jab, jab, shove
+        _fb = new List<ComboStep>
+        {
+            new ComboStep { clip = "-", ms = new[] { 80f, 80f, 140f }, hit = 1, su = .08f, ac = .08f, rc = .14f, hw = -1f, kb = 10f,   hurt = .15f, en = "JAB",   ru = "КУЛАК",  index = 0 },
+            new ComboStep { clip = "-", ms = new[] { 80f, 80f, 140f }, hit = 1, su = .08f, ac = .08f, rc = .14f, hw = -1f, kb = 10.5f, hurt = .15f, en = "JAB",   ru = "КУЛАК",  index = 1 },
+            new ComboStep { clip = "-", ms = new[] { 100f, 100f, 200f }, hit = 1, su = .1f, ac = .1f, rc = .2f,   hw = -1f, kb = 13.5f, hurt = .30f, en = "SHOVE", ru = "ТОЛЧОК", index = 2, fin = true },
+        };
+        return _fb;
+    }
+    /// per-frame pivot of a cropped combo frame (default: bottom centre)
+    public static Vector2 Pivot(string sprite) { Load(); return _piv.TryGetValue(sprite, out var p) ? p : new Vector2(0.5f, 0f); }
+}

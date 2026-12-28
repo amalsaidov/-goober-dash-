@@ -43,7 +43,12 @@ public class RacerAttack : MonoBehaviour
     readonly List<RacerBody> _hitThis = new List<RacerBody>(), _cand = new List<RacerBody>();
     /// KRIS 15:4x RING: training dummies hit by this swing (once each) + whether any was hit (a weapon swing then counts as landed)
     readonly List<TrainingDummy> _dumThis = new List<TrainingDummy>(); bool _dumHit;
-    string MoveName() => _k == Kind.Dive ? (Ru ? "УДАР НОГОЙ" : "DIVE KICK") : _k == Kind.Weapon ? WeaponDefs.Name(WeaponKind) : _k <= Kind.Jab2 ? (Ru ? "КУЛАК" : "JAB") : _k == Kind.Shove ? (Ru ? "ТОЛЧОК" : "SHOVE") : _k == Kind.Lunge ? (Ru ? "РЫВОК" : "LUNGE") : (Ru ? "УДАР СВЕРХУ" : "SLAM");
+    // KRIS 12-28 19:5x / 20:0x COMBO STRINGS (data: ComboTable / Resources/combos.txt): the fist string per hero (up to 5 steps, the
+    // last = finisher) and, for the default-look stick, the hero's stick string; a press inside the chain window advances it
+    List<ComboStep> _str; ComboStep _step; bool _wStr, _wStrLanded;
+    public static int ComboSteps, ComboFinishers;
+    bool StepOn => _step != null && (_k <= Kind.Shove || (_k == Kind.Weapon && _wStr));
+    string MoveName() => StepOn ? (Ru ? _step.ru : _step.en) : _k == Kind.Dive ? (Ru ? "УДАР НОГОЙ" : "DIVE KICK") : _k == Kind.Weapon ? WeaponDefs.Name(WeaponKind) : _k <= Kind.Jab2 ? (Ru ? "КУЛАК" : "JAB") : _k == Kind.Shove ? (Ru ? "ТОЛЧОК" : "SHOVE") : _k == Kind.Lunge ? (Ru ? "РЫВОК" : "LUNGE") : (Ru ? "УДАР СВЕРХУ" : "SLAM");
     const int MAX_PER_SWING = 2;
     readonly Dictionary<int, float> _graceBy = new Dictionary<int, float>();
     float _hitA = -9f, _hitB = -9f;
@@ -67,7 +72,17 @@ public class RacerAttack : MonoBehaviour
     public bool HasWeapon => WeaponKind >= 0;
     float _wpnT, _wpnGoneT = -9f; WeaponHeld _held; string _wset; static int _wpnMe = -1; const float WPN_IDLE = 30f;
     Spec WSpec(int k) { var d = WeaponDefs.D[k]; return new Spec { su = d.su, ac = d.ac, rc = d.rc, w = d.w, h = d.h, kb = d.kb, vy = d.vy, hurt = d.hurt, lockAfter = d.lockAfter }; }
-    Spec Cur => _k == Kind.Weapon && WeaponKind >= 0 ? WSpec(WeaponKind) : SPECS[(int)_k];
+    Spec Cur => StepOn ? StepSpec(_step) : _k == Kind.Weapon && WeaponKind >= 0 ? WSpec(WeaponKind) : SPECS[(int)_k];
+    Spec StepSpec(ComboStep st)
+    {
+        bool w = _k == Kind.Weapon && HasWeapon;
+        var d = w ? WeaponDefs.D[WeaponKind] : default;
+        float su = st.su, ac = st.ac, rc = st.rc;
+        if (_chained) su = Mathf.Max(0f, su - st.Skip0);
+        return new Spec { su = su, ac = ac, rc = rc, w = st.LegacyBox ? (w ? d.w : st.fin ? 1.2f : 1.0f) : st.hw, h = st.LegacyBox ? (w ? d.h : 1.2f) : st.hh,
+                          kb = w ? d.kb * st.kb : st.kb, vy = st.vy, hurt = st.hurt, lockAfter = w && st.fin ? d.lockAfter : 0f };
+    }
+    bool _chained;
     /// a racer runs through a spawn point: false = hands already full
     /// KRIS 15:4x RING armory pedestal: swap = drop the held item for a different one / refill the same one (false = nothing to do)
     public bool GiveWeapon(int k, bool swap)
@@ -196,6 +211,7 @@ public class RacerAttack : MonoBehaviour
             // KRIS 15:5x: the fist is unlimited — holding ATTACK keeps punching at the jab cadence (~3 hits/s: a swing is 0.3 s)
             bool held = (kb != null && kb.jKey.isPressed) || Keybinds.Held("attack") || TouchInput.attackHeld || (gp != null && gp.buttonWest.isPressed);
             if (held && !HasWeapon && _ph == Ph.Idle && !pressed && Grounded && !Dashing) _bufT = Time.time;   // ground string only (no auto slam / lunge)
+            if (held && !HasWeapon && _ph != Ph.Idle && _k <= Kind.Jab2) _queued = true;   // KRIS 19:5x: holding runs the whole string
             if (Time.time - _bufT <= BUFFER && Allowed && !_rp.hasFinished)
             {
                 int dir = InputDir();
@@ -236,6 +252,7 @@ public class RacerAttack : MonoBehaviour
         if (_ph != Ph.Idle)
         {
             if (_k <= Kind.Jab2 && _ph != Ph.Fall) { _queued = true; return true; }
+            if (_k == Kind.Weapon && _wStr && _step != null && !_step.fin && HasWeapon) { _queued = true; return true; }
             return false;
         }
         if (now < _lockUntil) return false;
@@ -244,7 +261,17 @@ public class RacerAttack : MonoBehaviour
         if (WingGate.IsFlying(_rb)) return false;
         if (_pc != null && _pc.IsWallSliding) return false;
         _dir = dir;
-        if (HasWeapon) { Begin(Kind.Weapon); return true; }   // #13: a weapon in hand = one big swing (ground or air)
+        if (HasWeapon)   // #13: a weapon in hand = one big swing (ground or air); the default-look stick runs the hero's stick string
+        {
+            var ws = WeaponString();
+            if (ws != null)
+            {
+                bool chain = now < _chainUntil && _wStr && _step != null && !_step.fin && _step.index + 1 < ws.Count;
+                if (!chain) { SpendStringCharge(); if (!HasWeapon) return false; }
+                _str = ws; BeginStep(chain ? _step.index + 1 : 0, chain, true); return true;
+            }
+            _wStr = false; Begin(Kind.Weapon); return true;
+        }
         if (Dashing || now - _dashEndT <= LUNGE_WIN) { Begin(Kind.Lunge); return true; }
         if (!Grounded)
         {
@@ -252,8 +279,10 @@ public class RacerAttack : MonoBehaviour
             if (hag >= SLAM_MIN_H && DownHeld()) { Begin(Kind.Slam); return true; }
             if (hag >= DIVE_MIN_H) { Begin(Kind.Dive); return true; }
         }
-        int next = now < _chainUntil && _strIdx >= 0 && _strIdx < 2 ? _strIdx + 1 : 0;
-        Begin((Kind)next);
+        var fs = ComboTable.Get(_set ?? "hoodie", "fist");
+        bool ch = now < _chainUntil && !_wStr && _str == fs && _strIdx >= 0 && _strIdx < fs.Count - 1;
+        _str = fs; _wStr = false;
+        BeginStep(ch ? _strIdx + 1 : 0, ch, false);
         return true;
     }
 
@@ -264,8 +293,47 @@ public class RacerAttack : MonoBehaviour
         return h.collider != null ? h.distance : 99f;
     }
 
+    /// the stick string for my hero when the stick has its default look (baked staff in the frames); null = one swing as before
+    List<ComboStep> WeaponString()
+    {
+        if (!HasWeapon || WeaponKind != WeaponDefs.Stick || _cr == null) return null;
+        string hero = _cr.SetName;
+        if (_wset != WeaponSkins.HeroDefault(hero)) return null;
+        var l = ComboTable.Get(hero, WeaponDefs.CLS[WeaponKind], _wset);
+        return l.Count > 0 && _cr.HasComboArt(l[0]) ? l : null;
+    }
+    /// a stick string spends ONE charge when it ends (finisher done or the chain dropped) if any of its steps landed
+    void SpendStringCharge()
+    {
+        if (!_wStrLanded) return;
+        _wStrLanded = false;
+        if (!HasWeapon) return;
+        WeaponHits--; WeaponDefs.HitsLanded++;
+        if (WeaponDefs.Log) Debug.Log($"[Wpn] STRING-HIT {name} k={WeaponKind} left={WeaponHits}");
+        if (WeaponHits <= 0) DropWeapon(true);
+    }
+    void BeginStep(int i, bool chained, bool weapon)
+    {
+        i = Mathf.Clamp(i, 0, _str.Count - 1);
+        _step = _str[i]; _wStr = weapon; _chained = chained && _step.Art && _cr != null && _cr.HasComboArt(_step);
+        Kind k = weapon ? Kind.Weapon : _step.fin ? Kind.Shove : (i & 1) == 0 ? Kind.Jab1 : Kind.Jab2;
+        _k = k; _phT = Time.time; _hitThis.Clear(); _dumThis.Clear(); _dumHit = false; _queued = false; _slamOnBody = false;
+        var sp = StepSpec(_step);
+        _strIdx = i; _ph = Ph.Startup; ComboSteps++; if (_step.fin && _str.Count > 1) ComboFinishers++;
+        float su = sp.su + (_step.Art ? 0f : _suAdd);
+        _cr?.Attack(weapon ? 2 : (int)(k == Kind.Shove ? Kind.Shove : Kind.Jab1), _dir, su, sp.ac, sp.rc, _step, _chained ? _step.Skip0 : 0f);
+        if (weapon)
+        {
+            if (_held != null) _held.Hide(su + sp.ac + sp.rc + 0.03f);   // the staff is baked into the frames
+            if (Audible) Sfx.PlayPitched("dash", 0.4f, 1.05f + 0.06f * i, 0.02f, 0.05f);
+        }
+        else if (Audible) Sfx.PlayPitched("dash", _step.fin ? 0.35f : 0.25f, _step.fin ? 1.25f : 1.6f - 0.05f * i, 0.02f, 0.06f);
+        if (_log) Debug.Log($"[Atk] {name} STEP {i + 1}/{_str.Count} {_step.en} weapon={weapon} chained={_chained} x={transform.position.x:F1}");
+    }
+
     void Begin(Kind k)
     {
+        _step = null; _wStr = false;
         _k = k; _phT = Time.time; _hitThis.Clear(); _dumThis.Clear(); _dumHit = false; _queued = false; _slamOnBody = false;
         var sp = k == Kind.Weapon ? WSpec(WeaponKind) : SPECS[(int)k];
         if (k == Kind.Weapon)
@@ -318,7 +386,7 @@ public class RacerAttack : MonoBehaviour
     {
         float now = Time.time, t = now - _phT;
         // the string drops: short lockout before a fresh one
-        if (_ph == Ph.Idle && _chainUntil > 0f && now >= _chainUntil) { _chainUntil = -9f; _strIdx = -1; _lockUntil = Mathf.Max(_lockUntil, now + DROP_LOCK); }
+        if (_ph == Ph.Idle && _chainUntil > 0f && now >= _chainUntil) { _chainUntil = -9f; _strIdx = -1; _lockUntil = Mathf.Max(_lockUntil, now + DROP_LOCK); if (_wStr) { SpendStringCharge(); _wStr = false; } }
         if (_ph == Ph.Idle) { MoveMul = 1f; return; }
         if (_k == Kind.Weapon && !HasWeapon) { Cancel(); return; }
         var sp = Cur;
@@ -326,7 +394,8 @@ public class RacerAttack : MonoBehaviour
         {
             case Ph.Startup:
                 MoveMul = 0.85f;
-                if (_k == Kind.Weapon && t >= sp.su)
+                if (_k == Kind.Weapon && _wStr && t >= sp.su) { _ph = Ph.Active; _phT = now; WeaponFx(sp); }
+                else if (_k == Kind.Weapon && t >= sp.su)
                 {
                     _ph = Ph.Active; _phT = now;
                     if (_held != null) _held.Swing(150f, -30f, sp.ac);
@@ -341,6 +410,11 @@ public class RacerAttack : MonoBehaviour
                 {
                     if (t >= sp.ac || (!Dashing && now - _dashEndT > LUNGE_WIN)) { _lockUntil = now + sp.lockAfter; Cancel(); }
                 }
+                else if (_k == Kind.Weapon && _wStr && t >= sp.ac)
+                {
+                    _ph = Ph.Recovery; _phT = now; _chainUntil = now + _chain;
+                    if (_hitThis.Count > 0 || _dumHit) _wStrLanded = true;
+                }
                 else if (_k == Kind.Weapon && t >= sp.ac)
                 {
                     _ph = Ph.Recovery; _phT = now;
@@ -353,9 +427,15 @@ public class RacerAttack : MonoBehaviour
                 MoveMul = 1f;
                 if (t >= sp.rc)
                 {
-                    if (_k == Kind.Weapon) { _lockUntil = now + sp.lockAfter; Cancel(); if (HasWeapon && WeaponHits <= 0) DropWeapon(true); }
+                    if (_k == Kind.Weapon && _wStr)
+                    {
+                        if (_step.fin) { _lockUntil = now + sp.lockAfter; _chainUntil = -9f; _strIdx = -1; Cancel(); SpendStringCharge(); _wStr = false; }
+                        else if (_queued && HasWeapon) { _ph = Ph.Idle; BeginStep(_strIdx + 1, true, true); }
+                        else Cancel();
+                    }
+                    else if (_k == Kind.Weapon) { _lockUntil = now + sp.lockAfter; Cancel(); if (HasWeapon && WeaponHits <= 0) DropWeapon(true); }
                     else if (_k == Kind.Shove) { _lockUntil = now + sp.lockAfter; _chainUntil = -9f; _strIdx = -1; Cancel(); }
-                    else if (_queued) { _ph = Ph.Idle; Begin((Kind)(_strIdx + 1)); }
+                    else if (_queued && _str != null && _strIdx + 1 < _str.Count) { _ph = Ph.Idle; BeginStep(_strIdx + 1, true, false); }
                     else Cancel();
                 }
                 break;
@@ -450,6 +530,13 @@ public class RacerAttack : MonoBehaviour
         int maxV = _k == Kind.Weapon && HasWeapon ? WeaponDefs.D[WeaponKind].victims : MAX_PER_SWING;
         bool cone = _k == Kind.Weapon && WeaponKind == WeaponDefs.Fan;
         var box = new Bounds(new Vector3(transform.position.x + _dir * (HW + w * 0.5f - 0.15f), transform.position.y, 0f), new Vector3(w + 0.3f, sp.h, 1f));
+        if (StepOn && !_step.LegacyBox)
+        {
+            // the step's own box (u from the feet pivot), widened to the body band so a grounded racer of any height is in it
+            float x0 = Mathf.Min(_step.hx, 0.25f), x1 = _step.hx + _step.hw + 0.15f, y0 = Mathf.Min(_step.hy, 0.25f), y1 = Mathf.Max(_step.hy + _step.hh, 1.3f);
+            float fy = FeetY;
+            box = new Bounds(new Vector3(transform.position.x + _dir * (x0 + x1) * 0.5f, fy + (y0 + y1) * 0.5f, 0f), new Vector3(x1 - x0, y1 - y0, 1f));
+        }
         int botCap = 0;
         // one swing hits at most MAX_PER_SWING racers, nearest first (a jab into a 30-bot blob must not bowl the whole pack)
         _cand.Clear();
@@ -656,7 +743,8 @@ public class RacerAttack : MonoBehaviour
             if (big) { if (_human) RacerBody.Bonks++; else RacerBody.Bonked++; }
             Sfx.PlayPitched("bonk", big ? 0.9f : 0.5f, big ? 1f : 1.35f, 0.03f, 0.08f);
             if (k == Kind.Weapon) Sfx.PlayPitched("land", 0.8f, 1.5f, 0.03f, 0.05f);   // KRIS 10:2x: a thwack on every weapon hit
-            if (big) { CameraFollow.Instance?.Shake(k == Kind.Weapon ? 0.16f : 0.12f, k == Kind.Lunge || k == Kind.Weapon ? 0.12f : 0.08f); HitStop.Do(0.05f); }
+            bool fin = StepOn && _step.fin && _str != null && _str.Count > 1;
+            if (big) { CameraFollow.Instance?.Shake(k == Kind.Weapon ? 0.16f : 0.12f, k == Kind.Lunge || k == Kind.Weapon || fin ? 0.12f : 0.08f); HitStop.Do(fin ? 0.06f : 0.05f); }
             if (_human) Haptics.Buzz(1);
         }
         if (_log) Debug.Log($"[Atk] HIT {name} -> {o.name} {k} kb={kb:F1} vy={vy:F1}");

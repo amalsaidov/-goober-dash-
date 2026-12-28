@@ -124,7 +124,7 @@ public class RacerBody : MonoBehaviour
     {
         get
         {
-            if (_heads == 0) { var u = Application.absoluteURL ?? ""; int i = u.IndexOf("heads="); _heads = i >= 0 && i + 6 < u.Length && "abc".IndexOf(u[i + 6]) >= 0 ? u[i + 6] : '0'; }
+            if (_heads == 0) { var u = Application.absoluteURL ?? ""; int i = u.IndexOf("heads="); _heads = i >= 0 && i + 6 < u.Length && "0abc".IndexOf(u[i + 6]) >= 0 ? u[i + 6] : 'b'; }   // KRIS 21:0x: B (stomp-bounce) is the default; ?heads=0 = old slide-off
             return _heads;
         }
     }
@@ -253,7 +253,7 @@ public class RacerBody : MonoBehaviour
         if (d.y > 0.45f)
         {
             if (Heads == 'a' && _human) { if (_rb.linearVelocity.y > 0f && _rb.linearVelocity.y < 2f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 0f); return; }   // soft floor: no side push
-            if (Heads == 'b' && _vyPre <= 0.5f) { Stomp(other); return; }
+            if (Heads == 'b' && _vyPre <= 0.5f && !RaceManager.PreStart && !RaceManager.FeetLocked && !RaceManager.InHub) { Stomp(other); return; }   // no bouncing on the start line / in the hub
             float side = Mathf.Abs(d.x) > 0.05f ? Mathf.Sign(d.x) : (GetInstanceID() & 1) == 0 ? 1f : -1f;
             ExtVx = side * 6f;
             if (_rb.linearVelocity.y > 0f && _rb.linearVelocity.y < 2f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, 0f);
