@@ -18,9 +18,10 @@ public class Onboarding : MonoBehaviour
         bool force = u.Contains("onboard=1");
         if (!force)
         {
-            if (PlayerPrefs.GetInt(KEY, 0) == 1 || u.Contains("screen=") || u.Contains("onboard=0") || u.Contains("trial=")) return;
-            bool veteran = !string.IsNullOrWhiteSpace(PlayerPrefs.GetString("PlayerNickname", "")) || MatchLog.All().Count > 0;
-            if (veteran) { PlayerPrefs.SetInt(KEY, 1); PlayerPrefs.Save(); return; }
+            // KRIS 12-28 16:3x: the first launch goes straight to the lobby with Ren (hero 0, the PlayerChoice default);
+            // the hero picker opens only from its lobby button. The card stays reachable with ?onboard=1 for review shots.
+            if (PlayerPrefs.GetInt(KEY, 0) != 1) { PlayerPrefs.SetInt(KEY, 1); PlayerPrefs.Save(); Debug.Log("[Onboarding] skipped (lobby first, hero " + CharacterRunner.PlayerChoice + ")"); }
+            return;
         }
         if (GameObject.Find("GameCanvas") == null) return;   // editor / community scenes
         new GameObject("Onboarding").AddComponent<Onboarding>();
@@ -84,6 +85,7 @@ public class Onboarding : MonoBehaviour
             {   // 270x220 art, feet on the bottom edge; front-facing as drawn
                 var ri = R(b.transform, "art", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 52), new Vector2(240, 196)).gameObject.AddComponent<RawImage>();
                 ri.rectTransform.pivot = new Vector2(0.5f, 0); ri.texture = tex; ri.raycastTarget = false;
+                UIKit.FitTex(ri.rectTransform, tex, 200, 190);   // KRIS 16:3x: never stretch (idle art is a tight crop now, not 270x220)
             }
             var nm = Lbl(b.transform, ProfilePanel.HERO_NAMES[i % ProfilePanel.HERO_NAMES.Length], Vector2.zero, new Vector2(216, 44), 32, UIKit.Cream);
             var nrt = nm.rectTransform; nrt.anchorMin = nrt.anchorMax = new Vector2(0.5f, 0); nrt.anchoredPosition = new Vector2(0, 28);

@@ -94,6 +94,7 @@ public class LoadingScreen : MonoBehaviour
         _heroShown = h;
         var tex = Resources.Load<Texture2D>("Characters/" + CharacterRunner.SETS[h] + "_idle");
         _hero.texture = tex; _hero.enabled = tex != null;
+        UIKit.FitTex(_heroRt, tex, 540, 440);   // KRIS 16:3x: keep the aspect (tight idle crop was stretched to 540x440)
     }
 
     void SetTip()

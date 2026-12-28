@@ -234,7 +234,7 @@ public partial class LobbyV2
                     var hr = hi.rectTransform; hr.anchorMin = new Vector2(0.5f, 0); hr.anchorMax = new Vector2(0.5f, 0); hr.pivot = new Vector2(0.5f, 0);
                     float hs = key == "match_results" ? 0.72f : key == "hero_detail" ? 1.8f : key == "purchase" ? 1.25f : 1.45f;
                     float hy = key == "match_results" ? 8f : key == "purchase" ? 14f : 70f;
-                    hr.anchoredPosition = new Vector2(0, hy); hr.sizeDelta = new Vector2(270 * hs, 220 * hs);
+                    hr.anchoredPosition = new Vector2(0, hy); hr.sizeDelta = new Vector2(270 * hs, 220 * hs); UIKit.FitTex(hr, tex, 270 * hs, 220 * hs);   // KRIS 16:3x: no stretch
                     if (key == "heroes") label = ProfilePanel.HERO_NAMES[Mathf.Max(0, CharacterRunner.PlayerChoice) % ProfilePanel.HERO_NAMES.Length];
                     else if (key == "match_results" || key == "purchase") anchorTop = true;   // caption above the art, never across it
                 }

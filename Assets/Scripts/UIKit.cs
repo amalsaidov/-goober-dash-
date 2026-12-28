@@ -41,6 +41,15 @@ public static class UIKit
         return _round;
     }
 
+    /// KRIS 12-28 16:3x: size a hero picture to fit inside maxW x maxH keeping the texture's aspect (never stretched).
+    /// Hero frames have different canvases (270x220 strips, tight-cropped idle/victory), so a fixed box distorts them.
+    public static void FitTex(RectTransform rt, Texture t, float maxW, float maxH)
+    {
+        if (rt == null || t == null || t.width <= 0 || t.height <= 0) return;
+        float s = Mathf.Min(maxW / t.width, maxH / t.height);
+        rt.sizeDelta = new Vector2(t.width * s, t.height * s);
+    }
+
     public static Image Rounded(Image img, Color c)
     {
         img.sprite = Round(); img.type = Image.Type.Sliced; img.color = c;
