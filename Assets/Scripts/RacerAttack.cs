@@ -122,6 +122,17 @@ public class RacerAttack : MonoBehaviour
         if (_held != null) Destroy(_held.gameObject); _held = null;
     }
     public bool Busy => _ph != Ph.Idle;
+    /// KRIS 12-29 00:4x RING panel: the hero was swapped in place -> the held item takes the new hero's look, the string restarts
+    public void RefreshHeroLook()
+    {
+        _strIdx = -1; _chainUntil = -9f; _queued = false;
+        if (!HasWeapon) return;
+        int k = WeaponKind, h = WeaponHits;
+        if (_held != null) Destroy(_held.gameObject); _held = null;
+        _wset = WeaponSkins.Resolve(_cr != null ? _cr.SetName : "hoodie", _human, _cr != null ? _cr.Skin : 0);
+        var go = new GameObject("WeaponHeld"); _held = go.AddComponent<WeaponHeld>(); _held.owner = transform; _held.kind = k; _held.cr = _cr; _held.set = _wset; _held.Init();
+        WeaponHits = h;
+    }
     /// plan #14: own shove resistance (hero flavour) for skill hits
     public float Resist { get { HeroFlavour(); return _resist; } }
     public bool Locked => Time.time < _lockUntil;

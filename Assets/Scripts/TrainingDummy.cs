@@ -20,6 +20,23 @@ public class TrainingDummy : MonoBehaviour
     float _wHalf, _h;
     Transform _body; SpriteRenderer _sr; TextMesh _t1, _t1s, _t2, _t2s; Transform _flag; TextMesh _flagT;
     public static int HitCount;   // tests / log
+    /// RING panel read-outs (KRIS 12-29 00:3x b): the last hit on any dummy
+    public static float LastKb = -1f, LastT = -9f; public static string LastMove = "";
+    /// RING panel: every dummy back on its mark, labels reset
+    public static void ResetAll()
+    {
+        foreach (var d in All) if (d != null) d.ResetMe();
+        LastKb = -1f; LastMove = "";
+    }
+    void ResetMe()
+    {
+        _x = _mark; _v = 0f; _vy = 0f; _hop = 0f; _ang = 0f; _w = 0f; _rest = -9f; _slide = false; _flash = 0f; _hitT = -9f;
+        transform.position = new Vector3(_x, _floor, 0f);
+        if (_body != null) { _body.localRotation = Quaternion.identity; _body.localPosition = Vector3.zero; _body.localScale = Vector3.one; }
+        if (_flag != null) _flag.gameObject.SetActive(false);
+        SetText(Name(), Hint());
+        DashFx.DjPuff(new Vector2(_x, _floor + 0.5f), 9);
+    }
 
     void OnEnable() { All.Add(this); }
     void OnDisable() { All.Remove(this); }
@@ -85,6 +102,7 @@ public class TrainingDummy : MonoBehaviour
     public void Hit(int dir, float kb, bool weapon, string move, bool canSlide)
     {
         HitCount++; _hitT = Time.time;
+        LastKb = kb; LastT = Time.time; LastMove = move;
         dir = dir < 0 ? -1 : 1;
         float shown = kb;
         if (variant == Roly)
