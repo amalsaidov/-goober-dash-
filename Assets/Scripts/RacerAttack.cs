@@ -33,13 +33,18 @@ public class RacerAttack : MonoBehaviour
     // 0.12 s recovery, no shockwave. DOWN + attack in the air keeps the old straight-down slam.
     const float DIVE_V = 16f, DIVE_ANG = 37f, DIVE_T = 0.35f, DIVE_MIN_H = 0.6f, DIVE_BOUNCE_VY = 9f, DIVE_BOUNCE_VX = 3.5f;
     bool _botDown; public static int Dives, DiveHits;
-    const float CHAIN = 0.35f, DROP_LOCK = 0f, LUNGE_WIN = 0.12f, SLAM_MIN_H = 1.2f, SLAM_VY = -20f, SLAM_R = 1.6f, LAG = 0.18f;
+    const float CHAIN = 0.45f, DROP_LOCK = 0f, LUNGE_WIN = 0.12f, SLAM_MIN_H = 1.2f, SLAM_VY = -20f, SLAM_R = 1.6f, LAG = 0.18f;
     const float FIST_GRACE = 0.28f, GRACE = 1.0f, HW = 0.42f, BUFFER = 0.15f;
 
     RacerBody _body; PlayerController _pc; AIPlayer _ai; CharacterRunner _cr; Rigidbody2D _rb; RacePlayer _rp;
     bool _human;
     Ph _ph = Ph.Idle; Kind _k; float _phT, _lockUntil = -9f, _chainUntil = -9f, _dashEndT = -9f, _bufT = -9f, _respawnSeen;
-    bool _wasDash, _queued, _slamOnBody; int _dir = 1, _strIdx = -1;
+    bool _wasDash, _slamOnBody; int _dir = 1, _strIdx = -1;
+    // KRIS 12-29 00:0x COMBO BY PRESSES: every press = exactly one step; presses during a step are buffered (up to 2), holding
+    // only repeats step 1 (after 0.35 s of holding) — it never runs the string. 00:1x: facing re-read every step, run speed ~50 %.
+    int _qn; bool _holdPress; float _heldSince = -9f, _slowW; const int QMAX = 4; const float HOLD_REPEAT = 0.35f, STR_SLOW = 0.5f;
+    bool _queued { get => _qn > 0; set { if (value) { if (_qn < QMAX) _qn++; } else _qn = 0; } }
+    public static int Presses;
     readonly List<RacerBody> _hitThis = new List<RacerBody>(), _cand = new List<RacerBody>();
     /// KRIS 15:4x RING: training dummies hit by this swing (once each) + whether any was hit (a weapon swing then counts as landed)
     readonly List<TrainingDummy> _dumThis = new List<TrainingDummy>(); bool _dumHit;
@@ -140,7 +145,9 @@ public class RacerAttack : MonoBehaviour
     public float Ready01 { get { if (_ph != Ph.Idle && (_k == Kind.Lunge || _k == Kind.Slam || _k == Kind.Dive || _k == Kind.Shove || _k == Kind.Weapon)) return 0f; float l = _lockUntil - Time.time; return l <= 0f ? 1f : 1f - Mathf.Clamp01(l / 1.2f); } }
     /// fist jab/shove in progress (the HUD keeps the button lit: the fist has no charges)
     public bool FistBusy => _ph != Ph.Idle && (_k <= Kind.Shove);
-    public int StringHits => Time.time < _chainUntil || (_ph != Ph.Idle && _k <= Kind.Shove) ? _strIdx + 1 : 0;
+    public int StringHits => Time.time < _chainUntil || (_ph != Ph.Idle && (_k <= Kind.Shove || (_k == Kind.Weapon && _wStr))) ? _strIdx + 1 : 0;
+    /// steps in the live string (HUD pips), 0 = no string
+    public int StringLen => StringHits > 0 && _str != null ? _str.Count : 0;
 
     static void ReadUrl()
     {
@@ -186,7 +193,7 @@ public class RacerAttack : MonoBehaviour
         _kbMul = 1f; _chain = CHAIN; _suAdd = 0f; _resist = 1f; _slamR = SLAM_R; _lungeW = 0f;
         switch (s)
         {
-            case "flowers":  _kbMul = 0.85f; _chain = 0.45f; _resist = 1.1f; break;              // HANA light, easier string
+            case "flowers":  _kbMul = 0.85f; _chain = 0.5f; _resist = 1.1f; break;              // HANA light, easier string
             case "mechanic": _kbMul = 1.25f; _suAdd = 0.04f; _resist = 0.7f; _slamR = 2.0f; break; // GORO heavy
             case "athlete":  _lungeW = 0.4f; _resist = 1.1f; _slamR = 1.3f; break;                // YUKI long lunge
         }
@@ -218,20 +225,34 @@ public class RacerAttack : MonoBehaviour
             var kb = Keyboard.current; var gp = Gamepad.current;
             bool pressed = (kb != null && kb.jKey.wasPressedThisFrame) || Keybinds.Down("attack") || TouchInput.attackDown
                         || (gp != null && gp.buttonWest.wasPressedThisFrame);
-            if (pressed) _bufT = Time.time;
-            // KRIS 15:5x: the fist is unlimited — holding ATTACK keeps punching at the jab cadence (~3 hits/s: a swing is 0.3 s)
             bool held = (kb != null && kb.jKey.isPressed) || Keybinds.Held("attack") || TouchInput.attackHeld || (gp != null && gp.buttonWest.isPressed);
-            if (held && !HasWeapon && _ph == Ph.Idle && !pressed && Grounded && !Dashing) _bufT = Time.time;   // ground string only (no auto slam / lunge)
-            if (held && !HasWeapon && _ph != Ph.Idle && _k <= Kind.Jab2) _queued = true;   // KRIS 19:5x: holding runs the whole string
+            if (pressed) { _heldSince = Time.time; Presses++; }
+            if (!held && !pressed) _heldSince = -9f;
+            // KRIS 12-29 00:0x: a press DURING a step is buffered for the next step at once (up to 2 queued); idle presses use the 0.15 s buffer
+            if (pressed && _ph != Ph.Idle && Allowed && !_rp.hasFinished && Press(InputDir())) pressed = false;
+            if (pressed) _bufT = Time.time;
+            // holding (≥ 0.35 s) repeats step 1 only, at the jab cadence — one press is one hit, the string needs real presses
+            if (held && !pressed && !HasWeapon && _ph == Ph.Idle && _heldSince > 0f && Time.time - _heldSince >= HOLD_REPEAT && Grounded && !Dashing && Allowed && !_rp.hasFinished)
+            { _holdPress = true; Press(InputDir()); _holdPress = false; }
             if (Time.time - _bufT <= BUFFER && Allowed && !_rp.hasFinished)
             {
                 int dir = InputDir();
                 if (Press(dir)) _bufT = -9f;
             }
+            // KRIS 12-29 00:1x TURNING: during a ground string step's startup a direction opposite to the facing turns the hero
+            if (_ph == Ph.Startup && StepOn && Grounded) { int d = HeldDir(); if (d != 0 && d != _dir) { _dir = d; _cr?.AttackTurn(d); if (_log) Debug.Log($"[Atk] TURN {name} dir={d} step={_strIdx + 1}"); } }
         }
         Tick();
     }
 
+    /// explicit left/right input of the human (0 = none)
+    int HeldDir()
+    {
+        var kb = Keyboard.current; var gp = Gamepad.current;
+        if ((kb != null && (kb.aKey.isPressed || kb.leftArrowKey.isPressed)) || TouchInput.moveLeft || (gp != null && (gp.dpad.left.isPressed || gp.leftStick.ReadValue().x < -0.5f))) return -1;
+        if ((kb != null && (kb.dKey.isPressed || kb.rightArrowKey.isPressed)) || TouchInput.moveRight || (gp != null && (gp.dpad.right.isPressed || gp.leftStick.ReadValue().x > 0.5f))) return 1;
+        return 0;
+    }
     int InputDir()
     {
         var kb = Keyboard.current;
@@ -262,7 +283,8 @@ public class RacerAttack : MonoBehaviour
         // inside a jab string: a press during the swing is queued for the next hit
         if (_ph != Ph.Idle)
         {
-            if (_k <= Kind.Jab2 && _ph != Ph.Fall) { _queued = true; return true; }
+            if (_holdPress) return false;
+            if (_k <= Kind.Shove && StepOn && _ph != Ph.Fall) { _queued = true; return true; }   // the finisher's queued press starts a new string
             if (_k == Kind.Weapon && _wStr && _step != null && !_step.fin && HasWeapon) { _queued = true; return true; }
             return false;
         }
@@ -291,7 +313,7 @@ public class RacerAttack : MonoBehaviour
             if (hag >= DIVE_MIN_H) { Begin(Kind.Dive); return true; }
         }
         var fs = ComboTable.Get(_set ?? "hoodie", "fist");
-        bool ch = now < _chainUntil && !_wStr && _str == fs && _strIdx >= 0 && _strIdx < fs.Count - 1;
+        bool ch = !_holdPress && now < _chainUntil && !_wStr && _str == fs && _strIdx >= 0 && _strIdx < fs.Count - 1;
         _str = fs; _wStr = false;
         BeginStep(ch ? _strIdx + 1 : 0, ch, false);
         return true;
@@ -328,7 +350,8 @@ public class RacerAttack : MonoBehaviour
         i = Mathf.Clamp(i, 0, _str.Count - 1);
         _step = _str[i]; _wStr = weapon; _chained = chained && _step.Art && _cr != null && _cr.HasComboArt(_step);
         Kind k = weapon ? Kind.Weapon : _step.fin ? Kind.Shove : (i & 1) == 0 ? Kind.Jab1 : Kind.Jab2;
-        _k = k; _phT = Time.time; _hitThis.Clear(); _dumThis.Clear(); _dumHit = false; _queued = false; _slamOnBody = false;
+        if (_human && chained) { int d = HeldDir(); if (d != 0) _dir = d; }   // KRIS 00:1x: facing re-read at the start of every step
+        _k = k; _phT = Time.time; _hitThis.Clear(); _dumThis.Clear(); _dumHit = false; if (_qn > 0 && chained) _qn--; else if (!chained) _qn = 0; _slamOnBody = false;
         var sp = StepSpec(_step);
         _strIdx = i; _ph = Ph.Startup; ComboSteps++; if (_step.fin && _str.Count > 1) ComboFinishers++;
         float su = sp.su + (_step.Art ? 0f : _suAdd);
@@ -339,7 +362,7 @@ public class RacerAttack : MonoBehaviour
             if (Audible) Sfx.PlayPitched("dash", 0.4f, 1.05f + 0.06f * i, 0.02f, 0.05f);
         }
         else if (Audible) Sfx.PlayPitched("dash", _step.fin ? 0.35f : 0.25f, _step.fin ? 1.25f : 1.6f - 0.05f * i, 0.02f, 0.06f);
-        if (_log) Debug.Log($"[Atk] {name} STEP {i + 1}/{_str.Count} {_step.en} weapon={weapon} chained={_chained} x={transform.position.x:F1}");
+        if (_log) Debug.Log($"[Atk] {name} STEP {i + 1}/{_str.Count} {_step.en} weapon={weapon} chained={_chained} dir={_dir} q={_qn} x={transform.position.x:F1}");
     }
 
     void Begin(Kind k)
@@ -398,9 +421,18 @@ public class RacerAttack : MonoBehaviour
         float now = Time.time, t = now - _phT;
         // the string drops: short lockout before a fresh one
         if (_ph == Ph.Idle && _chainUntil > 0f && now >= _chainUntil) { _chainUntil = -9f; _strIdx = -1; _lockUntil = Mathf.Max(_lockUntil, now + DROP_LOCK); if (_wStr) { SpendStringCharge(); _wStr = false; } }
-        if (_ph == Ph.Idle) { MoveMul = 1f; return; }
+        // KRIS 12-29 00:1x SLOW-DOWN: a live ground string caps the run speed at ~50 % (in over 0.1 s, back over 0.15 s)
+        bool strLive = _ph != Ph.Idle && StepOn && Grounded;
+        _slowW = Mathf.MoveTowards(_slowW, strLive ? 1f : 0f, Time.deltaTime / (strLive ? 0.1f : 0.15f));
+        float strMul = 1f - (1f - STR_SLOW) * _slowW;
+        if (_ph == Ph.Idle) { MoveMul = strMul; return; }
         if (_k == Kind.Weapon && !HasWeapon) { Cancel(); return; }
         var sp = Cur;
+        TickPhase(now, t, sp);
+        if (StepOn) MoveMul = Mathf.Min(MoveMul, strMul);
+    }
+    void TickPhase(float now, float t, Spec sp)
+    {
         switch (_ph)
         {
             case Ph.Startup:
@@ -423,7 +455,7 @@ public class RacerAttack : MonoBehaviour
                 }
                 else if (_k == Kind.Weapon && _wStr && t >= sp.ac)
                 {
-                    _ph = Ph.Recovery; _phT = now; _chainUntil = now + _chain;
+                    _ph = Ph.Recovery; _phT = now; _chainUntil = now + sp.rc + _chain;
                     if (_hitThis.Count > 0 || _dumHit) _wStrLanded = true;
                 }
                 else if (_k == Kind.Weapon && t >= sp.ac)
@@ -432,7 +464,7 @@ public class RacerAttack : MonoBehaviour
                     if (WeaponKind == WeaponDefs.Thrown) WeaponHits--;   // every throw uses one
                     else if (_hitThis.Count > 0 || _dumHit) { WeaponHits--; WeaponDefs.HitsLanded++; if (WeaponDefs.Log) Debug.Log($"[Wpn] SWING-HIT {name} k={WeaponKind} victims={_hitThis.Count} left={WeaponHits}"); }
                 }
-                else if (t >= sp.ac) { _ph = Ph.Recovery; _phT = now; _chainUntil = now + _chain; }
+                else if (t >= sp.ac) { _ph = Ph.Recovery; _phT = now; _chainUntil = now + sp.rc + _chain; }
                 break;
             case Ph.Recovery:
                 MoveMul = 1f;
@@ -445,7 +477,11 @@ public class RacerAttack : MonoBehaviour
                         else Cancel();
                     }
                     else if (_k == Kind.Weapon) { _lockUntil = now + sp.lockAfter; Cancel(); if (HasWeapon && WeaponHits <= 0) DropWeapon(true); }
-                    else if (_k == Kind.Shove) { _lockUntil = now + sp.lockAfter; _chainUntil = -9f; _strIdx = -1; Cancel(); }
+                    else if (_k == Kind.Shove)
+                    {
+                        int q = _qn; _lockUntil = now + sp.lockAfter; _chainUntil = -9f; _strIdx = -1; Cancel();
+                        if (q > 0 && StepOn && _str != null && _str.Count > 1 && Grounded && _human) { _ph = Ph.Idle; BeginStep(0, false, false); _qn = q - 1; }
+                    }
                     else if (_queued && _str != null && _strIdx + 1 < _str.Count) { _ph = Ph.Idle; BeginStep(_strIdx + 1, true, false); }
                     else Cancel();
                 }

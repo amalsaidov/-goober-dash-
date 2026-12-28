@@ -16,20 +16,24 @@ S	athlete/fist/*	athlete_fist2_	50,60,100,60,70	2	0.3	0.95	1.6	0.7	10.5	0	0.15	C
 S	athlete/fist/*	athlete_fist3_	50,60,100,60,70	2	0.1	0.7	0.9	0.9	11	1.5	0.15	KNEE	КОЛЕНО
 S	athlete/fist/*	athlete_fist4_	90,110,70,90	1	0.3	1.0	1.5	1.3	12	0	0.2	HIGH KICK	ХАЙ-КИК
 S	athlete/fist/*	athlete_fist5_	100,80,130,70,110	2	0.2	0.9	1.8	1.2	13.5	0	0.3	FLYING KNEE	КОЛЕНО В ПРЫЖКЕ
+S	mechanic/fist/*	mechanic_fist1_	70,90,110,80,80	2	0.3	1.1	1.4	0.6	10	0	0.18	STRAIGHT	ПРЯМОЙ
+S	mechanic/fist/*	mechanic_fist2_	60,80,120,130,90	3	0.2	0.2	1.0	1.6	9.5	0	0.25	HAMMER FIST	КУВАЛДА
+S	mechanic/fist/*	mechanic_fist3_	110,120,90,80	1	0.2	0.6	1.3	0.9	12	0	0.2	SHOULDER	ТАРАН
+S	mechanic/fist/*	mechanic_fist4_	60,120,120,80,80	2	0.2	1.0	1.1	1.7	10	4	0.2	UPPER SWING	СНИЗУ ВВЕРХ
+S	mechanic/fist/*	mechanic_fist5_	110,90,110,150,120	3	-0.6	0.0	1.8	0.8	13.5	0	0.35	GROUND SLAM	ПРИХЛОП
+S	flowers/fist/*	flowers_fist1_	40,50,90,50,60	2	0.3	1.2	1.5	0.6	9	0	0.12	SLAP	ШЛЕПОК
+S	flowers/fist/*	flowers_fist2_	50,60,100,60,60	2	0.3	1.0	1.8	0.7	11	0	0.15	PUSH	ТОЛЧОК
+S	flowers/fist/*	flowers_fist3_	40,50,50,100,70	3	0.2	1.2	1.2	0.6	9	0	0.12	SPIN HAND	С РАЗВОРОТА
+S	flowers/fist/*	flowers_fist1_	40,50,90,50,60	2	0.3	1.2	1.5	0.6	9.5	0	0.12	SLAP	ШЛЕПОК
+S	flowers/fist/*	flowers_fist5_	80,70,70,130,110	3	0.2	0.5	1.8	0.9	13.5	0	0.3	DROP KICK	ДРОП-КИК
+S	courier/fist/*	courier_fist1_	50,80,100,60,70	2	0.3	1.0	1.5	0.7	10	0	0.15	HAYMAKER	РАЗМАХ
+S	courier/fist/*	courier_fist2_	60,60,100,60,70	2	0.3	1.0	1.4	0.7	10.5	0	0.15	BACKHAND	НАОТМАШЬ
+S	courier/fist/*	courier_fist3_	50,70,100,60,70	2	0.3	0.7	1.5	0.6	11.5	0	0.18	STOMP KICK	ПИНОК
+S	courier/fist/*	courier_fist4_	60,90,90,70,80	1	0.3	0.7	1.5	0.8	12.5	0	0.2	BARGE	ПЛЕЧОМ
+S	courier/fist/*	courier_fist5_	80,130,130,70,110	2	0.3	0.3	1.9	1.0	13.5	0	0.3	OVERHEAD CHOP	СВЕРХУ
 S	*/fist/*	-	80,80,140	1	-1	-1	-1	-1	10	0	0.15	JAB	КУЛАК
 S	*/fist/*	-	80,80,140	1	-1	-1	-1	-1	10.5	0	0.15	JAB	КУЛАК
 S	*/fist/*	-	100,100,200	1	-1	-1	-1	-1	13.5	0	0.3	SHOVE	ТОЛЧОК
-S	flowers/fist/*	-	60,60,110	1	-1	-1	-1	-1	10	0	0.12	TAP	ШЛЕПОК
-S	flowers/fist/*	-	60,60,110	1	-1	-1	-1	-1	10	0	0.12	TAP	ШЛЕПОК
-S	flowers/fist/*	-	60,60,120	1	-1	-1	-1	-1	10.5	0	0.12	SPIN TAP	С РАЗВОРОТА
-S	flowers/fist/*	-	90,90,180	1	-1	-1	-1	-1	13.5	0	0.3	PETAL PUSH	ЛЕПЕСТОК
-S	mechanic/fist/*	-	110,90,170	1	-1	-1	-1	-1	10.5	0	0.18	HAMMER FIST	КУВАЛДА
-S	mechanic/fist/*	-	110,90,170	1	-1	-1	-1	-1	11	0	0.18	HAMMER FIST	КУВАЛДА
-S	mechanic/fist/*	-	140,110,230	1	-1	-1	-1	-1	14.5	1.5	0.35	SLAM	ПРИХЛОП
-S	courier/fist/*	-	80,80,140	1	-1	-1	-1	-1	10	0	0.15	BAG SWING	СУМКОЙ
-S	courier/fist/*	-	80,80,140	1	-1	-1	-1	-1	10.5	0	0.15	BAG SWING	СУМКОЙ
-S	courier/fist/*	-	90,90,150	1	-1	-1	-1	-1	11	0	0.15	BACKHAND	НАОТМАШЬ
-S	courier/fist/*	-	100,100,200	1	-1	-1	-1	-1	13.5	0	0.3	BAG SLAM	С РАЗМАХУ
 P	hoodie_fist1_00	0.52000	0.00889
 P	hoodie_fist1_01	0.33679	0.00889
 P	hoodie_fist1_02	0.33679	0.00889
@@ -96,3 +100,72 @@ P	athlete_fist5_01	0.05303	0.00741
 P	athlete_fist5_02	0.13808	0.00667
 P	athlete_fist5_03	0.14463	0.00654
 P	athlete_fist5_04	0.38679	0.00897
+P	mechanic_fist1_00	0.35294	0.00858
+P	mechanic_fist1_01	0.29762	0.00881
+P	mechanic_fist1_02	0.28436	0.00897
+P	mechanic_fist1_03	0.18723	0.00905
+P	mechanic_fist1_04	0.35294	0.00858
+P	mechanic_fist2_00	0.34058	0.00885
+P	mechanic_fist2_01	0.32143	0.00862
+P	mechanic_fist2_02	0.33600	0.00741
+P	mechanic_fist2_03	0.24516	0.01064
+P	mechanic_fist2_04	0.30921	0.00889
+P	mechanic_fist3_00	0.25434	0.01047
+P	mechanic_fist3_01	0.16000	0.01149
+P	mechanic_fist3_02	0.16532	0.01143
+P	mechanic_fist3_03	0.15000	0.01010
+P	mechanic_fist4_00	0.15132	0.01000
+P	mechanic_fist4_01	0.18605	0.01124
+P	mechanic_fist4_02	0.00498	0.00704
+P	mechanic_fist4_03	0.00510	0.00704
+P	mechanic_fist4_04	0.15000	0.01010
+P	mechanic_fist5_00	0.29851	0.01170
+P	mechanic_fist5_01	0.00893	0.00548
+P	mechanic_fist5_02	0.00855	0.00601
+P	mechanic_fist5_03	0.00763	0.01504
+P	mechanic_fist5_04	0.01695	0.01064
+P	flowers_fist1_00	0.49123	0.00866
+P	flowers_fist1_01	0.20000	0.00909
+P	flowers_fist1_02	0.10132	0.00966
+P	flowers_fist1_03	0.10132	0.00971
+P	flowers_fist1_04	0.19549	0.00858
+P	flowers_fist2_00	0.43220	0.00980
+P	flowers_fist2_01	0.10484	0.00800
+P	flowers_fist2_02	0.02905	0.00897
+P	flowers_fist2_03	0.02353	0.00962
+P	flowers_fist2_04	0.16892	0.00877
+P	flowers_fist3_00	0.39344	0.00889
+P	flowers_fist3_01	0.43220	0.00870
+P	flowers_fist3_02	0.25424	0.00858
+P	flowers_fist3_03	0.29612	0.00855
+P	flowers_fist3_04	0.28497	0.00901
+P	flowers_fist5_00	0.49640	0.01111
+P	flowers_fist5_01	0.36885	0.00683
+P	flowers_fist5_02	0.34783	0.00660
+P	flowers_fist5_03	0.28095	0.00641
+P	flowers_fist5_04	0.48889	0.01111
+P	courier_fist1_00	0.40517	0.00909
+P	courier_fist1_01	0.35294	0.00935
+P	courier_fist1_02	0.15455	0.00957
+P	courier_fist1_03	0.15455	0.00957
+P	courier_fist1_04	0.20879	0.00971
+P	courier_fist2_00	0.28571	0.00897
+P	courier_fist2_01	0.27536	0.00897
+P	courier_fist2_02	0.17536	0.00935
+P	courier_fist2_03	0.17290	0.00935
+P	courier_fist2_04	0.40517	0.00913
+P	courier_fist3_00	0.55200	0.00966
+P	courier_fist3_01	0.49593	0.00905
+P	courier_fist3_02	0.37778	0.00917
+P	courier_fist3_03	0.37946	0.00917
+P	courier_fist3_04	0.40361	0.00866
+P	courier_fist4_00	0.56000	0.00922
+P	courier_fist4_01	0.25000	0.01205
+P	courier_fist4_02	0.17904	0.01212
+P	courier_fist4_03	0.14655	0.01212
+P	courier_fist4_04	0.24852	0.01099
+P	courier_fist5_00	0.41880	0.00917
+P	courier_fist5_01	0.33129	0.00669
+P	courier_fist5_02	0.10320	0.01198
+P	courier_fist5_03	0.10000	0.01198
+P	courier_fist5_04	0.16489	0.00995

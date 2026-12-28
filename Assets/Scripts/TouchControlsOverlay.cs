@@ -514,13 +514,13 @@ public class TouchControlsOverlay : MonoBehaviour
         }
         if (_atkPips == null)
         {
-            Dot(); _atkPips = new Image[3];
-            for (int i = 0; i < 3; i++)
+            Dot(); _atkPips = new Image[5];
+            for (int i = 0; i < 5; i++)
             {
                 var go = new GameObject("APip" + i, typeof(RectTransform), typeof(Image));
                 var rt = (RectTransform)go.transform; rt.SetParent(_atkRt, false);
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.sizeDelta = new Vector2(18, 18);
-                rt.anchoredPosition = new Vector2((i - 1) * 24f, 10f);
+                rt.anchoredPosition = new Vector2((i - 2) * 24f, 10f);
                 var im = go.GetComponent<Image>(); im.sprite = _dot; im.raycastTarget = false; _atkPips[i] = im;
             }
         }
@@ -545,13 +545,17 @@ public class TouchControlsOverlay : MonoBehaviour
         {
             int left = _hatk.WeaponHits;
             cap.text = WeaponDefs.Name(wk) + " ×" + left; cap.color = new Color(1f, 0.78f, 0.4f, 1f);
-            for (int i = 0; i < 3; i++) _atkPips[i].color = i < left ? new Color(1f, 0.55f, 0.15f, 1f) : new Color(1f, 1f, 1f, 0.2f);
+            int maxH = Mathf.Min(5, WeaponDefs.D[wk].hits);
+            for (int i = 0; i < 5; i++) { _atkPips[i].color = i < maxH ? (i < left ? new Color(1f, 0.55f, 0.15f, 1f) : new Color(1f, 1f, 1f, 0.2f)) : Color.clear; PipX(i, maxH); }
             return;
         }
         cap.text = OptsText.Ru ? "УДАР" : "HIT"; cap.color = Color.white;
         // KRIS 12-28 18:3x «удары до сих пор ограничены тремя разами»: the 3 string pips read as 3 charges — the bare fist shows none
-        for (int i = 0; i < 3; i++) _atkPips[i].color = Color.clear;
+        // KRIS 12-29 00:0x: a live string shows its step counter (1..5 pips: done = pink, still to go = faint); nothing between strings
+        int len = _hatk.StringLen, done = _hatk.StringHits;
+        for (int i = 0; i < 5; i++) { _atkPips[i].color = i < len ? (i < done ? new Color(1f, 0.42f, 0.66f, 1f) : new Color(1f, 1f, 1f, 0.28f)) : Color.clear; PipX(i, len); }
     }
+    void PipX(int i, int n) { if (n > 0) ((RectTransform)_atkPips[i].transform).anchoredPosition = new Vector2((i - (n - 1) * 0.5f) * 24f, 10f); }
 
     // plan #14: SKILL button — only in skill rounds and for heroes whose power exists; radial cooldown ring in the hero colour
     bool? _skShown; RacerSkill _hsk; Image _skRing; Text _skSec; int _skHero = -1; float _skPulse;

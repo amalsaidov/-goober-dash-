@@ -357,6 +357,8 @@ public class CharacterRunner : MonoBehaviour
     }
     public bool ComboPosing => _atkSeq != null && AttackPosing(Time.time);
     public void AttackEnd() { _atkUntil = -9f; }
+    /// KRIS 12-29 00:1x: the string turns mid-step (startup frames) — the pose faces the new way, the step plays on
+    public void AttackTurn(int dir) { _atkDir = dir; _face = dir; }
     bool AttackPosing(float now) => now < _atkUntil && _atkK >= 0 && _atkK <= 3;   // 3 = dive kick (KRIS 19:0x)
     bool AttackHitFrame(float now) => AttackPosing(now) && now - _atkT0 >= _atkA0 && now - _atkT0 < _atkA1 + 0.04f;
     Sprite AttackSprite(float now)
