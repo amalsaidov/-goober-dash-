@@ -76,6 +76,11 @@ public class CharacterRunner : MonoBehaviour
     // their own timings from dash start; the last 2 are the exit (in place of the brake). No runtime squash/lean.
     bool           _dashBaked;
     static readonly float[] DASH_MS = { 40, 40, 90, 90, 70, 60, 70, 70 };
+    // KRIS 12-29 00:0x + 01:4x: new idle-scale move clips per hero (Resources/moves.txt): DASH = BURST (push-off, loop) ->
+    // BRAKE (last 0.15 s of the dash on the ground + 0.15 s after it: skid leaning back, dust); air kick has its own frames.
+    MoveClip _mvDash, _mvBrake, _mvAir, _mvComet;
+    const float BRAKE_IN = 0.15f, BRAKE_OUT = 0.15f;
+    float _brakeT0 = -10f;
     readonly Dictionary<string, Sprite> _poses = new Dictionary<string, Sprite>();
     float          _anim;
     // ANIM1 (Kris 24.12 «full animations for everyone»): frame sequences from ~/goober-diag/design/anim (timings.json),
@@ -215,20 +220,11 @@ public class CharacterRunner : MonoBehaviour
         _pushSeq = LoadSeq(set + "_push_", ppu, filt, PUSH_MS.Length);
         // double-jump frames leave 30 px under the feet for the air puff -> pivot (0.5, 0.1)
         _djSeq = DJ_VARIANT > 0 ? LoadSeq(set + "_double_jump_v" + DJ_VARIANT + "_", ppu, filt, DJ_MS[DJ_VARIANT].Length, 0.1f) : new Sprite[0];
-        // dash flutter frames are baked with a 4 px pad round the pose -> keep the feet where the plain pose had them
+        // KRIS 12-29 00:0x: the old big 480x300 baked dash (magenta rim) is gone; move clips at idle scale instead
         var ds = new List<Sprite>();
         _dashBaked = false;
-        for (int i = 0; i < 8; i++)
-        {
-            var tex = Skins.Load(set + "_dash_" + i.ToString("00"), _skin);
-            if (tex == null) break;
-            tex.filterMode = FilterMode.Point;
-            bool baked = tex.width == 480 && tex.height == 300;   // DASH1 canvas: feet pivot at (300, 8 from bottom)
-            if (i == 0) _dashBaked = baked;
-            var piv = baked ? new Vector2(300f / 480f, 8f / 300f) : new Vector2(0.5f, 4f / tex.height);
-            ds.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), piv, ppu));
-        }
-        if (_dashBaked && ds.Count != DASH_MS.Length) _dashBaked = false;
+        _mvDash = MoveTable.Get(set, "dash", _skin, ppu); _mvBrake = MoveTable.Get(set, "brake", _skin, ppu);
+        _mvAir = MoveTable.Get(set, "air", _skin, ppu);   _mvComet = MoveTable.Get(set, "comet", _skin, ppu);
         // KRIS 19:5x / ORCH 20:1x combo strings: per-step frame clips (cropped, own pivot per frame, idle scale, Point)
         _combo.Clear();
         foreach (var cls in COMBO_CLS)
@@ -307,7 +303,7 @@ public class CharacterRunner : MonoBehaviour
         _jumpIdx = _fallIdx = 0; _landSeqT = -1f;
         _hurtT = _airJumpT = _landT = 0f; _airT = 0f;
         _hurtT0 = _airJumpT0 = _pushT0 = -9f; _wasIdleSeq = _wasVictSeq = false;
-        _wasDashing = false; _dashT0 = _dashEndT = -9f; _atkUntil = -9f;
+        _wasDashing = false; _dashT0 = _dashEndT = -9f; _brakeT0 = -10f; _atkUntil = -9f;
         _wasGrounded = true; _minAirVy = 0f; _prevVy = 0f; _anim = 0f;
         if (_t != null) ApplyScale();
     }
@@ -365,6 +361,7 @@ public class CharacterRunner : MonoBehaviour
     {
         bool hit = AttackHitFrame(now);
         if (_atkSeq != null && _atkK != 3) return _atkSeq[MsFrame(_atkStep.ms, (now - _atkT0 + _atkOff) * 1000f, false)];   // combo step frames
+        if (_atkK == 3 && _mvAir != null) return _mvAir.At(now - _atkT0);   // own air-kick frames (tilt drawn in)
         if (_atkK == 3) return Pose("dash") ?? (_pushSeq.Length >= 4 ? _pushSeq[0] : Pose("jump"));   // dive kick: the lunge pose, tilted nose-down below
         if (_pushSeq.Length >= 4) return _atkK == 2 ? _pushSeq[hit ? 0 : 3] : _pushSeq[hit ? 1 : 2];
         return hit ? Pose("dash") : Pose("land") ?? Pose("idle");
@@ -433,11 +430,19 @@ public class CharacterRunner : MonoBehaviour
             int dir = Mathf.Abs(v.x) > 0.5f ? (v.x > 0 ? 1 : -1) : _face;
             DashFx.Start((Vector2)transform.position + Vector2.down * 0.5f, dir, grounded, _sr.sortingOrder);
         }
+        // BRAKE phase starts 0.15 s before the dash ends (human: PlayerController.DashLeft) or at its end (bots), on the ground only
+        float dashLeft = _pc != null ? _pc.DashLeft : 99f;
+        if (dashing && grounded && _brakeT0 < _dashT0 && now - _dashT0 > 0.12f && dashLeft < BRAKE_IN)
+        {
+            _brakeT0 = now;
+            DashFx.Brake((Vector2)transform.position + Vector2.down * 0.5f, _face, _sr.sortingOrder);
+        }
         if (!dashing && _wasDashing)
         {
             _dashEndT = now; _exitGround = grounded;
-            if (grounded) DashFx.Brake((Vector2)transform.position + Vector2.down * 0.5f, _face, _sr.sortingOrder);
+            if (grounded && _brakeT0 < _dashT0) { _brakeT0 = now; DashFx.Brake((Vector2)transform.position + Vector2.down * 0.5f, _face, _sr.sortingOrder); }
         }
+        if (dashing && !grounded) _brakeT0 = -10f;   // jumped out of the skid
         _wasDashing = dashing;
         if (dashing && !_dashBaked && Mathf.Abs(v.x) > 11f && now >= _streakT)   // baked frames carry their own smear
         {
@@ -446,8 +451,9 @@ public class CharacterRunner : MonoBehaviour
         }
         float dT = now - _dashT0, eT = now - _dashEndT;
         bool windup = dashing && dT < DASH_WIND && _dashGround && !_dashBaked;
-        float exitDur = _dashBaked ? (DASH_MS[DASH_MS.Length - 2] + DASH_MS[DASH_MS.Length - 1]) / 1000f : DASH_EXIT;
+        float exitDur = _mvDash != null ? BRAKE_OUT : DASH_EXIT;
         bool exitBrake = !dashing && grounded && _exitGround && eT < exitDur && now >= _hurtT && !finished;
+        bool inBrake = _mvDash != null && grounded && _brakeT0 >= _dashT0 && (dashing || exitBrake);
 
         // ── facing ───────────────────────────────────────────────────────
         if (preStart) _face = 1;                                              // lined up for the start: everyone faces the course
@@ -472,6 +478,7 @@ public class CharacterRunner : MonoBehaviour
         else if (victSeq)                              pick = _victSeq[MsFrame(VICT_MS, (now - _victT0) * 1000f, true)];
         else if (finished && grounded)                 pick = Pose("victory");
         else if (AttackPosing(now) && !dashing)        pick = AttackSprite(now);
+        else if (inBrake)                              pick = MoveBrake(now - _brakeT0, dashing ? dashLeft + BRAKE_OUT : BRAKE_OUT - eT);
         else if (dashing)                              pick = DashSprite(windup, dT);
         else if (exitBrake)                            pick = BrakeSprite(eT);
         else if (wall)                                 pick = Pose("wall_slide");
@@ -538,6 +545,8 @@ public class CharacterRunner : MonoBehaviour
     // DASHANIM: crouch on the push-off (ground), then the flutter frames; air dashes start straight in the stretch
     Sprite DashSprite(bool windup, float dT)
     {
+        if (_mvDash != null)   // push-off frame on ground dashes only, then the sprint loop while the dash lasts
+            return _mvDash.At(dT + (_dashGround ? 0f : _mvDash.ms[0] / 1000f));
         if (_dashBaked)
         {
             // frames 0..n-3 = push-off + dash (hold the last one if the dash runs longer); air dashes skip the push-off frame
@@ -563,6 +572,14 @@ public class CharacterRunner : MonoBehaviour
     {
         if (_landSeq.Length > 0) return _landSeq[Mathf.Clamp(_landSeq.Length / 2, 0, _landSeq.Length - 1)];
         return Pose("land") ?? (_frames.Length > 0 ? _frames[0] : null);
+    }
+    /// BRAKE: the hero's skid clip squeezed into the phase (t = time in it, left = time still to go); Ren has no brake art
+    /// yet -> his dash exit frame
+    Sprite MoveBrake(float t, float left)
+    {
+        if (_mvBrake == null) return _mvDash.fr[_mvDash.fr.Length - 1];
+        float len = Mathf.Max(0.12f, t + Mathf.Max(0f, left));
+        return _mvBrake.AtShare(t / len);
     }
     Sprite BrakeSprite(float eT)
     {
@@ -636,7 +653,7 @@ public class CharacterRunner : MonoBehaviour
             rot = Mathf.Sin(t * 1.3f) * _style.sway;
         }
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb)) { y = -y; rot = -rot; }   // CV2: upside down on the ceiling (feet up)
-        if (_atkK == 3 && AttackPosing(Time.time)) rot = -24f * _face;   // KRIS 19:0x dive kick: the body leans along the diagonal
+        if (_atkK == 3 && AttackPosing(Time.time) && _mvAir == null) rot = -24f * _face;   // KRIS 19:0x dive kick: the body leans along the diagonal
         float ax = _atkK != 3 && _atkSeq == null && AttackHitFrame(Time.time) && !Opts.ReduceMotion ? 0.16f * _face : 0f;   // combat: the body snaps into the hit
         _t.localPosition = new Vector3(ax, y, 0f);
         _t.localRotation = Quaternion.Euler(0f, 0f, rot);

@@ -73,7 +73,9 @@ public class PlayerController : MonoBehaviour
     private bool isGrounded, wasGrounded;
     public  bool IsGrounded => isGrounded;
     float _footW;
-    public  bool IsDashing => isDashing;          // read by CharacterRunner (pose sprites)
+    public  bool IsDashing => isDashing;
+    /// seconds left in a normal dash (99 = none / a held big dash) — CharacterRunner starts the BRAKE pose 0.15 s early
+    public float DashLeft => isDashing && !_bigDash ? dashDuration * _durMul - _dashElapsed : 99f;          // read by CharacterRunner (pose sprites)
     public  bool IsWallSliding => isWallSliding;
     public  int  WallDir => wallDir;
     private float moveInput;
