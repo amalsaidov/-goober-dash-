@@ -62,7 +62,7 @@ public static class EditorCatalog
             new Field("Tiles", "Шагов", 0, 1f, 12f, 1f, true), new Field("Tile length", "Длина шага", 1, 0.5f, 4f, 0.5f));
         E(BlockType.Wheel,    Cat.Movers, "Ferris wheel", "Колесо обозрения", 24f, 24f, Resize.Width, new Color(0.9f, 0.3f, 0.3f), 14f, 6f, true,
             new Field("Turn (s)", "Оборот (с)", 0, 6f, 30f, 1f, true), new Field("Cabins", "Кабинок", 1, 3f, 10f, 1f));
-        E(BlockType.SpinBlock,Cat.Movers, "Spin block", "Кубик-вертушка", 2.6f, 2.6f, Resize.Width, new Color(0.85f, 0.25f, 0.3f), 1f, 0f, true);
+        E(BlockType.SpinBlock,Cat.Movers, "Wooden crate", "Деревянный ящик", 2.6f, 2.6f, Resize.Width, new Color(0.62f, 0.44f, 0.26f), 1f, 0f, true);
         E(BlockType.Conveyor, Cat.Movers, "Conveyor", "Конвейер", 8f, 1f, Resize.Width, new Color(0.35f, 0.25f, 0.3f), 2.5f, 0f, true,
             new Field("Belt speed", "Скорость ленты", 0, 0.5f, 6f, 0.5f, true));
         E(BlockType.IceSlide, Cat.Movers, "Ice luge", "Ледяной жёлоб", 10f, 1.4f, Resize.Width, new Color(0.55f, 0.8f, 0.96f), 4f, 0f, true,

@@ -7,7 +7,7 @@ using UnityEngine;
 ///   TaikoBumper    (BlockType 39) a floating taiko drum: touch it and you are flung ~6 u away from its centre
 ///   FerrisWheel    (BlockType 40) a lantern Ferris wheel: level cabins you ride (one-way, they carry you), w = diameter,
 ///                                 speed = seconds per turn (default 14, + = counter-clockwise), distance = cabins (default 6)
-///   SpinBlock      (BlockType 41) a solid lacquer box that snaps +90° on every beat (square → the top is always flat)
+///   SpinBlock      (BlockType 41) a solid plain wooden crate (step); the per-beat spin was removed (KRIS 12-28 12:2x)
 ///   Conveyor       (BlockType 42) a belt floor: speed = u/s carried (+ right / - left)
 public class NavSkip : MonoBehaviour { }
 
@@ -77,17 +77,15 @@ static class HanamiArt
         return C;   // open sides: you can see (and stand) inside
     }, new Vector2(0.5f, 8f / 40f), 20);
     /// sakura crate (1 u): red lacquer frame, gold corners, pink blossom in the middle
+    /// KRIS 12-28 12:2x: a plain wooden crate (was red lacquer + gold corners + blossom, read as "some special object")
     public static Sprite Box => _box ??= Contraption.Tex(24, 24, (x, y) =>
     {
-        bool edge = x < 2 || y < 2 || x > 21 || y > 21;
-        bool corner = (x < 5 || x > 18) && (y < 5 || y > 18);
-        if (corner) return Gold;
-        if (edge) return LacD;
-        float dx = x - 11.5f, dy = y - 11.5f, d = Mathf.Sqrt(dx * dx + dy * dy), a = Mathf.Atan2(dy, dx);
-        float petal = 5.5f + 2.2f * Mathf.Cos(a * 5f);
-        if (d < 2f) return Gold;
-        if (d < petal) return d < petal - 1.2f ? Pink : PinkD;
-        return x == 2 || y == 2 || x == 21 || y == 21 ? Lac : new Color(0.78f, 0.16f, 0.18f);
+        Color dark = new Color(0.30f, 0.19f, 0.11f), mid = new Color(0.58f, 0.40f, 0.23f), lite = new Color(0.68f, 0.49f, 0.29f), grain = new Color(0.50f, 0.34f, 0.19f);
+        if (x < 1 || y < 1 || x > 22 || y > 22) return dark;                 // outline
+        if (x < 3 || y < 3 || x > 20 || y > 20) return y > 20 || x < 3 ? lite : grain;   // frame boards
+        if (Mathf.Abs(x - y) < 1.6f) return lite;                           // diagonal brace
+        if (Mathf.Abs(x - y) < 2.4f) return grain;
+        return (y % 5 == 0) ? grain : mid;                                  // plank seams
     }, new Vector2(0.5f, 0.5f), 24);
     /// belt tile 1 x 1 u: dark rubber with gold chevrons pointing right; 8 frames shifted 2 px each (the belt crawls)
     static Sprite[] _beltF;
@@ -319,17 +317,7 @@ public class SpinBlock : MonoBehaviour
         var r = a.AddComponent<SpriteRenderer>(); r.sprite = HanamiArt.Box; r.sortingOrder = 3;
         _art = a.transform;
     }
-    void Update()
-    {
-        if (_art == null || !BeatCull.Visible(_c, _size + 1f)) return;
-        float ph = Beat.Phase; int idx = Beat.Index;
-        float k = Mathf.Clamp01(ph / 0.22f); k = 1f - (1f - k) * (1f - k) * (1f - k);   // ease-out snap at the start of every beat
-        float ang = (idx - 1 + k) * 90f * _dir;
-        _art.localRotation = Quaternion.Euler(0, 0, -ang);
-        // corners poke out mid-snap: a little squash so it reads as a hop
-        float pop = Mathf.Sin(k * Mathf.PI) * 0.08f;
-        _art.localScale = new Vector3(_size * (1f - pop), _size * (1f - pop), 1f);
-    }
+    // KRIS 12-28 12:2x: a step must not spin for no reason — the crate stays still (no per-beat rotation / pop)
 }
 
 // ───────────────────────────── CONVEYOR ─────────────────────────────

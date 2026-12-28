@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// CONTENT-v2 trial B «Кузница они» (Docs/handmaps/cv2_trial_b.py):
 ///   LavaPool (BlockType 33): a lava pit / river. Touching the lava = back to the last checkpoint (KillZone strip).
-///   OniGuardian (BlockType 34): KRIS 12-28 10:0x/10:1x a giant kokeshi JUDGE stands at the far end of a floor stretch. Back turned (5 beats) → turns (1 beat:
+///   OniGuardian (BlockType 34): KRIS 12-28 10:0x/10:1x a giant kokeshi JUDGE (1.8x, KRIS 11:3x) stands in the CENTRE of a floor stretch. Back turned (5 beats) → turns (1 beat:
 ///                             3 turn frames, drum thumps, 3 pips going out) → faces the runners (2 beats: glowing eyes, the WHOLE stretch washed red).
 ///                             Whoever moves (runs or jumps) while it watches is sent back to the checkpoint. Being shoved
 ///                             does not count — only your own movement. Bots freeze too (each with its own reaction time).
@@ -89,13 +89,17 @@ public class OniGuardian : MonoBehaviour
     public enum State { Sleep, Warn, Watch }
     const float GRACE = 0.15f;                                 // beat-s after the eyes open before moving counts
     public const float FIG_H = 5.47f;                          // judge sprite height in units (208 px at 38 ppu)
+    /// KRIS 12-28 11:3x: the doll is ~2x bigger and stands in the CENTRE of her stretch (1.8x keeps the head on a 16:9 screen)
+    public const float S = 1.8f;
+    const float EYE_Y = 3.79f;                                 // eye height above the pivot at scale 1 (144 px / 38)
 
-    SpriteRenderer _fig, _glow, _wash, _strip, _postL, _postR;
+    SpriteRenderer _fig, _glow, _wash, _strip, _postL, _postR, _cone;
     readonly List<SpriteRenderer> _pips = new List<SpriteRenderer>();
     readonly Dictionary<RacerBody, float> _zapT = new Dictionary<RacerBody, float>();
     readonly List<(SpriteRenderer sr, float t0)> _fx = new List<(SpriteRenderer, float)>();
     State _last = State.Sleep; int _lastPips = 3; float _caughtT = -9f, _humanCaughtT = -9f; State _hudState = (State)(-1);
-    float FigX => x1 - 2.4f;
+    float FigX => (x0 + x1) * 0.5f;
+    float EyeY => floorY - 0.06f + EYE_Y * S;
     float WashTop => floorY + Mathf.Max(FIG_H + 1.2f, maskY - floorY + 0.4f);
 
     /// state + beat-seconds since it began
@@ -139,12 +143,15 @@ public class OniGuardian : MonoBehaviour
         _strip = Contraption.Part(transform, "zoneFloor", Px, new Vector3(cx, floorY + 0.06f, -0.05f), new Vector3(w, 0.14f, 1f), 14);
         _postL = Contraption.Part(transform, "postL", Px, new Vector3(x0 + 0.09f, (floorY + top) * 0.5f, 0.38f), new Vector3(0.18f, top - floorY, 1f), 2);
         _postR = Contraption.Part(transform, "postR", Px, new Vector3(x1 - 0.09f, (floorY + top) * 0.5f, 0.38f), new Vector3(0.18f, top - floorY, 1f), 2);
-        // the judge: on the floor at the far end, behind the ground tiles' lip and the racers
-        _glow = Contraption.Part(transform, "judgeGlow", PowerUp.GlowSprite(), new Vector3(FigX, floorY + FIG_H * 0.72f, 0.46f), new Vector3(6.5f, 6.5f, 1f), -7);
-        _fig = Contraption.Part(transform, "judge", Frame("back"), new Vector3(FigX, floorY - 0.06f, 0.44f), Vector3.one, -6);
+        // the judge: big, in the middle of her stretch, behind the ground tiles' lip and the racers (never blocks the path)
+        _glow = Contraption.Part(transform, "judgeGlow", PowerUp.GlowSprite(), new Vector3(FigX, floorY + FIG_H * S * 0.72f, 0.46f), new Vector3(6.5f * S, 6.5f * S, 1f), -7);
+        _fig = Contraption.Part(transform, "judge", Frame("back"), new Vector3(FigX, floorY - 0.06f, 0.44f), new Vector3(S, S, 1f), -6);
+        // her gaze: a cone fanning from the eyes over the whole stretch (x0..x1 at the floor), only while she looks
+        _cone = Contraption.Part(transform, "gaze", Cone, new Vector3(FigX, floorY, 0.39f), new Vector3(w / (256f / 96f), EyeY - floorY, 1f), 2);
+        _cone.color = new Color(1f, 0.2f, 0.16f, 0f);
         for (int i = 0; i < 3; i++)
         {
-            var p = Contraption.Part(transform, "pip", Dot, new Vector3(FigX + (i - 1) * 0.75f, floorY + FIG_H + 0.65f, 0.3f), Vector3.one * 0.55f, 15);
+            var p = Contraption.Part(transform, "pip", Dot, new Vector3(FigX + (i - 1) * 1.0f, floorY + 2.85f * S, 0.3f), Vector3.one * 0.8f, 15);   // on her chest (over her head they ran into the top HUD)
             _pips.Add(p);
         }
     }
@@ -177,6 +184,7 @@ public class OniGuardian : MonoBehaviour
         _fig.sprite = Frame(f);
         float shake = s == State.Warn && !rm ? 0.05f * Mathf.Sin(t * 60f) : 0f;
         _fig.transform.position = new Vector3(FigX + shake, floorY - 0.06f, 0.44f);
+        _cone.color = new Color(1f, 0.22f, 0.16f, s == State.Watch ? Mathf.Clamp01(el / 0.08f) * (0.55f + (rm ? 0f : 0.08f * Mathf.Sin(t * 14f))) : 0f);
         _glow.color = s == State.Watch ? new Color(1f, 0.2f, 0.18f, 0.55f) : s == State.Warn ? new Color(1f, 0.7f, 0.3f, 0.35f) : new Color(1f, 0.95f, 0.85f, 0.22f);
 
         // zone colour (no red at all while safe)
@@ -223,6 +231,16 @@ public class OniGuardian : MonoBehaviour
             PlayerPrefs.SetInt("judge_hint1", 1);
             UIManager.Instance?.ShowMessage(Ru ? "Не двигайся, пока кукла смотрит" : "Don't move while the doll is looking", new Color(1f, 0.85f, 0.55f), true);
         }
+        // KRIS 11:3x (2): her head + pips pinned top-centre while the world doll is off screen
+        bool off = false;
+        var cam = Camera.main;
+        if (cam != null && _fig != null)
+        {
+            var vp = cam.WorldToViewportPoint(new Vector3(FigX, EyeY, 0f));
+            off = vp.x < 0.04f || vp.x > 0.96f || vp.y > 0.97f || vp.y < 0f;
+        }
+        int pp = s == State.Watch ? 0 : Mathf.Clamp(Mathf.CeilToInt(UntilWatch() / Beat.LEN - 0.001f), 0, 3);
+        JudgeHud.Doll(off && _fig != null ? _fig.sprite : null, pp, s == State.Watch);
         if (s == State.Watch) JudgeHud.Show(this, Ru ? "ЗАМРИ!" : "FREEZE!", Ru ? "кукла смотрит" : "the doll is looking", RED);
         else if (s == State.Warn) JudgeHud.Show(this, Ru ? "ГОТОВЬСЯ…" : "GET READY…", Ru ? "сейчас повернётся" : "she's turning", AMBER);
         else JudgeHud.Show(this, Ru ? "БЕГИ!" : "RUN!", Ru ? "кукла отвернулась" : "she's turned away", GREEN);
@@ -275,7 +293,31 @@ public class OniGuardian : MonoBehaviour
         if (!_frames.TryGetValue(n, out var s)) { s = Resources.Load<Sprite>("Judge/judge_" + n); _frames[n] = s; }
         return s;
     }
-    static Sprite _px, _dot;
+    static Sprite _px, _dot, _coneSp;
+    /// apex at the top centre (eyes), base = full width at the bottom (floor); brighter rims = the two eye beams
+    static Sprite Cone
+    {
+        get
+        {
+            if (_coneSp != null) return _coneSp;
+            const int W = 256, H = 96;
+            var t = new Texture2D(W, H) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+            {
+                float v = (y + 0.5f) / H, u = (x + 0.5f) / W;               // v 0 = floor, 1 = eyes
+                float half = 0.5f * (1f - v) + 0.004f, d = Mathf.Abs(u - 0.5f);
+                float a = 0f;
+                if (d <= half)
+                {
+                    float rim = Mathf.Clamp01(1f - (half - d) * W / 5f);      // ~5 px bright rim at each edge
+                    a = 0.35f + 0.35f * v + 0.6f * rim;
+                }
+                t.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(a)));
+            }
+            t.Apply();
+            return _coneSp = Sprite.Create(t, new Rect(0, 0, W, H), new Vector2(0.5f, 0f), H);   // 2.67 x 1 u, scaled to the stretch
+        }
+    }
     static Sprite Px => _px ??= Contraption.Tex(1, 1, (x, y) => Color.white, new Vector2(0.5f, 0.5f), 1);
     static Sprite Dot => _dot ??= Contraption.Tex(9, 9, (x, y) =>
     {
@@ -304,8 +346,32 @@ public static class JudgeHud
         _word.transform.localScale = new Vector3(sc, sc, 1f);
     }
 
+    static UnityEngine.UI.Image _head; static readonly UnityEngine.UI.Image[] _hp = new UnityEngine.UI.Image[3];
+    static readonly Dictionary<Sprite, Sprite> _heads = new Dictionary<Sprite, Sprite>();
+    static Sprite _dotUi;
+    /// KRIS 11:3x: the doll's head (current frame cropped) + 3 pips, top-centre; null = hidden
+    public static void Doll(Sprite frame, int pips, bool watch)
+    {
+        Ensure(); if (_root == null || _head == null) return;
+        bool on = frame != null;
+        if (_head.gameObject.activeSelf != on) _head.gameObject.SetActive(on);
+        for (int i = 0; i < 3; i++) if (_hp[i].gameObject.activeSelf != (on && !watch)) _hp[i].gameObject.SetActive(on && !watch);
+        if (!on) return;
+        if (!_heads.TryGetValue(frame, out var hs))
+        {
+            var r = frame.rect;   // 176x256 frame: the head is about px 22..154 x 112..236 (bottom-origin)
+            hs = Sprite.Create(frame.texture, new Rect(r.x + 22f, r.y + 112f, 132f, 124f), new Vector2(0.5f, 0.5f), 100f);
+            _heads[frame] = hs;
+        }
+        _head.sprite = hs;
+        for (int i = 0; i < 3; i++)
+            _hp[i].color = i < pips ? (pips == 1 ? new Color(1f, 0.72f, 0.2f) : Color.white) : new Color(0.15f, 0.12f, 0.16f, 0.8f);
+    }
+
     public static void Hide()
     {
+        if (_head != null && _head.gameObject.activeSelf) _head.gameObject.SetActive(false);
+        for (int i = 0; i < 3; i++) if (_hp[i] != null && _hp[i].gameObject.activeSelf) _hp[i].gameObject.SetActive(false);
         Owner = null; _lastWord = null;
         if (_root != null && _root.activeSelf) _root.SetActive(false);
     }
@@ -322,7 +388,27 @@ public static class JudgeHud
         _word = MakeText(font, "word", 128, -265f, 170f);
         _sub = MakeText(font, "sub", 44, -370f, 60f);
         _sub.color = new Color(1f, 0.97f, 0.9f, 0.95f);
+        _dotUi = Contraption.Tex(15, 15, (x, y) =>
+        {
+            float dx = x - 7f, dy = y - 7f, r = dx * dx + dy * dy;
+            if (r > 50f) return Contraption.C;
+            return r > 30f ? new Color(0.08f, 0.05f, 0.08f) : Color.white;
+        }, new Vector2(0.5f, 0.5f), 15);
+        _head = MakeImg("dollHead", new Vector2(-560f, -265f), new Vector2(200f, 188f));
+        _head.preserveAspect = true;
+        for (int i = 0; i < 3; i++) { _hp[i] = MakeImg("dollPip", new Vector2(-560f + (i - 1) * 46f, -385f), new Vector2(36f, 36f)); _hp[i].sprite = _dotUi; }
+        _head.gameObject.SetActive(false); for (int i = 0; i < 3; i++) _hp[i].gameObject.SetActive(false);
         _root.SetActive(false);
+    }
+
+    static UnityEngine.UI.Image MakeImg(string n, Vector2 pos, Vector2 size)
+    {
+        var go = new GameObject(n); go.transform.SetParent(_root.transform, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = pos; rt.sizeDelta = size;
+        var im = go.AddComponent<UnityEngine.UI.Image>(); im.raycastTarget = false;
+        return im;
     }
 
     static UnityEngine.UI.Text MakeText(Font font, string n, int size, float y, float h)
