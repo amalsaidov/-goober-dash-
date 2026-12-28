@@ -80,7 +80,7 @@ public class RacePlayer : MonoBehaviour
         gameObject.SetActive(true);
         if (TryGetComponent<GhostFx>(out var ghost)) ghost.End();   // opaque again, collider/physics back, halo gone
         hasFinished = false;
-        _hasCheckpoint = false; _cpRem = float.MaxValue;
+        _hasCheckpoint = false; _cpRem = float.MaxValue; cpSeen.Clear();
         Teleport(spawnPoint);
         if (TryGetComponent<CharacterRunner>(out var cr)) cr.ResetPose();
 
@@ -102,6 +102,8 @@ public class RacePlayer : MonoBehaviour
 
     // Last checkpoint reached this round (falls respawn here, not at the start line).
     Vector3 _checkpoint; bool _hasCheckpoint;
+    /// review2 #101: instance ids of every checkpoint trigger touched this round (FinishLine rejects a human finish that skipped most of them)
+    [System.NonSerialized] public readonly System.Collections.Generic.HashSet<int> cpSeen = new System.Collections.Generic.HashSet<int>();
 
     float _cpRem = float.MaxValue;
     /// review-2: route order — a checkpoint further from the finish than the current one (falling back through an earlier
@@ -202,7 +204,7 @@ public class RacePlayer : MonoBehaviour
         if (TryGetComponent<GhostFx>(out var ghost)) ghost.End();   // nobody starts a round translucent
         ClearMotion();
         if (TryGetComponent<PlayerController>(out var rpc)) { rpc.padBonus = 0f; rpc.orbBonus = 0f; rpc.isBoosted = false; }
-        _hasCheckpoint = false; _cpRem = float.MaxValue;
+        _hasCheckpoint = false; _cpRem = float.MaxValue; cpSeen.Clear();
         Teleport(spawnPoint);
         if (TryGetComponent<CharacterRunner>(out var cr)) cr.ResetPose();   // face right, idle — not whatever the last round left
         hasFinished = false;

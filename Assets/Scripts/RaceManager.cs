@@ -35,6 +35,7 @@ public class RaceManager : MonoBehaviour
     private List<RacePlayer> finished = new List<RacePlayer>();
     private bool  racing = false;
     public  bool  IsRacing     => racing;
+    public  float RaceTime     => racing ? Time.time - _raceStart : 0f;   // review2 #101 finish guard
     public  int   CurrentRound => round;
     public  float TimeRemaining => timer;
     public  IReadOnlyList<RacePlayer> GetActivePlayers() => players;
@@ -259,7 +260,7 @@ public class RaceManager : MonoBehaviour
         ui?.ShowLobbyCount(n, total, false);
         Debug.Log($"[Lobby] gathering {total} racers, floor x=[{_gMinX:F1},{_gMaxX:F1}]");
         _forceStart = false;
-        if (_hubOn) HubHud.ShowForceStart(ForceStart);   // TEMP (Kris 00:37): FORCE START button
+        if (_hubOn && SkillRating.ShowsPlayed > 0) HubHud.ShowForceStart(ForceStart);   // review2 #106: not in a new profile's first show (the hub tutorial needs the time)   // TEMP (Kris 00:37): FORCE START button
         float gap = bots.Count > 20 ? 0.22f : 0.3f;
         float stay = HubTest ? 60f : 10f;
         if (_hubOn)

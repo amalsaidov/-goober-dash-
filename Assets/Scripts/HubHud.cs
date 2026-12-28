@@ -43,18 +43,21 @@ public class HubHud : MonoBehaviour
             rt.SetParent(ui.hudRoot.transform, false);
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0.5f);
             rt.anchoredPosition = new Vector2(-30f, 120f); rt.sizeDelta = new Vector2(330, 84);
-            var img = h._force.AddComponent<Image>(); img.color = new Color(1f, 0.824f, 0.227f, 0.95f);
-            var ol = h._force.AddComponent<Outline>(); ol.effectColor = new Color(0.60f, 0.44f, 0.07f, 1f); ol.effectDistance = new Vector2(3, -3);
+            var img = h._force.AddComponent<Image>(); img.color = new Color(0.090f, 0.110f, 0.157f, 0.90f);   // review2 #106: secondary style like LEAVE
+            var ol = h._force.AddComponent<Outline>(); ol.effectColor = new Color(1f, 1f, 1f, 0.22f); ol.effectDistance = new Vector2(3, -3);
             var tgo = new GameObject("Label", typeof(RectTransform));
             tgo.transform.SetParent(h._force.transform, false);
             var trt = (RectTransform)tgo.transform; trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = trt.offsetMax = Vector2.zero;
             var t = tgo.AddComponent<Text>(); t.font = font; t.raycastTarget = false;
-            t.fontSize = 28; t.alignment = TextAnchor.MiddleCenter; t.lineSpacing = 0.9f;
+            t.fontSize = 30; t.alignment = TextAnchor.MiddleCenter; t.lineSpacing = 0.9f;
             t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow;
-            t.color = new Color(0.063f, 0.075f, 0.102f);
-            t.text = "FORCE START\n<size=20>(временно)</size>";
-            var tol = tgo.AddComponent<Outline>(); tol.effectColor = new Color(0.063f, 0.075f, 0.102f, 1f); tol.effectDistance = new Vector2(2, -2);
+            t.color = new Color(0.96f, 0.92f, 0.79f);
             h._force.AddComponent<Button>().targetGraphic = img;
+        }
+        {   // review2 #106: «СТАРТ СЕЙЧАС» / «START NOW» (no debug wording), language re-read every show
+            var lbl = h._force.GetComponentInChildren<Text>();
+            bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
+            if (lbl != null) lbl.text = ru ? "СТАРТ СЕЙЧАС" : "START NOW";
         }
         var btn = h._force.GetComponent<Button>();
         btn.onClick.RemoveAllListeners();

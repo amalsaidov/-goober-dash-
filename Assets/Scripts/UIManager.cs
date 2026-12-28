@@ -226,9 +226,28 @@ public class UIManager : MonoBehaviour
         {
             messageText.text  = msg;
             messageText.color = color;
+            FitMessage();
         }
         if (_msgCo != null) StopCoroutine(_msgCo);      // an older timer used to hide the NEW message early
         _msgCo = StartCoroutine(AutoHideMessage(3f));
+    }
+
+    /// review2 #111: the banner card was a fixed 700 px while its top accent stripe was anchored from the centre to the right
+    /// edge + 700 px (a blue line running far past the card) and long lines wrapped over the card's edges. Now the card hugs
+    /// the text on one line (400..1150 px wide, 24 px padding) and the stripe spans exactly the card.
+    void FitMessage()
+    {
+        if (messagePanel == null || messageText == null || !(messagePanel.transform is RectTransform prt)) return;
+        var line = messagePanel.transform.Find("MsgLine") as RectTransform;
+        if (line != null) { line.anchorMin = new Vector2(0f, 1f); line.anchorMax = new Vector2(1f, 1f); line.pivot = new Vector2(0.5f, 1f); line.sizeDelta = new Vector2(0f, 3f); line.anchoredPosition = Vector2.zero; }
+        var trt = messageText.rectTransform;
+        messageText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        float w = Mathf.Clamp(messageText.preferredWidth + 48f, 400f, 1150f);
+        bool wrap = messageText.preferredWidth + 48f > 1150f;
+        messageText.horizontalOverflow = wrap ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
+        prt.sizeDelta = new Vector2(w, wrap ? 150f : 100f);
+        trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 0.5f); trt.anchoredPosition = Vector2.zero;
+        trt.sizeDelta = new Vector2(w - 40f, wrap ? 140f : 90f);
     }
 
     IEnumerator AutoHideMessage(float delay)

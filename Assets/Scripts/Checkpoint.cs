@@ -9,6 +9,22 @@ public class Checkpoint : MonoBehaviour
 
     void Awake() => sr = GetComponent<SpriteRenderer>();
 
+    /// review2 #101: live checkpoints of the current map (FinishLine counts how many of them a racer touched)
+    public static readonly System.Collections.Generic.List<Checkpoint> All = new System.Collections.Generic.List<Checkpoint>();
+    void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+    void OnDisable() => All.Remove(this);
+    /// (touched, total) over the active checkpoints for this racer
+    public static (int k, int n) Count(RacePlayer rp)
+    {
+        int k = 0, n = 0;
+        foreach (var c in All)
+        {
+            if (c == null || !c.isActiveAndEnabled) continue;
+            n++; if (rp != null && rp.cpSeen.Contains(c.GetInstanceID())) k++;
+        }
+        return (k, n);
+    }
+
     /// review-2: thin 4.5-5 u columns could be cleared by a dash-jump (apex up to ~6.8 u) → the run kept an older respawn.
     /// Stretch the trigger up to the next ceiling, at least MIN_H tall (map geometry and the spawn raycast untouched).
     const float MIN_H = 10f;
@@ -57,6 +73,7 @@ public class Checkpoint : MonoBehaviour
     {
         var rp = other.GetComponent<RacePlayer>() ?? other.GetComponentInParent<RacePlayer>();
         if (rp == null) return;
+        rp.cpSeen.Add(GetInstanceID());
         if (rp.isHuman && !_heard) { _heard = true; Sfx.Play("checkpoint", 0.8f); }
         if (!rp.SetCheckpoint(SpawnPos())) return;   // an older checkpoint (switchback) doesn't move the respawn back
         var pc = other.GetComponent<PlayerController>();
