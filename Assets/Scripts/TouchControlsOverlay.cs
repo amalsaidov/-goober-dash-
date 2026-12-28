@@ -19,7 +19,7 @@ public class TouchControlsOverlay : MonoBehaviour
     // ── Raw button state (set by EventTrigger callbacks) ──────────────────
     bool _moveLeft, _moveRight;
     bool _jumpHeld;
-    bool _atkDownBuf, _skDownBuf; bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf, _dashHeld, _dashHeldPtr, _jumpUpNext;
+    bool _atkDownBuf, _skDownBuf, _atkHeld; bool _jumpDownBuf, _jumpUpBuf, _dashDownBuf, _dashHeld, _dashHeldPtr, _jumpUpNext;
     bool _prevJumpHeld;
 
     GameObject _controls;   // the on-screen buttons — shown only during gameplay
@@ -302,7 +302,7 @@ public class TouchControlsOverlay : MonoBehaviour
     public void ResetState()
     {
         _moveLeft = _moveRight = _jumpHeld = _prevJumpHeld = false;
-        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = _atkDownBuf = _skDownBuf = false; _touchOn.Clear(); TouchInput.attackDown = false; TouchInput.skillDown = false;
+        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = _atkDownBuf = _skDownBuf = _atkHeld = false; _touchOn.Clear(); TouchInput.attackDown = false; TouchInput.attackHeld = false; TouchInput.skillDown = false;
         TouchInput.moveLeft = TouchInput.moveRight = TouchInput.jumpHeld = TouchInput.jumpDown = TouchInput.jumpUp = TouchInput.dashDown = TouchInput.dashHeld = false; _dashHeld = _dashHeldPtr = false;
         foreach (var kv in _btns) { var img = kv.Value != null ? kv.Value.GetComponent<Image>() : null; if (img != null) Press(kv.Value, img, false); }
         _shown.Clear();
@@ -396,7 +396,7 @@ public class TouchControlsOverlay : MonoBehaviour
         }
         if (!stickHeld && _stickId >= 0) StickRelease();
         if (_touchOn.Count > _seen.Count) { _gone.Clear(); foreach (var k in _touchOn.Keys) if (!_seen.Contains(k)) _gone.Add(k); foreach (var k in _gone) _touchOn.Remove(k); }
-        _moveLeft = l; _moveRight = r; _jumpHeld = j; _dashHeld = d;
+        _moveLeft = l; _moveRight = r; _jumpHeld = j; _dashHeld = d; _atkHeld = a;
         Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j); Visual("Attack", _atkRt, a); Visual("Skill", _skRt, sk);
     }
     readonly Dictionary<int, int> _touchOn = new Dictionary<int, int>();
@@ -630,6 +630,7 @@ public class TouchControlsOverlay : MonoBehaviour
         TouchInput.jumpUp    = _jumpUpBuf;
         TouchInput.dashDown  = _dashDownBuf || Keybinds.Down("dash");
         TouchInput.attackDown = _atkDownBuf;
+        TouchInput.attackHeld = _atkHeld;   // KRIS 15:5x: holding ATTACK keeps punching
         TouchInput.skillDown = _skDownBuf;
         TouchInput.dashHeld  = (TouchPoll ? _dashHeld : _dashHeldPtr) || kD;
         if (_trying) TryTick();

@@ -298,7 +298,7 @@ public class TrialCrown : MonoBehaviour
         if (!_racing)
         {
             if (_crowns.Count == 0 && !_ended && rm.GetActivePlayers().Count > 0) Spawn(false);
-            if (_crowns.Count > 0 && !_ended) { bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian; UIManager.Instance?.SetQualText(ru ? "КОРОНА · РЫВОК = ОТОБРАТЬ" : "CROWN · DASH = STEAL"); }
+            if (_crowns.Count > 0 && !_ended) { bool ru = LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian; UIManager.Instance?.SetQualText(ru ? "КОРОНА · РЫВОК / УДАР = ОТОБРАТЬ" : "CROWN · DASH / HIT = STEAL"); }
             return;
         }
         _started = true;
@@ -478,6 +478,33 @@ public class TrialCrown : MonoBehaviour
         foreach (var c in Inst._crowns) if (c.holder != null && !c.holder.isHuman && (best == null || c.holder.transform.position.x > best.transform.position.x)) best = c.holder;
         return best;
     }
+    /// KRIS 15:5x: a landed fist / weapon hit on the holder takes the crown (same STEAL_GUARD as a dash steal)
+    public static void OnHit(RacePlayer attacker, RacePlayer victim)
+    {
+        if (Inst == null || attacker == null || victim == null || attacker == victim || Holds(attacker)) return;
+        foreach (var c in Inst._crowns)
+        {
+            if (c.holder != victim) continue;
+            if (Time.time - c.changedT < STEAL_GUARD) { Debug.Log($"[Crown] hit-steal blocked (guard) {PlayerNameTag.NameOf(attacker.transform)}"); return; }
+            Debug.Log($"[Crown] HIT-STEAL {PlayerNameTag.NameOf(attacker.transform)} punched {PlayerNameTag.NameOf(victim.transform)}");
+            Inst.Give(c, attacker, victim);
+            return;
+        }
+    }
+    /// bots: a holder within fist reach on the same floor (guard over) → punch toward it (+1 / -1), 0 = nothing to do
+    public static int BotPunchDir(RacePlayer me)
+    {
+        if (Inst == null || me == null || Holds(me)) return 0;
+        Vector2 p = me.transform.position;
+        foreach (var c in Inst._crowns)
+        {
+            if (c.holder == null || c.holder == me || Time.time - c.changedT < STEAL_GUARD) continue;
+            if (!c.holder.isHuman && !RacerAttack.OnCamera(p)) continue;   // bot↔bot fists only land on camera (RacerAttack.Victim) → off screen they dash
+            Vector2 d = (Vector2)c.holder.transform.position - p;
+            if (Mathf.Abs(d.y) < 0.9f && Mathf.Abs(d.x) < 1.5f) return d.x >= 0 ? 1 : -1;
+        }
+        return 0;
+    }
     /// bots: a crown holder close by on the same floor → dash at it (+1 / -1), 0 = nothing to do
     public static int BotDashDir(RacePlayer me)
     {
@@ -577,7 +604,7 @@ public class TrialCrown : MonoBehaviour
             }
         }
         _txt.text = sb.ToString().TrimEnd('\n');
-        ui.SetQualText(ru ? "КОРОНА · РЫВОК = ОТОБРАТЬ" : "CROWN · DASH = STEAL");
+        ui.SetQualText(ru ? "КОРОНА · РЫВОК / УДАР = ОТОБРАТЬ" : "CROWN · DASH / HIT = STEAL");
     }
 
     static Sprite _crown;

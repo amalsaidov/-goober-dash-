@@ -74,7 +74,15 @@ public class TrainingDummy : MonoBehaviour
     public Bounds Body => new Bounds(new Vector3(_x, _floor + _h * 0.5f, 0f), new Vector3(_wHalf * 2f, _h, 1f));
 
     /// one hit: dir = push direction (±1), kb = the move's knockback, weapon = cap 28 instead of 15
-    public void Hit(int dir, float kb, bool weapon, string move)
+    public void Hit(int dir, float kb, bool weapon, string move) => Hit(dir, kb, weapon, move, true);
+    /// KRIS 15:5x: running into a dummy = body contact push (no star, a soft thud), per-dummy cooldown 0.35 s
+    [System.NonSerialized] public float CpUntil = -9f;
+    public void BodyPush(int dir, float v)
+    {
+        if (Time.time < CpUntil) return; CpUntil = Time.time + RacerBody.CP_PAIR_CD;
+        Hit(dir, v, false, L("BODY", "ТЕЛОМ"), true);
+    }
+    public void Hit(int dir, float kb, bool weapon, string move, bool canSlide)
     {
         HitCount++; _hitT = Time.time;
         dir = dir < 0 ? -1 : 1;
@@ -90,7 +98,7 @@ public class TrainingDummy : MonoBehaviour
             float cap = weapon ? 28f : RacerBody.SLIDE_MAX;
             float add = dir * kb * k;
             _v = Mathf.Clamp(_v + add, -cap, cap);
-            _slide = Mathf.Abs(add) >= 7f;   // the racer rule: ≥ 7 = momentum slide, else a short skid
+            _slide = canSlide && Mathf.Abs(add) >= 7f;   // the racer rule: ≥ 7 = momentum slide, else a short skid
             _start = _x; _rest = -9f;
             if (variant == Light) { _vy = Mathf.Min(6f, Mathf.Abs(_v) * 0.3f); }
             shown = kb * k;
@@ -107,7 +115,7 @@ public class TrainingDummy : MonoBehaviour
     public static bool Log { get { if (!_logRead) { _logRead = true; var u = Application.absoluteURL ?? ""; _log = u.Contains("dummylog=1") || u.Contains("atklog=1") || u.Contains("wpnlog=1"); } return _log; } }
 
     /// box sweep (fist / shove / lunge / stick / fan): every dummy overlapping the box (once per swing via `done`)
-    public static int HitBox(Bounds box, int dir, float kb, bool weapon, string move, List<TrainingDummy> done, System.Func<Bounds, bool> extra = null)
+    public static int HitBox(Bounds box, int dir, float kb, bool weapon, string move, List<TrainingDummy> done, System.Func<Bounds, bool> extra = null, bool canSlide = true)
     {
         int n = 0;
         foreach (var d in All)
@@ -115,7 +123,7 @@ public class TrainingDummy : MonoBehaviour
             if (d == null || !d.isActiveAndEnabled || done.Contains(d)) continue;
             var b = d.Body; if (!box.Intersects(b)) continue;
             if (extra != null && !extra(b)) continue;
-            done.Add(d); d.Hit(dir, kb, weapon, move); n++;
+            done.Add(d); d.Hit(dir, kb, weapon, move, canSlide); n++;
             RacerAttack.Fx.Star(b.center - Vector3.right * dir * 0.3f, weapon ? 2.6f : 1.4f, 9);
         }
         return n;

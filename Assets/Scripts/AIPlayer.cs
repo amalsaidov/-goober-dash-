@@ -783,9 +783,12 @@ public class AIPlayer : MonoBehaviour
 
     // ── Update ────────────────────────────────────────────────────────────
 
+    static int _botStand = -1;
+    static bool BotStand { get { if (_botStand < 0) _botStand = (Application.absoluteURL ?? "").Contains("botstand=1") ? 1 : 0; return _botStand == 1; } }
     void Update()
     {
         if (!canMove) return;
+        if (BotStand) { _navDir = 0; return; }   // review aid ?botstand=1: bots stand still (body-contact mechtest)
         if (WingGate.IsFlying(rb)) { _navDir = 1; return; }
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(rb)) { _navDir = GravFlip.DirOf(rb); return; }   // CV2: on the ceiling GravFlip jumps the holes, the bot runs on   // CV2: the wing gate flies the bot (flaps), it just keeps heading on
         if (NavGraph.Building) { return; }   // route map still being computed (first moments of a race)
@@ -824,6 +827,9 @@ public class AIPlayer : MonoBehaviour
         if (TrialCrown.Active && isGrounded && !isDashing && RaceManager.Instance != null && RaceManager.Instance.IsRacing)
         {
             if (_rp == null) _rp = GetComponent<RacePlayer>();
+            if (_atk == null) _atk = GetComponent<RacerAttack>();
+            int pd = TrialCrown.BotPunchDir(_rp);   // KRIS 15:5x: adjacent to the holder → punch it (a landed hit steals)
+            if (pd != 0 && _atk != null && !_atk.Busy && _atk.BotPress(pd)) { _navDir = pd; return; }
             int dd = TrialCrown.BotDashDir(_rp);
             if (dd != 0 && dashCooldownTimer <= 0f && !CrownStepUnsafe(dd, true)) { _navDir = dd; StartCoroutine(DoDash()); return; }
             int fd = TrialCrown.BotFleeDir(_rp);
@@ -1171,6 +1177,7 @@ public class AIPlayer : MonoBehaviour
         {
             float navSpeed = _flight != null ? speed * Mathf.Max(1f, _speedMul) : speed * _speedMul * HumanSpeed();   // full speed while executing a jump
             float runVx = NavGraph.Building ? 0f : NavActive ? _navDir * navSpeed : speed * CatchUpBoost();
+            if (BotStand) runVx = 0f;
             if (_body == null) _body = GetComponent<RacerBody>();
             if (_atk == null) _atk = GetComponent<RacerAttack>();
             if (SkillSpeed > 0f && Mathf.Abs(runVx) > 0.5f) runVx = Mathf.Sign(runVx) * Mathf.Min(Mathf.Abs(runVx) + SkillSpeed, 13.5f);   // #14 YUKI tailwind

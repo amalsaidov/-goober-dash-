@@ -20,14 +20,14 @@ public class RacerAttack : MonoBehaviour
     struct Spec { public float su, ac, rc, w, h, kb, vy, hurt, lockAfter; }
     static readonly Spec[] SPECS =
     {
-        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 6f,  vy = 0f,   hurt = 0.10f, lockAfter = 0f },   // jab 1 (KRIS 10:2x: fist ×1.5)
-        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 6.5f, vy = 0f,  hurt = 0.10f, lockAfter = 0f },   // jab 2
-        new Spec { su = 0.10f, ac = 0.10f, rc = 0.20f, w = 1.2f, h = 1.2f, kb = 12f, vy = 0f,   hurt = 0.30f, lockAfter = 0.9f }, // shove (standing victim ≥ 3.5 u)
+        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 10f, vy = 0f,   hurt = 0.15f, lockAfter = 0f },   // jab 1 (KRIS 15:5x: fist 6 → 10, still below every weapon ≥ 15)
+        new Spec { su = 0.08f, ac = 0.08f, rc = 0.14f, w = 1.0f, h = 1.2f, kb = 10.5f, vy = 0f, hurt = 0.15f, lockAfter = 0f },   // jab 2
+        new Spec { su = 0.10f, ac = 0.10f, rc = 0.20f, w = 1.2f, h = 1.2f, kb = 13.5f, vy = 0f, hurt = 0.30f, lockAfter = 0f },   // shove = string finisher (KRIS 15:5x: no lockout, the fist is unlimited)
         new Spec { su = 0f,    ac = 0.26f, rc = 0f,    w = 1.4f, h = 1.3f, kb = 13f, vy = 0f,   hurt = 0.30f, lockAfter = 1.2f }, // lunge
         new Spec { su = 0f,    ac = 0f,    rc = 0f,    w = 1.0f, h = 0.7f, kb = 5f,  vy = 0f,   hurt = 0.25f, lockAfter = 1.2f }, // slam (KRIS 12-28 03:5x: no pop on hits)
     };
-    const float CHAIN = 0.35f, DROP_LOCK = 0.3f, LUNGE_WIN = 0.12f, SLAM_MIN_H = 1.2f, SLAM_VY = -20f, SLAM_R = 1.6f, LAG = 0.18f;
-    const float GRACE = 1.0f, HW = 0.42f, BUFFER = 0.15f;
+    const float CHAIN = 0.35f, DROP_LOCK = 0f, LUNGE_WIN = 0.12f, SLAM_MIN_H = 1.2f, SLAM_VY = -20f, SLAM_R = 1.6f, LAG = 0.18f;
+    const float FIST_GRACE = 0.28f, GRACE = 1.0f, HW = 0.42f, BUFFER = 0.15f;
 
     RacerBody _body; PlayerController _pc; AIPlayer _ai; CharacterRunner _cr; Rigidbody2D _rb; RacePlayer _rp;
     bool _human;
@@ -184,6 +184,9 @@ public class RacerAttack : MonoBehaviour
             bool pressed = (kb != null && kb.jKey.wasPressedThisFrame) || Keybinds.Down("attack") || TouchInput.attackDown
                         || (gp != null && gp.buttonWest.wasPressedThisFrame);
             if (pressed) _bufT = Time.time;
+            // KRIS 15:5x: the fist is unlimited — holding ATTACK keeps punching at the jab cadence (~3 hits/s: a swing is 0.3 s)
+            bool held = (kb != null && kb.jKey.isPressed) || Keybinds.Held("attack") || TouchInput.attackHeld || (gp != null && gp.buttonWest.isPressed);
+            if (held && !HasWeapon && _ph == Ph.Idle && !pressed && Grounded && !Dashing) _bufT = Time.time;   // ground string only (no auto slam / lunge)
             if (Time.time - _bufT <= BUFFER && Allowed && !_rp.hasFinished)
             {
                 int dir = InputDir();
@@ -397,7 +400,7 @@ public class RacerAttack : MonoBehaviour
             float px = transform.position.x, py = transform.position.y;
             System.Func<Bounds, bool> cf = null;
             if (cone) cf = b => Mathf.Abs(b.center.y - py) - b.extents.y <= 0.8f + Mathf.Abs(b.center.x - px) * 0.2f;
-            if (TrainingDummy.HitBox(box, _dir, sp.kb * _kbMul, _k == Kind.Weapon, MoveName(), _dumThis, cf) > 0) _dumHit = true;
+            if (TrainingDummy.HitBox(box, _dir, sp.kb * _kbMul, _k == Kind.Weapon, MoveName(), _dumThis, cf, _k > Kind.Jab2) > 0) _dumHit = true;
         }
         if (_cand.Count > 1) { float x0 = transform.position.x; _cand.Sort((p, q) => Mathf.Abs(p.transform.position.x - x0).CompareTo(Mathf.Abs(q.transform.position.x - x0))); }
         foreach (var o in _cand)
@@ -557,21 +560,23 @@ public class RacerAttack : MonoBehaviour
         {
             int id = GetInstanceID();
             if (va._graceBy.TryGetValue(id, out float g) && now < g) return false;
-            if (now - va._hitA < 1.5f && now - va._hitB < 1.5f) return false;
-            va._graceBy[id] = now + GRACE; va._hitB = va._hitA; va._hitA = now;
+            if (o.IsHuman && now - va._hitA < 1.5f && now - va._hitB < 1.5f) return false;   // the human takes ≤ 2 hits per 1.5 s (a bot pack can't juggle him)
+            va._graceBy[id] = now + (k <= Kind.Shove ? FIST_GRACE : GRACE); va._hitB = va._hitA; va._hitA = now;   // KRIS 15:5x: the fist keeps landing (~3 hits/s)
             va.HeroFlavour();
         }
         if (o.TryShieldBounce(_body)) return false;
         // from behind (the victim already moves / faces my way): half knockback + a short stumble, never a free boost
         var ovx = o.Rb.linearVelocity.x; var ocr = o.GetComponent<CharacterRunner>();
         int vf = Mathf.Abs(ovx) > 1f ? (ovx > 0 ? 1 : -1) : ocr != null ? ocr.Face : 0;
+        if (k <= Kind.Jab2) o.StumbleUntil = Mathf.Max(o.StumbleUntil, now + 0.15f);   // KRIS 15:5x: a punched racer visibly stumbles (~0.15 s run interrupt)
         if (k != Kind.Slam && vf == dir) { kb *= k == Kind.Weapon ? 1f : k == Kind.Shove || k == Kind.Lunge ? 0.75f : 0.5f;   /* KRIS 10:2x: racers are mostly hit from behind — the finisher / weapons must still carry */ o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
         if (va != null) kb *= va._resist;
         var vsk = o.GetComponent<RacerSkill>(); if (vsk != null && vsk.Anchored) kb *= 0.3f;   // #14 GORO anchored after a quake
         bool wind = k == Kind.Lunge && _body != null && now < _body.ShoveBoostUntil;          // #14 REN second-wind lunge
         if (wind) kb *= 1.2f;
         if (!_human && !o.IsHuman) kb *= 0.5f;   // bot↔bot brawls stay small (routes stay valid)
-        o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 28f : wind ? 18f : RacerBody.SLIDE_MAX);
+        o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 28f : wind ? 18f : RacerBody.SLIDE_MAX, k > Kind.Jab2);   // jabs: a sharp skid, not a momentum slide
+        if (TrialCrown.Active && _rp != null) TrialCrown.OnHit(_rp, o.GetComponent<RacePlayer>());   // KRIS 15:5x: a landed fist / weapon hit takes the crown
         if (hurt > 0f && ocr != null) ocr.Hurt(Mathf.Abs(o.Rb.linearVelocity.y) < 0.6f ? Mathf.Min(hurt, 0.12f) : hurt);   // grounded: short flinch → skid pose
         bool big = k >= Kind.Shove;
         Fx.Star(fxAt, k == Kind.Weapon ? 2.6f : big ? 1.7f : 1.1f, SortOrder() + 1);

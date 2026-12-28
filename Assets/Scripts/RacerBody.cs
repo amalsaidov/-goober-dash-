@@ -79,12 +79,14 @@ public class RacerBody : MonoBehaviour
         float vyNow = _rb.linearVelocity.y;
         if (_slide && _log && vyNow > 0.6f && _vyPre < 0.6f && Time.time - _slideT0 < 0.6f) { SlideHops++; Debug.Log($"[ShoveLog] HOP {name} vy={vyNow:F1} pre={_vyPre:F1} act={(_ai != null ? _ai.Act : "human")}"); }
         _vyPre = vyNow; PassTick();
+        int step = Mathf.RoundToInt(Time.fixedTime / Mathf.Max(0.001f, Time.fixedDeltaTime));
+        if (step != _cpStep) { _cpStep = step; ContactPass(); }   // once per physics step for all racers
         _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
         // review-2 #5: a dash hit is a short sharp shove (capped 12, exp decay tau 0.18 s ≈ gone in 0.4 s), not 2 s of forced sliding
         if (Time.time < KnockUntil) { ExtVx = Mathf.MoveTowards(ExtVx, 0f, 5f * Time.fixedDeltaTime); _dashShove = false; _slide = false; }
         // KRIS 12-27 21:1x: a dash shove / attack shove TRANSFERS MOMENTUM — the victim slides by inertia (low friction,
         // smooth exponential decay τ 0.42 s ≈ 0.9 s of drift, 5–6 u), no hop / no knock-up; in the air he keeps his vy
-        else if (_slide) { ExtVx *= Mathf.Exp(-Time.fixedDeltaTime / SLIDE_TAU); _slideDx += ExtVx * Time.fixedDeltaTime; if (Mathf.Abs(ExtVx) < 0.3f) { ExtVx = 0f; _slide = false; if (_log) Debug.Log($"[ShoveLog] {name} slide end extDx={_slideDx:F2} t={Time.time - _slideT0:F2} vy={_rb.linearVelocity.y:F1}"); } else if (_human || OnCamera()) SlideDust(); }
+        else if (_slide) { ExtVx *= Mathf.Exp(-Time.fixedDeltaTime / _tau); _slideDx += ExtVx * Time.fixedDeltaTime; if (Mathf.Abs(ExtVx) < 0.3f) { ExtVx = 0f; _slide = false; _tau = SLIDE_TAU; if (_log) Debug.Log($"[ShoveLog] {name} slide end extDx={_slideDx:F2} t={Time.time - _slideT0:F2} vy={_rb.linearVelocity.y:F1}"); } else if (_human || OnCamera()) SlideDust(); }
         else if (_dashShove) { ExtVx *= Mathf.Exp(-Time.fixedDeltaTime / 0.18f); if (Mathf.Abs(ExtVx) < 0.3f) { ExtVx = 0f; _dashShove = false; } }
         else ExtVx = Mathf.MoveTowards(ExtVx, 0f, 14f * Time.fixedDeltaTime);   // slower decay = the shoved one keeps sliding (Kris: more push inertia)
         // Bots don't physically collide with each other, so they used to run as one blob and take off from the
@@ -142,7 +144,7 @@ public class RacerBody : MonoBehaviour
             if (dash && Dashing && Mathf.Sign(IntentVx) == -dir)
             {
                 // KRIS 19:0x P1 exception: both dash INTO each other → neutral, both bounce back ≈2 u and the dashes end
-                if (_bonkCd <= 0f) { ExtVx = dir * MUTUAL_V; _slide = true; _dashShove = false; other.ExtVx = -dir * MUTUAL_V; other._slide = true; other._dashShove = false; other._bonkCd = 0.5f; EndMyDash(); other.EndMyDash(); Bonk(other); _slideDx = other._slideDx = 0f; _slideT0 = other._slideT0 = Time.time; if (_log) Debug.Log($"[ShoveLog] MUTUAL {other.name} <-> {name}"); }
+                if (_bonkCd <= 0f) { _tau = other._tau = SLIDE_TAU; ExtVx = dir * MUTUAL_V; _slide = true; _dashShove = false; other.ExtVx = -dir * MUTUAL_V; other._slide = true; other._dashShove = false; other._bonkCd = 0.5f; EndMyDash(); other.EndMyDash(); Bonk(other); _slideDx = other._slideDx = 0f; _slideT0 = other._slideT0 = Time.time; if (_log) Debug.Log($"[ShoveLog] MUTUAL {other.name} <-> {name}"); }
                 return;
             }
             if (dash)
@@ -161,7 +163,7 @@ public class RacerBody : MonoBehaviour
                 if (_bonkCd <= 0f || (!_human && (Mathf.Abs(push) > Mathf.Abs(ExtVx) || Mathf.Sign(push) != Mathf.Sign(ExtVx))))
                 {
                     bool fresh = _bonkCd <= 0f;
-                    ExtVx = push; _slide = true; _dashShove = false; if (fresh) { _slideDx = 0f; _slideT0 = Time.time; _slideMaxVy = 0f; if (_log) Debug.Log($"[ShoveLog] DASH {other.name} -> {name} push={push:F1} along={along:F1} vy={_rb.linearVelocity.y:F1} vyPre={_vyPre:F1}"); }
+                    ExtVx = push; _slide = true; _tau = SLIDE_TAU; _dashShove = false; if (fresh) { _slideDx = 0f; _slideT0 = Time.time; _slideMaxVy = 0f; if (_log) Debug.Log($"[ShoveLog] DASH {other.name} -> {name} push={push:F1} along={along:F1} vy={_rb.linearVelocity.y:F1} vyPre={_vyPre:F1}"); }
                     if (fresh) { Bonk(other); if (_human && !other._human) _bonkCd = 1.2f; other.EndMyDash(); SlideDust(true); HitFx(dir); }   // the attacker spends its speed on me
                 }
             }
@@ -187,7 +189,127 @@ public class RacerBody : MonoBehaviour
     }
 
     public const float SLIDE_TAU = 0.58f, SLIDE_MIN = 12f, SLIDE_MAX = 15f, MUTUAL_V = 5.5f;
-    bool _slide; float _dustT, _slideDx, _slideT0; static bool _log; static bool _logInit;
+    bool _slide; float _dustT, _slideDx, _slideT0, _tau = SLIDE_TAU; static bool _log; static bool _logInit;
+
+    // ── KRIS 12-28 15:5x BODY CONTACT INERTIA ──────────────────────────────────────────────────────────────────────
+    // Plain running contact transfers momentum (no hit-stun, no attack anim, no damage): two racers in the same height
+    // band touching / overlapping whose x-velocities close faster than 2 u/s → the slower one gets ~45 % of the closing
+    // speed in the pusher's direction (short low-friction slide, τ 0.3 s, ≤ 6 u/s), the pusher loses ~25 %; head-on = both
+    // are pushed back. Scaled by hero mass. Per-pair cooldown 0.35 s, per-receiver 0.5 s (a pack can't juggle anyone),
+    // off for the first 3 s of a round, in the hub, online and during dashes / launches (those have their own shoves).
+    public const float CP_MIN = 2f, CP_GAIN = 0.45f, CP_LOSE = 0.25f, CP_HEAD = 0.35f, CP_CAP = 6f, CP_TAU = 0.3f, CP_PAIR_CD = 0.35f, CP_RECV_CD = 0.5f;
+    public static int ContactPushes;
+    static int _cpStep = -1; static bool _cpOff, _cpLog, _cpUrl;
+    static readonly System.Collections.Generic.Dictionary<long, float> _cpPair = new System.Collections.Generic.Dictionary<long, float>();
+    float _cpRecvUntil = -9f, _mass = -1f; string _massSet; RacePlayer _rpc;
+    float Mass
+    {
+        get
+        {
+            string s = _cr != null ? _cr.SetName : "hoodie";
+            if (_mass > 0f && s == _massSet) return _mass;
+            _massSet = s;
+            _mass = s == "mechanic" ? 1.35f : s == "flowers" || s == "athlete" ? 0.8f : 1f;   // GORO heaviest, HANA / YUKI lightest
+            return _mass;
+        }
+    }
+    bool CpEligible(float now)
+    {
+        if (!isActiveAndEnabled || Col == null || !Col.enabled) return false;
+        if (now < KnockUntil || Dashing) return false;
+        if (_rpc == null) _rpc = GetComponent<RacePlayer>();
+        if (_rpc != null && (_rpc.hasFinished || _rpc.InGrace)) return false;
+        if (GhostFly.IsPhys(this)) return false;
+        return true;
+    }
+    static bool ContactOn
+    {
+        get
+        {
+            if (!_cpUrl) { _cpUrl = true; var u = Application.absoluteURL ?? ""; _cpOff = u.Contains("contact=0"); _cpLog = u.Contains("cplog=1") || u.Contains("dashlog=1"); }
+            var rm = RaceManager.Instance;
+            return !_cpOff && rm != null && rm.IsRacing && !RaceManager.InHub && !RaceManager.PreStart && !RaceManager.FeetLocked
+                && !NetRace.Live && !NetRoom.InRace && !KnockOff.Active && Time.time - RacerAttack.RaceStartT >= 3f;
+        }
+    }
+    static void ContactPass()
+    {
+        if (!ContactOn) return;
+        float now = Time.time;
+        for (int i = 0; i < All.Count; i++)
+        {
+            var a = All[i]; if (a == null || !a.CpEligible(now)) continue;
+            Bounds ba = a.Col.bounds;
+            for (int j = i + 1; j < All.Count; j++)
+            {
+                var b = All[j]; if (b == null) continue;
+                if (!a._human && !b._human && (Mathf.Abs(a._rb.linearVelocity.y) > 0.6f || Mathf.Abs(b._rb.linearVelocity.y) > 0.6f)) continue;   // bot↔bot only on the ground (jump arcs stay valid)
+                Bounds bb = b.Col.bounds;
+                float dx = bb.center.x - ba.center.x, dy = bb.center.y - ba.center.y;
+                if (Mathf.Abs(dy) >= 1.2f || Mathf.Abs(dx) > ba.extents.x + bb.extents.x + 0.08f) continue;
+                if (!b.CpEligible(now)) continue;
+                float va = a.IntentVx + a.ExtVx, vb = b.IntentVx + b.ExtVx;
+                float s = Mathf.Abs(dx) > 0.02f ? Mathf.Sign(dx) : Mathf.Sign(va - vb);   // +1: b is to the right of a
+                if (s == 0f) continue;
+                float ua = va * s, ub = vb * s, close = ua - ub;   // speeds along a→b
+                if (close <= CP_MIN) continue;
+                long key = a.GetInstanceID() < b.GetInstanceID() ? ((long)a.GetInstanceID() << 32) ^ (uint)b.GetInstanceID() : ((long)b.GetInstanceID() << 32) ^ (uint)a.GetInstanceID();
+                if (_cpPair.TryGetValue(key, out float until) && now < until) continue;
+                float ma = a.Mass, mb = b.Mass;
+                if (ua > 0.5f && ub < -0.5f)
+                {
+                    // head-on: both lose speed and are pushed apart
+                    if (now < a._cpRecvUntil && now < b._cpRecvUntil) continue;
+                    _cpPair[key] = now + CP_PAIR_CD;
+                    if (now >= b._cpRecvUntil) b.CpGive(s * Mathf.Min(CP_CAP, CP_HEAD * close * Mathf.Clamp(ma / mb, 0.6f, 1.6f)), now);
+                    if (now >= a._cpRecvUntil) a.CpGive(-s * Mathf.Min(CP_CAP, CP_HEAD * close * Mathf.Clamp(mb / ma, 0.6f, 1.6f)), now);
+                    if (_cpLog) Debug.Log($"[Contact] HEAD {a.name} <-> {b.name} close={close:F1} ext {a.ExtVx:F1}/{b.ExtVx:F1}");
+                }
+                else
+                {
+                    // one side closes faster (the other stands / is slower / runs the same way ahead): the faster one is the
+                    // pusher P, the other R gains speed in P's direction (a nudge forward when both run the same way)
+                    bool aP = ua >= -ub;
+                    var P = aP ? a : b; var R = aP ? b : a; float dir = aP ? s : -s, mp = aP ? ma : mb, mr = aP ? mb : ma;
+                    if (now < R._cpRecvUntil) continue;
+                    _cpPair[key] = now + CP_PAIR_CD;
+                    R.CpGive(dir * Mathf.Min(CP_CAP, CP_GAIN * close * Mathf.Clamp(mp / mr, 0.6f, 1.6f)), now);
+                    float lose = CP_LOSE * close * Mathf.Clamp(mr / mp, 0.6f, 1.6f);
+                    if (P._slide) P.ExtVx -= dir * lose; else { float e = P.ExtVx - dir * lose; if (Mathf.Abs(e) > Mathf.Abs(P.ExtVx) || Mathf.Sign(e) != Mathf.Sign(P.ExtVx)) P.ExtVx = e; }
+                    if (P._human) P.PushT = now;
+                    ContactPushes++;
+                    if (_cpLog) Debug.Log($"[Contact] {P.name} -> {R.name} close={close:F1} gain={R.ExtVx:F1} lose={lose:F1} m={mp:F2}/{mr:F2} t={now - RacerAttack.RaceStartT:F1}");
+                }
+            }
+        }
+        // the RING: running into a training dummy pushes it the same way (it has no collider: the racer runs through)
+        if (TrainingDummy.All.Count > 0)
+            foreach (var h in All)
+            {
+                if (h == null || !h._human || !h.CpEligible(now)) continue;
+                Bounds hb = h.Col.bounds; float hv = h.IntentVx + h.ExtVx;
+                foreach (var d in TrainingDummy.All)
+                {
+                    if (d == null || !d.isActiveAndEnabled) continue;
+                    Bounds db = d.Body; float dx = db.center.x - hb.center.x;
+                    if (Mathf.Abs(dx) > db.extents.x + hb.extents.x + 0.08f || hb.min.y > db.max.y || hb.max.y < db.min.y) continue;
+                    float s = Mathf.Sign(dx), close = hv * s;
+                    if (close <= CP_MIN) continue;
+                    if (Time.time >= d.CpUntil) { d.BodyPush((int)s, Mathf.Min(CP_CAP, CP_GAIN * close * h.Mass)); ContactPushes++; if (_cpLog) Debug.Log($"[Contact] {h.name} -> dummy{d.variant} close={close:F1}"); }
+                }
+            }
+        if (_cpPair.Count > 512) { var dead = new System.Collections.Generic.List<long>(); foreach (var kv in _cpPair) if (kv.Value < now) dead.Add(kv.Key); foreach (var k in dead) _cpPair.Remove(k); }
+    }
+    /// add a contact push (vx with sign); never shortens a stronger shove already carrying me
+    void CpGive(float vx, float now)
+    {
+        _cpRecvUntil = now + CP_RECV_CD;
+        float sg = Mathf.Sign(vx), cur = ExtVx * sg;
+        if (_slide && cur >= CP_CAP) return;   // a weapon / dash slide is already throwing me this way
+        float nv = Mathf.Max(cur, Mathf.Min(Mathf.Max(cur, 0f) + Mathf.Abs(vx), CP_CAP));
+        ExtVx = nv * sg;
+        if (!(_slide && _tau > CP_TAU)) { _slide = true; _tau = CP_TAU; _dashShove = false; _slideDx = 0f; _slideT0 = now; }
+    }
     /// true while a shove's momentum is carrying me (controllers let it fight input less)
     public bool Sliding => _slide;
     /// playtest 12-28 P2: grounded and still carried by a shove → bots hold every jump until the slide fades
@@ -195,7 +317,7 @@ public class RacerBody : MonoBehaviour
     bool OnCamera() { var c = Camera.main; if (c == null) return false; var v = c.WorldToViewportPoint(transform.position); return v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f; }
     void SlideDust(bool now = false)
     {
-        if (!now) { _dustT -= Time.fixedDeltaTime; if (_dustT > 0f) return; if (Mathf.Abs(ExtVx) < 4f) return; }
+        if (!now) { if (_tau <= CP_TAU) return; /* body-contact nudges: no dust trail (a pack would paint the floor) */ _dustT -= Time.fixedDeltaTime; if (_dustT > 0f) return; if (Mathf.Abs(ExtVx) < 4f) return; }
         _dustT = _human ? 0.1f : 0.17f;   // c24: longer weapon slides — lighter dust trail so a brawl doesn't paint the floor pink
         if (Mathf.Abs(_rb.linearVelocity.y) > 0.5f && !now) return;   // dust only while sliding on the ground
         var b = Col.bounds; int so = _cr != null && _cr.BodyRenderer != null ? _cr.BodyRenderer.sortingOrder + 1 : 50;
@@ -227,10 +349,12 @@ public class RacerBody : MonoBehaviour
     /// marks me bonked so the dash-contact bonk can't fire on top of it in the same moment
     public void AttackHit(float vx, float vy, bool sharp) => AttackHit(vx, vy, sharp, SLIDE_MAX);
     /// plan #13: pickup weapons slide the victim further (cap 24 instead of 15)
-    public void AttackHit(float vx, float vy, bool sharp, float max)
+    public void AttackHit(float vx, float vy, bool sharp, float max) => AttackHit(vx, vy, sharp, max, true);
+    /// KRIS 15:5x: canSlide=false (fist jabs) = a sharp skid that decays at 14 u/s² instead of the long momentum slide
+    public void AttackHit(float vx, float vy, bool sharp, float max, bool canSlide)
     {
         var fsk = GetComponent<RacerSkill>(); if (fsk != null && fsk.Sprinting) { vx *= fsk.FragileMul; max *= fsk.FragileMul; }   // #14 YUKI fragile mid-sprint
-        ExtVx = Mathf.Clamp(ExtVx + vx, -max, max); _slide = sharp || Mathf.Abs(vx) >= 7f; _dashShove = false; if (_slide) { _slideDx = 0f; _slideT0 = Time.time; }   // KRIS 21:1x: shove/lunge = momentum slide
+        ExtVx = Mathf.Clamp(ExtVx + vx, -max, max); _slide = sharp || (canSlide && Mathf.Abs(vx) >= 7f); _tau = SLIDE_TAU; _dashShove = false; if (_slide) { _slideDx = 0f; _slideT0 = Time.time; }   // KRIS 21:1x: shove/lunge = momentum slide
         if (vy > 0f) _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, Mathf.Max(_rb.linearVelocity.y, vy));
         _bonkCd = 0.5f; BonkedAt = Time.time;
         if (Mathf.Abs(vx) > 0.5f) HitFx(Mathf.Sign(vx));

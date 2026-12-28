@@ -16,5 +16,6 @@ public static class TouchInput
     public static bool dashDown;   // true for one frame when Dash is pressed
     public static bool dashHeld;
     public static bool skillDown;  // plan #14: one frame when SKILL is pressed
+    public static bool attackHeld; // KRIS 15:5x: a finger stays on ATTACK (fist auto-repeat)
     public static bool attackDown; // combat slice 1: one frame when ATTACK is pressed   // true while Dash is held (A6c big dash)
 }
