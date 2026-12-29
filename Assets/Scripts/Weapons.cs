@@ -427,6 +427,7 @@ public class WeaponHeld : MonoBehaviour
         _grip = WeaponSkins.Hold(set, kind); float hk = HeldK > 0f ? (_grip == WeaponSkins.GripLong || _grip == WeaponSkins.GripHammer ? HeldK : 1f) : WeaponSkins.HeldK(set, kind);
         cg.transform.localScale = new Vector3(hk, hk, 1f);
         if (s != null) { var sr0 = s.rect; _headL = Mathf.Max(sr0.width, sr0.height) / s.pixelsPerUnit * hk * 0.8f; }
+        HullInit(s, hk);
         _orb = owner != null ? owner.GetComponent<Rigidbody2D>() : null;
         Order();
     }
@@ -435,6 +436,61 @@ public class WeaponHeld : MonoBehaviour
     /// review aid ?clubk=0.9 overrides the long-grip held scale (0 = use the tables)
     static float HeldK { get { if (_heldK < 0f) { _heldK = 0f; var u = Application.absoluteURL ?? ""; int i = u.IndexOf("clubk="); if (i >= 0) { int e = u.IndexOf('&', i); float v = Num(u.Substring(i + 6, (e < 0 ? u.Length : e) - i - 6)); if (v > 0.3f && v < 1.5f) _heldK = v; } } return _heldK; } }
     public static int DrawnFrames;   // review counter: frames placed on a CARRY body frame (item drawn into the grip)
+    // ORCH 12-29 21:2x DRAWN HAMMER FRAMES (frame name has "_carryham": idle, drag run, slam of the heroes that have them). The item
+    // is placed from the frame alone: grip on the anchor, the frame's own angle and behind flag, no easing, no code drag, no path.
+    // Frames flagged ground_contact (9th anchor column: every idle / run frame, the slam's impact frames) had their angle solved
+    // for ONE skin; here it is solved again for the skin in the hand: turn around the grip until the sprite's lowest point
+    // (convex hull, Resources/weapon_hulls.txt) is on the floor under the feet. Root nearest to the frame's angle, +-40 deg.
+    static int _hamLog = -1; static float _hamLogT;
+    public static int ExactFrames, GroundSolved, GroundMiss; public static float GroundErr;   // review counters (GroundErr = worst |lowest point - floor| after a solve, u)
+    static Dictionary<string, Vector2[]> _hulls;
+    Vector2[] _hull;   // hull points around the grip, turned by -axis, in world units (item pointing along +x, hero facing right)
+    void HullInit(Sprite s, float hk)
+    {
+        _hull = null; if (s == null || s.texture == null || kind != WeaponDefs.Hammer) return;
+        if (_hulls == null)
+        {
+            _hulls = new Dictionary<string, Vector2[]>();
+            var ta = Resources.Load<TextAsset>("weapon_hulls");
+            if (ta != null)
+                foreach (var raw in ta.text.Split('\n'))
+                {
+                    if (raw.Length == 0 || raw[0] == '#') continue;
+                    var f = raw.Trim().Split('\t'); if (f.Length < 2) continue;
+                    var ps = f[1].Split(' '); var l = new List<Vector2>();
+                    foreach (var q in ps) { var xy = q.Split(','); if (xy.Length == 2) l.Add(new Vector2(Num(xy[0]), Num(xy[1]))); }
+                    if (l.Count >= 3) _hulls[f[0]] = l.ToArray();
+                }
+        }
+        if (!_hulls.TryGetValue(s.texture.name, out var src)) return;
+        float k = hk / s.pixelsPerUnit, ar = -_axis * Mathf.Deg2Rad, c = Mathf.Cos(ar), sn = Mathf.Sin(ar);
+        _hull = new Vector2[src.Length];
+        for (int i = 0; i < src.Length; i++) { float x = (src[i].x - s.pivot.x) * k, y = (src[i].y - s.pivot.y) * k; _hull[i] = new Vector2(x * c - y * sn, x * sn + y * c); }
+    }
+    /// lowest point of the item (u below the grip, negative) at pointing angle ang; the transform is Rot(bodyZ + face * ang) * Scale(face, 1)
+    float Low(float ang, float bodyZ)
+    {
+        float r = (bodyZ + _face * ang) * Mathf.Deg2Rad, sn = Mathf.Sin(r), c = Mathf.Cos(r), m = 9f;
+        for (int i = 0; i < _hull.Length; i++) { float y = sn * _face * _hull[i].x + c * _hull[i].y; if (y < m) m = y; }
+        return m;
+    }
+    /// the angle near a0 at which the item's lowest point is `need` (u, negative) under the grip; a0 if there is none within 40 deg
+    float GroundAngle(float a0, float need, float bodyZ)
+    {
+        if (_hull == null) return a0;
+        float g0 = Low(a0, bodyZ) - need;
+        if (Mathf.Abs(g0) < 0.004f) { GroundSolved++; return a0; }
+        for (int d = 0; d < 40; d++)
+            for (int sg = 1; sg >= -1; sg -= 2)
+            {
+                float lo = a0 + sg * d, hi = lo + sg, gl = Low(lo, bodyZ) - need, gh = Low(hi, bodyZ) - need;
+                if (gl * gh > 0f) continue;
+                for (int it = 0; it < 12; it++) { float mid = (lo + hi) * 0.5f, gm = Low(mid, bodyZ) - need; if (gl * gm <= 0f) { hi = mid; } else { lo = mid; gl = gm; } }
+                float a = (lo + hi) * 0.5f; GroundSolved++; GroundErr = Mathf.Max(GroundErr, Mathf.Abs(Low(a, bodyZ) - need));
+                return a;
+            }
+        GroundMiss++; return a0;
+    }
     /// THROWN: the item left the hand (hidden until the throw recovers)
     public void Hide(float secs) { _hideUntil = Time.time + secs; }
     float _hideUntil = -9f;
@@ -506,10 +562,10 @@ public class WeaponHeld : MonoBehaviour
                     if (raw.Length == 0 || raw[0] == '#') continue;
                     var f = raw.Trim().Split('\t');
                     if (f.Length < 8) continue;
-                    var v = new float[11];
+                    var v = new float[12];
                     v[0] = Num(f[1]); v[1] = Num(f[2]);
                     for (int k = 0; k < 4; k++) { var ab = f[3 + k].Split(' '); v[2 + k * 2] = Num(ab[0]); v[3 + k * 2] = ab.Length > 1 ? Num(ab[1]) : 0f; }
-                    v[10] = Num(f[7]);
+                    v[10] = Num(f[7]); v[11] = f.Length > 8 ? Num(f[8]) : 0f;
                     _hand[f[0]] = v;
                     int us = f[0].LastIndexOf('_');
                     if (us > 0 && int.TryParse(f[0].Substring(us + 1), out int fi)) { string clip = f[0].Substring(0, us); if (!_clipN.TryGetValue(clip, out int cn) || fi + 1 > cn) _clipN[clip] = fi + 1; }
@@ -554,8 +610,11 @@ public class WeaponHeld : MonoBehaviour
         bool carry = Stopgap && !path && !(_t0 > 0f && !_rest) && !(cr != null && cr.ComboPosing);
         // CARRY body frame (KRIS 16:3x): the arm is drawn gripping -> exact per-frame anchor and angle, no low-pass, no easing
         // (a swing still "held" after a dash lunge / air kick is stale once the body is back in a carry frame)
-        bool drawn = a != null && fname.Contains("_carry") && !path;
-        if (drawn) { carry = false; DrawnFrames++; if (_t0 > 0f && !_rest) _t0 = -9f; }
+        // drawn HAMMER frames (idle / drag run / slam) are exact even inside an attack: anchor, angle and order from the frame
+        bool exact = a != null && kind == WeaponDefs.Hammer && fname.Contains("_carryham");
+        bool drawn = a != null && fname.Contains("_carry") && (!path || exact);
+        if (drawn) { carry = false; DrawnFrames++; if (_t0 > 0f && (!_rest || exact)) _t0 = -9f; }
+        if (exact) ExactFrames++;
         if (b != null && sp != null)
         {
             if (a != null)
@@ -575,14 +634,15 @@ public class WeaponHeld : MonoBehaviour
                 CarryFrames++;
             }
             else _carryLocal = _lastLocal;
-            if (drawn) _behind = false;
+            if (drawn && !exact) _behind = false;
             hand = b.transform.TransformPoint(carry ? _carryLocal : _lastLocal);
             bodyZ = b.transform.eulerAngles.z;
         }
         else hand = owner.position + new Vector3(_face * 0.22f, -0.12f, 0f);
         _wasCarry = carry;
         float target = carry ? CARRY_ANG[kc] + Sway(fname) : a != null ? a[2 + kc * 2] : _carry;
-        bool dragOn = Heavy && (carry || drawn || (_t0 > 0f && _rest)) && b != null;
+        if (exact && a[11] > 0.5f && b != null) target = GroundAngle(target, b.transform.position.y - hand.y, bodyZ);
+        bool dragOn = Heavy && !exact && (carry || drawn || (_t0 > 0f && _rest)) && b != null;
         bool air = false;
         if (dragOn)
         {
@@ -598,12 +658,13 @@ public class WeaponHeld : MonoBehaviour
         else if (dragOn) _carry = Mathf.Lerp(Up(_carry), target, 1f - Mathf.Exp(-dt * (air ? 9f : 18f)));
         else if (drawn) _carry = target;
         else _carry = Mathf.LerpAngle(_carry, target, 1f - Mathf.Exp(-dt * 22f));
-        if (path) _ang = pa;
+        if (exact) _ang = _carry;
+        else if (path) _ang = pa;
         else if (_t0 > 0f && Heavy) { float u = Mathf.Clamp01((Time.time - _t0) / _dur); float e = u * u * (3f - 2f * u); _ang = Mathf.Lerp(Up(_from), _rest ? Up(_carry) : _to, e); if (_rest && u >= 1f) _t0 = -9f; }
         else if (_t0 > 0f) { float u = Mathf.Clamp01((Time.time - _t0) / _dur); float e = 1f - (1f - u) * (1f - u); _ang = Mathf.LerpAngle(_from, _rest ? _carry : _to, e); if (_rest && u >= 1f) _t0 = -9f; }
         else _ang = _carry;
         if (!path && _t0 > 0f && Time.time - _t0 > _dur + 0.5f) { _t0 = -9f; _ang = _carry; }
-        if (path && kind != WeaponDefs.Thrown && b != null && _sr.sprite != null)
+        if (path && !exact && kind != WeaponDefs.Thrown && b != null && _sr.sprite != null)
         {
             // the tip never goes under the feet (hammer / stick smash from a low hand): lift the angle just enough
             var r = _sr.sprite.rect; float len = Mathf.Max(r.width, r.height) / _sr.sprite.pixelsPerUnit * 0.8f;
@@ -623,8 +684,12 @@ public class WeaponHeld : MonoBehaviour
         else transform.rotation = Quaternion.Euler(0f, 0f, bodyZ + _face * _ang);
         if (b != null) { _sr.enabled = b.enabled && !hide && Time.time >= _hideUntil; Order(); }
         // dust under the dragged head while the hero runs
-        if (dragOn && !air && (carry || drawn) && _orb != null && Mathf.Abs(_orb.linearVelocity.x) > 2.5f && Time.time >= _dustT && _sr.enabled
-            && hand.y + Mathf.Sin(_ang * Mathf.Deg2Rad) * _headL - b.transform.position.y < HEAD_R + 0.14f)
+        // review aid ?hamlog=1: counters of the drawn hammer frames every 2 s
+        if (_hamLog < 0) _hamLog = (Application.absoluteURL ?? "").Contains("hamlog=1") ? 1 : 0;
+        if (_hamLog == 1 && Time.unscaledTime >= _hamLogT) { _hamLogT = Time.unscaledTime + 2f; Debug.Log($"[Ham] exact={ExactFrames} solved={GroundSolved} miss={GroundMiss} err={GroundErr:F3} drawn={DrawnFrames} stopgap={CarryFrames} drag={DragFrames} dust={DragDust} fallback={Fallback}"); }
+        bool exDust = exact && fname.Contains("_run_") && _orb != null && Mathf.Abs(_orb.linearVelocity.y) < 1.5f;
+        if (((dragOn && !air && (carry || drawn)) || exDust) && _orb != null && Mathf.Abs(_orb.linearVelocity.x) > 2.5f && Time.time >= _dustT && _sr.enabled
+            && (exDust || hand.y + Mathf.Sin(_ang * Mathf.Deg2Rad) * _headL - b.transform.position.y < HEAD_R + 0.14f))
         {
             _dustT = Time.time + 0.1f; float rad = _ang * Mathf.Deg2Rad;
             DashFx.DragDust(new Vector2(hand.x + _face * Mathf.Cos(rad) * _headL, b.transform.position.y + 0.04f), -_face, _sr.sortingOrder); DragDust++;

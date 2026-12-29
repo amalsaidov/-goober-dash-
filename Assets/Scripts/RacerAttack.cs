@@ -463,7 +463,7 @@ public class RacerAttack : MonoBehaviour
         Slammers.Remove(this);
         _ph = Ph.Fall; _hamDrop = true; SlamDrops++;
         _rb.linearVelocity = new Vector2(_rb.linearVelocity.x * 0.5f, Mathf.Min(_rb.linearVelocity.y, SLAM_VY));
-        int hf = Mathf.Max(0, _step.hit - 1);
+        int hf = _step.hold >= 0 ? _step.hold : Mathf.Max(0, _step.hit - 1);
         _cr?.AttackHold(hf, 2f);
         if (_held != null) _held.HoldAngle(_step.ang != null && _step.ang.Length > hf ? _step.ang[hf] : 225f);
         if (_log) Debug.Log($"[Atk] HAMMER-DROP {name} x={transform.position.x:F1} y={transform.position.y:F1}");

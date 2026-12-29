@@ -19,7 +19,7 @@ and the move set; an item SKIN is only a picture on a type (any hero can hold an
 | type (`hold`) | class | carried | strikes |
 |---|---|---|---|
 | `long` | stick | on the shoulder | chopping string (4 steps) |
-| `hammer` | hammer | heavy: head dragged low behind, dust while it drags (code, until hammer frames are drawn) | every strike = GROUND SLAM with a circular splash; string of 3 slams, the last bigger; in the air = drop + slam |
+| `hammer` | hammer | heavy: head dragged on the floor behind, dust while it drags. Ren + Goro: DRAWN frames (idle, drag run, slam); the other three: code drag on the empty-hand frames | every strike = GROUND SLAM with a circular splash; string of 3 slams, the last bigger; in the air = drop + slam |
 | `short` | fan | low hand at the hip | sweeps (4 steps) |
 | `ball` | throwable | in the hand for now (dribble frames pending) | throws |
 
@@ -51,3 +51,17 @@ Its strikes = the class strings of `weapon_strings.txt` (or its own rows keyed b
 Not on the chain yet (still per hero only): `moves.txt` clips and the base idle / run / jump / fall / land sets have no `set#SKIN` rows - skins recolour them (Skins.Recolor).
 
 - Edge cleaning (ANIM_RULES section 10): `tools/edge_clean.py` (copy of `~/goober-diag/design/anim/tools/edge_clean.py`, `--check` = gate). Carry frames are imported from the cleaned copy: `carry_import.py` SRC 5th field = pixel folder (`design/anim/edge_clean_out/D_carry_hoodie`), meta.json from the source folder.
+
+## Drawn hammer frames (ORCH 12-29 21:2x) - Ren `hoodie`, Goro `mechanic`
+- Source `~/goober-diag/design/anim/hammer_demo/` (meta.json, IMPORT_HAMMER.md), pixels from `edge_clean_out/C_hammer_demo`. Import: `carry_import.py`
+  (SRC rows with grip `hammer`, prefix `<set>_carryham`) then `weapon_strings.py` (`HAMMER_DRAWN`). Frames `<set>_carryham_<idle|run|slam>_NN`,
+  fists `<set>_carryhamfist_...`.
+- `carry.txt`: `C <set> hammer idle|run` (carry clips). The slam is an attack clip: `weapon_strings.txt` rows `<set>/hammer/*` use clip
+  `<set>_carryham_slam_`; its 8 frames are spread over the HAMMER table's wind-up / hit / recovery (same timing as every hero), ext `hold=3` =
+  the wound-up frame shown while an air drop falls. Fists of attack frames come from the `O` rows (`CarrySet.Fist`).
+- A frame named `*_carryham_*` is EXACT (`WeaponHeld`): grip on the frame's anchor, the frame's angle and `behind` flag, no easing, no code drag,
+  no angle path - also inside the slam. `hand_anchors.txt` 9th column = 1: ground_contact (all idle / run frames, slam 5-7) - the angle is solved
+  again for the item skin in the hand so the head rests on the floor: `Resources/weapon_hulls.txt` (convex hull per hammer sprite, written by
+  `carry_import.py` - re-run it after adding a hammer skin), root nearest to the frame's angle within 40 deg.
+- No jump / fall / land hammer frames yet: in the air the empty-hand frames + the code stopgap (hammer hangs behind, not in the fists).
+- Review aid `?hamlog=1`: `[Ham] exact= solved= miss= err=` every 2 s (miss must stay 0).

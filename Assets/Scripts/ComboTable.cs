@@ -22,6 +22,8 @@ public class ComboStep
     /// the lunge is drawn inside the art from the root at the step's START; hit2 = a second hit frame (-1 none), kb1 = knock of the
     /// first of the two; noSkip = the step has no guard frame (starts from its own wind-up)
     public float adv, kb1; public int hit2 = -1; public bool noSkip;
+    /// ORCH 12-29 21:2x: the frame held while a hammer air drop falls (ext hold=N; -1 = the frame before the hit)
+    public int hold = -1;
     public float Total { get { float t = 0f; foreach (var m in ms) t += m; return t / 1000f; } }
     /// start / length (s) of frame i
     public float FrameT0(int i) { float t = 0f; for (int k = 0; k < i && k < ms.Length; k++) t += ms[k]; return t / 1000f; }
@@ -76,7 +78,7 @@ public static class ComboTable
                     {
                         int e = kv.IndexOf('='); if (e <= 0) continue;
                         string k = kv.Substring(0, e); float v = float.Parse(kv.Substring(e + 1), ci);
-                        if (k == "adv") s.adv = v; else if (k == "hit2") s.hit2 = Mathf.Clamp((int)v, 0, s.ms.Length - 1); else if (k == "kb1") s.kb1 = v; else if (k == "nog") s.noSkip = v > 0f;
+                        if (k == "adv") s.adv = v; else if (k == "hit2") s.hit2 = Mathf.Clamp((int)v, 0, s.ms.Length - 1); else if (k == "kb1") s.kb1 = v; else if (k == "nog") s.noSkip = v > 0f; else if (k == "hold") s.hold = Mathf.Clamp((int)v, 0, s.ms.Length - 1);
                     }
                 if (replace && fresh.Add(f[1])) _t.Remove(f[1]);
                 if (!_t.TryGetValue(f[1], out var l)) _t[f[1]] = l = new List<ComboStep>();

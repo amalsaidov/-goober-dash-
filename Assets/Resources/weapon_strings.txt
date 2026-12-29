@@ -9,9 +9,9 @@ S	hoodie/fan/*	hoodie_wswing1_	76,66,86,86	1	0.3	0.1	3.6	2.0	0.6	0	0.2	FLICK	Щ�
 S	hoodie/fan/*	hoodie_wswing2_	48,86,66,86,86	2	0.3	0.1	3.6	2.0	0.6	0	0.2	SWEEP	ВЗМАХ	63,150,-20,-20,63	-
 S	hoodie/fan/*	hoodie_wtwirl_	76,76,76,76,76	2	0.3	0.1	3.6	2.0	0.6	0	0.2	DOUBLE SPIN	ДВОЙНОЙ ВИХРЬ	90,0,-90,-180,-270	-
 S	hoodie/fan/*	hoodie_wswing4_	66,66,76,86,86	2	0.3	0.1	3.6	2.0	1.0	7	0.3	GUST	ПОРЫВ	-147,-147,34,34,70	gust
-S	hoodie/hammer/*	hoodie_wswing5_	99,156,85,80,280	3	0.9	0.0	2.2	1.6	0.7	5	0.4	GROUND SLAM	ОБ ЗЕМЛЮ	215,230,225,-20,-20	slam	nog=1
-S	hoodie/hammer/*	hoodie_wswing5_	99,156,85,80,280	3	0.9	0.0	2.2	1.6	0.75	5	0.4	GROUND SLAM	ОБ ЗЕМЛЮ	215,230,225,-20,-20	slam	nog=1
-S	hoodie/hammer/*	hoodie_wswing5_	134,211,115,100,400	3	0.9	0.0	3.0	1.6	1.0	7	0.5	BIG SLAM	МОЩНЫЙ УДАР	215,230,225,-20,-20	slam	nog=1
+S	hoodie/hammer/*	hoodie_carryham_slam_	51,62,74,125,30,80,173,107	5	0.9	0.0	2.2	1.6	0.7	5	0.4	GROUND SLAM	ОБ ЗЕМЛЮ	71,116,133,-175,96,-10,-10,-26	slam	nog=1;hold=3
+S	hoodie/hammer/*	hoodie_carryham_slam_	51,62,74,125,30,80,173,107	5	0.9	0.0	2.2	1.6	0.75	5	0.4	GROUND SLAM	ОБ ЗЕМЛЮ	71,116,133,-175,96,-10,-10,-26	slam	nog=1;hold=3
+S	hoodie/hammer/*	hoodie_carryham_slam_	69,84,100,169,38,100,248,152	5	0.9	0.0	3.0	1.6	1.0	7	0.5	BIG SLAM	МОЩНЫЙ УДАР	71,116,133,-175,96,-10,-10,-26	slam	nog=1;hold=3
 S	hoodie/thrown/*	hoodie_fist1_	45,63,45,81	1	0.3	0.3	1.0	1.0	1.0	0	0.25	QUICK TOSS	БРОСОК	150,45,20,90	toss
 S	hoodie/thrown/*	hoodie_fist4_	45,72,81,72,81	2	0.3	0.3	1.0	1.0	1.0	0	0.25	LOB	НАВЕСОМ	90,150,45,20,90	lob
 S	hoodie/thrown/*	hoodie_fist3_	54,45,72,54,72	2	0.3	0.3	1.0	1.0	1.0	0	0.25	SKIMMER	РИКОШЕТ	90,150,45,20,90	skim
@@ -39,9 +39,9 @@ S	mechanic/fan/*	mechanic_fist1_	80,103,125,91,91	2	0.3	0.1	3.7	2.0	0.69	0	0.2	F
 S	mechanic/fan/*	mechanic_fist2_	68,91,137,148,103	3	0.3	0.1	3.7	2.0	0.69	0	0.2	SWEEP	ВЗМАХ	110,142,175,18,-55	-
 S	mechanic/fan/*	mechanic_fist3_	125,137,103,91	1	0.3	0.1	3.7	2.0	0.69	0	0.2	DOUBLE SPIN	ДВОЙНОЙ ВИХРЬ	200,-40,-200,-270	-
 S	mechanic/fan/*	mechanic_fist4_	68,137,137,91,91	2	0.3	0.1	3.7	2.0	1.15	7	0.3	GUST	ПОРЫВ	-30,-80,72,100,85	gust
-S	mechanic/hammer/*	mechanic_fist5_	121,99,121,80,280	3	0.9	0.0	2.2	1.6	0.7	5	0.4	GROUND SLAM	ОБ ЗЕМЛЮ	215,224,232,-20,-20	slam	nog=1
-S	mechanic/hammer/*	mechanic_fist5_	121,99,121,80,280	3	0.9	0.0	2.2	1.6	0.75	5	0.4	GROUND SLAM	ОБ ЗЕМЛЮ	215,224,232,-20,-20	slam	nog=1
-S	mechanic/hammer/*	mechanic_fist5_	163,134,163,100,400	3	0.9	0.0	3.0	1.6	1.0	7	0.5	BIG SLAM	МОЩНЫЙ УДАР	215,224,232,-20,-20	slam	nog=1
+S	mechanic/hammer/*	mechanic_carryham_slam_	51,62,74,125,30,80,173,107	5	0.9	0.0	2.2	1.6	0.7	5	0.4	GROUND SLAM	ОБ ЗЕМЛЮ	59,126,139,168,153,-10,-10,-43	slam	nog=1;hold=3
+S	mechanic/hammer/*	mechanic_carryham_slam_	51,62,74,125,30,80,173,107	5	0.9	0.0	2.2	1.6	0.75	5	0.4	GROUND SLAM	ОБ ЗЕМЛЮ	59,126,139,168,153,-10,-10,-43	slam	nog=1;hold=3
+S	mechanic/hammer/*	mechanic_carryham_slam_	69,84,100,169,38,100,248,152	5	0.9	0.0	3.0	1.6	1.0	7	0.5	BIG SLAM	МОЩНЫЙ УДАР	59,126,139,168,153,-10,-10,-43	slam	nog=1;hold=3
 S	mechanic/thrown/*	mechanic_fist1_	76,97,119,86,86	2	0.3	0.3	1.1	1.0	1.15	0	0.25	QUICK TOSS	БРОСОК	90,150,45,20,90	toss
 S	mechanic/thrown/*	mechanic_fist4_	65,130,130,86,86	2	0.3	0.3	1.1	1.0	1.15	0	0.25	LOB	НАВЕСОМ	90,150,45,20,90	lob
 S	mechanic/thrown/*	mechanic_fist3_	119,130,97,86	1	0.3	0.3	1.1	1.0	1.15	0	0.25	SKIMMER	РИКОШЕТ	150,45,20,90	skim
@@ -106,3 +106,19 @@ P	hoodie_wtwirl_01	0.22807	0.00962
 P	hoodie_wtwirl_02	0.24312	0.00948
 P	hoodie_wtwirl_03	0.29775	0.00877
 P	hoodie_wtwirl_04	0.24201	0.00948
+P	hoodie_carryham_slam_00	0.50000	0.00722
+P	hoodie_carryham_slam_01	0.50000	0.00722
+P	hoodie_carryham_slam_02	0.50000	0.00722
+P	hoodie_carryham_slam_03	0.50000	0.00722
+P	hoodie_carryham_slam_04	0.50000	0.00722
+P	hoodie_carryham_slam_05	0.50000	0.00722
+P	hoodie_carryham_slam_06	0.50000	0.00722
+P	hoodie_carryham_slam_07	0.50000	0.00722
+P	mechanic_carryham_slam_00	0.50000	0.00725
+P	mechanic_carryham_slam_01	0.50000	0.00725
+P	mechanic_carryham_slam_02	0.50000	0.00725
+P	mechanic_carryham_slam_03	0.50000	0.00725
+P	mechanic_carryham_slam_04	0.50000	0.00725
+P	mechanic_carryham_slam_05	0.50000	0.00725
+P	mechanic_carryham_slam_06	0.50000	0.00725
+P	mechanic_carryham_slam_07	0.50000	0.00725

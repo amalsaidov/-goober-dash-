@@ -241,7 +241,7 @@ public class CharacterRunner : MonoBehaviour
         _mvDash = MoveTable.Get(set, "dash", _skin, ppu); _mvBrake = MoveTable.Get(set, "brake", _skin, ppu);
         _mvAir = MoveTable.Get(set, "air", _skin, ppu);   _mvComet = MoveTable.Get(set, "comet", _skin, ppu);
         // KRIS 19:5x / ORCH 20:1x combo strings: per-step frame clips (cropped, own pivot per frame, idle scale, Point)
-        _combo.Clear();
+        _combo.Clear(); _comboFist.Clear();
         foreach (var cls in COMBO_CLS)
             foreach (var st in ComboTable.Get(set, cls))
             {
@@ -255,6 +255,14 @@ public class CharacterRunner : MonoBehaviour
                     cl.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), ComboTable.Pivot(n), ppu));
                 }
                 if (cl.Count == st.ms.Length) _combo[st.clip] = cl.ToArray();
+                int us = st.clip.Length > 2 ? st.clip.LastIndexOf('_', st.clip.Length - 2) : -1;
+                if (cl.Count == st.ms.Length && us > 0 && st.clip.Contains("_carry"))
+                {
+                    // <prefix>_<state>_NN -> fist layer <prefix>fist_<state>_NN (pivots: the O rows of carry.txt)
+                    var fl = new Sprite[cl.Count];
+                    for (int i = 0; i < fl.Length; i++) fl[i] = CarrySet.Fist(st.clip.Substring(0, us) + "fist" + st.clip.Substring(us) + i.ToString("00"), ppu);
+                    _comboFist[st.clip] = fl;
+                }
             }
         _dashSeq = ds.Count >= 2 ? ds.ToArray() : new Sprite[0];
         string skinId = _skin > 0 && _skin < Skins.NAMES.Length ? Skins.NAMES[_skin] : null;
@@ -360,6 +368,9 @@ public class CharacterRunner : MonoBehaviour
     static readonly string[] COMBO_CLS = { "fist", "stick", "fan", "hammer", "thrown" };   // KRIS 23:5x: every class has a string
     readonly Dictionary<string, Sprite[]> _combo = new Dictionary<string, Sprite[]>();
     Sprite[] _atkSeq; ComboStep _atkStep; RacerAttack _ra;
+    // ORCH 12-29 21:2x: attack clips drawn WITH the item in the hands (clip name has "_carry": the hammer slam) bring their fist layer
+    readonly Dictionary<string, Sprite[]> _comboFist = new Dictionary<string, Sprite[]>();
+    Sprite[] _atkFist;
     /// this hero has frames for the step (else the old push poses are used)
     public bool HasComboArt(ComboStep st) => st != null && st.Art && _combo.ContainsKey(st.clip);
     public void Attack(int kind, int dir, float startup, float active, float recovery, ComboStep step = null, float skipSec = 0f)
@@ -368,6 +379,7 @@ public class CharacterRunner : MonoBehaviour
         _atkUntil = Time.time + startup + active + recovery; _face = dir;
         _atkStep = step; _atkOff = skipSec; _atkHold = -1;
         _atkSeq = step != null && step.Art && _combo.TryGetValue(step.clip, out var seq) ? seq : null;
+        _atkFist = _atkSeq != null && _comboFist.TryGetValue(step.clip, out var fs) ? fs : null;
     }
     /// hammer air drop: the step's frame i stays (wound up) for up to sec, until the next Attack() call
     public void AttackHold(int i, float sec) { if (_atkSeq == null) return; _atkHold = Mathf.Clamp(i, 0, _atkSeq.Length - 1); _atkUntil = Time.time + sec; }
@@ -410,7 +422,12 @@ public class CharacterRunner : MonoBehaviour
     Sprite AttackSprite(float now)
     {
         bool hit = AttackHitFrame(now);
-        if (_atkSeq != null && _atkK != 3) return _atkSeq[_atkHold >= 0 ? _atkHold : MsFrame(_atkStep.ms, (now - _atkT0 + _atkOff) * 1000f, false)];   // combo step frames
+        if (_atkSeq != null && _atkK != 3)   // combo step frames
+        {
+            int fi = _atkHold >= 0 ? _atkHold : MsFrame(_atkStep.ms, (now - _atkT0 + _atkOff) * 1000f, false);
+            if (_atkFist != null && fi < _atkFist.Length && _atkFist[fi] != null) { _fistPick = _atkFist[fi]; _fistOrCarry = true; }
+            return _atkSeq[fi];
+        }
         if (_atkK == 5 && _mvComet != null) return CometSprite(now);    // COMET: own frames (spin / flying strike drawn in)
         if (_atkK == 5) return Pose("dash") ?? Pose("jump");
         if (_atkK == 3 && _mvAir != null) return _mvAir.At(now - _atkT0);   // own air-kick frames (tilt drawn in)
@@ -796,15 +813,27 @@ public class CarrySet
     {
         if (_off < 0) _off = (Application.absoluteURL ?? "").Contains("carry=0") ? 1 : 0;
         if (_off == 1) return null;
-        if (_lines == null)
-        {
-            var ta = Resources.Load<TextAsset>("carry");
-            _lines = ta != null ? ta.text.Split('\n') : new string[0];
-            foreach (var raw in _lines) { var f = raw.Trim().Split('\t'); if (f.Length >= 4 && f[0] == "O") _fp[f[1]] = new Vector2(N(f[2]), N(f[3])); }
-        }
+        Lines();
         var cs = Read(set, grip, skin, ppu, null);
         if (skinId != null) cs = Read(set + "#" + skinId, grip, skin, ppu, cs);
         return cs != null && cs.idle != null ? cs : null;
+    }
+    static void Lines()
+    {
+        if (_lines != null) return;
+        var ta = Resources.Load<TextAsset>("carry");
+        _lines = ta != null ? ta.text.Split('\n') : new string[0];
+        foreach (var raw in _lines) { var f = raw.Trim().Split('\t'); if (f.Length >= 4 && f[0] == "O") _fp[f[1]] = new Vector2(N(f[2]), N(f[3])); }
+    }
+    /// the fist layer sprite of a frame drawn with an item (null = none); also used by attack clips (the hammer slam)
+    public static Sprite Fist(string fn, float ppu)
+    {
+        if (_off < 0) _off = (Application.absoluteURL ?? "").Contains("carry=0") ? 1 : 0;
+        Lines();
+        if (!_fp.TryGetValue(fn, out var fpv)) return null;
+        var ft = Skins.Load(fn, 0); if (ft == null) return null;
+        ft.filterMode = FilterMode.Point;
+        return Sprite.Create(ft, new Rect(0, 0, ft.width, ft.height), fpv, ppu);
     }
     static CarrySet Read(string key, string grip, int skin, float ppu, CarrySet cs)
     {
