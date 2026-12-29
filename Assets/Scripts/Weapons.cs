@@ -371,11 +371,15 @@ public class WeaponHeld : MonoBehaviour
     public static int Anchored, Fallback;   // review counters: frames placed by a hand anchor vs the fallback
     public void Init()
     {
-        _sr = gameObject.AddComponent<SpriteRenderer>();
+        // the sprite sits on a child turned by -axis, so this transform's x = the item's own pointing direction
+        // (a carried fan is folded by squashing across that direction)
+        var cg = new GameObject("Spr"); cg.transform.SetParent(transform, false);
+        _sr = cg.AddComponent<SpriteRenderer>();
         // KRIS 10:3x: the hero's own look of this class (weapon_skins.json), else the generic sprite
         var s = WeaponSkins.Held(set, kind, out _axis);
         if (s == null) { s = WeaponDefs.Sprite(kind); _axis = WeaponDefs.D[kind].axis; }
         _sr.sprite = s;
+        cg.transform.localRotation = Quaternion.Euler(0f, 0f, kind == WeaponDefs.Thrown ? 0f : -_axis);
         Order();
     }
     /// THROWN: the item left the hand (hidden until the throw recovers)
@@ -441,9 +445,32 @@ public class WeaponHeld : MonoBehaviour
                     for (int k = 0; k < 4; k++) { var ab = f[3 + k].Split(' '); v[2 + k * 2] = Num(ab[0]); v[3 + k * 2] = ab.Length > 1 ? Num(ab[1]) : 0f; }
                     v[10] = Num(f[7]);
                     _hand[f[0]] = v;
+                    int us = f[0].LastIndexOf('_');
+                    if (us > 0 && int.TryParse(f[0].Substring(us + 1), out int fi)) { string clip = f[0].Substring(0, us); if (!_clipN.TryGetValue(clip, out int cn) || fi + 1 > cn) _clipN[clip] = fi + 1; }
                 }
         }
         return frame != null && _hand.TryGetValue(frame, out var a) ? a : null;
+    }
+    // KRIS 12-29 15:2x STOPGAP (until carry animations drawn WITH the item arrive): outside attacks the item does not rotate
+    // or jitter frame to frame. One fixed carry pose per class (stick / hammer rest on the shoulder pointing up-back, behind
+    // the body; fan low at the hip pointing down-forward; a throwable sits in the fist), the grip follows a LOW-PASSED hand
+    // (body-local, so it keeps the body's own motion but not every per-frame anchor jump), +-4 deg sway on the run cycle.
+    // ?held=old = the per-frame anchors and angles as before.
+    static readonly Dictionary<string, int> _clipN = new Dictionary<string, int>();
+    static int _stop = -1; static bool Stopgap { get { if (_stop < 0) _stop = (Application.absoluteURL ?? "").Contains("held=old") ? 0 : 1; return _stop == 1; } }
+    static readonly float[] CARRY_ANG = { 118f, -58f, 116f, 90f };     // stick, fan, hammer, thrown
+    static readonly float[] CARRY_TAU = { 0.22f, 0.16f, 0.22f, 0.05f };
+    public static int CarryFrames;   // review counter
+    Vector2 _carryLocal; bool _clInit; string _swName; float _sway, _fold = 1f;
+    const float FAN_FOLD = 0.34f, FAN_HIP_Y = 0.85f;
+    float Sway(string frame)
+    {
+        if (frame == _swName) return _sway;
+        _swName = frame; _sway = 0f;
+        int i = frame != null ? frame.IndexOf("_run_") : -1; int us = frame != null ? frame.LastIndexOf('_') : -1;
+        if (i > 0 && us > 0 && int.TryParse(frame.Substring(us + 1), out int fi) && _clipN.TryGetValue(frame.Substring(0, us), out int n) && n > 1)
+            _sway = 4f * Mathf.Sin(fi * 2f * Mathf.PI / n);
+        return _sway;
     }
     static float Num(string s) => float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0f;
 
@@ -453,8 +480,12 @@ public class WeaponHeld : MonoBehaviour
         if (cr != null) _face = cr.Face < 0 ? -1 : 1;
         var b = cr != null ? cr.BodyRenderer : null;
         var sp = b != null ? b.sprite : null;
-        float[] a = sp != null && sp.texture != null ? Hand(sp.texture.name) : null;
+        string fname = sp != null && sp.texture != null ? sp.texture.name : null;
+        float[] a = Hand(fname);
         Vector3 hand; float bodyZ = 0f; bool hide = false;
+        float dt = Time.deltaTime; int kc = Mathf.Clamp(kind, 0, 3);
+        bool path = PathAngle(out float pa);
+        bool carry = Stopgap && !path && !(_t0 > 0f && !_rest) && !(cr != null && cr.ComboPosing);
         if (b != null && sp != null)
         {
             if (a != null)
@@ -465,15 +496,22 @@ public class WeaponHeld : MonoBehaviour
                 hide = a[10] > 0.5f; Anchored++;
             }
             else Fallback++;   // a pose without an anchor (victory, hurt...): keep the last hand position in body space
-            hand = b.transform.TransformPoint(_lastLocal);
+            if (carry)
+            {
+                if (!_clInit) { _carryLocal = _lastLocal; _clInit = true; }
+                else _carryLocal = Vector2.Lerp(_carryLocal, _lastLocal, 1f - Mathf.Exp(-dt / CARRY_TAU[kc]));
+                _behind = kind == WeaponDefs.Stick || kind == WeaponDefs.Hammer;
+                if (kind == WeaponDefs.Fan && _carryLocal.y > FAN_HIP_Y) _carryLocal.y = FAN_HIP_Y;   // a raised arm (jump) does not lift the fan to the face
+                CarryFrames++;
+            }
+            else _carryLocal = _lastLocal;
+            hand = b.transform.TransformPoint(carry ? _carryLocal : _lastLocal);
             bodyZ = b.transform.eulerAngles.z;
         }
         else hand = owner.position + new Vector3(_face * 0.22f, -0.12f, 0f);
-        float target = a != null ? a[2 + Mathf.Clamp(kind, 0, 3) * 2] : _carry;
-        float dt = Time.deltaTime;
+        float target = carry ? CARRY_ANG[kc] + Sway(fname) : a != null ? a[2 + kc * 2] : _carry;
         if (!_carryInit) { _carry = target; _carryInit = true; }
         else _carry = Mathf.LerpAngle(_carry, target, 1f - Mathf.Exp(-dt * 22f));
-        bool path = PathAngle(out float pa);
         if (path) _ang = pa;
         else if (_t0 > 0f) { float u = Mathf.Clamp01((Time.time - _t0) / _dur); float e = 1f - (1f - u) * (1f - u); _ang = Mathf.LerpAngle(_from, _rest ? _carry : _to, e); if (_rest && u >= 1f) _t0 = -9f; }
         else _ang = _carry;
@@ -486,7 +524,8 @@ public class WeaponHeld : MonoBehaviour
             float rad = _ang * Mathf.Deg2Rad, sn = Mathf.Sin(rad);
             if (sn < smin) { float base0 = Mathf.Asin(smin) * Mathf.Rad2Deg; float k = Mathf.Round((_ang - (Mathf.Cos(rad) >= 0f ? base0 : 180f - base0)) / 360f); _ang = (Mathf.Cos(rad) >= 0f ? base0 : 180f - base0) + k * 360f; }
         }
-        transform.localScale = new Vector3(_face, 1f, 1f);
+        _fold = Mathf.MoveTowards(_fold, carry && kind == WeaponDefs.Fan ? FAN_FOLD : 1f, dt * (carry ? 5f : 14f));
+        transform.localScale = new Vector3(_face, _fold, 1f);
         transform.position = new Vector3(hand.x, hand.y, owner.position.z);
         if (kind == WeaponDefs.Thrown)
         {
@@ -494,7 +533,7 @@ public class WeaponHeld : MonoBehaviour
             float lift = _t0 > 0f || path ? Mathf.Clamp01((_ang - 90f) / 60f) : 0f;
             transform.rotation = Quaternion.Euler(0f, 0f, bodyZ + _face * lift * 12f);
         }
-        else transform.rotation = Quaternion.Euler(0f, 0f, bodyZ + _face * (_ang - _axis));
+        else transform.rotation = Quaternion.Euler(0f, 0f, bodyZ + _face * _ang);
         if (b != null) { _sr.enabled = b.enabled && !hide && Time.time >= _hideUntil; Order(); }
     }
 
