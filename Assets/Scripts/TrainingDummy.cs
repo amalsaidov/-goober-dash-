@@ -87,6 +87,18 @@ public class TrainingDummy : MonoBehaviour
         _t1.color = new Color(1f, 0.85f, 0.3f); _t2.color = Color.white;
     }
 
+    /// cycle 46: the two floating labels (name / last hit) as one box — the human's «ТЫ» tag steps over it instead of
+    /// printing on top of "BODY · 3.6" when the hero stands at a dummy
+    public bool LabelBox(out Bounds b)
+    {
+        b = default;
+        if (_t1 == null || _t2 == null) return false;
+        var r1 = _t1.GetComponent<MeshRenderer>(); var r2 = _t2.GetComponent<MeshRenderer>();
+        if (r1 == null || r2 == null) return false;
+        b = r1.bounds; b.Encapsulate(r2.bounds);
+        return b.size.x > 0.01f;
+    }
+
     // ── hits (called from RacerAttack with the real numbers) ─────────────────────────────────────
     public Bounds Body => new Bounds(new Vector3(_x, _floor + _h * 0.5f, 0f), new Vector3(_wHalf * 2f, _h, 1f));
 

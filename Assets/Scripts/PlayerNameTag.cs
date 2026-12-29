@@ -111,11 +111,35 @@ public class PlayerNameTag : MonoBehaviour
         if (_layoutFrame != Time.frameCount) Layout();
         if (_ghost == null) _target.TryGetComponent(out _ghost);
         if (_ghost != null && _ghost.Active) top = Mathf.Max(top, _ghost.HaloTop - 0.2f);   // A5/E1: clear the petal halo
-        transform.position = new Vector3(_target.position.x, top + (me ? 0.34f : 0.22f) + _row * 0.42f, -0.1f);
+        float ty = top + (me ? 0.34f : 0.22f) + _row * 0.42f;
+        if (me)
+        {   // glide over / back down (6 u/s) instead of snapping a whole label height in one frame
+            float lift = ClearDummyLabels(_target.position.x, ty) - ty;
+            _lift = lift > _lift ? Mathf.MoveTowards(_lift, lift, 9f * Time.deltaTime) : Mathf.MoveTowards(_lift, lift, 6f * Time.deltaTime);
+            ty += _lift;
+        }
+        transform.position = new Vector3(_target.position.x, ty, -0.1f);
         if (_tm != null && string.IsNullOrEmpty(_tm.text) && _target.name == "Player")
         { _tm.text = (LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian) ? "ТЫ" : "YOU"; _tm.color = new Color(1f, 0.824f, 0.227f); }
         if (_shadow != null && _shadow.text != _tm.text) _shadow.text = _tm.text;
         Plate();
+    }
+
+    // cycle 46 (ring): «ТЫ» printed over a dummy's "BODY · 3.6" label when the hero stood at it → hop above that label
+    float _lift;
+    float ClearDummyLabels(float x, float y)
+    {
+        if (TrainingDummy.All.Count == 0) return y;
+        float hw = _halfW + 0.06f, h = _mr != null && _mr.bounds.size.y > 0.05f ? _mr.bounds.size.y : 0.4f;
+        for (int pass = 0; pass < 2; pass++)
+            foreach (var d in TrainingDummy.All)
+            {
+                if (d == null || !d.LabelBox(out var b)) continue;
+                if (Mathf.Abs(b.center.x - x) > b.extents.x + hw) continue;
+                if (y > b.max.y + 0.04f || y + h < b.min.y - 0.04f) continue;
+                y = b.max.y + 0.06f;
+            }
+        return y;
     }
 
     // S1 «names over players»: All / Top 3 / Off — your own tag always stays

@@ -60,7 +60,10 @@ public class RingTools : MonoBehaviour
             if (_cv != null && _cv.gameObject.activeSelf) { _cv.gameObject.SetActive(false); }
             return;
         }
-        if (_cv == null) Build();
+        // cycle 46: a freshly built canvas is already active, so the old "activate → Show(false)" never ran on the first
+        // ring entry: the panel came up OPEN with an empty FLY row (_open was false → no Refresh) and its full-screen
+        // tap-outside blocker ate the first touch on the move/jump buttons. Start closed.
+        if (_cv == null) { Build(); Show(false); }
         if (!_cv.gameObject.activeSelf) { _cv.gameObject.SetActive(true); Show(false); }
 
         var kb = UnityEngine.InputSystem.Keyboard.current;

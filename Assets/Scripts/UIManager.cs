@@ -220,7 +220,10 @@ public class UIManager : MonoBehaviour
             messagePanel.transform.SetAsLastSibling();   // draw on top of menu panels
             // P3: while the eliminated human spectates, the centre is the big ДОМОЙ button → show toasts below it
             // review-2 R2: ДОМОЙ now sits bottom-left and the result shrinks into a top strip → toasts go right under that strip
-            if (messagePanel.transform is RectTransform mrt) mrt.anchoredPosition = new Vector2(0f, SpectateHud.Out ? (SpectateHud.Compact ? 200f : -185f) : 0f);
+            // cycle 46: in the solo ring the camera sits close and the hero's head is just under the centre — the hero-swap
+            // name / pickup toasts covered him. Ring toasts go up under the HUD strip and stay 1.6 s.
+            float my = SpectateHud.Out ? (SpectateHud.Compact ? 200f : -185f) : InRing ? 390f : 0f;
+            if (messagePanel.transform is RectTransform mrt) mrt.anchoredPosition = new Vector2(0f, my);
         }
         if (messageText)
         {
@@ -229,8 +232,9 @@ public class UIManager : MonoBehaviour
             FitMessage();
         }
         if (_msgCo != null) StopCoroutine(_msgCo);      // an older timer used to hide the NEW message early
-        _msgCo = StartCoroutine(AutoHideMessage(3f));
+        _msgCo = StartCoroutine(AutoHideMessage(!important && InRing ? 1.6f : 3f));
     }
+    static bool InRing => RaceManager.Training && TrainingDummy.All.Count > 0;
 
     /// review2 #111: the banner card was a fixed 700 px while its top accent stripe was anchored from the centre to the right
     /// edge + 700 px (a blue line running far past the card) and long lines wrapped over the card's edges. Now the card hugs
