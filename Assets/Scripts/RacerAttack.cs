@@ -76,7 +76,14 @@ public class RacerAttack : MonoBehaviour
     public static float RaceStartT = -99f;   // RaceManager sets it on GO
     /// race stats: the human's attack hits given / taken
     public static int Hits, HitsTaken;
-    static bool _off, _log, _now, _urlRead;
+    static bool _off, _log, _now, _urlRead, _netOff;
+    /// ?netatk=0 = friends rooms without attacks (as before 12-29)
+    public static bool NetOn { get { ReadUrl(); return !_netOff; } }
+    /// ONLINE: this racer is simulated on another screen (a friend, or the host's bot seen by a guest). Its moves are REPLAYED here
+    /// from the owner's ATK messages (same state machine: frames, item path, FX), its hits are decided on the owner's screen only
+    public bool Ghost => _cr != null && _cr.Puppet != null;
+    float VelY => Ghost ? _cr.Puppet.V.y : _rb != null ? _rb.linearVelocity.y : 0f;
+    bool _netMute;
 
     static int _atkHints; static float _atkHintRound = -999f;
     static bool Ru => LocalizationManager.Instance != null && LocalizationManager.Instance.Current == LocalizationManager.Lang.Russian;
@@ -122,11 +129,12 @@ public class RacerAttack : MonoBehaviour
         float goal = _step.adv * Mathf.Clamp01((Time.time - _advT0) / _advDur), dx = goal - Mathf.Abs(_advDone);
         if (dx <= 0.0005f) return;
         if (Mathf.Abs(_advDone) > 0.001f && Mathf.Sign(_advDone) != _dir) return;   // turned mid-step: keep what was done
+        if (Ghost) { if (Grounded) _advDone += _dir * dx; return; }   // the owner moved the body; here only the sprite shift follows
         if (!Grounded || (KillBlock.Live.Count > 0 && KillBlock.Sheltered(_rb.position))) return;
         var cf = new ContactFilter2D { useLayerMask = true, layerMask = GroundMask, useTriggers = false };
         int n = _rb.Cast(new Vector2(_dir, 0f), cf, _advBuf, dx + 0.05f);
         for (int i = 0; i < n; i++) if (_advBuf[i].normal.x * _dir < -0.5f) return;   // a wall in the way
-        float fy = FeetY, hw = _body != null && _body.Col != null ? _body.Col.bounds.extents.x : 0.3f;
+        float fy = FeetY, hw = _body != null && _body.Col != null ? _body.HB.extents.x : 0.3f;
         if (Physics2D.Raycast(new Vector2(_rb.position.x + _dir * (dx + hw * 0.5f), fy + 0.3f), Vector2.down, 0.9f, GroundMask).collider == null) return;   // no floor ahead
         _rb.position += new Vector2(_dir * dx, 0f); _advDone += _dir * dx;
     }
@@ -198,7 +206,7 @@ public class RacerAttack : MonoBehaviour
         if (_urlRead) return; _urlRead = true;
         string u = Application.absoluteURL ?? "";
         int wi = u.IndexOf("wpnme="); if (wi >= 0 && wi + 6 < u.Length) _wpnMe = Mathf.Clamp(u[wi + 6] - '0', 0, WeaponDefs.COUNT - 1);
-        _off = u.Contains("noattack=1"); _log = u.Contains("atklog=1"); _now = u.Contains("atknow=1");   // review aid: no 3 s start grace
+        _off = u.Contains("noattack=1"); _netOff = u.Contains("netatk=0"); _log = u.Contains("atklog=1"); _now = u.Contains("atknow=1");   // review aid: no 3 s start grace
     }
     /// the mode allows attacks at all (button shown)
     public static bool ModeOn
@@ -208,8 +216,9 @@ public class RacerAttack : MonoBehaviour
             ReadUrl();
             // KRIS 12-27 19:3x: ATTACK in ALL modes (races, finals, mini-games); off only in the hub, the bot test-stand and
             // online rooms (hits aren't synced between players yet)
+            // KRIS 12-29 20:5x: ON in friends rooms too — moves are replayed on the other screens, hits go through the host
             return !_off && RaceManager.Instance != null && !RaceManager.InHub
-                && !BotSim.Active && !NetRace.Live && !NetRoom.InRace;
+                && !BotSim.Active && (NetOn || (!NetRace.Live && !NetRoom.InRace));
         }
     }
     /// attacks are live right now (racing, after GO + 3 s)
@@ -243,10 +252,10 @@ public class RacerAttack : MonoBehaviour
         }
     }
 
-    bool Grounded => _pc != null ? _pc.IsGrounded : _ai != null && _ai.IsGrounded;
-    bool Dashing => (_pc != null && _pc.IsDashing) || (_ai != null && _ai.IsDashing);
+    bool Grounded => Ghost ? _cr.Puppet.G : _pc != null ? _pc.IsGrounded : _ai != null && _ai.IsGrounded;
+    bool Dashing => Ghost ? _cr.Puppet.D : (_pc != null && _pc.IsDashing) || (_ai != null && _ai.IsDashing);
     int GroundMask => _pc != null && _pc.groundLayer.value != 0 ? _pc.groundLayer.value : _ai != null && _ai.groundLayer.value != 0 ? _ai.groundLayer.value : LayerMask.GetMask("Ground");
-    float FeetY => _body != null && _body.Col != null ? _body.Col.bounds.min.y : transform.position.y - 0.69f;
+    float FeetY => _body != null && _body.Col != null ? _body.HB.min.y : transform.position.y - 0.69f;
 
     // ── input ─────────────────────────────────────────────────────────────
     void Update()
@@ -417,6 +426,7 @@ public class RacerAttack : MonoBehaviour
         else if (Audible) Sfx.PlayPitched("dash", _step.fin ? 0.35f : 0.25f, _step.fin ? 1.25f : 1.6f - 0.05f * i, 0.02f, 0.06f);
         if (HamStep) { _slamSerial++; Slams++; if (!Slammers.Contains(this)) Slammers.Add(this); }
         if (_log) Debug.Log($"[Atk] {name} STEP {i + 1}/{_str.Count} {_step.en} weapon={weapon} chained={_chained} dir={_dir} q={_qn} x={transform.position.x:F1}");
+        if (NetRace.Live && !Ghost && !_netMute) NetRace.SendAtk(this, weapon ? 2 : 1, i, _dir, chained, WeaponKind);
     }
 
     // KRIS 12-29 18:5x HAMMER = GROUND SLAM. Every hammer strike: a slow wind-up, the head lands on the ground in front of the hero
@@ -448,7 +458,8 @@ public class RacerAttack : MonoBehaviour
     }
     void BeginHammerDrop(List<ComboStep> ws)
     {
-        _str = ws; BeginStep(0, false, true);
+        _str = ws; _netMute = true; BeginStep(0, false, true); _netMute = false;
+        if (NetRace.Live && !Ghost) NetRace.SendAtk(this, 3, 0, _dir, false, WeaponKind);
         Slammers.Remove(this);
         _ph = Ph.Fall; _hamDrop = true; SlamDrops++;
         _rb.linearVelocity = new Vector2(_rb.linearVelocity.x * 0.5f, Mathf.Min(_rb.linearVelocity.y, SLAM_VY));
@@ -517,6 +528,89 @@ public class RacerAttack : MonoBehaviour
             if (Audible) Sfx.PlayPitched("dash", 0.4f, 0.8f, 0.02f, 0.04f);
         }
         if (_log) Debug.Log($"[Atk] {name} {k} dir={_dir} x={transform.position.x:F1} y={transform.position.y:F1}");
+        if (NetRace.Live && !Ghost) NetRace.SendAtk(this, 0, (int)k, _dir, false, WeaponKind);
+    }
+
+    // ── ONLINE (KRIS 12-29 20:5x) ─────────────────────────────────────────
+    public static int NetAtkPlayed, NetHitsSent, NetHitsTaken;
+    public string DebugPh => _ph == Ph.Idle ? "idle" : _ph + "/" + _k + (StepOn ? "#" + (_strIdx + 1) : "");
+    /// puppet: the owner started a move — replay it here (op 0 = Begin(kind a), 1 = fist string step a, 2 = weapon string step a,
+    /// 3 = hammer drop from the air)
+    public void NetBegin(int op, int a, int dir, bool chained, int wk)
+    {
+        if (!Ghost || !isActiveAndEnabled) return;
+        HeroFlavour();
+        NetWeapon(wk, -1);
+        bool step = op == 1 || op == 2;
+        if (_ph != Ph.Idle) { if (step && chained && StepOn) _ph = Ph.Idle; else Cancel(); }
+        _dir = dir >= 0 ? 1 : -1; _qn = 0;
+        NetAtkPlayed++;
+        if (op == 1)
+        {
+            var fs = ComboTable.Get(_set ?? "hoodie", "fist");
+            if (fs == null || fs.Count == 0) { Begin(Kind.Jab1); return; }
+            _str = fs; _wStr = false; BeginStep(a, chained, false);
+        }
+        else if (op == 2 || op == 3)
+        {
+            if (!HasWeapon) return;
+            var ws = WeaponString();
+            if (ws == null) { _wStr = false; Begin(Kind.Weapon); }
+            else if (op == 3) BeginHammerDrop(ws);
+            else { _str = ws; BeginStep(a, chained, true); }
+        }
+        else
+        {
+            var k = (Kind)Mathf.Clamp(a, 0, 7);
+            if (k == Kind.Weapon && !HasWeapon) return;
+            Begin(k);
+        }
+        if (_log) Debug.Log($"[Net] ATK-PLAY {name} op={op} a={a} dir={_dir} chained={chained} wk={wk}");
+    }
+    /// puppet: the item in the owner's hand (k = -1 none) and its charges (hits < 0 = unknown, keep mine)
+    public void NetWeapon(int k, int hits)
+    {
+        if (!Ghost) return;
+        if (k < 0 || k >= WeaponDefs.COUNT)
+        {
+            if (HasWeapon && _ph == Ph.Idle) DropWeapon(WeaponHits <= 1);   // mid-swing: the swing ends first
+            return;
+        }
+        if (HasWeapon && WeaponKind != k) DropWeapon(false);
+        if (!HasWeapon) { if (!GiveWeapon(k)) return; WeaponPickup.NetTaken(transform.position, k); }
+        if (hits >= 0) WeaponHits = Mathf.Max(1, hits);
+        _wpnT = Time.time;
+    }
+    /// state byte of my item for the snapshot: (kind + 1) | charges << 3, 0 = empty hands
+    public byte NetWeaponByte => HasWeapon ? (byte)(((WeaponKind + 1) & 7) | (Mathf.Clamp(WeaponHits, 0, 15) << 3)) : (byte)0;
+    /// the victim's OWNER screen: a hit decided on the attacker's screen arrives — the same consequences as a local Land
+    public static void NetApply(RacerBody att, RacerBody o, float kbx, float vy, bool sharp, float max, int kind, float hurt, bool stumbleA, bool stumbleB)
+    {
+        if (o == null || !o.isActiveAndEnabled) return;
+        var rp = o.GetComponent<RacePlayer>();
+        if (rp != null && (rp.hasFinished || rp.InGrace)) return;
+        if (att != null && o.TryShieldBounce(att)) return;
+        float now = Time.time; var k = (Kind)Mathf.Clamp(kind, 0, 7);
+        var va = o.GetComponent<RacerAttack>();
+        if (va != null) { va._hitB = va._hitA; va._hitA = now; }
+        if (stumbleA) o.StumbleUntil = Mathf.Max(o.StumbleUntil, now + 0.15f);
+        if (stumbleB) o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f);
+        var vsk = o.GetComponent<RacerSkill>(); if (vsk != null && vsk.Anchored) kbx *= 0.3f;
+        o.AttackHit(kbx, vy, sharp, max, k > Kind.Jab2);
+        var ocr = o.GetComponent<CharacterRunner>();
+        if (hurt > 0f && ocr != null) ocr.Hurt(Mathf.Abs(o.Rb.linearVelocity.y) < 0.6f ? Mathf.Min(hurt, 0.12f) : hurt);
+        bool big = k >= Kind.Shove; int dir = kbx >= 0f ? 1 : -1;
+        var b = o.HB; int so = ocr != null && ocr.BodyRenderer != null ? ocr.BodyRenderer.sortingOrder + 2 : 51;
+        if (o.IsHuman || OnCamera(b.center)) Fx.Star((Vector2)b.center - Vector2.right * dir * 0.3f, k == Kind.Weapon ? 2.6f : big ? 1.7f : 1.1f, so);
+        if (o.IsHuman)
+        {
+            HitsTaken++; NetHitsTaken++; if (big) RacerBody.Bonked++;
+            if (!HitFeedback.On) Sfx.PlayPitched("bonk", big ? 0.9f : 0.5f, big ? 1f : 1.35f, 0.03f, 0.08f);
+            if (k == Kind.Weapon) Sfx.PlayPitched("land", 0.8f, 1.5f, 0.03f, 0.05f);
+            if (big) CameraFollow.Instance?.Shake(k == Kind.Weapon ? 0.16f : 0.12f, 0.1f);
+            HitFeedback.Hurt(dir, big);
+        }
+        if (_log) Debug.Log($"[Net] HIT-TAKEN {o.name} from {(att != null ? att.name : "?")} {k} kb={kbx:F1} vy={vy:F1}");
     }
 
     bool Audible => _human || OnCamera(transform.position);
@@ -620,7 +714,7 @@ public class RacerAttack : MonoBehaviour
                     // KRIS 18:5x: the hammer in the air = the hero drops and slams where he lands
                     var gh = Physics2D.Raycast(new Vector2(transform.position.x + _dir * _step.hx, FeetY + 0.05f), Vector2.down, 30f, GroundMask);
                     if (gh.collider != null) SlamMark(gh.point, sp.w, 1f); else if (_shadow != null) _shadow.enabled = false;
-                    if ((Grounded || _slamOnBody || (t > 0.15f && Mathf.Abs(_rb.linearVelocity.y) < 0.5f)) && t > 0.03f)
+                    if ((Grounded || _slamOnBody || (t > 0.15f && Mathf.Abs(VelY) < 0.5f)) && t > 0.03f)
                     {
                         _hamDrop = false; _slamOnBody = false; _hitThis.Clear(); _dumThis.Clear(); _dumHit = false;
                         _ph = Ph.Active; _phT = now; float sk = _step.FrameT0(_step.hit);
@@ -634,7 +728,7 @@ public class RacerAttack : MonoBehaviour
                     break;
                 }
                 SlamShadow();
-                if ((Grounded || _slamOnBody || (t > 0.15f && Mathf.Abs(_rb.linearVelocity.y) < 0.5f)) && t > 0.03f) { _slamOnBody = false; Shockwave(); _ph = Ph.Lag; _phT = now; MoveMul = 0f; if (_shadow != null) _shadow.enabled = false; }
+                if ((Grounded || _slamOnBody || (t > 0.15f && Mathf.Abs(VelY) < 0.5f)) && t > 0.03f) { _slamOnBody = false; Shockwave(); _ph = Ph.Lag; _phT = now; MoveMul = 0f; if (_shadow != null) _shadow.enabled = false; }
                 else if (t > 1.5f || (_pc != null && _pc.IsWallSliding)) { _lockUntil = now + sp.lockAfter; Cancel(); }
                 break;
             case Ph.Lag:
@@ -684,7 +778,7 @@ public class RacerAttack : MonoBehaviour
         foreach (var o in RacerBody.All)
         {
             if (!Victim(o) || _hitThis.Contains(o)) continue;
-            var ob = o.Col.bounds; ob.center = new Vector3(ob.center.x, ob.center.y, 0f); ob.size = new Vector3(ob.size.x, ob.size.y, 1f);
+            var ob = o.HB; ob.center = new Vector3(ob.center.x, ob.center.y, 0f); ob.size = new Vector3(ob.size.x, ob.size.y, 1f);
             if (!box.Intersects(ob)) continue;
             float d = Mathf.Abs(ob.center.x - transform.position.x); if (d < bd) { bd = d; best = o; }
         }
@@ -693,7 +787,7 @@ public class RacerAttack : MonoBehaviour
         if (best != null)
         {
             _hitThis.Add(best);
-            if (Land(best, _dir, SPECS[6].kb * _kbMul, 0f, SPECS[6].hurt, false, Kind.Dive, (Vector2)best.Col.bounds.center - Vector2.right * _dir * 0.3f)) DiveHits++;
+            if (Land(best, _dir, SPECS[6].kb * _kbMul, 0f, SPECS[6].hurt, false, Kind.Dive, (Vector2)best.HB.center - Vector2.right * _dir * 0.3f)) DiveHits++;
         }
         // the kicker bounces up-back off the target and keeps control (one jump granted for a chain)
         _rb.linearVelocity = new Vector2(-_dir * DIVE_BOUNCE_VX, DIVE_BOUNCE_VY);
@@ -708,7 +802,7 @@ public class RacerAttack : MonoBehaviour
         if (t < cs.su) { _rb.linearVelocity = new Vector2(_dir * 4f, Mathf.Max(_rb.linearVelocity.y * 0.2f, 0.5f)); return; }   // the coil: a short hang
         if (t >= cs.su + cs.ac) return;
         // blocked by a wall: the strike stops there
-        if (t > cs.su + 0.06f && Mathf.Abs(_rb.linearVelocity.x) < 2f) { _phT = Time.time - cs.su - cs.ac; return; }
+        if (!Ghost && t > cs.su + 0.06f && Mathf.Abs(_rb.linearVelocity.x) < 2f) { _phT = Time.time - cs.su - cs.ac; return; }
         float v = COMET_V * (_cometHit ? 0.7f : 1f), a = COMET_ANG * Mathf.Deg2Rad;
         _rb.linearVelocity = new Vector2(_dir * v * Mathf.Cos(a), -v * Mathf.Sin(a));
         if (_hitThis.Count >= MAX_PER_SWING) return;
@@ -717,7 +811,7 @@ public class RacerAttack : MonoBehaviour
         {
             if (_hitThis.Count >= MAX_PER_SWING) break;
             if (!Victim(o) || _hitThis.Contains(o)) continue;
-            var ob = o.Col.bounds; ob.center = new Vector3(ob.center.x, ob.center.y, 0f); ob.size = new Vector3(ob.size.x, ob.size.y, 1f);
+            var ob = o.HB; ob.center = new Vector3(ob.center.x, ob.center.y, 0f); ob.size = new Vector3(ob.size.x, ob.size.y, 1f);
             if (!box.Intersects(ob)) continue;
             _hitThis.Add(o);
             if (Land(o, _dir, cs.kb * _kbMul, cs.vy, cs.hurt, false, Kind.Comet, (Vector2)ob.center - Vector2.right * _dir * 0.3f)) { _cometHit = true; CometHits++; }
@@ -744,8 +838,8 @@ public class RacerAttack : MonoBehaviour
             foreach (var o in RacerBody.All)
             {
                 if (!Victim(o) || _hitThis.Contains(o)) continue;
-                if (o.Col.bounds.center.y > FeetY) continue;   // only racers whose body is below my feet (landing among them = shockwave)
-                if (!o.Col.bounds.Intersects(new Bounds(c, new Vector3(1.0f, 0.7f, 1f)))) continue;
+                if (o.HB.center.y > FeetY) continue;   // only racers whose body is below my feet (landing among them = shockwave)
+                if (!o.HB.Intersects(new Bounds(c, new Vector3(1.0f, 0.7f, 1f)))) continue;
                 _hitThis.Add(o);
                 int side = o.transform.position.x >= transform.position.x ? 1 : -1;
                 Land(o, side, 5f * _kbMul, 0f, 0.2f, false, Kind.Slam, o.transform.position);
@@ -762,7 +856,7 @@ public class RacerAttack : MonoBehaviour
         if (rp != null && (rp.hasFinished || rp.InGrace)) return false;
         if (GhostFly.IsPhys(o)) return false;
         if (ChainDuo.Active && rp != null && _rp != null && ChainDuo.Mate(_rp) == rp) return false;   // never your own chain mate
-        if (!_human && !o.IsHuman && _k != Kind.Weapon && !OnCamera(transform.position)) return false;   // bot↔bot only where you can see it (a pickup weapon swings anywhere: bots really use them)
+        if (!_human && !o.IsHuman && !o.NetHuman && _k != Kind.Weapon && !OnCamera(transform.position)) return false;   // bot↔bot only where you can see it (a pickup weapon swings anywhere: bots really use them)
         return true;
     }
 
@@ -786,7 +880,7 @@ public class RacerAttack : MonoBehaviour
         foreach (var o in RacerBody.All)
         {
             if (!Victim(o) || _hitThis.Contains(o)) continue;
-            var ob = o.Col.bounds; ob.center = new Vector3(ob.center.x, ob.center.y, 0f); ob.size = new Vector3(ob.size.x, ob.size.y, 1f);
+            var ob = o.HB; ob.center = new Vector3(ob.center.x, ob.center.y, 0f); ob.size = new Vector3(ob.size.x, ob.size.y, 1f);
             if (!box.Intersects(ob)) continue;
             if (cone)   // KRIS 10:2x fan: a widening wind cone (±0.8 u at the hand → ±1.8 u at 5 u)
             {
@@ -808,7 +902,7 @@ public class RacerAttack : MonoBehaviour
             if (_hitThis.Count >= maxV) break;
             // splash weapons in a bot's hand: at most 3 other bots per swing (routes stay valid), the human always counts
             if (_k == Kind.Weapon && !_human && !o.IsHuman) { if (botCap >= 3) continue; botCap++; }
-            var ob = o.Col.bounds;
+            var ob = o.HB;
             _hitThis.Add(o);
             bool sharp = _k == Kind.Lunge;
             if (Land(o, _dir, sp.kb * _kbMul, sp.vy, sp.hurt, sharp, _k, (Vector2)ob.center - Vector2.right * _dir * 0.3f) && _k == Kind.Lunge)
@@ -827,7 +921,7 @@ public class RacerAttack : MonoBehaviour
         foreach (var o in RacerBody.All)
         {
             if (!Victim(o) || _hitThis.Contains(o)) continue;
-            var ob = o.Col.bounds;
+            var ob = o.HB;
             float dx = ob.center.x - at.x; if (Mathf.Abs(dx) > r + ob.extents.x) continue;
             if (ob.min.y > at.y + 1.0f || ob.max.y < at.y - 0.3f) continue;   // standing on (about) my floor, or a low hop
             _cand.Add(o);
@@ -841,7 +935,7 @@ public class RacerAttack : MonoBehaviour
             _hitThis.Add(o);
             int side = o.transform.position.x >= at.x ? 1 : -1;
             float near = 1f - 0.25f * Mathf.Clamp01((Mathf.Abs(o.transform.position.x - at.x) - 1f) / Mathf.Max(0.1f, r - 1f));   // edge of the ring ×0.75
-            Land(o, side, sp.kb * _kbMul * near, sp.vy, sp.hurt, false, Kind.Weapon, (Vector2)o.Col.bounds.center - Vector2.right * side * 0.3f);
+            Land(o, side, sp.kb * _kbMul * near, sp.vy, sp.hurt, false, Kind.Weapon, (Vector2)o.HB.center - Vector2.right * side * 0.3f);
         }
     }
 
@@ -855,7 +949,7 @@ public class RacerAttack : MonoBehaviour
             if (rp != null && (rp.hasFinished || rp.InGrace)) continue;
             if (GhostFly.IsPhys(o)) continue;
             if (ChainDuo.Active && rp != null && _rp != null && ChainDuo.Mate(_rp) == rp) continue;
-            var b = o.Col.bounds;
+            var b = o.HB;
             float dx = Mathf.Max(b.min.x - p.x, 0f, p.x - b.max.x), dy = Mathf.Max(b.min.y - p.y, 0f, p.y - b.max.y);
             if (dx * dx + dy * dy > r * r) continue;
             var d = WeaponDefs.D[WeaponDefs.Thrown];
@@ -949,7 +1043,7 @@ public class RacerAttack : MonoBehaviour
             Vector2 d = (Vector2)o.transform.position - at;
             if (_hitThis.Count >= 5) break;   // a slam into a 30-bot blob tosses the nearest few, not the whole pack
             if (d.magnitude > r + 0.4f || Mathf.Abs(o.Rb.linearVelocity.y) > 0.6f) continue;   // only racers on the ground
-            float fy = o.Col.bounds.min.y; if (Mathf.Abs(fy - at.y) > 0.6f) continue;
+            float fy = o.HB.min.y; if (Mathf.Abs(fy - at.y) > 0.6f) continue;
             _hitThis.Add(o);
             int side = d.x >= 0f ? 1 : -1;
             Land(o, side, 4f * _kbMul, SPECS[4].vy, SPECS[4].hurt, false, Kind.Slam, o.transform.position);
@@ -977,32 +1071,45 @@ public class RacerAttack : MonoBehaviour
     /// apply one hit on `o` (from me). false = blocked (grace / cap / shield)
     bool Land(RacerBody o, int dir, float kb, float vy, float hurt, bool sharp, Kind k, Vector2 fxAt)
     {
+        if (Ghost) return false;   // ONLINE: a replayed move never decides a hit — the owner's screen does
+        bool remote = NetRace.Live && NetRace.IsPuppet(o);   // the victim lives on another screen: the hit is sent there
         var va = o.GetComponent<RacerAttack>();
         float now = Time.time;
         if (va != null)
         {
             int id = GetInstanceID();
             if (!_noGrace && va._graceBy.TryGetValue(id, out float g) && now < g) { BlockedHit(o, k, "grace"); return false; }
-            if (o.IsHuman && now - va._hitA < 1.5f && now - va._hitB < 1.5f) { BlockedHit(o, k, "cap"); return false; }   // the human takes ≤ 2 hits per 1.5 s (a bot pack can't juggle him)
+            if ((o.IsHuman || (o.NetHuman && !_human)) && now - va._hitA < 1.5f && now - va._hitB < 1.5f) { BlockedHit(o, k, "cap"); return false; }   // the human takes ≤ 2 hits per 1.5 s (a bot pack can't juggle him)
             // TASKS40 #14: steps of a weapon STRING use the fist grace (a 1 s grace ate steps 2..4 on a racer still in reach)
             bool strStep = k == Kind.Weapon && StepOn && HitFeedback.On;
             va._graceBy[id] = now + (k <= Kind.Shove || strStep ? FIST_GRACE : GRACE); va._hitB = va._hitA; va._hitA = now;   // KRIS 15:5x: the fist keeps landing (~3 hits/s)
             va.HeroFlavour();
         }
-        if (o.TryShieldBounce(_body)) return false;
+        if (!remote && o.TryShieldBounce(_body)) return false;
         // from behind (the victim already moves / faces my way): half knockback + a short stumble, never a free boost
-        var ovx = o.Rb.linearVelocity.x; var ocr = o.GetComponent<CharacterRunner>();
+        var ocr = o.GetComponent<CharacterRunner>(); var ovx = remote && ocr != null && ocr.Puppet != null ? ocr.Puppet.V.x : o.Rb.linearVelocity.x;
+        bool stA = k <= Kind.Jab2, stB = false;
         int vf = Mathf.Abs(ovx) > 1f ? (ovx > 0 ? 1 : -1) : ocr != null ? ocr.Face : 0;
         if (k <= Kind.Jab2) o.StumbleUntil = Mathf.Max(o.StumbleUntil, now + 0.15f);   // KRIS 15:5x: a punched racer visibly stumbles (~0.15 s run interrupt)
-        if (k != Kind.Slam && k != Kind.Dive && k != Kind.Comet && vf == dir) { kb *= k == Kind.Weapon ? 1f : k == Kind.Shove || k == Kind.Lunge ? 0.75f : 0.5f;   /* KRIS 10:2x: racers are mostly hit from behind — the finisher / weapons must still carry */ o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
+        if (k != Kind.Slam && k != Kind.Dive && k != Kind.Comet && vf == dir) { stB = true; kb *= k == Kind.Weapon ? 1f : k == Kind.Shove || k == Kind.Lunge ? 0.75f : 0.5f;   /* KRIS 10:2x: racers are mostly hit from behind — the finisher / weapons must still carry */ o.StumbleUntil = now + (k == Kind.Weapon ? 0.5f : 0.3f); }
         if (va != null) kb *= va._resist;
         var vsk = o.GetComponent<RacerSkill>(); if (vsk != null && vsk.Anchored) kb *= 0.3f;   // #14 GORO anchored after a quake
         bool wind = k == Kind.Lunge && _body != null && now < _body.ShoveBoostUntil;          // #14 REN second-wind lunge
         if (wind) kb *= 1.2f;
-        if (!_human && !o.IsHuman) kb *= 0.5f;   // bot↔bot brawls stay small (routes stay valid)
-        o.AttackHit(dir * kb, vy, sharp, k == Kind.Weapon ? 28f : wind || k == Kind.Comet ? 18f : RacerBody.SLIDE_MAX, k > Kind.Jab2);   // jabs: a sharp skid, not a momentum slide
+        if (!_human && !o.IsHuman && !o.NetHuman) kb *= 0.5f;   // bot↔bot brawls stay small (routes stay valid)
+        float slideMax = k == Kind.Weapon ? 28f : wind || k == Kind.Comet ? 18f : RacerBody.SLIDE_MAX;
+        if (remote)
+        {
+            // ONLINE: the victim's own screen applies it (shield, knockback, hurt); here only the picture of the hit
+            NetRace.SendHit(_body, o, dir * kb, vy, sharp, slideMax, (int)k, hurt, stA, stB); NetHitsSent++;
+            if (ocr != null) { ocr.Flash(); if (hurt > 0f) ocr.Hurt(Mathf.Min(hurt, 0.2f)); }
+        }
+        else
+        {
+        o.AttackHit(dir * kb, vy, sharp, slideMax, k > Kind.Jab2);   // jabs: a sharp skid, not a momentum slide
         if (TrialCrown.Active && _rp != null) TrialCrown.OnHit(_rp, o.GetComponent<RacePlayer>());   // KRIS 15:5x: a landed fist / weapon hit takes the crown
         if (hurt > 0f && ocr != null) ocr.Hurt(Mathf.Abs(o.Rb.linearVelocity.y) < 0.6f ? Mathf.Min(hurt, 0.12f) : hurt);   // grounded: short flinch → skid pose
+        }
         bool big = k >= Kind.Shove;
         Fx.Star(fxAt, k == Kind.Weapon ? 2.6f : big ? 1.7f : 1.1f, SortOrder() + 1);
         if (_human || o.IsHuman)
@@ -1027,7 +1134,7 @@ public class RacerAttack : MonoBehaviour
     {
         if (_log) Debug.Log($"[Atk] BLOCK {name} -> {o.name} {k} why={why}");
         if (!_human && !o.IsHuman) return;
-        HitFeedback.Blocked(o.Col != null ? (Vector2)o.Col.bounds.center : (Vector2)o.transform.position, SortOrder() + 1, why);
+        HitFeedback.Blocked(o.Col != null ? (Vector2)o.HB.center : (Vector2)o.transform.position, SortOrder() + 1, why);
     }
 
     void OnDisable() { Cancel(); DropWeapon(false); }

@@ -140,6 +140,11 @@ public class RaceManager : MonoBehaviour
             players.RemoveAll(p => p == null);
             players.Sort((a, b) => b.isHuman.CompareTo(a.isHuman));
             int keep = Training ? 1 : NetRoom.InRace ? players.Count : QuickField;   // KRIS 00:31: a friends room races the full field
+            if (Training && NetRoom.InRace)
+            {   // KRIS 12-29 20:5x: the ring / polygon with friends = the room's players only, no bots
+                for (int i = players.Count - 1; i >= 0; i--) if (!NetRace.IsHumanRacer(players[i])) { players[i].gameObject.SetActive(false); players.RemoveAt(i); }
+            }
+            else
             for (int i = players.Count - 1; i >= keep; i--) { players[i].gameObject.SetActive(false); players.RemoveAt(i); }
             UIManager.Instance?.UpdatePlayerCount(players.Count);
             Debug.Log($"[Mode] {Mode}: {players.Count} racer(s)");

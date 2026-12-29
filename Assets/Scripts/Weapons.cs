@@ -289,9 +289,30 @@ public class WeaponPickup : MonoBehaviour
         Roll();
     }
 
+    /// ONLINE: every screen must show the same item on the same pedestal — the kind comes from the place and the roll number
+    int _rolls;
+    int NetKind()
+    {
+        int h = Mathf.RoundToInt(_home.x * 10f) * 73856093 ^ Mathf.RoundToInt(_home.y * 10f) * 19349663 ^ (_rolls++ * 83492791);
+        float r = ((h & 0x7fffffff) % 1000) / 1000f;
+        return r < 0.3f ? WeaponDefs.Stick : r < 0.55f ? WeaponDefs.Fan : r < 0.75f ? WeaponDefs.Hammer : WeaponDefs.Thrown;
+    }
+    /// ONLINE: a racer simulated on another screen took an item of this kind near `at` — the pedestal here empties too
+    public static void NetTaken(Vector2 at, int kind)
+    {
+        WeaponPickup best = null; float bd = 3.5f * 3.5f;
+        foreach (var w in All)
+        {
+            if (w == null || !w.Available || w._kind != kind) continue;
+            float d = ((Vector2)w._home - at).sqrMagnitude; if (d < bd) { bd = d; best = w; }
+        }
+        if (best == null) return;
+        best._gone = 0f; best.Show(false);
+        if (RacerAttack.OnCamera(best._home)) best.PickFx(best._home);
+    }
     void Roll()
     {
-        _kind = fixedKind >= 0 && fixedKind < WeaponDefs.COUNT ? fixedKind : WeaponDefs.RandomKind();
+        _kind = fixedKind >= 0 && fixedKind < WeaponDefs.COUNT ? fixedKind : NetRace.Live ? NetKind() : WeaponDefs.RandomKind();
         var tex = armory ? HumanLook(_kind) : null;   // KRIS 23:5x (b): the ring armory shows the item as MY hero holds it
         if (tex == null) tex = WeaponDefs.Icon(_kind);
         _sr.sprite = tex;
@@ -366,10 +387,11 @@ public class WeaponPickup : MonoBehaviour
         foreach (var o in RacerBody.All)
         {
             if (o == null || !o.isActiveAndEnabled || o.Col == null) continue;
-            var b = o.Col.bounds;
+            var b = o.HB;
             float dx = Mathf.Max(b.min.x - c.x, 0f, c.x - b.max.x), dy = Mathf.Max(b.min.y - c.y, 0f, c.y - b.max.y);
             if (dx * dx + dy * dy > R * R) continue;
             if (GhostFly.IsPhys(o)) continue;
+            if (NetRace.Live && NetRace.IsPuppet(o)) continue;   // online: the owner's screen decides what its racer takes
             var rp = o.GetComponent<RacePlayer>(); if (rp != null && rp.hasFinished) continue;
             var atk = o.GetComponent<RacerAttack>(); if (atk == null || !(armory ? atk.GiveWeapon(_kind, true) : atk.GiveWeapon(_kind))) continue;
             _gone = 0f; Show(false);

@@ -90,7 +90,7 @@ public static class NetRace
         _mySlot = plan.FindIndex(s => s.human && s.hid == myId);
         if (me == null || _mySlot < 0) { Debug.LogWarning("[Net] no slot for me"); return; }
         int humans = 0; foreach (var s in plan) if (s.human) humans++;
-        _plan = plan;
+        _plan = plan; AtkSent = AtkGot = HitSent = HitGot = HitFwd = 0; RacerAttack.NetAtkPlayed = RacerAttack.NetHitsSent = RacerAttack.NetHitsTaken = 0;
         _by = new RacePlayer[plan.Count];
         int nextBot = 0;
         for (int s = 0; s < plan.Count; s++)
@@ -111,10 +111,12 @@ public static class NetRace
             if (tag != null) tag.SetTag(plan[s].name, plan[s].human ? FRIEND : (tm != null ? tm.color : Color.white));
             if (cr != null && cr.setIndex != plan[s].hero) cr.SetCharacter(plan[s].hero);
             if (!host || plan[s].human) { NetPuppet.Attach(rp); puppets++; }
+            if (plan[s].human && rp.TryGetComponent<RacerBody>(out var hb)) hb.NetHuman = true;
         }
         Debug.Log($"[Net] race {map}: {plan.Count} racers, {humans} humans, my slot {_mySlot}, {puppets} puppets");
         FriendsPanel.Hide();
-        RaceManager.Mode = RaceManager.MatchMode.Quick;
+        // the ring (G) and the polygon (T) are sandboxes: only the room's players, no timer, no bots
+        RaceManager.Mode = map == "G" || map == "T" ? RaceManager.MatchMode.Training : RaceManager.MatchMode.Quick;
         DefaultLevels.PickedTrial = map;
         MainMenuManager.QuickRace();
     }
@@ -131,7 +133,7 @@ public static class NetRace
             var cr = s.rp.GetComponent<CharacterRunner>();
             if (cr != null && cr.setIndex != s.hero) cr.SetCharacter(s.hero);
         }
-        _saved.Clear();
+        _saved.Clear(); _atkQ.Clear();
         _by = null; _plan = null; _mySlot = -1;
     }
 
@@ -144,7 +146,7 @@ public static class NetRace
     static int SlotOfHuman(byte hid) => _plan == null ? -1 : _plan.FindIndex(s => s.human && s.hid == hid);
 
     // ── state encoding: pos 2×float, vel 2×short (1/100), flags ──────────
-    const byte F_ACT = 1, F_GND = 2, F_DASH = 4, F_WALL = 8, F_WR = 16, F_HURT = 32;
+    const byte F_ACT = 1, F_GND = 2, F_DASH = 4, F_WALL = 8, F_WR = 16, F_HURT = 32, F_SHIELD = 64;
     static byte Flags(RacePlayer rp)
     {
         byte f = 0;
@@ -159,24 +161,27 @@ public static class NetRace
         {
             if (ai.IsGrounded) f |= F_GND; if (ai.IsDashing) f |= F_DASH;
         }
+        if (rp.TryGetComponent<RacerBuffs>(out var bf) && bf.Shielded) f |= F_SHIELD;
         return f;
     }
-    static void WriteBody(ref DataStreamWriter w, Vector2 p, Vector2 v, byte f)
+    static void WriteBody(ref DataStreamWriter w, Vector2 p, Vector2 v, byte f, byte wp)
     {
         w.WriteFloat(p.x); w.WriteFloat(p.y);
         w.WriteShort((short)Mathf.Clamp(Mathf.RoundToInt(v.x * 100f), -32000, 32000));
         w.WriteShort((short)Mathf.Clamp(Mathf.RoundToInt(v.y * 100f), -32000, 32000));
-        w.WriteByte(f);
+        w.WriteByte(f); w.WriteByte(wp);
     }
-    static void ReadBody(ref DataStreamReader r, out Vector2 p, out Vector2 v, out byte f)
+    static void ReadBody(ref DataStreamReader r, out Vector2 p, out Vector2 v, out byte f, out byte wp)
     {
         p = new Vector2(r.ReadFloat(), r.ReadFloat());
         v = new Vector2(r.ReadShort() / 100f, r.ReadShort() / 100f);
-        f = r.ReadByte();
+        f = r.ReadByte(); wp = r.ReadByte();
     }
-    static void Body(RacePlayer rp, out Vector2 p, out Vector2 v, out byte f)
+    static void Body(RacePlayer rp, out Vector2 p, out Vector2 v, out byte f, out byte wp)
     {
-        if (rp.TryGetComponent<NetPuppet>(out var np) && np.HasRaw) { p = np.RawP; v = np.RawV; f = np.RawF; return; }
+        wp = 0;
+        if (rp.TryGetComponent<NetPuppet>(out var np) && np.HasRaw) { p = np.RawP; v = np.RawV; f = np.RawF; wp = np.RawW; return; }
+        if (rp.TryGetComponent<RacerAttack>(out var ra)) wp = ra.NetWeaponByte;
         p = rp.transform.position;
         var rb = rp.GetComponent<Rigidbody2D>();
         v = rb != null ? rb.linearVelocity : Vector2.zero;
@@ -189,16 +194,16 @@ public static class NetRace
         for (int s = 0; s < _by.Length; s++)
         {
             w.WriteByte((byte)s);
-            Vector2 p = Vector2.zero, v = Vector2.zero; byte f = 0;
-            if (_by[s] != null) Body(_by[s], out p, out v, out f);
-            WriteBody(ref w, p, v, f);
+            Vector2 p = Vector2.zero, v = Vector2.zero; byte f = 0, wp = 0;
+            if (_by[s] != null) Body(_by[s], out p, out v, out f, out wp);
+            WriteBody(ref w, p, v, f, wp);
         }
     }
     public static void WriteMine(ref DataStreamWriter w)
     {
         var me = _by[_mySlot];
-        Body(me, out var p, out var v, out var f);
-        WriteBody(ref w, p, v, f);
+        Body(me, out var p, out var v, out var f, out var wp);
+        WriteBody(ref w, p, v, f, wp);
     }
     public static void OnSnap(ref DataStreamReader r)
     {
@@ -207,19 +212,19 @@ public static class NetRace
         for (int i = 0; i < n; i++)
         {
             int s = r.ReadByte();
-            ReadBody(ref r, out var p, out var v, out var f);
+            ReadBody(ref r, out var p, out var v, out var f, out var wp);
             if (r.HasFailedReads) return;
             if (s == _mySlot || s < 0 || s >= _by.Length || _by[s] == null) continue;
-            if (_by[s].TryGetComponent<NetPuppet>(out var np)) np.Push(p, v, f);
+            if (_by[s].TryGetComponent<NetPuppet>(out var np)) np.Push(p, v, f, wp);
         }
     }
     public static void OnState(byte hid, ref DataStreamReader r)
     {
         if (_by == null) return;
-        ReadBody(ref r, out var p, out var v, out var f);
+        ReadBody(ref r, out var p, out var v, out var f, out var wp);
         if (r.HasFailedReads) return;
         int s = SlotOfHuman(hid);
-        if (s >= 0 && _by[s] != null && _by[s].TryGetComponent<NetPuppet>(out var np)) np.Push(p, v, f);
+        if (s >= 0 && _by[s] != null && _by[s].TryGetComponent<NetPuppet>(out var np)) np.Push(p, v, f, wp);
     }
     public static void OnHumanFinished(byte hid)
     {
@@ -231,6 +236,98 @@ public static class NetRace
         if (_by == null || s == _mySlot || s < 0 || s >= _by.Length || _by[s] == null) return;
         RaceManager.Instance?.PlayerFinished(_by[s]);
     }
+    // ── combat (KRIS 12-29 20:5x) ─────────────────────────────────────────
+    // Every racer has ONE owner screen (a human = his own, a bot = the host). The owner runs the real attack and decides its hits.
+    // ATK (unreliable): "slot s started move op/a" → the other screens replay it on the puppet, late by the puppet's own delay.
+    // HIT (reliable): attacker's screen → host → the victim's owner, who applies shield / knockback / hurt on the real body.
+    /// this racer is one of the room's players (mine or a friend's) in the live race
+    public static bool IsHumanRacer(RacePlayer p) { int s = SlotOf(p); return s >= 0 && _plan != null && s < _plan.Count && _plan[s].human; }
+    public static bool IsPuppet(Component c) => c != null && c.TryGetComponent<NetPuppet>(out _);
+    public static int SlotOfHid(byte hid) => SlotOfHuman(hid);
+    /// host: the room member who owns slot s (0 = the host himself / a host bot)
+    public static byte OwnerHid(int s) => _plan != null && s >= 0 && s < _plan.Count && _plan[s].human ? _plan[s].hid : (byte)0;
+    struct QA { public float t; public int s, op, a, dir, wk; public bool ch; }
+    static readonly List<QA> _atkQ = new List<QA>();
+    public static int AtkSent, AtkGot, HitSent, HitGot, HitFwd;
+    static bool _nlog, _nlogRead;
+    static float _teleAt;
+    static bool NLog { get { if (!_nlogRead) { _nlogRead = true; var u = Application.absoluteURL ?? ""; _nlog = u.Contains("netlog=1") || u.Contains("atklog=1"); } return _nlog; } }
+
+    public static void SendAtk(RacerAttack a, int op, int arg, int dir, bool chained, int wk)
+    {
+        if (_by == null || a == null) return;
+        int s = SlotOf(a.GetComponent<RacePlayer>()); if (s < 0) return;
+        AtkSent++;
+        NetRoom.SendAtk((byte)s, (byte)op, (byte)arg, (byte)((dir > 0 ? 1 : 0) | (chained ? 2 : 0)), (byte)(wk + 1));
+        if (NLog) Debug.Log($"[Net] ATK-SEND slot={s} op={op} a={arg} dir={dir} wk={wk}");
+    }
+    public static void OnAtk(int s, int op, int a, int fl, int wk1)
+    {
+        if (_by == null || s == _mySlot || s < 0 || s >= _by.Length || _by[s] == null) return;
+        AtkGot++;
+        _atkQ.Add(new QA { t = Time.unscaledTime + NetPuppet.DELAY, s = s, op = op, a = a, dir = (fl & 1) != 0 ? 1 : -1, ch = (fl & 2) != 0, wk = wk1 - 1 });
+    }
+    /// NetRoom.Update: play the queued moves whose (delayed) time has come
+    public static void Tick()
+    {
+        if (_by == null) return;
+        float now = Time.unscaledTime;
+        if (NLog && now >= _teleAt && _plan != null)
+        {   // review aid ?netlog=1: twice a second where THIS screen sees every human (the room test compares the two screens)
+            _teleAt = now + 0.5f;
+            var sb = new System.Text.StringBuilder("[NetT] me=" + _mySlot);
+            for (int s = 0; s < _plan.Count && s < _by.Length; s++)
+            {
+                if (!_plan[s].human || _by[s] == null) continue;
+                var tp = _by[s].transform.position; var ra = _by[s].GetComponent<RacerAttack>();
+                sb.Append($" | {s}:{tp.x:F2},{tp.y:F2},w{(ra != null ? ra.WeaponKind : -1)},{(ra != null ? ra.DebugPh : "-")}");
+            }
+            sb.Append($" | atk {AtkSent}/{AtkGot} hit {HitSent}/{HitGot} fwd {HitFwd} played {RacerAttack.NetAtkPlayed}");
+            Debug.Log(sb.ToString());
+        }
+        if (_atkQ.Count == 0) return;
+        for (int i = 0; i < _atkQ.Count; i++)
+        {
+            var q = _atkQ[i]; if (q.t > now) continue;
+            _atkQ.RemoveAt(i--);
+            var rp = q.s < _by.Length ? _by[q.s] : null;
+            if (rp != null && IsPuppet(rp) && rp.TryGetComponent<RacerAttack>(out var ra)) ra.NetBegin(q.op, q.a, q.dir, q.ch, q.wk);
+        }
+    }
+    public static void SendHit(RacerBody att, RacerBody vic, float kbx, float vy, bool sharp, float max, int kind, float hurt, bool stA, bool stB)
+    {
+        if (_by == null || att == null || vic == null) return;
+        int sa = SlotOf(att.GetComponent<RacePlayer>()), sv = SlotOf(vic.GetComponent<RacePlayer>());
+        if (sa < 0 || sv < 0) return;
+        HitSent++;
+        var h = new Hit { a = (byte)sa, v = (byte)sv, kbx = kbx, vy = vy, max = max, hurt = hurt, kind = (byte)kind, fl = (byte)((sharp ? 1 : 0) | (stA ? 2 : 0) | (stB ? 4 : 0)) };
+        NetRoom.SendHit(h);
+        if (NLog) Debug.Log($"[Net] HIT-SEND {att.name}({sa}) -> {vic.name}({sv}) kind={kind} kb={kbx:F1} vy={vy:F1}");
+    }
+    public struct Hit { public byte a, v, kind, fl; public float kbx, vy, max, hurt; }
+    public static void WriteHit(ref DataStreamWriter w, Hit h)
+    {
+        w.WriteByte(h.a); w.WriteByte(h.v); w.WriteByte(h.kind); w.WriteByte(h.fl);
+        w.WriteShort((short)Mathf.Clamp(Mathf.RoundToInt(h.kbx * 100f), -32000, 32000)); w.WriteShort((short)Mathf.Clamp(Mathf.RoundToInt(h.vy * 100f), -32000, 32000));
+        w.WriteByte((byte)Mathf.Clamp(Mathf.RoundToInt(h.max * 4f), 0, 255)); w.WriteByte((byte)Mathf.Clamp(Mathf.RoundToInt(h.hurt * 100f), 0, 255));
+    }
+    public static bool ReadHit(ref DataStreamReader r, out Hit h)
+    {
+        h = new Hit { a = r.ReadByte(), v = r.ReadByte(), kind = r.ReadByte(), fl = r.ReadByte(), kbx = r.ReadShort() / 100f, vy = r.ReadShort() / 100f, max = r.ReadByte() / 4f, hurt = r.ReadByte() / 100f };
+        return !r.HasFailedReads;
+    }
+    /// a hit arrived for slot h.v. true = it was for a racer of THIS screen and was applied; false = not mine (the host forwards it)
+    public static bool OnHit(Hit h)
+    {
+        if (_by == null || h.v >= _by.Length || _by[h.v] == null) return true;
+        var vic = _by[h.v];
+        if (IsPuppet(vic)) return false;
+        HitGot++;
+        var att = h.a < _by.Length && _by[h.a] != null ? _by[h.a].GetComponent<RacerBody>() : null;
+        RacerAttack.NetApply(att, vic.GetComponent<RacerBody>(), h.kbx, h.vy, (h.fl & 1) != 0, h.max, h.kind, h.hurt, (h.fl & 2) != 0, (h.fl & 4) != 0);
+        return true;
+    }
+
     public static void HostGone()
     {
         UIManager.Instance?.ShowMessage(LobbyV2.Ru ? "ХОСТ ВЫШЕЛ" : "THE HOST LEFT", new Color(1f, 0.5f, 0.4f), true);

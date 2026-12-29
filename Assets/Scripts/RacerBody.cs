@@ -22,6 +22,27 @@ public class RacerBody : MonoBehaviour
     [System.NonSerialized] public float ShoveBoostUntil = -9f;
     Collider2D _col;
     public Collider2D Col => _col != null ? _col : (_col = GetComponent<Collider2D>());
+    /// KRIS 12-29 20:5x ONLINE: the body box for hit tests. A network puppet has its physics off (collider bounds are not kept
+    /// up to date) — its box is rebuilt from the transform and the collider's own size
+    Vector3 _hbOff, _hbSize; bool _hbHave;
+    public Bounds HB
+    {
+        get
+        {
+            var c = Col;
+            if (c != null && c.enabled && Rb.simulated) { var b = c.bounds; if (b.size.x > 0.01f) { _hbOff = b.center - transform.position; _hbSize = b.size; _hbHave = true; return b; } }
+            if (!_hbHave)
+            {
+                Vector2 sz = new Vector2(0.6f, 1.38f), off = Vector2.zero;
+                if (c is CapsuleCollider2D cc) { sz = cc.size; off = cc.offset; } else if (c is BoxCollider2D bc) { sz = bc.size; off = bc.offset; }
+                var ls = transform.lossyScale;
+                _hbSize = new Vector3(Mathf.Abs(sz.x * ls.x), Mathf.Abs(sz.y * ls.y), 0f); _hbOff = new Vector3(off.x * ls.x, off.y * ls.y, 0f); _hbHave = true;
+            }
+            return new Bounds(transform.position + _hbOff, _hbSize);
+        }
+    }
+    /// ONLINE: this body is another PLAYER's runner on my screen (a friend), not a bot
+    [System.NonSerialized] public bool NetHuman;
 
     Rigidbody2D _rb; bool _human; float _stompCd, _bumpCd, _bonkCd;
     PlayerController _pc; AIPlayer _ai; CharacterRunner _cr; RacerBuffs _buffs;
@@ -458,7 +479,7 @@ public class RacerBody : MonoBehaviour
         if (!now) { if (_tau <= CP_TAU) return; /* body-contact nudges: no dust trail (a pack would paint the floor) */ _dustT -= Time.fixedDeltaTime; if (_dustT > 0f) return; if (Mathf.Abs(ExtVx) < 4f) return; }
         _dustT = _human ? 0.1f : 0.17f;   // c24: longer weapon slides — lighter dust trail so a brawl doesn't paint the floor pink
         if (Mathf.Abs(_rb.linearVelocity.y) > 0.5f && !now) return;   // dust only while sliding on the ground
-        var b = Col.bounds; int so = _cr != null && _cr.BodyRenderer != null ? _cr.BodyRenderer.sortingOrder + 1 : 50;
+        var b = HB; int so = _cr != null && _cr.BodyRenderer != null ? _cr.BodyRenderer.sortingOrder + 1 : 50;
         JoinPuff.Burst(new Vector3(b.center.x, b.min.y, 0f), so, -Mathf.Sign(ExtVx));
     }
     void EndMyDash()
@@ -504,7 +525,7 @@ public class RacerBody : MonoBehaviour
     {
         if (_cr != null) _cr.Flash();
         if (!_human && !OnCamera()) return;
-        var b = Col.bounds; int so = _cr != null && _cr.BodyRenderer != null ? _cr.BodyRenderer.sortingOrder + 1 : 50;
+        var b = HB; int so = _cr != null && _cr.BodyRenderer != null ? _cr.BodyRenderer.sortingOrder + 1 : 50;
         int sl = _cr != null && _cr.BodyRenderer != null ? _cr.BodyRenderer.sortingLayerID : 0;
         for (int i = 0; i < 3; i++)
             RacerSkill.SkillFx.HitLine(new Vector3(b.center.x - dir * 0.35f, b.center.y + (i - 1) * 0.32f, 0f), dir, so, sl);

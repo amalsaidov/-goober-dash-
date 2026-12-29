@@ -41,7 +41,7 @@ public class RingTools : MonoBehaviour
         get
         {
             if (Showcase.Running) return false;
-            if (!RaceManager.Training || TrainingDummy.All.Count == 0 || RaceManager.Instance == null || !RaceManager.Instance.IsRacing) return false;
+            if (NetRoom.InRace || !RaceManager.Training || TrainingDummy.All.Count == 0 || RaceManager.Instance == null || !RaceManager.Instance.IsRacing) return false;
             if (PauseManager.Instance != null && PauseManager.Instance.IsPaused) return false;
             return _me != null && _me.isActiveAndEnabled;
         }

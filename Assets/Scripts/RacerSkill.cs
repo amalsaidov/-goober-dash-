@@ -78,7 +78,7 @@ public class RacerSkill : MonoBehaviour
                 || rm.IsFinalRound || TrialCrown.Active;
         }
     }
-    public static bool ModeOn { get { ReadUrl(); return RacerAttack.ModeOn && (_force || SkillRound); } }
+    public static bool ModeOn { get { ReadUrl(); return RacerAttack.ModeOn && (_force || SkillRound) && !NetRace.Live && !NetRoom.InRace; } }   // online: hero skills are not synced yet
     public static bool Allowed => ModeOn && RacerAttack.Allowed;
 
     void Awake()
@@ -91,7 +91,7 @@ public class RacerSkill : MonoBehaviour
 
     // bots in the survival finals are driven by RaceManager / KnockOff (AIPlayer's ground flag is stale there) → own probe
     bool Grounded => _pc != null && _pc.isActiveAndEnabled ? _pc.IsGrounded : Mathf.Abs(_rb.linearVelocity.y) < 0.6f && FeetY - GroundBelow() < 0.2f;
-    float FeetY => _body != null && _body.Col != null ? _body.Col.bounds.min.y : transform.position.y - 0.69f;
+    float FeetY => _body != null && _body.Col != null ? _body.HB.min.y : transform.position.y - 0.69f;
     bool Audible => _human || RacerAttack.OnCamera(transform.position);
     int SortOrder() { var b = _cr != null ? _cr.BodyRenderer : null; return b != null ? b.sortingOrder : 50; }
     int SortLayer() { var b = _cr != null ? _cr.BodyRenderer : null; return b != null ? b.sortingLayerID : 0; }
@@ -198,7 +198,7 @@ public class RacerSkill : MonoBehaviour
         if (!_swirl.enabled) return;
         _swirl.sortingLayerID = SortLayer(); _swirl.sortingOrder = SortOrder() + 1;
         float t = Time.time * 9f;
-        var b = _body != null && _body.Col != null ? _body.Col.bounds.center : transform.position;
+        var b = _body != null && _body.Col != null ? _body.HB.center : transform.position;
         _swirl.transform.position = new Vector3(b.x, b.y, 0f);
         _swirl.transform.rotation = Quaternion.Euler(0f, 0f, t * 57f);
         float s = 1.9f + 0.12f * Mathf.Sin(t * 1.7f);
@@ -250,7 +250,7 @@ public class RacerSkill : MonoBehaviour
             Vector2 d = (Vector2)o.transform.position - at;
             if (Mathf.Abs(d.x) > QUAKE_R + 0.3f) continue;
             if (Mathf.Abs(o.Rb.linearVelocity.y) > 0.8f) continue;            // in the air = dodged
-            if (Mathf.Abs(o.Col.bounds.min.y - at.y) > 0.7f) continue;        // another floor
+            if (Mathf.Abs(o.HB.min.y - at.y) > 0.7f) continue;        // another floor
             var vs = o.GetComponent<RacerSkill>();
             if (vs != null && now < vs.SkillHitUntil) continue;
             int side = d.x >= 0f ? 1 : -1;
@@ -340,7 +340,7 @@ public class RacerSkill : MonoBehaviour
     {
         if (!Sprinting || Opts.ReduceMotion || !(_human || RacerAttack.OnCamera(transform.position))) return;
         if (Time.frameCount % 2 != 0) return;
-        var b = _body != null && _body.Col != null ? _body.Col.bounds.center : transform.position;
+        var b = _body != null && _body.Col != null ? _body.HB.center : transform.position;
         float vx = _rb.linearVelocity.x; float back = Mathf.Abs(vx) > 0.5f ? -Mathf.Sign(vx) : -1f;
         SkillFx.Line(new Vector3(b.x + back * Random.Range(0.5f, 1.1f), b.y + Random.Range(-0.6f, 0.55f), 0f), back, COL[3], SortOrder() - 1, SortLayer());
     }
@@ -500,7 +500,7 @@ public class RacerSkill : MonoBehaviour
             {
                 if (o == null || !o.isActiveAndEnabled || o.Col == null || o.Rb == null) continue;
                 if (GhostFly.IsPhys(o)) continue;
-                var b = o.Col.bounds;
+                var b = o.HB;
                 if (Mathf.Abs(b.center.x - _at.x) > half + b.extents.x * 0.5f) continue;
                 float feet = b.min.y;
                 if (feet < _at.y - 0.2f || feet > top + 0.25f) continue;

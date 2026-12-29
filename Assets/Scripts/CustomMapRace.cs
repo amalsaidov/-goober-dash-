@@ -117,6 +117,8 @@ public class CustomMapRace : MonoBehaviour
         // human first (front spot), bots behind in a stable order
         var order = new List<RacePlayer>(racers);
         order.Sort((a, b) => a.isHuman != b.isHuman ? (a.isHuman ? -1 : 1) : string.CompareOrdinal(a.name, b.name));
+        // online: the same spot for the same racer on every screen (every screen's own human would take the front spot)
+        if (NetRace.Live) order.Sort((a, b) => { int sa = NetRace.SlotOf(a), sb = NetRace.SlotOf(b); return (sa < 0 ? 999 : sa).CompareTo(sb < 0 ? 999 : sb); });
         for (int i = 0; i < order.Count; i++)
         {
             float x = _faceLeft ? Mathf.Min(R, front + gap * i) : Mathf.Max(L, front - gap * i);

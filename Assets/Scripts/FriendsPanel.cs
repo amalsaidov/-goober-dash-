@@ -283,7 +283,21 @@ public class FriendsPanel : MonoBehaviour
             }
             y -= 60f;
         }
+        if (n <= 3)
+        {   // KRIS 12-29 20:5x: how to play together, right in the room
+            var card = UI("HowTo", tr, typeof(Image));
+            Place(card, new Vector2(0.5f, 1f), new Vector2(0, -425), new Vector2(700, 300));
+            UIKit.Rounded(card.GetComponent<Image>(), new Color(1f, 1f, 1f, 0.05f)); card.GetComponent<Image>().raycastTarget = false;
+            var ht = Label(card.transform, L("HOW TO PLAY TOGETHER", "КАК ИГРАТЬ ВДВОЁМ"), 30, UIKit.Pink, TextAnchor.MiddleLeft);
+            Place(ht.gameObject, new Vector2(0, 1), new Vector2(28, -38), new Vector2(640, 44), new Vector2(0, 0.5f));
+            var hb = Label(card.transform, L(
+                "1. COPY LINK and send it to a friend\n2. The friend opens it and shows up here\n3. The host picks a map and presses START\nHits and items work on each other.\nThe host keeps the game open.",
+                "1. СКОПИРОВАТЬ ССЫЛКУ и отправить другу\n2. Друг открывает её и появляется здесь\n3. Хост выбирает карту и жмёт СТАРТ\nУдары и предметы действуют друг на друга.\nХост не сворачивает игру."), 28, UIKit.Cream, TextAnchor.UpperLeft);
+            hb.horizontalOverflow = HorizontalWrapMode.Wrap; hb.verticalOverflow = VerticalWrapMode.Overflow; hb.lineSpacing = 1.1f;
+            Place(hb.gameObject, new Vector2(0, 1), new Vector2(28, -70), new Vector2(650, 220), new Vector2(0, 1f));
+        }
         int bots = 32 - n;
-        Wrap(tr, L($"+ {bots} bots fill the race (32 runners)", $"+ {bots} ботов дополнят забег (всего 32)"), 26, UIKit.Muted, new Vector2(0, -610), new Vector2(680, 50));
+        bool sandbox = NetRoom.MapTrial == "G" || NetRoom.MapTrial == "T";
+        Wrap(tr, sandbox ? L("Only the players - no bots, no timer", "Только игроки - без ботов и таймера") : L($"+ {bots} bots fill the race (32 runners)", $"+ {bots} ботов дополнят забег (всего 32)"), 26, UIKit.Muted, new Vector2(0, -610), new Vector2(680, 50));
     }
 }
