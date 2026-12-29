@@ -104,6 +104,7 @@ public class PlayerController : MonoBehaviour
         _assignedColor = sr.color;
         _dashLog = (Application.absoluteURL ?? "").Contains("dashlog=1");
         _oldKick = (Application.absoluteURL ?? "").Contains("oldkick=1");
+        _coyOld = (Application.absoluteURL ?? "").Contains("coyfix=0");
     }
 
     // Returns the base color adjusted for the current world theme (B&W vs Standard)
@@ -161,7 +162,9 @@ public class PlayerController : MonoBehaviour
             if (_body != null) { _headOn = _body.HeadUnder(); isGrounded = _headOn != null; }
         }
 
-        if (isGrounded)
+        // TASKS40 #11: the feet box still overlaps the floor for a few frames after a throw-up (or while rising through a
+        // one-way plank) — rising faster than 4 u/s is not standing, so it does not refill the coyote / ground jump
+        if (isGrounded && (rb.linearVelocity.y <= 4f || _coyOld))
             coyoteTimer = coyoteTime;
         else
             coyoteTimer -= Time.deltaTime;
@@ -172,6 +175,9 @@ public class PlayerController : MonoBehaviour
         // so a fast second press re-granted a jump before the player left.
         // walked off a ledge (no jump): once coyote time is over you only keep the air jump (review: 2 air jumps)
         if (wasGrounded && !isGrounded && rb.linearVelocity.y <= 0.5f) _walkedOff = true;
+        // TASKS40 #11: coyote time is for WALKING off a ledge. Thrown up off the ground (a knock, a shove, a launcher) is not
+        // a walk-off: a press in the next 0.15 s gave a full free jump on top of the throw (vy 9 → 16 = an air jump)
+        if (wasGrounded && !isGrounded && rb.linearVelocity.y > 4f && !_coyOld) coyoteTimer = 0f;
         if (_walkedOff && !isGrounded && coyoteTimer <= 0f) { if (jumpsRemaining > MAX_JUMPS - 1) jumpsRemaining = MAX_JUMPS - 1; _walkedOff = false; }
         // (D) however you left the ground (walk-off, spring, pad, knock), once coyote time is over there is no jump left in the air
         if (MAX_JUMPS == 1 && !isGrounded && coyoteTimer <= 0f && jumpsRemaining > 0) jumpsRemaining = 0;
@@ -383,6 +389,7 @@ public class PlayerController : MonoBehaviour
     }
     const float KICK_LOCK = 0.10f, KICK_TAU_BACK = 0.06f, KICK_TAU_FREE = 0.30f, KICK_CARRY_T = 0.6f;
     bool _kickCarry, _kickArm;
+    static bool _coyOld;    // review aid ?coyfix=0: the pre-#11 coyote (also after being thrown up)
     static bool _oldKick;   // review aid: the pre-15:5x kick (10 u/s, 0.22 s lock, snap)
     float BufWindow => jumpBufferTime * Opts.JumpBufMul;
     bool LandingSoon()
