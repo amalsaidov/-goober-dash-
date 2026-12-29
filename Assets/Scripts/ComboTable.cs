@@ -3,7 +3,7 @@ using System.Globalization;
 using UnityEngine;
 
 /// KRIS 12-28 19:5x / 20:0x: attack strings as DATA (Resources/combos.txt, written by ~/goober-diag/loop/tools/combo_import.py).
-/// A string = up to 5 steps keyed by (hero, weapon class, skin); lookup falls back skin -> class default -> the generic fist string.
+/// A string = up to 6 steps keyed by (hero, weapon class, skin); lookup falls back skin -> class default -> the generic fist string.
 /// Each step: frame clip (or "-" = the old push frames), per-frame ms, the hit frame (startup = frames before it, active = it,
 /// recovery = the rest), a hitbox in u from the feet pivot, knockback (fist: absolute; weapons: x the weapon's kb), pop, hurt, names.
 public class ComboStep
@@ -17,7 +17,14 @@ public class ComboStep
     public bool Art => clip != "-";
     public bool LegacyBox => hw < 0f;
     /// the first frame (guard) is skipped when the step is chained from the previous one (snappier string)
-    public float Skip0 => hit > 0 ? ms[0] / 1000f : 0f;
+    public float Skip0 => hit > 0 && !noSkip ? ms[0] / 1000f : 0f;
+    /// KRIS 12-29 15:1x six-hit strings (Resources/combo6.txt, last column): adv = the root travels this far (u) over the step —
+    /// the lunge is drawn inside the art from the root at the step's START; hit2 = a second hit frame (-1 none), kb1 = knock of the
+    /// first of the two; noSkip = the step has no guard frame (starts from its own wind-up)
+    public float adv, kb1; public int hit2 = -1; public bool noSkip;
+    public float Total { get { float t = 0f; foreach (var m in ms) t += m; return t / 1000f; } }
+    /// start / length (s) of frame i
+    public float FrameT0(int i) { float t = 0f; for (int k = 0; k < i && k < ms.Length; k++) t += ms[k]; return t / 1000f; }
 }
 
 public static class ComboTable
@@ -31,8 +38,12 @@ public static class ComboTable
         _t = new Dictionary<string, List<ComboStep>>();
         Parse(Resources.Load<TextAsset>("combos"), false);
         Parse(Resources.Load<TextAsset>("weapon_strings"), true);   // KRIS 23:5x: its keys replace the same keys of combos.txt
+        if (!Old5) Parse(Resources.Load<TextAsset>("combo6"), true);   // KRIS 12-29 15:1x: six-hit fist strings replace the 5-step ones (?combo=5 = old)
         foreach (var l in _t.Values) for (int i = 0; i < l.Count; i++) l[i].fin = i == l.Count - 1;
     }
+    public const int MAX_STEPS = 6;
+    static bool? _old5;
+    static bool Old5 { get { if (_old5 == null) _old5 = (Application.absoluteURL ?? "").Contains("combo=5"); return _old5.Value; } }
     static void Parse(TextAsset ta, bool replace)
     {
         if (ta == null) return;
@@ -60,9 +71,16 @@ public static class ComboTable
                     for (int i = 0; i < a.Length; i++) s.ang[i] = float.Parse(a[i], ci);
                 }
                 if (f.Length >= 16 && f[15].Length > 0) s.tag = f[15];
+                if (f.Length >= 17)
+                    foreach (var kv in f[16].Split(';'))
+                    {
+                        int e = kv.IndexOf('='); if (e <= 0) continue;
+                        string k = kv.Substring(0, e); float v = float.Parse(kv.Substring(e + 1), ci);
+                        if (k == "adv") s.adv = v; else if (k == "hit2") s.hit2 = Mathf.Clamp((int)v, 0, s.ms.Length - 1); else if (k == "kb1") s.kb1 = v; else if (k == "nog") s.noSkip = v > 0f;
+                    }
                 if (replace && fresh.Add(f[1])) _t.Remove(f[1]);
                 if (!_t.TryGetValue(f[1], out var l)) _t[f[1]] = l = new List<ComboStep>();
-                if (l.Count < 5) { s.index = l.Count; l.Add(s); }
+                if (l.Count < MAX_STEPS) { s.index = l.Count; l.Add(s); }
             }
             catch { }
         }

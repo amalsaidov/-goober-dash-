@@ -341,7 +341,7 @@ public class CharacterRunner : MonoBehaviour
     int _atkK = -1, _atkDir = 1; float _atkT0 = -9f, _atkA0, _atkA1, _atkUntil = -9f, _atkOff;
     static readonly string[] COMBO_CLS = { "fist", "stick", "fan", "hammer", "thrown" };   // KRIS 23:5x: every class has a string
     readonly Dictionary<string, Sprite[]> _combo = new Dictionary<string, Sprite[]>();
-    Sprite[] _atkSeq; ComboStep _atkStep;
+    Sprite[] _atkSeq; ComboStep _atkStep; RacerAttack _ra;
     /// this hero has frames for the step (else the old push poses are used)
     public bool HasComboArt(ComboStep st) => st != null && st.Art && _combo.ContainsKey(st.clip);
     public void Attack(int kind, int dir, float startup, float active, float recovery, ComboStep step = null, float skipSec = 0f)
@@ -353,6 +353,10 @@ public class CharacterRunner : MonoBehaviour
     }
     public bool ComboPosing => _atkSeq != null && AttackPosing(Time.time);
     public void AttackEnd() { _atkUntil = -9f; }
+    /// the attack logic is still inside this step (its phases run a frame or two longer than the clip): keep the last frame up, no idle flash
+    public void AttackKeep(float sec) { if (_atkSeq != null && _atkUntil > 0f) _atkUntil = Mathf.Max(_atkUntil, Time.time + sec); }
+    /// a string step ended with nothing queued: its hold frame stays a moment (a late press chains from the pose, not from idle)
+    public void AttackLinger(float sec) { if (_atkSeq != null) _atkUntil = Time.time + sec; }
     /// KRIS 12-29 00:1x: the string turns mid-step (startup frames) — the pose faces the new way, the step plays on
     public void AttackTurn(int dir) { _atkDir = dir; _face = dir; }
     bool AttackPosing(float now) => now < _atkUntil && ((_atkK >= 0 && _atkK <= 3) || _atkK == 5);   // 3 = dive kick (KRIS 19:0x), 5 = COMET (KRIS 12-29 00:0x)
@@ -691,6 +695,12 @@ public class CharacterRunner : MonoBehaviour
         if (_atkK == 3 && AttackPosing(Time.time) && _mvAir == null) rot = -24f * _face;   // KRIS 19:0x dive kick: the body leans along the diagonal
         if (_atkK == 5 && AttackPosing(Time.time) && _mvComet == null) rot = -10f * _face;
         float ax = _atkK != 3 && _atkK != 5 && _atkSeq == null && AttackHitFrame(Time.time) && !Opts.ReduceMotion ? 0.16f * _face : 0f;   // combat: the body snaps into the hit
+        // KRIS 12-29 15:1x six-hit strings: the root travels during a lunging step; the art is drawn from the root at the step's start
+        if (_atkSeq != null && _atkK != 3 && _atkK != 5 && AttackPosing(Time.time))
+        {
+            if (_ra == null) _ra = GetComponent<RacerAttack>();
+            if (_ra != null) { float rx = transform.lossyScale.x; ax += _ra.RootBack / (rx != 0f ? Mathf.Abs(rx) : 1f); }
+        }
         _t.localPosition = new Vector3(ax, y, 0f);
         _t.localRotation = Quaternion.Euler(0f, 0f, rot);
         if (sy != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x, ls.y * sy, ls.z); }

@@ -53,7 +53,7 @@ public class RacerAttack : MonoBehaviour
     bool _wasDash, _slamOnBody; int _dir = 1, _strIdx = -1;
     // KRIS 12-29 00:0x COMBO BY PRESSES: every press = exactly one step; presses during a step are buffered (up to 2), holding
     // only repeats step 1 (after 0.35 s of holding) — it never runs the string. 00:1x: facing re-read every step, run speed ~50 %.
-    int _qn; bool _holdPress; float _heldSince = -9f, _slowW; const int QMAX = 4; const float HOLD_REPEAT = 0.35f, STR_SLOW = 0.5f;
+    int _qn; bool _holdPress; float _heldSince = -9f, _slowW; const int QMAX = 5; const float HOLD_REPEAT = 0.35f, STR_SLOW = 0.5f;
     bool _queued { get => _qn > 0; set { if (value) { if (_qn < QMAX) _qn++; } else _qn = 0; } }
     public static int Presses;
     readonly List<RacerBody> _hitThis = new List<RacerBody>(), _cand = new List<RacerBody>();
@@ -96,9 +96,40 @@ public class RacerAttack : MonoBehaviour
         float su = st.su, ac = st.ac, rc = st.rc;
         if (_chained) su = Mathf.Max(0f, su - st.Skip0);
         return new Spec { su = su, ac = ac, rc = rc, w = st.LegacyBox ? (w ? d.w : st.fin ? 1.2f : 1.0f) : st.hw, h = st.LegacyBox ? (w ? d.h : 1.2f) : st.hh,
-                          kb = w ? d.kb * st.kb : st.kb, vy = st.vy, hurt = st.hurt, lockAfter = w && st.fin ? d.lockAfter : 0f };
+                          kb = w ? d.kb * st.kb : st.hit2 >= 0 && !_hit2Armed ? st.kb1 : st.kb, vy = st.vy, hurt = st.hurt, lockAfter = w && st.fin ? d.lockAfter : 0f };
     }
     bool _chained;
+    // KRIS 12-29 15:1x SIX-HIT STRINGS: (1) root advance — the lunge / jump is drawn inside the art from the root at the step's start;
+    // the body really travels step.adv u over the step (blocked by walls, never off a ledge, never inside a press pocket) and the sprite
+    // is shifted back by what was travelled, so the picture is the art and the next step starts where the feet landed.
+    // (2) a step may have a second hit frame (wing chun chain punch): light first knock, the real one on the second.
+    float _advDone, _advT0, _advDur; bool _hit2Armed, _noGrace; float _stepT0;
+    static readonly RaycastHit2D[] _advBuf = new RaycastHit2D[6];
+    public static int RootAdvSteps, SecondHits;
+    /// world x the sprite must be shifted by right now (0 = none): minus what the root has already travelled inside this step
+    public float RootBack
+    {
+        get
+        {
+            if (_step == null || _step.adv <= 0f || _advDur <= 0f) return 0f;
+            float want = _step.adv * Mathf.Clamp01((Time.time - Time.fixedDeltaTime - _advT0) / _advDur);   // one physics step late = the interpolated transform
+            return -Mathf.Sign(_advDone) * Mathf.Min(want, Mathf.Abs(_advDone));
+        }
+    }
+    void AdvanceRoot()
+    {
+        if (_step == null || _step.adv <= 0f || _ph == Ph.Idle || !StepOn || _rb == null || _advDur <= 0f) return;
+        float goal = _step.adv * Mathf.Clamp01((Time.time - _advT0) / _advDur), dx = goal - Mathf.Abs(_advDone);
+        if (dx <= 0.0005f) return;
+        if (Mathf.Abs(_advDone) > 0.001f && Mathf.Sign(_advDone) != _dir) return;   // turned mid-step: keep what was done
+        if (!Grounded || (KillBlock.Live.Count > 0 && KillBlock.Sheltered(_rb.position))) return;
+        var cf = new ContactFilter2D { useLayerMask = true, layerMask = GroundMask, useTriggers = false };
+        int n = _rb.Cast(new Vector2(_dir, 0f), cf, _advBuf, dx + 0.05f);
+        for (int i = 0; i < n; i++) if (_advBuf[i].normal.x * _dir < -0.5f) return;   // a wall in the way
+        float fy = FeetY, hw = _body != null && _body.Col != null ? _body.Col.bounds.extents.x : 0.3f;
+        if (Physics2D.Raycast(new Vector2(_rb.position.x + _dir * (dx + hw * 0.5f), fy + 0.3f), Vector2.down, 0.9f, GroundMask).collider == null) return;   // no floor ahead
+        _rb.position += new Vector2(_dir * dx, 0f); _advDone += _dir * dx;
+    }
     /// a racer runs through a spawn point: false = hands already full
     /// KRIS 15:4x RING armory pedestal: swap = drop the held item for a different one / refill the same one (false = nothing to do)
     public bool GiveWeapon(int k, bool swap)
@@ -369,7 +400,9 @@ public class RacerAttack : MonoBehaviour
         Kind k = weapon ? Kind.Weapon : _step.fin ? Kind.Shove : (i & 1) == 0 ? Kind.Jab1 : Kind.Jab2;
         if (_human && chained) { int d = HeldDir(); if (d != 0) _dir = d; }   // KRIS 00:1x: facing re-read at the start of every step
         _k = k; _phT = Time.time; _hitThis.Clear(); _dumThis.Clear(); _dumHit = false; if (_qn > 0 && chained) _qn--; else if (!chained) _qn = 0; _slamOnBody = false;
+        _hit2Armed = false; _stepT0 = Time.time; _advDone = 0f; _advT0 = Time.time; _advDur = 0f;
         var sp = StepSpec(_step);
+        if (_step.adv > 0f) { _advDur = Mathf.Max(0.05f, sp.su + sp.ac + sp.rc - 0.04f); RootAdvSteps++; }
         _strIdx = i; _ph = Ph.Startup; ComboSteps++; if (_step.fin && _str.Count > 1) ComboFinishers++;
         float su = sp.su + (_step.Art ? 0f : _suAdd);
         _cr?.Attack(weapon ? 2 : (int)(k == Kind.Shove ? Kind.Shove : Kind.Jab1), _dir, su, sp.ac, sp.rc, _step, _chained ? _step.Skip0 : 0f);
@@ -457,6 +490,7 @@ public class RacerAttack : MonoBehaviour
         var sp = Cur;
         TickPhase(now, t, sp);
         if (StepOn) MoveMul = Mathf.Min(MoveMul, strMul);
+        if (_ph != Ph.Idle && StepOn && _ph <= Ph.Recovery) _cr?.AttackKeep(0.05f);
     }
     void TickPhase(float now, float t, Spec sp)
     {
@@ -496,6 +530,15 @@ public class RacerAttack : MonoBehaviour
                 break;
             case Ph.Recovery:
                 MoveMul = 1f;
+                if (StepOn && _step.hit2 >= 0)   // the second hit frame of the step (its own victims list, no grace against my own first hit)
+                {
+                    float e = now - _stepT0, a = _step.FrameT0(_step.hit2), b = a + _step.ms[_step.hit2] / 1000f;
+                    if (e >= a && e < b)
+                    {
+                        if (!_hit2Armed) { _hit2Armed = true; _hitThis.Clear(); _dumThis.Clear(); SecondHits++; sp = Cur; Fx.Arc(this, 1.5f, new Color(1f, 1f, 1f, 0.85f)); if (Audible) Sfx.PlayPitched("dash", 0.25f, 1.75f, 0.02f, 0.06f); }
+                        _noGrace = true; Sweep(sp); _noGrace = false;
+                    }
+                }
                 if (t >= sp.rc)
                 {
                     if (_k == Kind.Weapon && _wStr)
@@ -511,7 +554,7 @@ public class RacerAttack : MonoBehaviour
                         if (q > 0 && StepOn && _str != null && _str.Count > 1 && Grounded && _human) { _ph = Ph.Idle; BeginStep(0, false, false); _qn = q - 1; }
                     }
                     else if (_queued && _str != null && _strIdx + 1 < _str.Count) { _ph = Ph.Idle; BeginStep(_strIdx + 1, true, false); }
-                    else Cancel();
+                    else { Cancel(); if (_step != null && _step.noSkip && Grounded && _rb != null && Mathf.Abs(_rb.linearVelocity.x) < 2f) _cr?.AttackLinger(0.09f); }
                 }
                 break;
             case Ph.Fall:
@@ -616,6 +659,7 @@ public class RacerAttack : MonoBehaviour
 
     void FixedUpdate()
     {
+        AdvanceRoot();
         if (_ph == Ph.Comet && _rb != null) { CometFixed(); return; }
         if (_ph == Ph.Dive && _rb != null) { DiveFixed(); return; }
         if (_ph == Ph.Fall && _rb != null)
@@ -660,7 +704,7 @@ public class RacerAttack : MonoBehaviour
             // the step's own box (u from the feet pivot), widened to the body band so a grounded racer of any height is in it
             float x0 = Mathf.Min(_step.hx, 0.25f), x1 = _step.hx + _step.hw + 0.15f, y0 = Mathf.Min(_step.hy, 0.25f), y1 = Mathf.Max(_step.hy + _step.hh, 1.3f);
             float fy = FeetY;
-            box = new Bounds(new Vector3(transform.position.x + _dir * (x0 + x1) * 0.5f, fy + (y0 + y1) * 0.5f, 0f), new Vector3(x1 - x0, y1 - y0, 1f));
+            box = new Bounds(new Vector3(transform.position.x - _advDone + _dir * (x0 + x1) * 0.5f, fy + (y0 + y1) * 0.5f, 0f), new Vector3(x1 - x0, y1 - y0, 1f));
         }
         int botCap = 0;
         // one swing hits at most MAX_PER_SWING racers, nearest first (a jab into a 30-bot blob must not bowl the whole pack)
@@ -860,7 +904,7 @@ public class RacerAttack : MonoBehaviour
         if (va != null)
         {
             int id = GetInstanceID();
-            if (va._graceBy.TryGetValue(id, out float g) && now < g) { BlockedHit(o, k, "grace"); return false; }
+            if (!_noGrace && va._graceBy.TryGetValue(id, out float g) && now < g) { BlockedHit(o, k, "grace"); return false; }
             if (o.IsHuman && now - va._hitA < 1.5f && now - va._hitB < 1.5f) { BlockedHit(o, k, "cap"); return false; }   // the human takes ≤ 2 hits per 1.5 s (a bot pack can't juggle him)
             // TASKS40 #14: steps of a weapon STRING use the fist grace (a 1 s grace ate steps 2..4 on a racer still in reach)
             bool strStep = k == Kind.Weapon && StepOn && HitFeedback.On;
