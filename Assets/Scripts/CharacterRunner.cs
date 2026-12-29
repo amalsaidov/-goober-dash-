@@ -89,7 +89,7 @@ public class CharacterRunner : MonoBehaviour
     // (body -> item -> fist). Heroes without the set keep the empty-hand frames + the stopgap pose. ?carry=0 = off.
     // Grip classes (KRIS 16:4x-c): long (stick, hammer) / short (fan, throwable) = one CarrySet each; rows keyed set#SKIN
     // override the base hero's rows state by state (KRIS 16:5x-b) - no per-hero / per-skin `if` here. Docs/ANIM_TABLES.md
-    CarrySet       _carry, _carryLong, _carryShort;
+    CarrySet       _carry, _carryLong, _carryShort, _carryHammer, _carryBall;
     SpriteRenderer _fist;
     Sprite         _fistPick;
     float          _carryAnim, _carryIdleT0, _carryFallT0;
@@ -97,7 +97,7 @@ public class CharacterRunner : MonoBehaviour
     /// stamped by WeaponHeld every LateUpdate: the frame it was alive in + the grip class of the item (1 long, 2 short)
     [System.NonSerialized] public int HeldStamp = -99, HeldGrip;
     public static int CarryPicks;   // review counter
-    bool CarryOn { get { if (Time.frameCount - HeldStamp > 2) return false; _carry = HeldGrip == 1 ? _carryLong : HeldGrip == 2 ? _carryShort : null; return _carry != null; } }
+    bool CarryOn { get { if (Time.frameCount - HeldStamp > 2) return false; _carry = HeldGrip == 1 ? _carryLong : HeldGrip == 2 ? _carryShort : HeldGrip == 3 ? (WeaponHeld.HamDrag ? _carryHammer : _carryHammer ?? _carryLong) : HeldGrip == 4 ? (_carryBall ?? _carryShort) : null; return _carry != null; } }   // KRIS 18:5x-b: four item types. Hammer without its own set = empty-hand frames + the code drag (the shoulder set cannot reach the floor; ?hamdrag=0 = long set); ball falls back to short
     // ANIM1 (Kris 24.12 «full animations for everyone»): frame sequences from ~/goober-diag/design/anim (timings.json),
     // all at run-frame density (220 px = worldHeight), point art except the painted Ren/Hana sets.
     // Double jump: Kris's pick. 1 = Flip, 2 = Tuck pop, 3 = Spin. SIZE1: only v1 ships (<set>_double_jump_v1_NN); v2/v3 frames are in
@@ -259,6 +259,7 @@ public class CharacterRunner : MonoBehaviour
         _dashSeq = ds.Count >= 2 ? ds.ToArray() : new Sprite[0];
         string skinId = _skin > 0 && _skin < Skins.NAMES.Length ? Skins.NAMES[_skin] : null;
         _carryLong = CarrySet.Load(set, skinId, "long", _skin, ppu); _carryShort = CarrySet.Load(set, skinId, "short", _skin, ppu); _carry = null;
+        _carryHammer = CarrySet.Load(set, skinId, "hammer", _skin, ppu); _carryBall = CarrySet.Load(set, skinId, "ball", _skin, ppu);
     }
 
     // frames baked at the run-frame pixel density (taller canvas where the pose needs it), pivot bottom-centre
@@ -365,9 +366,12 @@ public class CharacterRunner : MonoBehaviour
     {
         _atkK = kind; _atkDir = dir; _atkT0 = Time.time; _atkA0 = startup; _atkA1 = startup + active;
         _atkUntil = Time.time + startup + active + recovery; _face = dir;
-        _atkStep = step; _atkOff = skipSec;
+        _atkStep = step; _atkOff = skipSec; _atkHold = -1;
         _atkSeq = step != null && step.Art && _combo.TryGetValue(step.clip, out var seq) ? seq : null;
     }
+    /// hammer air drop: the step's frame i stays (wound up) for up to sec, until the next Attack() call
+    public void AttackHold(int i, float sec) { if (_atkSeq == null) return; _atkHold = Mathf.Clamp(i, 0, _atkSeq.Length - 1); _atkUntil = Time.time + sec; }
+    int _atkHold = -1;
     public bool ComboPosing => _atkSeq != null && AttackPosing(Time.time);
     public void AttackEnd() { _atkUntil = -9f; }
     /// the attack logic is still inside this step (its phases run a frame or two longer than the clip): keep the last frame up, no idle flash
@@ -406,7 +410,7 @@ public class CharacterRunner : MonoBehaviour
     Sprite AttackSprite(float now)
     {
         bool hit = AttackHitFrame(now);
-        if (_atkSeq != null && _atkK != 3) return _atkSeq[MsFrame(_atkStep.ms, (now - _atkT0 + _atkOff) * 1000f, false)];   // combo step frames
+        if (_atkSeq != null && _atkK != 3) return _atkSeq[_atkHold >= 0 ? _atkHold : MsFrame(_atkStep.ms, (now - _atkT0 + _atkOff) * 1000f, false)];   // combo step frames
         if (_atkK == 5 && _mvComet != null) return CometSprite(now);    // COMET: own frames (spin / flying strike drawn in)
         if (_atkK == 5) return Pose("dash") ?? Pose("jump");
         if (_atkK == 3 && _mvAir != null) return _mvAir.At(now - _atkT0);   // own air-kick frames (tilt drawn in)

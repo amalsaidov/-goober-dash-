@@ -441,6 +441,7 @@ public class AIPlayer : MonoBehaviour
                 if (!jumpQueued && KillBlock.Live.Count > 0 && Mathf.Abs(g.finishX - feet.x) > 0.6f && KillBlock.Plan(feet, _navDir, speed, out int kg))
                 { int fd = _navDir; _navDir = kg; SetAct(kg == 0 ? "press-wait" : kg == fd ? "press-go" : "press-back"); return; }
                 MaybeFunJump(now);
+                MaybeDodgeSlam();
                 if (!jumpQueued) MaybeJostle(null);   // combat: the run-in to the finish is the classic brawl spot
                 return;
             }
@@ -577,6 +578,7 @@ public class AIPlayer : MonoBehaviour
                 && ((!MovingHazard.AnyInside(feet + Vector2.up * 0.7f) && HazardWaitOk(now) && MovingHazard.AnyCoarseDanger(new Vector2(feet.x + _navDir * 1.2f, feet.y + 0.7f), 0.7f, 0.6f))
                     || WalkHit(_navDir, feet)))   // U72: exact saw check, never ignored
             { HazardWait(now); _navDir = LipNudge(s, feet); SetAct("wait-walk"); return; }
+            MaybeDodgeSlam();
             if (!jumpQueued) { MaybeCometSetup(e); MaybeDash(e); MaybeJostle(e); }
         }
         else
@@ -617,6 +619,31 @@ public class AIPlayer : MonoBehaviour
         }
     }
     float _ropeT;
+
+    // KRIS 12-29 18:5x: a hammer slam is telegraphed (wind-up + a mark on the floor) - a bot standing in the splash hops over the
+    // wave just before the head lands (one roll per slam; pros mostly do, noobs mostly do not). The hop goes through the normal
+    // queued jump, so every "no free hop here" guard (spikes above, saws, mills, mid-slide) still applies.
+    int _slamSeen; public static int SlamDodges;
+    void MaybeDodgeSlam()
+    {
+        if (RacerAttack.Slammers.Count == 0 || !isGrounded || jumpQueued || isDashing || BotSim.Active) return;
+        if (_atk == null) _atk = GetComponent<RacerAttack>();
+        Vector2 feet = (Vector2)transform.position + Vector2.down * 0.69f;
+        for (int i = 0; i < RacerAttack.Slammers.Count; i++)
+        {
+            var s = RacerAttack.Slammers[i];
+            if (s == null || s == _atk || !s.SlamThreat(out var at, out float r, out float eta)) continue;
+            if (eta > 0.2f || eta < 0.07f) continue;
+            if (Mathf.Abs(feet.x - at.x) > r + 0.3f || Mathf.Abs(feet.y - at.y) > 0.8f) continue;
+            int key = s.GetInstanceID() * 31 + s.SlamSerial; if (key == _slamSeen) continue; _slamSeen = key;
+            float ch = persona == Persona.Pro ? 0.75f : persona == Persona.Noob ? 0.2f : 0.45f;
+            if (_atk != null && _atk.Busy) ch = 0f;
+            bool hop = Random.value < ch;
+            if (hop) { jumpQueued = true; jumpQueueTimer = 0f; SetAct("dodge"); SlamDodges++; }
+            if (WeaponDefs.Log) Debug.Log($"[Bot] SLAM-SEEN {name} by={s.name} hop={hop} eta={eta:F2} dx={feet.x - at.x:F1}");
+            return;
+        }
+    }
 
     void MaybeFunJump(float now)
     {

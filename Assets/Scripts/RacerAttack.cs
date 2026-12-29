@@ -151,7 +151,7 @@ public class RacerAttack : MonoBehaviour
         {
             Sfx.PlayPitched("shield", 0.8f, 1.15f, 0.05f, 0.03f);
             int hh = WeaponDefs.D[k].hits;   // KRIS 12-28 03:5x: say what it does
-            string what = k == WeaponDefs.Stick ? (Ru ? "размах" : "sweep") : k == WeaponDefs.Fan ? (Ru ? "ветер" : "gust") : k == WeaponDefs.Hammer ? (Ru ? "волна" : "quake") : (Ru ? "кидай" : "toss");
+            string what = k == WeaponDefs.Stick ? (Ru ? "размах" : "sweep") : k == WeaponDefs.Fan ? (Ru ? "ветер" : "gust") : k == WeaponDefs.Hammer ? (Ru ? "бей об землю" : "ground slam") : (Ru ? "кидай" : "toss");
             UIManager.Instance?.ShowMessage(WeaponDefs.Name(k) + $": {what} ×{hh}", new Color(1f, 0.85f, 0.4f));
             Haptics.Buzz(1);
         }
@@ -344,6 +344,7 @@ public class RacerAttack : MonoBehaviour
         if (HasWeapon)   // #13: a weapon in hand = one big swing (ground or air); the default-look stick runs the hero's stick string
         {
             var ws = WeaponString();
+            if (ws != null && WeaponKind == WeaponDefs.Hammer && !Grounded && HeightAboveGround() >= HAM_DROP_MIN) { BeginHammerDrop(ws); return true; }
             if (ws != null)
             {
                 bool chain = now < _chainUntil && _wStr && _step != null && !_step.fin && _step.index + 1 < ws.Count;
@@ -414,7 +415,57 @@ public class RacerAttack : MonoBehaviour
             if (Audible && WeaponKind != WeaponDefs.Thrown) Sfx.PlayPitched("dash", 0.4f, (WeaponKind == WeaponDefs.Hammer ? 0.8f : 1.05f) + 0.06f * i, 0.02f, 0.05f);
         }
         else if (Audible) Sfx.PlayPitched("dash", _step.fin ? 0.35f : 0.25f, _step.fin ? 1.25f : 1.6f - 0.05f * i, 0.02f, 0.06f);
+        if (HamStep) { _slamSerial++; Slams++; if (!Slammers.Contains(this)) Slammers.Add(this); }
         if (_log) Debug.Log($"[Atk] {name} STEP {i + 1}/{_str.Count} {_step.en} weapon={weapon} chained={_chained} dir={_dir} q={_qn} x={transform.position.x:F1}");
+    }
+
+    // KRIS 12-29 18:5x HAMMER = GROUND SLAM. Every hammer strike: a slow wind-up, the head lands on the ground in front of the hero
+    // (SlamPoint), a circular splash around that point (both sides) knocks everyone standing in it up and away. A string = 3 slams,
+    // the last one bigger (data: weapon_strings.txt, the same rows for every hero). In the air the hero DROPS and slams on landing.
+    // A slam that hits spends one charge. The ground mark during the wind-up shows where and how wide; a jump clears the wave.
+    const float HAM_DROP_MIN = 0.7f;
+    bool _hamDrop; int _slamSerial;
+    public static int Slams, SlamHits, SlamDrops;
+    /// bots: racers winding a slam up right now
+    public static readonly List<RacerAttack> Slammers = new List<RacerAttack>();
+    public int SlamSerial => _slamSerial;
+    bool HamStep => _k == Kind.Weapon && _wStr && WeaponKind == WeaponDefs.Hammer && _step != null;
+    /// a slam of mine is about to land: where, how wide, in how long (s)
+    public bool SlamThreat(out Vector2 at, out float r, out float eta)
+    {
+        at = default; r = 0f; eta = 9f;
+        if (_ph != Ph.Startup || !HamStep) return false;
+        var sp = Cur; at = SlamPoint(); r = sp.w; eta = sp.su - (Time.time - _phT);
+        return true;
+    }
+    /// where the head lands: `hx` in front of the feet, on the floor there (no floor / a wall there = at my own feet)
+    Vector2 SlamPoint()
+    {
+        float fy = FeetY, off = StepOn && !_step.LegacyBox ? _step.hx : 0.9f, x = transform.position.x + _dir * off;
+        var h = Physics2D.Raycast(new Vector2(x, fy + 0.45f), Vector2.down, 1.1f, GroundMask);
+        if (h.collider == null || h.distance < 0.02f) return new Vector2(transform.position.x, fy);
+        return new Vector2(x, h.point.y);
+    }
+    void BeginHammerDrop(List<ComboStep> ws)
+    {
+        _str = ws; BeginStep(0, false, true);
+        Slammers.Remove(this);
+        _ph = Ph.Fall; _hamDrop = true; SlamDrops++;
+        _rb.linearVelocity = new Vector2(_rb.linearVelocity.x * 0.5f, Mathf.Min(_rb.linearVelocity.y, SLAM_VY));
+        int hf = Mathf.Max(0, _step.hit - 1);
+        _cr?.AttackHold(hf, 2f);
+        if (_held != null) _held.HoldAngle(_step.ang != null && _step.ang.Length > hf ? _step.ang[hf] : 225f);
+        if (_log) Debug.Log($"[Atk] HAMMER-DROP {name} x={transform.position.x:F1} y={transform.position.y:F1}");
+    }
+    /// the wind-up telegraph: an ellipse on the floor at the impact point, as wide as the splash, filling in as the head comes down
+    void SlamMark(Vector2 at, float r, float u)
+    {
+        if (!_human && !OnCamera(at)) { if (_shadow != null) _shadow.enabled = false; return; }
+        if (_shadow == null) { var go = new GameObject("SlamShadow"); _shadow = go.AddComponent<SpriteRenderer>(); _shadow.sprite = Fx.RingSprite(); }
+        _shadow.enabled = true; _shadow.sortingOrder = SortOrder() - 2; _shadow.color = new Color(1f, 0.62f, 0.2f, 0.25f + 0.6f * Mathf.Clamp01(u));
+        var b = _cr != null ? _cr.BodyRenderer : null; if (b != null) _shadow.sortingLayerID = b.sortingLayerID;
+        _shadow.transform.position = new Vector3(at.x, at.y + 0.05f, 0f);
+        float d = r * 2f; _shadow.transform.localScale = new Vector3(d, d * 0.26f, 1f);
     }
 
     void Begin(Kind k)
@@ -472,7 +523,7 @@ public class RacerAttack : MonoBehaviour
 
     void Cancel()
     {
-        _ph = Ph.Idle; MoveMul = 1f; _queued = false; _cr?.AttackEnd();
+        _ph = Ph.Idle; MoveMul = 1f; _queued = false; _cr?.AttackEnd(); _hamDrop = false; Slammers.Remove(this);
         if (_held != null) _held.Rest();
         if (_shadow != null) _shadow.enabled = false;
     }
@@ -492,6 +543,7 @@ public class RacerAttack : MonoBehaviour
         var sp = Cur;
         TickPhase(now, t, sp);
         if (StepOn) MoveMul = Mathf.Min(MoveMul, strMul);
+        if (HamStep && (_ph == Ph.Startup || _ph == Ph.Active)) MoveMul = Mathf.Min(MoveMul, 0.2f);   // heavy: planted while the head comes down
         if (_ph != Ph.Idle && StepOn && _ph <= Ph.Recovery) _cr?.AttackKeep(0.05f);
     }
     void TickPhase(float now, float t, Spec sp)
@@ -500,7 +552,8 @@ public class RacerAttack : MonoBehaviour
         {
             case Ph.Startup:
                 MoveMul = 0.85f;
-                if (_k == Kind.Weapon && _wStr && t >= sp.su) { _ph = Ph.Active; _phT = now; WeaponFx(sp); }
+                if (HamStep) SlamMark(SlamPoint(), sp.w, t / Mathf.Max(0.05f, sp.su));
+                if (_k == Kind.Weapon && _wStr && t >= sp.su) { _ph = Ph.Active; _phT = now; WeaponFx(sp); Slammers.Remove(this); if (_shadow != null) _shadow.enabled = false; }
                 else if (_k == Kind.Weapon && t >= sp.su)
                 {
                     _ph = Ph.Active; _phT = now;
@@ -520,6 +573,7 @@ public class RacerAttack : MonoBehaviour
                 {
                     _ph = Ph.Recovery; _phT = now; _chainUntil = now + sp.rc + _chain;
                     if (WeaponKind == WeaponDefs.Thrown) WeaponHits--;   // a throw string spends one charge per throw
+                    else if (WeaponKind == WeaponDefs.Hammer) { if (_hitThis.Count > 0 || _dumHit) { WeaponHits--; WeaponDefs.HitsLanded++; SlamHits++; if (WeaponDefs.Log || _log) Debug.Log($"[Wpn] SLAM-HIT {name} step={_strIdx + 1} victims={_hitThis.Count} dummy={_dumHit} left={WeaponHits}"); } }   // KRIS 18:5x: every slam that lands spends one
                     else if (_hitThis.Count > 0 || _dumHit) _wStrLanded = true;
                 }
                 else if (_k == Kind.Weapon && t >= sp.ac)
@@ -561,6 +615,24 @@ public class RacerAttack : MonoBehaviour
                 break;
             case Ph.Fall:
                 MoveMul = 0.5f;
+                if (_hamDrop)
+                {
+                    // KRIS 18:5x: the hammer in the air = the hero drops and slams where he lands
+                    var gh = Physics2D.Raycast(new Vector2(transform.position.x + _dir * _step.hx, FeetY + 0.05f), Vector2.down, 30f, GroundMask);
+                    if (gh.collider != null) SlamMark(gh.point, sp.w, 1f); else if (_shadow != null) _shadow.enabled = false;
+                    if ((Grounded || _slamOnBody || (t > 0.15f && Mathf.Abs(_rb.linearVelocity.y) < 0.5f)) && t > 0.03f)
+                    {
+                        _hamDrop = false; _slamOnBody = false; _hitThis.Clear(); _dumThis.Clear(); _dumHit = false;
+                        _ph = Ph.Active; _phT = now; float sk = _step.FrameT0(_step.hit);
+                        _cr?.Attack(2, _dir, 0f, sp.ac, sp.rc, _step, sk);
+                        if (_held != null) _held.Path(_step.ms, _step.ang, sk);
+                        if (_shadow != null) _shadow.enabled = false;
+                        WeaponFx(sp);
+                        if (_log) Debug.Log($"[Atk] HAMMER-LAND {name} x={transform.position.x:F1} y={transform.position.y:F1}");
+                    }
+                    else if (t > 1.5f || (_pc != null && _pc.IsWallSliding)) { _lockUntil = now + 0.3f; Cancel(); }
+                    break;
+                }
                 SlamShadow();
                 if ((Grounded || _slamOnBody || (t > 0.15f && Mathf.Abs(_rb.linearVelocity.y) < 0.5f)) && t > 0.03f) { _slamOnBody = false; Shockwave(); _ph = Ph.Lag; _phT = now; MoveMul = 0f; if (_shadow != null) _shadow.enabled = false; }
                 else if (t > 1.5f || (_pc != null && _pc.IsWallSliding)) { _lockUntil = now + sp.lockAfter; Cancel(); }
@@ -749,7 +821,7 @@ public class RacerAttack : MonoBehaviour
     /// KRIS 10:2x mallet: the head hits the ground in front of me → every racer standing within r (both sides) is blown away from me
     void MalletRing(Spec sp)
     {
-        float r = sp.w; Vector2 at = new Vector2(transform.position.x, FeetY);
+        float r = sp.w; Vector2 at = SlamPoint();
         int maxV = WeaponDefs.D[WeaponDefs.Mallet].victims, botCap = 0;
         _cand.Clear();
         foreach (var o in RacerBody.All)
@@ -848,13 +920,17 @@ public class RacerAttack : MonoBehaviour
         }
         else
         {
-            Vector2 at = new Vector2(transform.position.x + _dir * 0.7f, FeetY);
-            Fx.Ring(at, sp.w, SortOrder(), new Color(1f, 0.8f, 0.45f, 0.95f));
-            Fx.Ring(at, sp.w * 0.6f, SortOrder(), new Color(1f, 1f, 0.85f, 0.7f));
+            // KRIS 18:5x ground slam: the ring grows from the impact point to the splash radius, dust along the floor, a low thud
+            Vector2 at = SlamPoint(); bool big = StepOn && _step.fin && _str != null && _str.Count > 1;
+            Fx.Ring(at, sp.w, SortOrder(), new Color(1f, 0.8f, 0.45f, 0.95f), big ? 0.36f : 0.3f);
+            Fx.Ring(at, sp.w * 0.62f, SortOrder(), new Color(1f, 1f, 0.85f, 0.75f));
+            Fx.Ring(at, sp.w * 0.3f, SortOrder(), new Color(1f, 1f, 1f, 0.9f), 0.14f);
+            DashFx.SlamDust(at, sp.w * 1.5f, SortOrder());
             DashFx.DjPuff(at, SortOrder());
-            DashFx.DjPuff(at + Vector2.right * 1.2f, SortOrder()); DashFx.DjPuff(at - Vector2.right * 1.2f, SortOrder());
-            if (vis) { Sfx.PlayPitched("land", 1f, 0.6f, 0.02f, 0.04f); Sfx.PlayPitched("rumble", 0.5f, 1.3f, 0.05f, 0.05f); }
-            if (_human || OnCamera(at)) CameraFollow.Instance?.Shake(_human ? 0.16f : 0.08f, 0.12f);
+            if (big) { DashFx.DjPuff(at + Vector2.right * sp.w * 0.6f, SortOrder()); DashFx.DjPuff(at - Vector2.right * sp.w * 0.6f, SortOrder()); }
+            if (vis) { Sfx.PlayPitched("land", 1f, big ? 0.5f : 0.6f, 0.02f, 0.04f); Sfx.PlayPitched("rumble", big ? 0.7f : 0.5f, big ? 1.1f : 1.3f, 0.05f, 0.05f); }
+            if (_human || OnCamera(at)) CameraFollow.Instance?.Shake(_human ? (big ? 0.24f : 0.16f) : 0.08f, big ? 0.16f : 0.12f);
+            if (_human) Haptics.Buzz(1);
         }
     }
 
@@ -892,7 +968,7 @@ public class RacerAttack : MonoBehaviour
             var go = new GameObject("SlamShadow"); _shadow = go.AddComponent<SpriteRenderer>();
             _shadow.sprite = Fx.RingSprite(); _shadow.color = new Color(1f, 0.35f, 0.35f, 0.7f);
         }
-        _shadow.enabled = true; _shadow.sortingOrder = SortOrder() - 2;
+        _shadow.enabled = true; _shadow.sortingOrder = SortOrder() - 2; _shadow.color = new Color(1f, 0.35f, 0.35f, 0.7f);
         var b = _cr != null ? _cr.BodyRenderer : null; if (b != null) _shadow.sortingLayerID = b.sortingLayerID;
         _shadow.transform.position = new Vector3(h.point.x, h.point.y + 0.05f, 0f);
         float d = _slamR * 2f; _shadow.transform.localScale = new Vector3(d, d * 0.28f, 1f);
@@ -1050,10 +1126,10 @@ public class RacerAttack : MonoBehaviour
             if (!OnCamera(at)) return;
             Make(StarSprite(), at, 0.15f, size * 0.6f, size * 1.1f, new Color(1f, 1f, 0.92f, 1f), order, _layer0);
         }
-        public static void Ring(Vector2 at, float r, int order, Color c)
+        public static void Ring(Vector2 at, float r, int order, Color c, float life = 0.28f)
         {
             if (Opts.ReduceMotion || !OnCamera(at)) return;
-            var f = Make(RingSprite(), at, 0.28f, 0.4f, r * 2f, c, order, _layer0);
+            var f = Make(RingSprite(), at, life, 0.4f, r * 2f, c, order, _layer0);
             f._squash = 0.35f;
         }
         float _squash = 1f, _sx = 1f, _xs = 1f; Vector3 _v;

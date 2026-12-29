@@ -26,3 +26,22 @@ A clip that breaks a rule is rejected and re-shot; it is never shown to the owne
 - 29.12 glued-on stick/fan on empty-hand frames.
 - 29.12 Ren short-grip (fan) RUN from design/anim/carry2_hoodie: awkward hold, open hand, ugly run. Do not wire carry2 run/jump/fall; re-shoot.
 - 29.12 5/8/10-hit previews cut from old frames: hits not beautiful enough.
+
+## 5. Item behaviour rules (owner, 2026-12-29 evening, after the first full showcase video)
+1. HAMMER = big heavy thing that hits THE GROUND; the hit is a circular splash around the impact point (both sides). Its animations are built around the ground slam.
+2. BALL (throwable) = a basketball. Carried logically: dribbled on the floor in idle / run; thrown like a shot or pass. A ball just stuck in the hand = reject ("нелогичен, просто некрасив").
+3. FAN: the stopgap hold in the showcase is rejected too ("конченно в руках держится") — needs a drawn short-grip set with a closed fist.
+4. Every hero has their OWN animations with every item ("У всех же разные анимации. Помни обязательно"). Never copy one hero's item set onto another.
+
+## 6. Item architecture (owner, 2026-12-29 ~19:00)
+1. FOUR item TYPES, common to all heroes in HOW they are used: STICK (on the shoulder, chopping strikes), HAMMER (heavy: carried low / dragged along the floor, heavy swing, ground slam with a circular splash, "бам-бам-бам"), FAN (closed fist at the hip, sweeps), BALL (basketball: dribble, throw).
+2. Every hero performs each type in their OWN way (own frames per hero × type); weight of the hammer must be visible for everyone, differently.
+3. An item SKIN is only a picture on a type: any hero can hold any skin of that type (Ren may carry Hana's pot). Skins must never need new hero frames — frames are drawn with a neutral prop, the game overlays the skin by anchor + angle.
+4. Order of work: Ren, all four types first → owner looks at the showcase → then the other four heroes.
+
+## 7. CORRECTION to 5.4 and 6.2 (owner, 2026-12-29 ~19:10) — the ITEM decides the moves
+1. FISTS = the hero's own character/style (already so). 
+2. WITH AN ITEM the move set comes from the ITEM TYPE: the same choreography, timing, reach and hit count for every hero ("зависимость уже исходит от предмета"). A big man with a flower strikes daintily — that contrast is wanted.
+3. Frames are still drawn per hero body (bodies differ), but from ONE choreography spec + ONE prompt template per item type, so the five versions match move for move.
+4. Monetisation direction: items and item skins are the goods; skins are free for any hero; later, special items may bring their own choreography.
+5. Status: proposed by the owner as "let's think", I agreed and recommended it; treat as the working rule unless he changes it.

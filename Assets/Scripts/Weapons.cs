@@ -30,8 +30,9 @@ public static class WeaponDefs
                   su = 0.10f, ac = 0.10f, rc = 0.18f, lockAfter = 0.30f, hurt = 0.35f, len = 1.45f, grip = new Vector2(0.10f, 0.06f), axis = 50f, glow = new Color(0.55f, 1f, 0.45f, 0.5f) },
         new Def { file = "weapon_fan",    en = "FAN",    ru = "ВЕЕР",   hits = 3, victims = 8, kb = 17f, vy = 0f, w = 5.0f, h = 3.6f,
                   su = 0.08f, ac = 0.12f, rc = 0.18f, lockAfter = 0.30f, hurt = 0.30f, len = 1.0f, grip = new Vector2(0.22f, 0.12f), axis = 62f, glow = new Color(1f, 0.6f, 0.85f, 0.5f) },
-        new Def { file = "weapon_mallet", en = "HAMMER", ru = "МОЛОТ",  hits = 2, victims = 6, kb = 26f, vy = 0f, w = 3.0f, h = 1.6f,
-                  su = 0.18f, ac = 0.10f, rc = 0.25f, lockAfter = 0.45f, hurt = 0.45f, len = 1.4f, grip = new Vector2(0.06f, 0.05f), axis = 47f, glow = new Color(1f, 0.8f, 0.4f, 0.5f) },
+        // KRIS 12-29 18:5x: the hammer hits THE GROUND - every strike is a slam with a circular splash (w = ring radius); 4 landed slams
+        new Def { file = "weapon_mallet", en = "HAMMER", ru = "МОЛОТ",  hits = 4, victims = 6, kb = 26f, vy = 5f, w = 2.2f, h = 1.6f,
+                  su = 0.34f, ac = 0.08f, rc = 0.28f, lockAfter = 0.45f, hurt = 0.45f, len = 1.4f, grip = new Vector2(0.06f, 0.05f), axis = 47f, glow = new Color(1f, 0.8f, 0.4f, 0.5f) },
         // THROWN (new): 3 throws; the projectile flies ~8 u in a flat arc, the FIRST racer it touches gets a medium shove
         new Def { file = "weapon_ren_thrown", en = "THROW", ru = "БРОСОК", hits = 4, victims = 1, kb = 15f, vy = 0f, w = 8.0f, h = 1.0f,
                   su = 0.07f, ac = 0.06f, rc = 0.14f, lockAfter = 0.35f, hurt = 0.30f, len = 0.466f, grip = new Vector2(0.5f, 0.5f), axis = 90f, glow = new Color(0.37f, 0.85f, 1f, 0.5f) },
@@ -166,19 +167,23 @@ public static class WeaponSkins
         foreach (var f in a.proj) { var s = Make(f, new Vector2(0.5f, 0.5f), T.ppu); if (s != null) list.Add(s); }
         return list.Count > 0 ? list.ToArray() : null;
     }
-    /// grip class of class k in set id: 1 long (stick, hammer by default), 2 short (fan, throwable) - picks the hero's carry frame set
+    /// KRIS 12-29 18:5x-b: FOUR item TYPES, common to all heroes in how they are used - picks the hero's carry frame set:
+    /// 1 long = STICK (on the shoulder), 2 short = FAN (low hand at the hip), 3 hammer = HAMMER (heavy: head dragged low behind),
+    /// 4 ball = BALL (throwable: dribbled). Default by class; an item may say "hold": "long" | "short" | "hammer" | "ball".
+    public const int GripLong = 1, GripShort = 2, GripHammer = 3, GripBall = 4;
+    public static readonly string[] GRIP = { "", "long", "short", "hammer", "ball" };
     public static int Hold(string id, int k)
     {
         var a = Find(id)?.Get(k);
-        if (a != null && !string.IsNullOrEmpty(a.hold)) return a.hold == "long" ? 1 : a.hold == "short" ? 2 : 0;
-        return k == WeaponDefs.Stick || k == WeaponDefs.Hammer ? 1 : 2;
+        if (a != null && !string.IsNullOrEmpty(a.hold)) { int g = System.Array.IndexOf(GRIP, a.hold); return g > 0 ? g : 0; }
+        return k == WeaponDefs.Stick ? GripLong : k == WeaponDefs.Hammer ? GripHammer : k == WeaponDefs.Fan ? GripShort : GripBall;
     }
     /// extra held scale: the item's own `scale`, else the table's longScale for long-grip items (KRIS 16:3x: club / hammer 0.75)
     public static float HeldK(string id, int k)
     {
         var a = Find(id)?.Get(k);
         if (a != null && a.scale > 0f) return a.scale;
-        return Hold(id, k) == 1 ? Mathf.Max(0.3f, T.longScale) : 1f;
+        int g = Hold(id, k); return g == GripLong || g == GripHammer ? Mathf.Max(0.3f, T.longScale) : 1f;
     }
     public static bool Spins(string id) { var a = Find(id)?.thrown; return a == null || a.spin; }
 }
@@ -397,8 +402,10 @@ public class WeaponHeld : MonoBehaviour
         _sr.sprite = s;
         cg.transform.localRotation = Quaternion.Euler(0f, 0f, kind == WeaponDefs.Thrown ? 0f : -_axis);
         // KRIS 12-29 16:3x: club / hammer in the hand at 0.75 (was almost body height); reach and hitboxes are per class, unchanged
-        _grip = WeaponSkins.Hold(set, kind); float hk = HeldK > 0f ? (_grip == 1 ? HeldK : 1f) : WeaponSkins.HeldK(set, kind);
+        _grip = WeaponSkins.Hold(set, kind); float hk = HeldK > 0f ? (_grip == WeaponSkins.GripLong || _grip == WeaponSkins.GripHammer ? HeldK : 1f) : WeaponSkins.HeldK(set, kind);
         cg.transform.localScale = new Vector3(hk, hk, 1f);
+        if (s != null) { var sr0 = s.rect; _headL = Mathf.Max(sr0.width, sr0.height) / s.pixelsPerUnit * hk * 0.8f; }
+        _orb = owner != null ? owner.GetComponent<Rigidbody2D>() : null;
         Order();
     }
     static float _heldK = -1f;
@@ -416,16 +423,27 @@ public class WeaponHeld : MonoBehaviour
     }
     /// animate the pointing angle (deg, for a racer facing right: 0 = forward, 90 = up) from → to over dur
     public void Swing(float from, float to, float dur) { _from = from; _to = to; _t0 = Time.time; _dur = Mathf.Max(0.01f, dur); _rest = false; }
-    public void Rest() { _pMs = null; Swing(_ang, _carry, 0.15f); _rest = true; }
+    public void Rest() { _pMs = null; Swing(_ang, _carry, Heavy ? 0.26f : 0.15f); _rest = true; }
+    /// air drop with the hammer: the item stays wound up at this angle until the landing
+    public void HoldAngle(float a) { _pMs = null; Swing(Up(_ang), a, 0.08f); _rest = false; }
+    // KRIS 12-29 18:5x-b HAMMER WEIGHT (until hammer frames are drawn): the head is carried LOW, dragged along the floor behind
+    // the hero (angle solved so the head rests on the ground under any hand height; hangs down-back in the air), dust while it
+    // drags; it always travels over the top between "behind" and "in front" (never through the floor). ?hamdrag=0 = on the shoulder.
+    static int _drag = -1; public static bool HamDrag { get { if (_drag < 0) _drag = (Application.absoluteURL ?? "").Contains("hamdrag=0") ? 0 : 1; return _drag == 1; } }
+    bool Heavy => kind == WeaponDefs.Hammer && HamDrag;
+    bool _wasCarry; float _headL = 0.9f, _dustT; Rigidbody2D _orb; const float HEAD_R = 0.17f, AIR_ANG = 238f;
+    public static int DragFrames, DragDust;   // review counters
+    /// an angle on the upper arc: [-90, 270), so a plain Lerp between "in front" and "behind" passes over the head
+    static float Up(float a) { a %= 360f; if (a < -90f) a += 360f; else if (a >= 270f) a -= 360f; return a; }
     bool _rest;   // a return-to-carry swing: it follows the LIVE carry angle and ends there (no 0.5 s hold on a stale angle)
     /// KRIS 12-28 23:5x weapon strings: the item follows a per-body-frame angle path (unwrapped degrees, spins read) while the
     /// step's frames play (ms per frame, skip = seconds already skipped by a chained step); the hand comes from the frame anchors
-    float[] _pMs, _pAng; float _pT0, _pSkip;
+    float[] _pMs, _pAng; float _pT0, _pSkip, _pFrom; const float P_BLEND = 0.09f;
     public static int PathSteps;
     public void Path(float[] ms, float[] ang, float skip)
     {
         if (ms == null || ang == null || ang.Length == 0) { Swing(105f, 150f, 0.1f); return; }
-        _pMs = ms; _pAng = ang; _pT0 = Time.time; _pSkip = skip; _t0 = -9f; PathSteps++;
+        _pMs = ms; _pAng = ang; _pT0 = Time.time; _pSkip = skip; _t0 = -9f; _pFrom = Up(_ang); PathSteps++;
     }
     /// angle on the path now; false = the path is over (hand back to the carry pose)
     bool PathAngle(out float a)
@@ -442,6 +460,8 @@ public class WeaponHeld : MonoBehaviour
                 // hold the frame's angle for the first 35 % of the frame, then ease toward the next frame's angle
                 float f = Mathf.Clamp01((u / Mathf.Max(1f, _pMs[i]) - 0.35f) / 0.65f); f = f * f * (3f - 2f * f);
                 a = i + 1 < n ? Mathf.Lerp(_pAng[i], _pAng[i + 1], f) : _pAng[i];
+                // the hammer is heavy: it travels from where it lies (in front after a slam / dragged behind) into the wind-up over the top
+                float el = Time.time - _pT0; if (Heavy && _pSkip <= 0f && el < P_BLEND) a = Mathf.Lerp(_pFrom, a, el / P_BLEND);
                 return true;
             }
             u -= _pMs[i];
@@ -526,7 +546,7 @@ public class WeaponHeld : MonoBehaviour
             else Fallback++;   // a pose without an anchor (victory, hurt...): keep the last hand position in body space
             if (carry)
             {
-                if (!_clInit) { _carryLocal = _lastLocal; _clInit = true; }
+                if (!_clInit || !_wasCarry) { _carryLocal = _lastLocal; _clInit = true; }   // back from a strike: no lag from the strike's far hand (the item hung in the air for a moment)
                 else _carryLocal = Vector2.Lerp(_carryLocal, _lastLocal, 1f - Mathf.Exp(-dt / CARRY_TAU[kc]));
                 _behind = kind == WeaponDefs.Stick || kind == WeaponDefs.Hammer;
                 if (kind == WeaponDefs.Fan && _carryLocal.y > FAN_HIP_Y) _carryLocal.y = FAN_HIP_Y;   // a raised arm (jump) does not lift the fan to the face
@@ -538,11 +558,26 @@ public class WeaponHeld : MonoBehaviour
             bodyZ = b.transform.eulerAngles.z;
         }
         else hand = owner.position + new Vector3(_face * 0.22f, -0.12f, 0f);
+        _wasCarry = carry;
         float target = carry ? CARRY_ANG[kc] + Sway(fname) : a != null ? a[2 + kc * 2] : _carry;
+        bool dragOn = Heavy && (carry || drawn || (_t0 > 0f && _rest)) && b != null;
+        bool air = false;
+        if (dragOn)
+        {
+            air = _orb != null && Mathf.Abs(_orb.linearVelocity.y) > 1.5f;
+            float sn = Mathf.Clamp((hand.y - b.transform.position.y - HEAD_R) / Mathf.Max(0.3f, _headL), 0.12f, 1f);
+            // never steeper than the cap: it always trails BACK (a hand too high to reach the floor carries the head just above it).
+            // On drawn carry frames the fist is at the shoulder: the hammer hangs head-down behind the back, behind the body.
+            target = air ? AIR_ANG : Mathf.Min(180f + Mathf.Asin(sn) * Mathf.Rad2Deg, drawn ? 248f : 225f);
+            _behind = true;
+            if (carry || drawn) DragFrames++;
+        }
         if (!_carryInit) { _carry = target; _carryInit = true; }
+        else if (dragOn) _carry = Mathf.Lerp(Up(_carry), target, 1f - Mathf.Exp(-dt * (air ? 9f : 18f)));
         else if (drawn) _carry = target;
         else _carry = Mathf.LerpAngle(_carry, target, 1f - Mathf.Exp(-dt * 22f));
         if (path) _ang = pa;
+        else if (_t0 > 0f && Heavy) { float u = Mathf.Clamp01((Time.time - _t0) / _dur); float e = u * u * (3f - 2f * u); _ang = Mathf.Lerp(Up(_from), _rest ? Up(_carry) : _to, e); if (_rest && u >= 1f) _t0 = -9f; }
         else if (_t0 > 0f) { float u = Mathf.Clamp01((Time.time - _t0) / _dur); float e = 1f - (1f - u) * (1f - u); _ang = Mathf.LerpAngle(_from, _rest ? _carry : _to, e); if (_rest && u >= 1f) _t0 = -9f; }
         else _ang = _carry;
         if (!path && _t0 > 0f && Time.time - _t0 > _dur + 0.5f) { _t0 = -9f; _ang = _carry; }
@@ -565,6 +600,13 @@ public class WeaponHeld : MonoBehaviour
         }
         else transform.rotation = Quaternion.Euler(0f, 0f, bodyZ + _face * _ang);
         if (b != null) { _sr.enabled = b.enabled && !hide && Time.time >= _hideUntil; Order(); }
+        // dust under the dragged head while the hero runs
+        if (dragOn && !air && (carry || drawn) && _orb != null && Mathf.Abs(_orb.linearVelocity.x) > 2.5f && Time.time >= _dustT && _sr.enabled
+            && hand.y + Mathf.Sin(_ang * Mathf.Deg2Rad) * _headL - b.transform.position.y < HEAD_R + 0.14f)
+        {
+            _dustT = Time.time + 0.1f; float rad = _ang * Mathf.Deg2Rad;
+            DashFx.DragDust(new Vector2(hand.x + _face * Mathf.Cos(rad) * _headL, b.transform.position.y + 0.04f), -_face, _sr.sortingOrder); DragDust++;
+        }
     }
 
     /// broken: a few splinters fly off + a puff

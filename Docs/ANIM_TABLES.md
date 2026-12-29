@@ -8,15 +8,34 @@ item does not list falls back to the base hero. No per-hero / per-skin `if` in c
 | `combos.txt`, `combo6.txt` | fist strings (frames, ms, hit frame, hitbox, kb, names EN/RU, root advance) | `set/fist/*` | `~/goober-diag/loop/tools/combo_import.py`, `combo6_import.py` |
 | `weapon_strings.txt` | weapon strings per class and hero / weapon set | `set/class/weaponset` | `tools/weapon_strings.py` |
 | `moves.txt` | dash, brake, air kick, comet clips | `set move` | `tools/moves_import.py` |
-| `carry.txt` | CARRY body frames drawn with an item in the hand + fist layer, per grip class | `set` or `set#SKIN`, `long` / `short` | `tools/carry_import.py` |
+| `carry.txt` | CARRY body frames drawn with an item in the hand + fist layer, per item type | `set` or `set#SKIN`, `long` / `short` / `hammer` / `ball` | `tools/carry_import.py` |
 | `hand_anchors.txt` | hand pixel + item angle per body frame (carry frames included) | frame name | `tools/hand_export.py`, then `carry_import.py` |
-| `weapon_skins.json` | item looks: sprite, grip pivot, axis, `hold` (long / short), `scale`; `heldScale`, `longScale` for all | weapon set id | by hand |
+| `weapon_skins.json` | item looks: sprite, grip pivot, axis, `hold` (long / short / hammer / ball), `scale`; `heldScale`, `longScale` for all | weapon set id | by hand |
 
-## Grip classes
-- `long` (stick, hammer: on the shoulder) and `short` (fan, throwable: low hand at the hip). Default by class; an item can say
-  `"hold": "long"` / `"short"` in `weapon_skins.json`. The racer takes the hero's carry set of that grip from `carry.txt`;
-  a hero without the set keeps the empty-hand frames and the fixed stopgap pose.
-- Held size: `heldScale` (all items) x `longScale` (long grip, 0.75) or the item's own `"scale"`. Reach / hitboxes never change with the look.
+## Item types (grip classes) - KRIS 12-29 18:5x-b / 19:1x
+Four item TYPES, common to every hero in HOW they are used. The type picks the hero's carry frame set (`carry.txt`, 3rd column)
+and the move set; an item SKIN is only a picture on a type (any hero can hold any skin of the type: `&item=<weapon set id>`).
+
+| type (`hold`) | class | carried | strikes |
+|---|---|---|---|
+| `long` | stick | on the shoulder | chopping string (4 steps) |
+| `hammer` | hammer | heavy: head dragged low behind, dust while it drags (code, until hammer frames are drawn) | every strike = GROUND SLAM with a circular splash; string of 3 slams, the last bigger; in the air = drop + slam |
+| `short` | fan | low hand at the hip | sweeps (4 steps) |
+| `ball` | throwable | in the hand for now (dribble frames pending) | throws |
+
+- Default type by class; an item can say `"hold": "long" | "short" | "hammer" | "ball"` in `weapon_skins.json`.
+- The racer takes the hero's carry set of that type from `carry.txt`. No `hammer` rows -> the empty-hand frames + the code drag
+  (head on the floor behind, never steeper than 225 deg; the on-the-shoulder `long` frames cannot reach the floor), no `ball` rows ->
+  the `short` set; a hero without any set keeps the empty-hand frames and the fixed stopgap pose.
+- THE ITEM DECIDES THE MOVES (rule 7 of ANIM_RULES.md): weapon string rows carry the same timing, reach, knock and hit count for
+  every hero; only the body clip differs. Done for the hammer (`HAMMER` table at the top of `tools/weapon_strings.py`: wind-up,
+  hit, recovery, ring radius, knock, pop per slam; `hx` = how far in front of the feet the head lands, `hw` = ring radius).
+  Stick / fan / throwable rows still have per-hero flavour - they move to type tables when their type frame sets are drawn.
+- Hammer numbers: 4 charges, one per slam that hits; rings 2.2 / 2.2 / 3.0 u around the impact point 0.9 u in front; victims
+  standing in the ring are popped up and away from the impact point, a jump clears the wave; the floor mark during the wind-up
+  shows where and how wide. Bots slam racers in reach and hop over a telegraphed slam (pro 75 % / normal 45 % / noob 20 %).
+  `?hamdrag=0` = the old on-the-shoulder carry.
+- Held size: `heldScale` (all items) x `longScale` (long + hammer, 0.75) or the item's own `"scale"`. Reach / hitboxes never change with the look.
 
 ## Add an item (no hero frames, no code)
 One entry in `weapon_skins.json` under a weapon set: `sprite`, `grip` (pivot of the handle, 0..1), `axis` (deg the art points), optional `hold`, `scale`.

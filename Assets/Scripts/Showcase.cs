@@ -350,7 +350,7 @@ public class Showcase : MonoBehaviour
         { float t = Time.time; while (X < a + 5.2f && Time.time - t < 2f) yield return null; }
         _R = false; yield return Ground(); yield return Wait(0.4f);
 
-        string air = thrown ? L("THROW IN THE AIR", "БРОСОК В ПРЫЖКЕ") : item ? L("JUMP + STRIKE", "ПРЫЖОК + УДАР") : L("JUMP + KICK", "ПРЫЖОК + УДАР НОГОЙ");
+        string air = thrown ? L("THROW IN THE AIR", "БРОСОК В ПРЫЖКЕ") : item && k == WeaponDefs.Hammer ? L("JUMP + GROUND SLAM", "ПРЫЖОК + УДАР ОБ ЗЕМЛЮ") : item ? L("JUMP + STRIKE", "ПРЫЖОК + УДАР") : L("JUMP + KICK", "ПРЫЖОК + УДАР НОГОЙ");
         Cap(air + L(" (left)", " (влево)"), air + L(" (left)", " (влево)")); yield return RunTo(b - 1.2f); yield return AirAttack(-1); yield return Wait(0.35f);
         if (!item || thrown) { Cap(air + L(" (right)", " (вправо)"), air + L(" (right)", " (вправо)")); yield return RunTo(a + 1.5f); yield return AirAttack(1); yield return Wait(0.35f); }
 
@@ -372,6 +372,7 @@ public class Showcase : MonoBehaviour
         if (steps != null && steps.Count > 0) full = steps.Count;
         var counts = new List<int>();
         if (thrown) { counts.Add(1); counts.Add(2); }
+        else if (item && k == WeaponDefs.Hammer) { counts.Add(1); counts.Add(full); }   // KRIS 18:5x: every landed slam spends a charge (4): one slam, then the string of three
         else if (item) { counts.Add(1); counts.Add(2); counts.Add(full); }
         else { counts.Add(1); counts.Add(2); counts.Add(3); counts.Add(full); }
         string one = thrown ? L("THROW", "БРОСОК") : item ? L("STRIKE", "УДАР") : L("PUNCH", "УДАР");
@@ -379,7 +380,7 @@ public class Showcase : MonoBehaviour
         {
             int n = counts[i];
             if (item && !_ra.HasWeapon) break;
-            bool whole = n == full && !thrown && n > 3;
+            bool whole = n == full && !thrown && (n > 3 || (item && k == WeaponDefs.Hammer));
             Cap(whole ? $"FULL STRING ×{n}" : $"{one} ×{n}", whole ? $"СЕРИЯ ИЗ {n} УДАРОВ" : $"{one} ×{n}");
             yield return Approach(_hitX, 1); yield return Wait(0.2f);
             yield return Presses(n, 0.2f); yield return Idle(5f); yield return Wait(0.55f);

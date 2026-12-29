@@ -61,6 +61,15 @@ public class DashFx : MonoBehaviour
         }
     }
 
+    /// KRIS 12-29 18:5x-b: a heavy hammer head dragged along the floor = a small dust wisp kicked back-up (dir = where it trails)
+    public static void DragDust(Vector2 at, int dir, int sortOrder)
+    {
+        if (Opts.ReduceMotion || !OnScreen(at)) return;
+        Inst.Spawn(at + new Vector2(Random.Range(-0.08f, 0.08f), Random.Range(0f, 0.06f)),
+                   new Vector2(dir * Random.Range(0.6f, 1.6f), Random.Range(0.5f, 1.3f)),
+                   DUST, Random.Range(0.14f, 0.2f), Random.Range(0.4f, 0.55f), Random.Range(0.28f, 0.38f), sortOrder - 1);
+    }
+
     /// DJ0: double jump = a small smoke cloud kicked off under the feet (puffs spread sideways and sink, grey-white)
     public static void DjPuff(Vector2 feet, int sortOrder)
     {
