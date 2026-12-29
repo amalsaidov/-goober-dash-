@@ -302,7 +302,7 @@ public class TouchControlsOverlay : MonoBehaviour
     public void ResetState()
     {
         _moveLeft = _moveRight = _jumpHeld = _prevJumpHeld = false;
-        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = _atkDownBuf = _skDownBuf = _atkHeld = false; _touchOn.Clear(); TouchInput.attackDown = false; TouchInput.attackHeld = false; TouchInput.skillDown = false;
+        _jumpDownBuf = _jumpUpBuf = _dashDownBuf = _atkDownBuf = _skDownBuf = _atkHeld = false; _touchOn.Clear(); _own.Clear(); TouchInput.attackDown = false; TouchInput.attackHeld = false; TouchInput.skillDown = false;
         TouchInput.moveLeft = TouchInput.moveRight = TouchInput.jumpHeld = TouchInput.jumpDown = TouchInput.jumpUp = TouchInput.dashDown = TouchInput.dashHeld = false; _dashHeld = _dashHeldPtr = false;
         foreach (var kv in _btns) { var img = kv.Value != null ? kv.Value.GetComponent<Image>() : null; if (img != null) Press(kv.Value, img, false); }
         _shown.Clear();
@@ -332,13 +332,22 @@ public class TouchControlsOverlay : MonoBehaviour
         return Vector2.Distance(p, ctr) - rad;
     }
     RectTransform _atkRt, _skRt;
+    // TASKS40 #12 (touch audit): padded hit areas in canvas units (× lossyScale = screen px). Before: Jump/Dash 30, Attack 20,
+    // Skill 16, arrows 40 → 17-u dead strip between JUMP and DASH, 42 u between JUMP and SKILL, and a thumb landing 15 pt above
+    // the arrows did nothing. Overlaps are settled by the nearest-edge rule, so wider pads never steal a press from a neighbour.
+    static readonly bool OldPads = (Application.absoluteURL ?? "").Contains("grip=0");
+    static float PadJD => OldPads ? 30f : 48f;
+    static float PadAtk => OldPads ? 20f : 28f;
+    static float PadSk => OldPads ? 16f : 26f;
+    static float PadMove => OldPads ? 40f : 60f;
     int Which(RectTransform J, RectTransform D, Vector2 p)
     {
         // plan #14: SKILL sits above JUMP — a touch on it (and nearer to its edge than to JUMP's) is the skill
-        if (_skRt != null && Hit(_skRt, p, 16f, out _) && (!Hit(J, p, 30f, out _) || EdgeDist(_skRt, p) < EdgeDist(J, p))) return 4;
-        bool hj = Hit(J, p, 30f, out _), hd = Hit(D, p, 30f, out _);
+        float pj = PadJD;
+        if (_skRt != null && Hit(_skRt, p, PadSk, out _) && (!Hit(J, p, pj, out _) || EdgeDist(_skRt, p) < EdgeDist(J, p))) return 4;
+        bool hj = Hit(J, p, pj, out _), hd = Hit(D, p, pj, out _);
         // combat slice 1: the ATTACK button joins the same nearest-edge rule (smaller pad: it sits between the two)
-        bool ha = _atkRt != null && Hit(_atkRt, p, 20f, out _);
+        bool ha = _atkRt != null && Hit(_atkRt, p, PadAtk, out _);
         if (ha && (hj || hd))
         {
             float ea = EdgeDist(_atkRt, p);
@@ -348,6 +357,38 @@ public class TouchControlsOverlay : MonoBehaviour
         if (hj && hd) return EdgeDist(J, p) <= EdgeDist(D, p) ? 1 : 2;
         return hj ? 1 : hd ? 2 : 0;
     }
+    RectTransform BtnOf(int q, RectTransform J, RectTransform D) => q == 1 ? J : q == 2 ? D : q == 3 ? _atkRt : q == 4 ? _skRt : null;
+    /// ◀ ▶ zone: −1 left, +1 right, 0 none / centre band. grip = this touch already steers (it began on the arrows): the zone then
+    /// reaches the screen's left edge, one button width right of ▶ and two button heights above them, so a drifting thumb keeps running.
+    static int MoveSide(RectTransform L, RectTransform R, Vector2 p, bool grip)
+    {
+        if (L == null || R == null || !L.gameObject.activeInHierarchy || !R.gameObject.activeInHierarchy) return 0;
+        var a = new Vector3[4]; var b = new Vector3[4]; L.GetWorldCorners(a); R.GetWorldCorners(b);
+        float k = L.lossyScale.x, pad = PadMove * k;
+        float x0 = Mathf.Min(a[0].x, b[0].x), x1 = Mathf.Max(a[2].x, b[2].x), y0 = Mathf.Min(a[0].y, b[0].y), y1 = Mathf.Max(a[2].y, b[2].y);
+        float bw = a[2].x - a[0].x, bh = a[2].y - a[0].y;
+        bool rightSide = (x0 + x1) * 0.5f > Screen.width * 0.5f;   // left-hand mirror: the arrows sit bottom-right
+        float gx0 = rightSide ? x0 - Mathf.Max(pad, bw) : Mathf.Min(0f, x0 - pad), gx1 = rightSide ? Mathf.Max(Screen.width, x1 + pad) : x1 + Mathf.Max(pad, bw);
+        bool inside = grip
+            ? p.x >= gx0 && p.x <= gx1 && p.y >= y0 - pad - bh && p.y <= y1 + Mathf.Max(pad, 2f * bh)
+            : p.x >= x0 - pad && p.x <= x1 + pad && p.y >= y0 - pad && p.y <= y1 + pad;
+        if (!inside) return 0;
+        float mid = ((a[0].x + a[2].x) * 0.5f + (b[0].x + b[2].x) * 0.5f) * 0.5f, band = 8f * k;
+        bool leftOfRight = a[0].x <= b[0].x;   // left-hand mirror keeps ◀ left of ▶ (Src swap), but stay safe
+        if (p.x < mid - band) return leftOfRight ? -1 : 1;
+        if (p.x > mid + band) return leftOfRight ? 1 : -1;
+        return 0;
+    }
+    /// a finger that pressed JUMP / DASH / ATTACK and drifts off it keeps the hold (full jump height, big dash, fist repeat)
+    /// while it stays within 1.5 radii of that button's edge and is not on another button
+    static bool StillNear(RectTransform rt, Vector2 p)
+    {
+        if (rt == null || !rt.gameObject.activeInHierarchy) return false;
+        var c = new Vector3[4]; rt.GetWorldCorners(c); float rad = (c[2].x - c[0].x) * 0.5f;
+        return EdgeDist(rt, p) <= rad * 1.5f;
+    }
+    readonly Dictionary<int, int> _own = new Dictionary<int, int>();   // touchId → 1..4 button it pressed, 5 = steering
+    public static int GripHolds, GripMoves;   // counters for the touch lab
     void PollTouches()
     {
         var ts = UnityEngine.InputSystem.Touchscreen.current;
@@ -381,23 +422,102 @@ public class TouchControlsOverlay : MonoBehaviour
             _touchOn.TryGetValue(id, out int was);
             int now = Which(J, D, p);
             _touchOn[id] = now;
-            bool down = t.press.wasPressedThisFrame || (now != 0 && now != was);
+            _own.TryGetValue(id, out int own);
+            // #12: a thumb wobbling back onto the button it is still holding (grip) is NOT a fresh press
+            bool back = !OldPads && was == 0 && now != 0 && now == own;
+            bool down = t.press.wasPressedThisFrame || (now != 0 && now != was && !back);
             if (now == 0) { StickInput(id, p, t.press.wasPressedThisFrame, ref l, ref r); if (_stickId == id) stickHeld = true; }
-            bool inL = Hit(L, p, 40f, out float lx), inR = Hit(R, p, 40f, out float rx);
-            if (inL || inR)
-            {
-                float mid = (lx + rx) * 0.5f, band = 8f * (L != null ? L.lossyScale.x : 1f);
-                if (p.x < mid - band) l = true; else if (p.x > mid + band) r = true;
+            int side = MoveSide(L, R, p, false);
+            if (side == 0 && now == 0 && own == 5 && !OldPads) { side = MoveSide(L, R, p, true); if (side != 0) GripMoves++; }
+            if (side < 0) l = true; else if (side > 0) r = true;
+            if (now != 0) own = now; else if (side != 0 || MoveSide(L, R, p, false) != 0 || (own == 5 && MoveSide(L, R, p, true) != 0)) own = 5;
+            else if (own >= 1 && own <= 4 && (OldPads || !StillNear(BtnOf(own, J, D), p))) own = 0;
+            _own[id] = own;
+            if (now == 0 && !OldPads && own >= 1 && own <= 3)
+            {   // drifted off the button it pressed: keep holding it (no new press)
+                GripHolds++;
+                if (own == 1) j = true; else if (own == 2) d = true; else a = true;
             }
+            if (Lab) LabTouch(id, p, now, own, t.press.wasPressedThisFrame);
             if (now == 1) { j = true; if (down) { _jumpDownBuf = true; Haptics.Buzz(0); JumpTaps++; } }
             else if (now == 2) { d = true; if (down) { _dashDownBuf = true; Haptics.Buzz(1); DashTaps++; } }
             else if (now == 3) { a = true; if (down) { _atkDownBuf = true; Haptics.Buzz(1); } }
             else if (now == 4) { sk = true; if (down) { _skDownBuf = true; Haptics.Buzz(1); } }
         }
         if (!stickHeld && _stickId >= 0) StickRelease();
-        if (_touchOn.Count > _seen.Count) { _gone.Clear(); foreach (var k in _touchOn.Keys) if (!_seen.Contains(k)) _gone.Add(k); foreach (var k in _gone) _touchOn.Remove(k); }
+        if (_touchOn.Count > _seen.Count) { _gone.Clear(); foreach (var k in _touchOn.Keys) if (!_seen.Contains(k)) _gone.Add(k); foreach (var k in _gone) { _touchOn.Remove(k); _own.Remove(k); } }
         _moveLeft = l; _moveRight = r; _jumpHeld = j; _dashHeld = d; _atkHeld = a;
         Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j); Visual("Attack", _atkRt, a); Visual("Skill", _skRt, sk);
+    }
+    // ── TASKS40 #12 touch lab (?touchlab=1): latency log + hit-zone map overlay ─────────────────────────────
+    static readonly bool Lab = (Application.absoluteURL ?? "").Contains("touchlab=1");
+    int _labF = -1, _labVelF, _labMoveF; float _labT, _labY0, _labPosT, _labPk = -1f; int _labOwn = -1;
+    void LabTouch(int id, Vector2 p, int now, int own, bool began)
+    {
+        if (own != _labOwn) { Debug.Log($"[TouchLab] touch {id} at {p.x:F0},{p.y:F0} on={now} owner={own}"); _labOwn = own; }
+        if (began && now == 1 && _hpc != null) { _labF = Time.frameCount; _labT = Time.realtimeSinceStartup; _labY0 = _hpc.transform.position.y; _labVelF = _labMoveF = -1; _labPk = 0f; }
+    }
+    void LateUpdate()
+    {
+        if (!Lab) return;
+        LabMap();
+        if (_hpc == null) return;
+        var rb = _hpc.GetComponent<Rigidbody2D>();
+        _labPosT -= Time.unscaledDeltaTime;
+        if (_labPosT <= 0f) { _labPosT = 0.25f; var hp = _hpc.transform.position; Debug.Log($"[TouchLab] pos {hp.x:F2},{hp.y:F2} L={(TouchInput.moveLeft ? 1 : 0)} R={(TouchInput.moveRight ? 1 : 0)} J={(TouchInput.jumpHeld ? 1 : 0)} grips={GripHolds}/{GripMoves} taps={JumpTaps}/{DashTaps}"); }
+        if (_labPk >= 0f) { float dy = _hpc.transform.position.y - _labY0; if (dy > _labPk) _labPk = dy; if (rb != null && rb.linearVelocity.y < -0.5f && _labPk > 0.2f) { Debug.Log($"[TouchLab] peak +{_labPk:F2} u"); _labPk = -1f; } }
+        if (_labF < 0) return;
+        if (_labVelF < 0 && rb != null && rb.linearVelocity.y > 3f) _labVelF = Time.frameCount;
+        if (_labMoveF < 0 && _hpc.transform.position.y - _labY0 > 0.03f) _labMoveF = Time.frameCount;
+        if (_labMoveF >= 0 || Time.frameCount - _labF > 30)
+        {
+            Debug.Log($"[TouchLab] JUMP press f={_labF} → velocity +{_labVelF - _labF} fr, visible rise +{_labMoveF - _labF} fr = {(Time.realtimeSinceStartup - _labT) * 1000f:F0} ms (dt {Time.unscaledDeltaTime * 1000f:F0} ms)");
+            _labF = -1;
+        }
+    }
+    RawImage _map; float _mapT; Vector2Int _mapScr;
+    void LabMap()
+    {
+        if (_controls == null || !_controls.activeInHierarchy || _editing) { if (_map != null) _map.enabled = false; return; }
+        _mapT -= Time.unscaledDeltaTime;
+        if (_map != null && _mapT > 0f && _mapScr == new Vector2Int(Screen.width, Screen.height)) { _map.enabled = true; return; }
+        _mapT = 5f; _mapScr = new Vector2Int(Screen.width, Screen.height);
+        _btns.TryGetValue("Left", out var L); _btns.TryGetValue("Right", out var R); _btns.TryGetValue("Jump", out var J); _btns.TryGetValue("Dash", out var D);
+        const int S = 4; int w = Mathf.Max(1, Screen.width / S), h = Mathf.Max(1, Screen.height / S);
+        var tex = _map != null ? (Texture2D)_map.texture : null;
+        if (tex == null || tex.width != w || tex.height != h) { tex = new Texture2D(w, h, TextureFormat.RGBA32, false); tex.filterMode = FilterMode.Point; tex.wrapMode = TextureWrapMode.Clamp; }
+        var px = new Color32[w * h];
+        var col = new[] { new Color32(0, 0, 0, 0), new Color32(255, 199, 13, 150), new Color32(233, 30, 99, 150), new Color32(255, 110, 40, 150), new Color32(160, 90, 255, 150) };
+        Color32 cl = new Color32(40, 140, 255, 150), cr = new Color32(0, 230, 210, 150), dead = new Color32(255, 40, 40, 60);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+        {
+            var p = new Vector2(x * S + S * 0.5f, y * S + S * 0.5f);
+            int q = Which(J, D, p); Color32 c = col[q];
+            if (q == 0) { int sd = MoveSide(L, R, p, false); if (sd != 0) c = sd < 0 ? cl : cr; }
+            if (c.a == 0)
+            {   // grip-only area (lighter, striped): a held thumb keeps working here, a fresh touch does not
+                bool stripe = ((x + y) / 3) % 2 == 0;
+                int sg = OldPads ? 0 : MoveSide(L, R, p, true);
+                if (sg != 0 && stripe) c = sg < 0 ? new Color32(40, 140, 255, 70) : new Color32(0, 230, 210, 70);
+                else if (!OldPads && stripe && (StillNear(J, p) || StillNear(D, p))) c = StillNear(J, p) ? new Color32(255, 199, 13, 60) : new Color32(233, 30, 99, 60);
+            }
+            px[y * w + x] = c;
+        }
+        tex.SetPixels32(px); tex.Apply();
+        if (_map == null)
+        {
+            var go = new GameObject("TouchLabMap", typeof(RectTransform)); go.transform.SetParent(_controls.transform, false); go.transform.SetAsFirstSibling();
+            var rt = (RectTransform)go.transform; rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
+            _map = go.AddComponent<RawImage>(); _map.raycastTarget = false;
+            // the overlay canvas may be inset (HudLayout safe-area fit) — stretch to the whole screen
+            var cv = _canvas != null ? (RectTransform)_canvas.transform : null;
+            if (cv != null) { go.transform.SetParent(cv, false); go.transform.SetAsFirstSibling(); }
+        }
+        _map.texture = tex; _map.enabled = true;
+        var sz = new System.Text.StringBuilder($"[TouchLab] screen {Screen.width}x{Screen.height} grip={(OldPads ? 0 : 1)}");
+        foreach (var kv in _btns) if (kv.Value != null && kv.Value.gameObject.activeInHierarchy)
+        { var c4 = new Vector3[4]; kv.Value.GetWorldCorners(c4); sz.Append($" | {kv.Key} d={c4[2].x - c4[0].x:F0}px c={(c4[0].x + c4[2].x) * 0.5f:F0},{(c4[0].y + c4[2].y) * 0.5f:F0}"); }
+        Debug.Log(sz.ToString());
     }
     readonly Dictionary<int, int> _touchOn = new Dictionary<int, int>();
     readonly HashSet<int> _seen = new HashSet<int>(); readonly List<int> _gone = new List<int>();
