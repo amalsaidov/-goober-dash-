@@ -26,6 +26,8 @@ public class RaceManager : MonoBehaviour
     public static bool OneRound => Mode != MatchMode.Elimination && !BotSim.Active && LevelSession.LevelToPlay == null;
     public static bool Training => Mode == MatchMode.Training && !BotSim.Active;
     public const int QuickField = 8;
+    /// KRIS 12-30 01:03 map categories: a size tab / lobby RACE N entry starts one race with exactly this many racers (0 = QuickField)
+    public static int FieldOverride;
     float _humanFinishT = -1f;
     /// review aid ?outme=1 (with elimtest): the human always ranks last → shows the «ещё N мест» helper and the U30 near-miss card
     static bool OutMe => CaptureMode.ElimTest && (Application.absoluteURL ?? "").Contains("outme=1");
@@ -126,6 +128,7 @@ public class RaceManager : MonoBehaviour
     // appear once play actually begins.
     IEnumerator BeginRaceRoutine()
     {
+        PageDpr.Race(true);
         UIManager.Instance?.HideDifficultyPanel();
         bool wiped = PlayWipe.Active;   // U65: the petal wipe stands in for the loading screen
         if (!wiped) UIManager.Instance?.ShowLoading();
@@ -139,7 +142,7 @@ public class RaceManager : MonoBehaviour
         {   // D3b: quick race = human + 7 bots, training = the human alone (the rest sit the match out, revived on return)
             players.RemoveAll(p => p == null);
             players.Sort((a, b) => b.isHuman.CompareTo(a.isHuman));
-            int keep = Training ? 1 : NetRoom.InRace ? players.Count : QuickField;   // KRIS 00:31: a friends room races the full field
+            int keep = Training ? 1 : NetRoom.InRace ? players.Count : FieldOverride > 0 ? Mathf.Min(FieldOverride, players.Count) : QuickField;   // KRIS 00:31: a friends room races the full field
             if (Training && NetRoom.InRace)
             {   // KRIS 12-29 20:5x: the ring / polygon with friends = the room's players only, no bots
                 for (int i = players.Count - 1; i >= 0; i--) if (!NetRace.IsHumanRacer(players[i])) { players[i].gameObject.SetActive(false); players.RemoveAt(i); }
@@ -732,7 +735,7 @@ public class RaceManager : MonoBehaviour
             : ChainFinal ? (ruR ? "Финал · цепь на двоих" : "Final · chained duos")
             : ClimbFinal ? (ruR ? "Финал · кто первый наверх" : "Final · first to the top")
             : round > 1 && players.Count <= 4 ? (ruR ? "Финал" : "Final")
-            : Training ? (ruR ? "Тренировка" : "Training") : OneRound ? (ruR ? "Быстрый забег" : "Quick race")
+            : Training ? (ruR ? "Тренировка" : "Training") : OneRound ? (FieldOverride > 0 ? (ruR ? $"Забег · {FieldOverride}" : $"Race · {FieldOverride}") : (ruR ? "Быстрый забег" : "Quick race"))
             : TrialCrown.Inst != null ? (ruR ? $"Испытание {RoundPath.TrialNo(round, players.Count)} · схватка" : $"Trial {RoundPath.TrialNo(round, players.Count)} · crown brawl")
             : (ruR ? $"Испытание {RoundPath.TrialNo(round, players.Count)} · {RoundPath.TrialType(RoundPath.TrialNo(round, players.Count)).ToLowerInvariant()}" : $"Trial {RoundPath.TrialNo(round, players.Count)} · {RoundPath.TrialType(RoundPath.TrialNo(round, players.Count)).ToLowerInvariant()}"));
         UIManager.Instance?.UpdatePlayerCount(players.Count);
@@ -1944,6 +1947,8 @@ public class RaceManager : MonoBehaviour
     // ── Return to Main Menu ──────────────────────────────────────────────────
     public void ReturnToMainMenu()
     {
+        PageDpr.Race(false);
+        FieldOverride = 0;
         Mode = MatchMode.Elimination;   // D3b: the lobby's FIND MATCH sets the mode again; other entry points stay on the full match
         if (LevelSession.LevelToPlay != null)
         {   // racing a community map → back to the maps browser (reloading restores the built-in track)

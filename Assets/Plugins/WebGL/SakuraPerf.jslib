@@ -9,6 +9,10 @@ mergeInto(LibraryManager.library, {
     var n = lengthBytesUTF8(s) + 1, p = _malloc(n); stringToUTF8(s, p, n); return p;
   },
   // t27 (cycle 48): every browser language, comma-separated ("en-US,ru,th") — the RU default looks at all of them
+  // KRIS 12-30 01:04 (blurry menu): the page lowers devicePixelRatio only inside a race and restores it in the menus
+  SD_RaceJs: function (on) {
+    try { if (window.__sdSetRace) window.__sdSetRace(on ? 1 : 0); } catch (e) {}
+  },
   SD_LangsJs: function () {
     var s = '';
     try { s = ((navigator.languages && navigator.languages.length) ? navigator.languages.join(',') : (navigator.language || '')); } catch (e) {}

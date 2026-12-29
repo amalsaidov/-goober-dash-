@@ -16,17 +16,14 @@ public class TestMenu : MonoBehaviour
     LobbyV2.KitHeadHost _head; RectTransform _seg; const float TopH = 178f;
     RectTransform _friendsBar; Text _fStatus, _fMap; Image _bTab, _fTab; Text _bTabT, _fTabT; GameObject _fStart, _fCopy;
     static bool _friends;
+    /// KRIS 12-30 01:03: the list is split by category - RACE 32 / 16 / 8 / 4, MINI-GAMES + FINALS, TRAINING (MapCatalog)
+    static int _tab = -1; const float TabsH = 96f;
+    readonly List<(Image bg, Text t)> _tabs = new List<(Image, Text)>();
+    public static int CurrentTab { get { if (_tab < 0) _tab = Mathf.Clamp(PlayerPrefs.GetInt("maps_tab", 0), 0, MapCatalog.TabCount - 1); return _tab; } }
+    static string TabName(int i) => i < 4 ? L("RACE ", "ЗАБЕГ ") + MapCatalog.Sizes[i] : i == MapCatalog.TabMini ? L("MINI-GAMES · FINALS", "МИНИ-ИГРЫ · ФИНАЛЫ") : L("TRAINING", "ТРЕНИРОВКА");
     /// true when the running race was started from this menu → ReturnToMainMenu opens it again
     public static bool ReturnHere;
 
-    static readonly (string id, string en, string ru)[] MapTags = {
-        ("H", "RACE · MAIN", "ЗАБЕГ · ГЛАВНАЯ"), ("F", "RACE", "ЗАБЕГ"), ("O", "RACE", "ЗАБЕГ"), ("L", "RACE", "ЗАБЕГ"),
-        ("R", "RACE", "ЗАБЕГ"), ("S", "RACE", "ЗАБЕГ"), ("C", "BOULDER · NEW MAP SOON", "ВАЛУН · СКОРО НОВАЯ КАРТА"), ("M", "RACE · SNAKE", "ЗАБЕГ · ЗМЕЯ"),
-        ("E", "CROWN BRAWL", "СХВАТКА ЗА КОРОНЫ"), ("A", "SHOW FINAL", "ФИНАЛ ШОУ"), ("K", "MECHANISMS", "МЕХАНИЗМЫ"),
-        ("B", "OLD FORGE", "СТАРАЯ КУЗНИЦА"), ("W", "WALL-JUMP LAB", "ПОЛИГОН СТЕНЫ") };
-    static readonly string[] FinalKeys = { "lava", "saw", "climb", "beat", "chain", "knock", "crown" };
-    static readonly string[] FinalEn = { "LAVA CRATER", "SAW DODGE", "FIRST TO THE TOP", "BEAT FLOOR", "CHAINED DUOS", "KNOCK-OFF!", "CROWN" };
-    static readonly string[] FinalRu = { "ЛАВА В КРАТЕРЕ", "ПИЛОРАМА", "КТО ПЕРВЫЙ НАВЕРХ", "ПОЛ ПО БИТЕ", "ЦЕПЬ НА ДВОИХ", "СБРОСЬ!", "КОРОНА" };
     static readonly Color[] FinalCol = {
         new Color(1f, 0.45f, 0.2f), new Color(0.75f, 0.8f, 0.9f), new Color(0.45f, 0.85f, 0.5f), new Color(0.95f, 0.4f, 0.85f),
         new Color(0.5f, 0.75f, 1f), new Color(1f, 0.35f, 0.35f), new Color(1f, 0.82f, 0.25f) };
@@ -35,8 +32,14 @@ public class TestMenu : MonoBehaviour
 
     public static bool IsOpen => _inst != null && _inst._root.activeInHierarchy;
 
+    public static void Show(int tab)
+    {
+        _tab = Mathf.Clamp(tab, 0, MapCatalog.TabCount - 1); PlayerPrefs.SetInt("maps_tab", _tab);
+        Show();
+    }
     public static void Show()
     {
+        { var u = Application.absoluteURL ?? ""; int mi = u.IndexOf("mtab="); if (_inst == null && mi >= 0 && mi + 5 < u.Length && int.TryParse(u.Substring(mi + 5, 1), out var mt)) _tab = Mathf.Clamp(mt, 0, MapCatalog.TabCount - 1); }   // review aid ?screen=test&mtab=0..5
         if (_inst == null)
         {
             var canvas = GameObject.Find("GameCanvas");
@@ -72,7 +75,7 @@ public class TestMenu : MonoBehaviour
 
         // design audit D073: the shared kit header (← · caption + PRACTICE ··· coins · ⌂) like shop / quests / settings;
         // BOTS | FRIENDS sits in the header row left of the wallet (LateUpdate follows the wallet width)
-        _head = LobbyV2.AttachHead(transform, () => L("ALL MAPS AND FINALS · ONE TAP = PLAY", "ВСЕ КАРТЫ И ФИНАЛЫ · ТАП = ИГРАТЬ"), () => L("PRACTICE", "ТРЕНИРОВКА"),
+        _head = LobbyV2.AttachHead(transform, () => L("MAPS BY SIZE · ONE TAP = PLAY", "КАРТЫ ПО РАЗМЕРУ · ТАП = ИГРАТЬ"), () => L("ALL MAPS", "ВСЕ КАРТЫ"),
             () => { Hide(); UIManager.Instance?.ShowMainMenu(); });
 
         var seg = LobbyV2.Panel(_head.transform, "Seg", LobbyV2.Dark, 10);
@@ -80,9 +83,25 @@ public class TestMenu : MonoBehaviour
         _bTab = Tab(seg.transform, L("WITH BOTS", "С БОТАМИ"), 0, out _bTabT, () => SetFriends(false));
         _fTab = Tab(seg.transform, L("WITH FRIENDS", "С ДРУЗЬЯМИ"), 1, out _fTabT, () => SetFriends(true));
 
+        // category tabs: one row across the screen under the header
+        var tabs = LobbyV2.Go("Tabs", transform, typeof(HorizontalLayoutGroup));
+        var trt = (RectTransform)tabs.transform; trt.anchorMin = new Vector2(0, 1); trt.anchorMax = new Vector2(1, 1); trt.pivot = new Vector2(0.5f, 1); trt.offsetMin = new Vector2(48, -(TopH + TabsH - 12f)); trt.offsetMax = new Vector2(-48, -TopH);
+        var hl = tabs.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 10; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true; hl.childControlWidth = true; hl.childControlHeight = true;
+        _tabs.Clear();
+        for (int i = 0; i < MapCatalog.TabCount; i++)
+        {
+            int k = i;
+            var tb = LobbyV2.Panel(tabs.transform, "CatTab" + i, LobbyV2.Pan, 10, true);
+            var le = tb.gameObject.AddComponent<LayoutElement>(); le.flexibleWidth = i == MapCatalog.TabMini ? 1.7f : i == MapCatalog.TabTraining ? 1.25f : 1f; le.minWidth = 0; le.preferredWidth = 0;
+            var tt = LobbyV2.T(tb.transform, TabName(i), 32, LobbyV2.Txt, LobbyV2.Heavy, TextAnchor.MiddleCenter); LobbyV2.Stretch(tt.rectTransform, 10, 0, 10, 0);
+            tt.resizeTextForBestFit = true; tt.resizeTextMinSize = 14; tt.resizeTextMaxSize = 32; tt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            LobbyV2.Click(tb.GetComponent<Button>(), () => SetTab(k));
+            _tabs.Add((tb, tt));
+        }
+
         // friends bar (room code · copy link · picked map · START)
         _friendsBar = (RectTransform)LobbyV2.Panel(transform, "FriendsBar", LobbyV2.Pan, 12).transform;
-        LobbyV2.Place(_friendsBar.gameObject, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -TopH), new Vector2(1824, 96));
+        LobbyV2.Place(_friendsBar.gameObject, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -(TopH + TabsH)), new Vector2(1824, 96));
         _fStatus = LobbyV2.T(_friendsBar, "", 34, LobbyV2.Txt, LobbyV2.Heavy, TextAnchor.MiddleLeft);
         LobbyV2.Place(_fStatus.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(32, 0), new Vector2(560, 80));
         _fCopy = Button(_friendsBar, L("COPY LINK", "СКОПИРОВАТЬ ССЫЛКУ"), false, new Vector2(600, 0), new Vector2(360, 68), () =>
@@ -95,7 +114,7 @@ public class TestMenu : MonoBehaviour
 
         // scrolling grid
         var view = LobbyV2.Go("View", transform, typeof(Image), typeof(Mask), typeof(ScrollRect));
-        var vrt = (RectTransform)view.transform; vrt.anchorMin = Vector2.zero; vrt.anchorMax = Vector2.one; vrt.offsetMin = new Vector2(48, 24); vrt.offsetMax = new Vector2(-48, -TopH);
+        var vrt = (RectTransform)view.transform; vrt.anchorMin = Vector2.zero; vrt.anchorMax = Vector2.one; vrt.offsetMin = new Vector2(48, 24); vrt.offsetMax = new Vector2(-48, -(TopH + TabsH));
         view.GetComponent<Image>().color = new Color(1, 1, 1, 0.003f); view.GetComponent<Mask>().showMaskGraphic = false;
         _grid = vrt;
         var content = LobbyV2.Go("Content", view.transform, typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
@@ -144,44 +163,109 @@ public class TestMenu : MonoBehaviour
     // ── content ─────────────────────────────────────────────────────────────────────────────────
     readonly List<(Image frame, string id)> _mapCards = new List<(Image, string)>();
     readonly List<CanvasGroup> _finalCards = new List<CanvasGroup>();
+    void SetTab(int k)
+    {
+        _tab = Mathf.Clamp(k, 0, MapCatalog.TabCount - 1); PlayerPrefs.SetInt("maps_tab", _tab);
+        Debug.Log("[TestMenu] tab " + _tab);
+        Populate(); RefreshFriends();
+    }
     void Populate()
     {
         for (int i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
-        _mapCards.Clear(); _finalCards.Clear();
-        // KRIS 15:4x part 2: the RING (first room of the dojo) — you alone, three training dummies, a floor ruler, four weapon pedestals
-        Section(L("TRAINING", "ТРЕНИРОВКА"), L("you alone · no timer · hit the dummies", "ты один · без таймера · бей манекены"));
-        var row0 = Grid(240);
-        var ring = DefaultLevels.Trial(RING);
-        if (ring != null)
+        _mapCards.Clear(); _finalCards.Clear(); _mapNote = null;
+        int tab = CurrentTab;
+        for (int i = 0; i < _tabs.Count; i++)
         {
-            var rc = Card(row0, L("RING", "РИНГ"), L("DUMMIES + WEAPONS", "МАНЕКЕНЫ + ОРУЖИЕ"), new Color(1f, 0.45f, 0.35f), out var rpic, out _);
-            MapSelectPanel.DrawPreview(rpic, ring, new Vector2(272, 150), new Color(1f, 0.6f, 0.45f));
-            LobbyV2.Click(rc, PickRing);
+            bool on = i == tab; _tabs[i].bg.color = on ? LobbyV2.Yel : LobbyV2.Pan; _tabs[i].t.color = on ? LobbyV2.Ink : LobbyV2.Txt;
         }
-        _mapNote = Section(L("MAPS", "КАРТЫ"), "");
-        var row = Grid(240);
-        foreach (var (id, en, ru) in MapTags)
+        var rows = MapCatalog.Tab(tab);
+        if (tab < 4)
         {
-            var lv = DefaultLevels.Trial(id); if (lv == null) continue;
-            string nm = LobbyV2.Ru ? RoundPath.MapTitle(lv.name) : lv.name;
-            var card = Card(row, nm, L(en, ru) + "  ·  " + id, new Color(1f, 0.82f, 0.23f), out var pic, out var frame);
-            MapSelectPanel.DrawPreview(pic, lv, new Vector2(272, 150), new Color(0.6f, 0.5f, 0.9f));
-            string tid = id;
-            LobbyV2.Click(card, () => PickMap(tid));
-            _mapCards.Add((frame, id));
+            int size = MapCatalog.Sizes[tab]; int launch = 0, arch = 0;
+            foreach (var r in rows) { if (r.archive) arch++; else launch++; }
+            _mapNote = Section(TabName(tab), "");
+            _noteBots = L("one race · " + size + " racers · bots fill the field", "один забег · " + size + (size == 4 ? " бегуна" : " бегунов") + " · боты добирают места");
+            var grid = Grid(240);
+            foreach (var r in rows) if (!r.archive) MapCard(grid, r, size);
+            if (launch < 3)
+            {   // honest: the owner sees at a glance which sizes still lack maps
+                var warn = Section("", ""); warn.text = L("Only " + launch + " launch map" + (launch == 1 ? "" : "s") + " for " + size + " players so far — new ones are needed",
+                    "Под " + size + " игроков пока " + launch + (launch == 1 ? " карта" : " карты") + " — нужны новые");
+                warn.color = LobbyV2.Yel; warn.rectTransform.anchoredPosition = new Vector2(4, 0);
+            }
+            if (arch > 0)
+            {
+                Section(L("ARCHIVE", "АРХИВ"), L("not in the show rotation", "вне ротации шоу"));
+                var g2 = Grid(240);
+                foreach (var r in rows) if (r.archive) MapCard(g2, r, size);
+            }
         }
-        Section(L("SUPER-ROUND FINALS", "СУПЕР-ФИНАЛЫ"), L("you + 3 bots, straight in", "ты + 3 бота, сразу в финал"));
-        var row2 = Grid(240);
-        for (int i = 0; i < FinalKeys.Length; i++)
+        else if (tab == MapCatalog.TabMini)
         {
-            var card = Card(row2, LobbyV2.Ru ? FinalRu[i] : FinalEn[i], L("FINAL", "ФИНАЛ") + "  ·  " + FinalKeys[i], FinalCol[i], out var pic, out _);
-            var tex = Resources.Load<Texture2D>("UI/final_" + FinalKeys[i]);
-            if (tex != null) { var ri = LobbyV2.Go("Thumb", pic, typeof(RawImage)).GetComponent<RawImage>(); ri.texture = tex; ri.raycastTarget = false; LobbyV2.Stretch((RectTransform)ri.transform); }
-            int k = i;
-            LobbyV2.Click(card, () => PickFinal(k));
-            _finalCards.Add(card.gameObject.AddComponent<CanvasGroup>());
+            _mapNote = Section(L("MINI-GAMES", "МИНИ-ИГРЫ"), "");
+            _noteBots = L("not a race · one round with bots", "не забег · один раунд с ботами");
+            var grid = Grid(240);
+            foreach (var r in rows) if (r.cat == "mini") MapCard(grid, r, r.def);
+            Section(L("SUPER-ROUND FINALS", "СУПЕР-ФИНАЛЫ"), L("you + 3 bots, straight in", "ты + 3 бота, сразу в финал"));
+            var row2 = Grid(240);
+            foreach (var r in rows)
+            {
+                if (!r.IsFinal) continue;
+                int i = Array.IndexOf(MapCatalog.FinalKeys, r.FinalKey); if (i < 0) continue;
+                var card = Card(row2, MapCatalog.Name(r), L(r.tagEn, r.tagRu) + "  ·  " + MapCatalog.Time(r.secs), FinalCol[i], out var pic, out _);
+                var tex = Resources.Load<Texture2D>("UI/final_" + r.FinalKey);
+                if (tex != null) { var ri = LobbyV2.Go("Thumb", pic, typeof(RawImage)).GetComponent<RawImage>(); ri.texture = tex; ri.raycastTarget = false; LobbyV2.Stretch((RectTransform)ri.transform); }
+                Badge(pic, MapCatalog.Players(4), LobbyV2.Yel, LobbyV2.Ink);
+                var rr = r;
+                LobbyV2.Click(card, () => PickRow(rr, 4));
+                _finalCards.Add(card.gameObject.AddComponent<CanvasGroup>());
+            }
+        }
+        else
+        {
+            _mapNote = Section(L("TRAINING", "ТРЕНИРОВКА"), "");
+            _noteBots = L("no rewards · learn the moves", "без наград · учи приёмы");
+            var grid = Grid(240);
+            foreach (var r in rows) MapCard(grid, r, r.def);
         }
         _content.anchoredPosition = Vector2.zero;
+    }
+    string _noteBots = "";
+
+    void MapCard(Transform grid, MapCatalog.Row r, int size)
+    {
+        var lv = DefaultLevels.Trial(r.id); if (lv == null) return;
+        bool solo = Solo(r.id);
+        Color acc = r.cat == "training" ? new Color(1f, 0.45f, 0.35f) : r.cat == "mini" ? new Color(1f, 0.82f, 0.25f) : r.archive ? new Color(0.62f, 0.66f, 0.76f) : new Color(1f, 0.82f, 0.23f);
+        string tag = L(r.tagEn, r.tagRu) + (r.secs > 0 ? "  ·  " + MapCatalog.Time(r.secs) : "");
+        var card = Card(grid, MapCatalog.Name(r), tag, acc, out var pic, out var frame);
+        MapSelectPanel.DrawPreview(pic, lv, new Vector2(272, 150), r.cat == "training" ? new Color(1f, 0.6f, 0.45f) : new Color(0.6f, 0.5f, 0.9f));
+        Badge(pic, MapCatalog.Players(solo ? 1 : size), LobbyV2.Yel, LobbyV2.Ink);
+        var rr = r; int sz = size;
+        LobbyV2.Click(card, () => PickRow(rr, sz));
+        _mapCards.Add((frame, r.id));   // RefreshFriends dims what is not a room map
+    }
+    /// "32 PLAYERS" pill in the corner of a tile's picture
+    void Badge(Transform pic, string s, Color bg, Color fg)
+    {
+        var b = LobbyV2.Panel(pic, "Badge", bg, 6); b.raycastTarget = false;
+        var t = LobbyV2.T(b.transform, s, 20, fg, LobbyV2.Heavy, TextAnchor.MiddleCenter); t.raycastTarget = false;
+        LobbyV2.Place(b.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(6, -6), new Vector2(t.preferredWidth + 22, 32));
+        LobbyV2.Stretch(t.rectTransform);
+    }
+    void PickRow(MapCatalog.Row r, int size)
+    {
+        if (_friends)
+        {
+            if (r.IsFinal) { Hint(L("Finals: with bots for now — switch to WITH BOTS", "Финалы пока только с ботами — переключи «С БОТАМИ»")); return; }
+            if (Array.IndexOf(NetRoom.MAPS, r.id) < 0) { Hint(L("Not a room map yet — rooms run M C R O, the ring and the polygon", "Эта карта пока не для комнаты — в комнате идут M C R O, ринг и полигон")); return; }
+            if (!NetRoom.IsHost) { Hint(L("Wait for the room to open", "Подожди, комната открывается")); return; }
+            NetRoom.SetMap(r.id); RefreshFriends(); return;
+        }
+        Debug.Log("[TestMenu] pick " + r.id + " size " + size);
+        ReturnHere = true;
+        Hide();
+        MapCatalog.Launch(r, size);
     }
 
     Text _mapNote;
@@ -233,41 +317,6 @@ public class TestMenu : MonoBehaviour
     /// KRIS 12-29 17:0x: the test map «Полигон» (HERO SHOWCASE stage) - URL only (?trial=T), solo like the ring
     public const string POLYGON = "T";
     public static bool Solo(string id) => string.Equals(id, RING, System.StringComparison.OrdinalIgnoreCase) || string.Equals(id, POLYGON, System.StringComparison.OrdinalIgnoreCase);
-    void PickRing()
-    {
-        if (_friends) { Hint(L("The ring is solo for now — switch to WITH BOTS", "Ринг пока только один — переключи «С БОТАМИ»")); return; }
-        Debug.Log("[TestMenu] ring");
-        TestLaunch.Set("nolobby=1");
-        ReturnHere = true;
-        RaceManager.Mode = RaceManager.MatchMode.Training;   // the human alone, no timer (ReturnToMainMenu resets the mode)
-        DefaultLevels.PickedTrial = RING;
-        Hide();
-        MainMenuManager.QuickRace();
-    }
-    void PickMap(string id)
-    {
-        if (_friends)
-        {
-            if (!NetRoom.IsHost) { Hint(L("Wait for the room to open", "Подожди, комната открывается")); return; }
-            NetRoom.SetMap(id); RefreshFriends(); return;
-        }
-        Debug.Log("[TestMenu] map " + id);
-        TestLaunch.Set("nolobby=1");
-        ReturnHere = true;
-        DefaultLevels.PickedTrial = id;
-        Hide();
-        MainMenuManager.QuickRace();
-    }
-    void PickFinal(int k)
-    {
-        if (_friends) { Hint(L("Finals: with bots for now — switch to WITH BOTS", "Финалы пока только с ботами — переключи «С БОТАМИ»")); return; }
-        Debug.Log("[TestMenu] final " + FinalKeys[k]);
-        TestLaunch.Set("finaltest=1&final=" + FinalKeys[k]);
-        ReturnHere = true;
-        DefaultLevels.PickedTrial = null;
-        Hide();
-        MainMenuManager.QuickRace();
-    }
     void StartFriends()
     {
         if (!NetRoom.IsHost) { Hint(L("Wait for the room to open", "Подожди, комната открывается")); return; }
@@ -290,12 +339,17 @@ public class TestMenu : MonoBehaviour
         _bTab.color = _friends ? new Color(0, 0, 0, 0) : LobbyV2.Yel; _bTabT.color = _friends ? LobbyV2.Mut : LobbyV2.Ink;
         _fTab.color = _friends ? LobbyV2.Yel : new Color(0, 0, 0, 0); _fTabT.color = _friends ? LobbyV2.Ink : LobbyV2.Mut;
         _friendsBar.gameObject.SetActive(_friends);
-        _grid.offsetMax = new Vector2(-48, _friends ? -(TopH + 110f) : -TopH);
+        _grid.offsetMax = new Vector2(-48, _friends ? -(TopH + TabsH + 110f) : -(TopH + TabsH));
         foreach (var cg in _finalCards) if (cg != null) cg.alpha = _friends ? 0.35f : 1f;
         bool room = NetRoom.InRoom;
         foreach (var (frame, id) in _mapCards)
-            if (frame != null) frame.color = _friends && room && id == NetRoom.MapTrial ? LobbyV2.Yel : new Color(1, 1, 1, 0.10f);
-        if (_mapNote != null) _mapNote.text = _friends ? L("tap = the room's map, then START", "тап = карта комнаты, потом СТАРТ") : L("one tap = race with bots", "тап = забег с ботами");
+        {
+            if (frame == null) continue;
+            frame.color = _friends && room && id == NetRoom.MapTrial ? LobbyV2.Yel : new Color(1, 1, 1, 0.10f);
+            var cg = frame.GetComponent<CanvasGroup>(); if (cg == null) cg = frame.gameObject.AddComponent<CanvasGroup>();
+            cg.alpha = _friends && Array.IndexOf(NetRoom.MAPS, id) < 0 ? 0.35f : 1f;
+        }
+        if (_mapNote != null) _mapNote.text = _friends ? L("tap = the room's map, then START · the room races with everyone in it + bots", "тап = карта комнаты, потом СТАРТ · в комнате бегут все, кто в ней, + боты") : _noteBots + L(" · tap = play", " · тап = играть");
         if (!_friends) return;
         var st = NetRoom.State;
         _fStatus.text = st == NetRoom.St.Room ? L("ROOM ", "КОМНАТА ") + NetRoom.Code + "   ·   " + NetRoom.Members.Count + "/" + NetRoom.MAX

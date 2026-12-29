@@ -96,11 +96,37 @@ public partial class LobbyV2
         return Sub(g, (RectTransform)piece.transform, _P[pn], r);
     }
 
-    RawImage _mw; RectTransform _mapHit; Text _mapName;
-    /// design audit D071: the five baked 58x48 icon tabs (no labels, ~20 px on a phone) are covered by one row of three
-    /// big cells over the same spot: ‹ previous mode · ALL MODES (opens CHOOSE MODE) · next mode ›. The arrows cycle the
-    /// playable modes the widget can show (quick 0 → elimination 1 → practice 4); the baked title/chips swap with them.
-    static readonly int[] SwitchModes = { 0, 1, 4 };
+    RawImage _mw; RectTransform _mwInfo; string _mwSig;
+    /// KRIS 12-30 01:03 (+ lobby screenshot): the MODE widget follows the map categories. Entries the arrows step through:
+    /// 0 SHOW 32→1 · 1..4 RACE 32 / 16 / 8 / 4 (one race of that size on the next map of that size, MapCatalog) ·
+    /// 5 MINI-GAMES / FINALS · 6 TRAINING. Title and chips are live text over a blank cut of the mockup widget (mw_blank):
+    /// real player count / minutes / rounds / map of what PLAY starts. Saved as lobby_cat.
+    public const int CatShow = 0, CatMini = 5, CatTraining = 6, CatCount = 7;
+    static int _catUrl = -1;
+    static int LobbyCat
+    {
+        get
+        {
+            if (_catUrl == -1)
+            {   // review aids ?lcat=0..6 and the older ?lmode=0|1|4
+                _catUrl = -2; var u = Application.absoluteURL ?? "";
+                int ci = u.IndexOf("lcat="); if (ci >= 0 && ci + 5 < u.Length && int.TryParse(u.Substring(ci + 5, 1), out var lc)) PlayerPrefs.SetInt("lobby_cat", Mathf.Clamp(lc, 0, CatCount - 1));
+                int mi = u.IndexOf("lmode="); if (mi >= 0 && mi + 6 < u.Length && int.TryParse(u.Substring(mi + 6, 1), out var lm)) PlayerPrefs.SetInt("lobby_cat", lm == 0 ? 3 : lm == 4 ? CatTraining : CatShow);
+            }
+            if (!PlayerPrefs.HasKey("lobby_cat"))
+            {   // carry the old saved mode over once: quick race (8) → RACE 8, training → TRAINING, else the show
+                int m = PlayerPrefs.GetInt("lobby_mode", 1); return m == 0 ? 3 : m == 4 ? CatTraining : CatShow;
+            }
+            return Mathf.Clamp(PlayerPrefs.GetInt("lobby_cat", 0), 0, CatCount - 1);
+        }
+    }
+    static void SaveCat(int c) { PlayerPrefs.SetInt("lobby_cat", Mathf.Clamp(c, 0, CatCount - 1)); PlayerPrefs.Save(); }
+    /// the old three-mode id of the entry (quick 0, elimination 1, training 4) for CHOOSE MODE
+    static int LobbyMode { get { int c = LobbyCat; return c == CatShow ? 1 : c == CatTraining ? 4 : 0; } }
+    static string CatTitle(int c) => c == CatShow ? L("ELIMINATION SHOW", "ШОУ НА ВЫБЫВАНИЕ") : c == CatMini ? L("MINI-GAMES", "МИНИ-ИГРЫ")
+        : c == CatTraining ? L("TRAINING", "ТРЕНИРОВКА") : L("RACE · ", "ЗАБЕГ · ") + MapCatalog.Sizes[c - 1];
+
+    /// design audit D071: one row of three big cells over the baked icon tabs: ‹ previous · ALL MODES (opens CHOOSE MODE) · next ›
     void BuildModeSwitch(RawImage mw)
     {
         var a = _R["tab0"]; var b = _R["tab4"];
@@ -123,31 +149,64 @@ public partial class LobbyV2
     }
     void StepMode(int d)
     {
-        int i = Array.IndexOf(SwitchModes, LobbyMode); if (i < 0) i = 1;
-        i = (i + d + SwitchModes.Length) % SwitchModes.Length;
-        SaveMode(SwitchModes[i]); RefreshMapName();
-        Debug.Log("[ModeSwitch] mode=" + SwitchModes[i]);
+        int c = (LobbyCat + d + CatCount) % CatCount;
+        SaveCat(c); ApplyModeWidget();
+        Debug.Log("[ModeSwitch] cat=" + c + " " + CatTitle(c));
     }
-    void RefreshMapName()
-    {
-        if (_mapName == null) return;
-        var lv = DefaultLevels.Trial(DefaultLevels.NextPlayTrial(false));
-        string n = lv != null ? RoundPath.MapTitle(lv.name) : "";
-        _mapName.text = n; _mapName.fontSize = 22;
-        float w = _mapName.rectTransform.rect.width; if (w < 10f) w = 190f;
-        while (_mapName.fontSize > 13 && _mapName.preferredWidth > w) _mapName.fontSize--;
-    }
-    /// D3b: the widget shows the saved mode — the mockup widget re-cut per playable mode (mw_m0 quick, mw = elimination,
-    /// mw_m4 training: same piece, that tab lit, its title and chips), the map-chip hit box follows its chip.
+    void RefreshMapName() { ApplyModeWidget(); }
+    /// the row of the catalog the entry's next PLAY starts (null for the show / training)
+    static MapCatalog.Row CatNext(int c, bool advance) => c >= 1 && c <= 4 ? MapCatalog.Next(c - 1, advance) : c == CatMini ? MapCatalog.Next(MapCatalog.TabMini, advance) : null;
+    /// title + four chips of the saved entry, rebuilt on every change (language, arrows, coming back from a race)
     void ApplyModeWidget()
     {
         if (_mw == null) return;
-        { var u = Application.absoluteURL ?? ""; int mi = u.IndexOf("lmode="); if (mi >= 0 && mi + 6 < u.Length && int.TryParse(u.Substring(mi + 6, 1), out var lm)) PlayerPrefs.SetInt("lobby_mode", lm); }   // review aid ?lmode=0|1|4
-        int m = LobbyMode;
-        var tx = m == 1 ? null : Tx("mw_m" + m);
-        _mw.texture = tx != null ? tx : Tx("mw");
-        if (_mapHit != null && _R.TryGetValue("chmap" + m, out var cr))
-        { var pr = _P["mw"]; _mapHit.anchoredPosition = new Vector2(cr.x - pr.x, -(cr.y - pr.y)); _mapHit.sizeDelta = cr.size; }
+        int c = LobbyCat;
+        { var n0 = CatNext(c, false); string sig = c + "|" + (n0 != null ? n0.id : c == CatShow ? DefaultLevels.NextPlayTrial(false) : "") + "|" + _lang;
+          if (sig == _mwSig && _mwInfo != null) return; _mwSig = sig; }   // Refresh polls twice a second: rebuild only on a change
+        var blank = Tx("mw_blank"); _mw.texture = blank != null ? blank : Tx("mw");
+        if (_mwInfo != null) Destroy(_mwInfo.gameObject);
+        _mwInfo = (RectTransform)Go("Info", _mw.transform).transform; Stretch(_mwInfo); _mwInfo.SetSiblingIndex(0);
+        var ttl = T(_mwInfo, CatTitle(c), 54, Txt, Heavy, TextAnchor.MiddleLeft); ttl.raycastTarget = false;
+        Place(ttl.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(17, -68), new Vector2(566, 68));
+        ttl.resizeTextForBestFit = true; ttl.resizeTextMinSize = 30; ttl.resizeTextMaxSize = 54; ttl.horizontalOverflow = HorizontalWrapMode.Wrap; ttl.verticalOverflow = VerticalWrapMode.Truncate;
+
+        var nx = CatNext(c, false);
+        string[] ic = { "users", "clock", "flag", "map" }; string[] tx;
+        if (c == CatShow)
+        {
+            var lv = DefaultLevels.Trial(DefaultLevels.NextPlayTrial(false));
+            tx = new[] { "32", L("4-6 min", "4-6 мин"), L("4 trials", "4 испытания"), lv != null ? (Ru ? RoundPath.MapTitle(lv.name) : lv.name) : "" };
+        }
+        else if (c == CatTraining) tx = new[] { L("solo", "соло"), L("no timer", "без таймера"), L("no rewards", "без наград"), L("Ring", "Ринг") };
+        else
+        {
+            int n = c == CatMini ? (nx != null ? nx.def : 4) : MapCatalog.Sizes[c - 1];
+            tx = new[] { n.ToString(), nx != null ? MapCatalog.Time(nx.secs) : "", L("1 round", "1 раунд"), nx != null ? Title(MapCatalog.Name(nx)) : L("no maps yet", "карт пока нет") };
+        }
+        var chips = Go("chips", _mwInfo); Place(chips, new Vector2(0, 1), new Vector2(0, 1), new Vector2(18, -142), new Vector2(564, 44));
+        float cx = 0f; const float maxW = 564f;
+        for (int i = 0; i < 4; i++)
+        {
+            bool map = i == 3;
+            var cp = Panel(chips.transform, "c" + i, Hex(0x12111a, 0.96f), 6, map);
+            var icn = Icon(cp.transform, ic[i], 22, Yel); Place(icn.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(10, 0), new Vector2(22, 22));
+            var t = T(cp.transform, tx[i], 22, Txt, Bold); t.raycastTarget = false;
+            float tw = t.preferredWidth, w = 40 + tw + 12;
+            if (map)
+            {   // the map chip takes what is left of the row; a long name shrinks, never wraps
+                float left = maxW - cx; if (w > left) { w = left; t.resizeTextForBestFit = true; t.resizeTextMinSize = 12; t.resizeTextMaxSize = 22; }
+                tw = w - 52;
+                int cc = c; Click(cp.GetComponent<Button>(), () => { if (cc == CatShow) MapSelectPanel.Show(); else TestMenu.Show(cc == CatTraining ? MapCatalog.TabTraining : cc == CatMini ? MapCatalog.TabMini : cc - 1); });
+            }
+            Place(t.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(40, 1), new Vector2(tw + 4, 36));
+            Place(cp.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(cx, 0), new Vector2(w, 44)); cx += w + 8;
+        }
+    }
+    /// "KAPPA RIVER & WATERFALLS" → "Kappa River & Waterfalls" (final names in the table are caps)
+    static string Title(string s)
+    {
+        if (string.IsNullOrEmpty(s) || s != s.ToUpperInvariant()) return s;
+        var ti = System.Globalization.CultureInfo.InvariantCulture.TextInfo; return ti.ToTitleCase(s.ToLowerInvariant());
     }
 
     void BuildC3e()
@@ -181,7 +240,7 @@ public partial class LobbyV2
             _test.anchoredPosition = new Vector2(fr.xMax + 16f, -fr.y);
             var acc = Go("acc", tb.transform, typeof(Image)).GetComponent<Image>(); acc.color = Yel; acc.raycastTarget = false;
             Place(acc.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(22, 0), new Vector2(8, 40));
-            var tt = T(tb.transform, L("PRACTICE", "ТРЕНИРОВКА"), 30, Txt, Heavy, TextAnchor.MiddleLeft); Stretch(tt.rectTransform, 42, 0, 10, 0);   // KRIS 15:4x
+            var tt = T(tb.transform, L("ALL MAPS", "ВСЕ КАРТЫ"), 30, Txt, Heavy, TextAnchor.MiddleLeft); Stretch(tt.rectTransform, 42, 0, 10, 0);   // KRIS 15:4x
             tt.resizeTextForBestFit = true; tt.resizeTextMinSize = 18; tt.resizeTextMaxSize = 30;
             Click(tb.GetComponent<Button>(), () => TestMenu.Show());
         }
@@ -202,6 +261,19 @@ public partial class LobbyV2
         Piece(_right, "mail", TR, true, () => OpenStub("mail"));
         _mailBadge = Piece(_right, "mailbadge", TR).gameObject;
         Piece(_right, "gear", TR, true, () => MainMenuManager.Instance?.OnSettings());
+        {   // KRIS 12-30 01:03 (his phone showed the lobby in English): RU | EN right in the lobby, under the gear
+            var g = _P["gear"]; var lang = Panel(_safe, "C3_lang", Hex(0x12111a, 0.92f), 10);
+            var lr2 = (RectTransform)lang.transform; lr2.anchorMin = lr2.anchorMax = TR; lr2.pivot = new Vector2(1, 1); lr2.sizeDelta = new Vector2(172, 60);
+            lr2.anchoredPosition = new Vector2(g.xMax - RW, -(g.yMax + 12f));
+            for (int li = 0; li < 2; li++)
+            {
+                bool ru = li == 0, on = ru == Ru;
+                var seg = Panel(lang.transform, ru ? "RU" : "EN", on ? Yel : Hex(0x252b3a, 0.98f), 8, true); Place(seg.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(6 + li * 82, 0), new Vector2(78, 48));
+                var st = T(seg.transform, ru ? "RU" : "EN", 28, on ? Ink : Txt, Heavy, TextAnchor.MiddleCenter); Stretch(st.rectTransform);
+                var want = ru ? LocalizationManager.Lang.Russian : LocalizationManager.Lang.English;
+                Click(seg.GetComponent<Button>(), () => { var lm = LocalizationManager.Instance; if (lm != null && lm.Current != want) { Debug.Log("[Lobby] language → " + want); lm.SetLanguage(want); } });
+            }
+        }
 
         // ── banners
         var ev = Piece(_safe, "ev", TL, true, () => OpenStub("events"));
@@ -216,14 +288,6 @@ public partial class LobbyV2
         // ── one widget: mode tabs + mode info + PLAY
         var mw = Piece(_safe, "mw", BR); mw.raycastTarget = true; _mw = mw;
         BuildModeSwitch(mw);   // design audit D071: three big labelled cells instead of five 58-px icon tabs
-        _mapHit = Hit(mw, "mw", _R["chmap"], "Map", () => MapSelectPanel.Show());   // KRIS 21:28: the map chip opens the map picker
-        {   // live map name over the baked "Hanami" chip text: the map the next PLAY races on
-            var mp = Go("MapName", _mapHit, typeof(Image)); var mpi = mp.GetComponent<Image>(); mpi.color = new Color32(18, 17, 26, 255); mpi.raycastTarget = true;
-            var mpr = (RectTransform)mp.transform; mpr.anchorMin = new Vector2(0, 0); mpr.anchorMax = new Vector2(0, 1); mpr.pivot = new Vector2(0, 0.5f);
-            mpr.offsetMin = new Vector2(38, 3); mpr.offsetMax = new Vector2(38 + 200, -3);
-            _mapName = T(mp.transform, "", 22, Txt, Heavy, TextAnchor.MiddleLeft); Stretch(_mapName.rectTransform);
-            _mapName.rectTransform.offsetMin = new Vector2(4, 0);
-        }
         var play = Go("C3_play", mw.transform, typeof(RawImage), typeof(Button)); var pri = play.GetComponent<RawImage>(); pri.texture = Tx("play");
         var pbtn = play.GetComponent<Button>(); pbtn.targetGraphic = pri; pbtn.transition = Selectable.Transition.None; Click(pbtn, () => QuickPlay());   // task 43: 1 tap = match
         Sub(play, mw.rectTransform, _P["mw"], _P["play"]);

@@ -22,16 +22,16 @@ public partial class LobbyV2
     static readonly string[] MIc = { "bolt", "crown", "trophy", "friends", "target", "party" };
     static readonly string[] MArt = { "zone_sakura", "sunset_town", "night_town", "lobby_terrace", "zone_grotto", "zone_crimson" };
     const int RankedLevel = 10;
-    /// D3b: the mode the lobby widget shows / PLAY starts — only playable ones are kept (quick 0, elimination 1, training 4)
-    static int LobbyMode { get { int m = PlayerPrefs.GetInt("lobby_mode", 1); return m == 0 || m == 4 ? m : 1; } }
+    /// CHOOSE MODE picks one of the old three modes → the lobby entry (LobbyC3e.LobbyCat): show, the saved RACE size, training
     void SaveMode(int m)
     {
         if (m != 0 && m != 1 && m != 4) return;
-        if (PlayerPrefs.GetInt("lobby_mode", 1) != m) { PlayerPrefs.SetInt("lobby_mode", m); PlayerPrefs.Save(); }
+        int c = LobbyCat;
+        SaveCat(m == 1 ? CatShow : m == 4 ? CatTraining : (c >= 1 && c <= 4 ? c : 1));
         ApplyModeWidget();
     }
 
-    static string MName(int i) => i == 5 ? L("Event: King of the hill", "Событие: Царь горы") : i == 4 ? L("Practice · all maps", "Тренировка · все карты") : ModeName(i);
+    static string MName(int i) => i == 0 ? L("Race · one round", "Забег · один раунд") : i == 5 ? L("Event: King of the hill", "Событие: Царь горы") : i == 4 ? L("Practice · all maps", "Тренировка · все карты") : ModeName(i);
     /// KRIS 12-28 15:4x: rows on screen top→bottom (PRACTICE second from the top); indices stay the MatchMode ids
     /// t27 (cycle 48): WITH FRIENDS is playable (online room) → above the two locked rows, which go last and compact
     static readonly int[] MOrder = { 0, 4, 1, 3, 2, 5 };
@@ -40,13 +40,20 @@ public partial class LobbyV2
     {
         Debug.Log("[Modes] practice → all maps");
         if (ModesOpen) CloseModes();
-        TestMenu.Show();
+        TestMenu.Show(MapCatalog.TabTraining);
+    }
+    /// KRIS 12-30 01:03: the RACE row = the map list split by size (RACE 32 / 16 / 8 / 4 tabs), on the saved size
+    void OpenRaces()
+    {
+        Debug.Log("[Modes] race → maps by size");
+        if (ModesOpen) CloseModes();
+        int c = LobbyCat; TestMenu.Show(c >= 1 && c <= 4 ? c - 1 : 0);
     }
     static string MMeta(int i)
     {
         switch (i)
         {
-            case 0: return L("1 race · 8 players · ~2 min", "1 забег · 8 игроков · ~2 мин");
+            case 0: return L("32 / 16 / 8 / 4 players · maps by size", "32 / 16 / 8 / 4 игрока · карты по размеру");
             case 2: return L("League points · from level " + RankedLevel, "Очки лиги · с " + RankedLevel + " уровня");
             case 3: return L("Room by code or link · bots fill it up", "Комната по коду или ссылке · места займут боты");
             case 4: return L("Every map and final · one tap = play", "Все карты и финалы · тап = играть");
@@ -58,7 +65,7 @@ public partial class LobbyV2
     {
         switch (i)
         {
-            case 0: return L("One race of 8 on the rotation map, no knockouts.\nTop 3 on the podium, coins for your place.", "Один забег на 8 на карте ротации, без вылетов.\nТоп-3 на пьедестал, монеты за место.");
+            case 0: return L("One race, no knockouts: pick the size — 32, 16, 8 or 4 —\nand a map built for it. Top 3 on the podium.", "Один забег без вылетов: выбери размер — 32, 16, 8 или 4 —\nи карту под него. Топ-3 на пьедестал.");
             case 2: return L("Same rounds, but every place counts\nfor your league. Unlocks at level " + RankedLevel + ".", "Те же раунды, но каждое место —\nочки лиги. Откроется на " + RankedLevel + " уровне.");
             case 3: return L("Make a room, share the code,\nrace only with your friends.", "Создай комнату, дай код друзьям\nи гоняй только своей компанией.");
             case 4: return L("Pick any map or super-round final and play it\nright away — learn the routes, try the finals.", "Выбери любую карту или супер-финал и сразу\nиграй — учи маршруты, пробуй финалы.");
@@ -132,8 +139,18 @@ public partial class LobbyV2
     {
         if (!_built) return;
         if (ModesOpen) { FindMatch(); return; }
-        if (LobbyMode == 4) { OpenPractice(); return; }
-        RaceManager.Mode = (RaceManager.MatchMode)LobbyMode;
+        int c = LobbyCat;
+        if (c == CatTraining) { OpenPractice(); return; }
+        if (c != CatShow)
+        {   // RACE 32 / 16 / 8 / 4 or a mini-game: exactly what the chips show — that map, that many racers, one round
+            var r = CatNext(c, true);
+            if (r == null) { TestMenu.Show(c == CatMini ? MapCatalog.TabMini : c - 1); return; }
+            Debug.Log("[Modes] quick play: cat " + c + " " + r.id);
+            TestMenu.ReturnHere = false;
+            MapCatalog.Launch(r, c == CatMini ? r.def : MapCatalog.Sizes[c - 1]);
+            return;
+        }
+        RaceManager.Mode = RaceManager.MatchMode.Elimination; RaceManager.FieldOverride = 0;
         Debug.Log("[Modes] quick play: " + RaceManager.Mode);
         MainMenuManager.Instance?.OnPlay();
     }
@@ -145,6 +162,7 @@ public partial class LobbyV2
         if (lk != null && _modeSel == 5) { OpenStub("events"); return; }
         if (lk != null) { Toast(LockMsg(_modeSel)); return; }
         if (_modeSel == 4) { OpenPractice(); return; }
+        if (_modeSel == 0) { OpenRaces(); return; }
         if (_modeSel == 3) { FriendsPanel.Show(); return; }
         SaveMode(_modeSel);
         RaceManager.Mode = (RaceManager.MatchMode)_modeSel;
@@ -264,7 +282,7 @@ public partial class LobbyV2
         string[] ci, ct;
         switch (i)
         {
-            case 0: ci = new[] { "users", "clock", "flag", "star" }; ct = new[] { L("8 players", "8 игроков"), L("~2 min", "~2 мин"), L("1 race", "1 забег"), L("up to 60 coins", "до 60 монет") }; break;
+            case 0: ci = new[] { "users", "clock", "flag", "star" }; ct = new[] { L("32 / 16 / 8 / 4", "32 / 16 / 8 / 4"), L("1-2 min", "1-2 мин"), L("1 race", "1 забег"), L("up to 60 coins", "до 60 монет") }; break;
             case 2: ci = new[] { "users", "trophy", "flag", "star" }; ct = new[] { L("32 players", "32 игрока"), L("league", "лига"), L("4 rounds", "4 раунда"), L("league points", "очки лиги") }; break;
             case 3: ci = new[] { "friends", "users", "star" }; ct = new[] { L("room code", "код комнаты"), L("2–32 players", "2–32 игрока"), L("no rewards", "без наград") }; break;
             case 4: ci = new[] { "map", "crown", "users", "star" }; ct = new[] { L("all maps", "все карты"), L("all finals", "все финалы"), L("bots or friends", "боты или друзья"), L("no rewards", "без наград") }; break;
@@ -311,7 +329,8 @@ public partial class LobbyV2
     void SelectMode(int k, bool tap)
     {
         if (_modes == null) return;
-        if (tap && k == 4) { OpenPractice(); return; }   // KRIS 15:4x: one tap on PRACTICE = the all-maps grid
+        if (tap && k == 4) { OpenPractice(); return; }
+        if (tap && k == 0) { OpenRaces(); return; }   // KRIS 12-30 01:03: one tap on RACE = maps by size   // KRIS 15:4x: one tap on PRACTICE = the all-maps grid
         if (tap && k == 3) { FriendsPanel.Show(); return; }   // t27: one tap on WITH FRIENDS = the online room screen
         if (tap && MLock(k) != null) { if (k == 5) OpenStub("events"); else Toast(LockMsg(k)); return; }   // t27: locked rows stay compact
         if (MLock(k) != null || k == 3) k = LobbyMode;
@@ -332,7 +351,7 @@ public partial class LobbyV2
         var lk = MLock(k); bool ok = lk == null;
         _findImg.color = ok ? Yel : Hex(0x3a4152, 0.97f);
         _findIc.texture = Resources.Load<Texture2D>(ok ? "UI2/ic_search" : "UI2/ic_lock"); _findIc.color = ok ? Ink : Mut;
-        _findT.text = !ok ? lk : k == 4 ? L("ALL MAPS", "ВСЕ КАРТЫ") : L("FIND MATCH", "НАЙТИ МАТЧ"); _findT.color = ok ? Ink : Mut;
+        _findT.text = !ok ? lk : k == 4 || k == 0 ? L("ALL MAPS", "ВСЕ КАРТЫ") : L("FIND MATCH", "НАЙТИ МАТЧ"); _findT.color = ok ? Ink : Mut;
         float tw = _findT.preferredWidth, total = 56 + 20 + tw;
         if (total > 520f) { _findT.fontSize = Mathf.Max(48, Mathf.FloorToInt(74 * (520f - 76f) / tw)); tw = _findT.preferredWidth; total = 76 + tw; }
         Place(_findIc.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(-total / 2f, 0), new Vector2(56, 56));

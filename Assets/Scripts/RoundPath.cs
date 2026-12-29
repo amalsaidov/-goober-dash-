@@ -83,6 +83,8 @@ public class RoundPath : MonoBehaviour
         if (RU && map == "Oni Forge Volcano") return "Вулкан-кузница они";
         if (RU && map == "Flip Courtyard") return "Двор-перевёртыш";
         if (RU && map == "Tengu Trail") return "Тропа тэнгу";
+        if (RU && map == "Mechanism Yard") return "Двор механизмов";
+        if (RU && map == "Wall Lab") return "Полигон стены";
         if (RU && map == "Snowy Onsen Mountain") return "Снежный онсэн";
         if (RU && map == "Lantern Festival Night") return "Ночь фонарей";
         if (RU && map == "Kappa River & Waterfalls") return "Река каппы";

@@ -1,0 +1,27 @@
+# MAP CATALOG (KRIS 12-30 01:03): which map is listed under which size / category. One row per map.
+# id | category (race / mini / final / training) | sizes it really works at | default size | state (launch / archive) | seconds for a leader | EN tag | RU tag | why these sizes
+# id of a super-round final = final:<key>. A map is listed in the tab of EVERY size in its sizes column; the tile starts a
+# single race with that many racers (bots fill). Sizes come from the geometry: route length (par), width of the start
+# and of the narrowest gate, and how many of the 32 bots finish in the idle runs. Do not copy a map into every tab.
+M | race | 32,16,8 | 32 | launch | 60 | SNAKE | ЗМЕЯ | 190 u snake, par 60 s, tower start 4x8, wide forks at every loop; 16 of 32 bots finish in ~55 s; short enough not to feel empty with 8
+C | race | 32,16 | 32 | launch | 95 | SWITCHBACKS | СЕРПАНТИН | 170x72 u snake of switchbacks, par 95 s, branches between loops absorb the crowd; too long for 8 or 4 (the field strings out of sight)
+R | race | 32,16 | 32 | launch | 85 | RIVER | РЕКА | 230 u, par 85 s, rafts and waterfalls carry groups; 16 of 32 bots finish; too long for 8 or 4
+O | race | 16,32 | 16 | launch | 100 | MOUNTAIN | ГОРА | 210x80 u climb, par 100 s; runs as round 2 of the show with 16; crumbling slabs and a mill bridge are single-file, so 32 queue there (bots still finish 16 of 32)
+A | race | 4,8 | 4 | launch | 55 | SHOW FINAL | ФИНАЛ ШОУ | 185 u straight strip, par 55 s, press corridor with 1.5 u pockets (one racer per pocket) and the doll zone: built for the 4 finalists, 8 still fit (idle runs: 3 of 3 bots finish with 4)
+E | mini | 8,16 | 8 | launch | 45 | CROWN BRAWL | СХВАТКА ЗА КОРОНЫ | folded 160x63 u yard, not a race: 4 crowns to hold, gravity flips; round 3 of the show with 8
+B | race | 16,8 | 16 | archive | 50 | OLD FORGE | СТАРАЯ КУЗНИЦА | 150 u flat forge, par 50 s, start 18 u wide, presses on the beat; was the 16 -> 8 trial; too flat and wide for 4
+H | race | 32 | 32 | archive | 110 | LONG | ДЛИННАЯ | 200x56 u, 100-110 s for a leader; out of the rotation (bots hang under a wall); only a full field fills it
+F | race | 32 | 32 | archive | 90 | VOLCANO | ВУЛКАН | 210x64 u, geysers and 6 forks; out of the rotation (6 s shortcut exploit)
+L | race | 32 | 32 | archive | 112 | LONG | ДЛИННАЯ | 210x64 u, 112 s for a leader; only a full field fills it
+S | race | 32 | 32 | archive | 95 | SKY | НЕБО | 210x63 u kite temple, >90 s for a leader
+final:lava | final | 4 | 4 | launch | 60 | FINAL | ФИНАЛ | crater arena, last one standing, built for 4
+final:saw | final | 4 | 4 | launch | 60 | FINAL | ФИНАЛ | saw arena, last one standing, built for 4
+final:climb | final | 4 | 4 | launch | 45 | FINAL | ФИНАЛ | tower climb, first to the top, 4 lanes
+final:beat | final | 4 | 4 | launch | 60 | FINAL | ФИНАЛ | beat floor arena, built for 4
+final:chain | final | 4 | 4 | launch | 60 | FINAL | ФИНАЛ | two chained pairs on a tower
+final:knock | final | 4 | 4 | launch | 90 | FINAL | ФИНАЛ | floating temple, 3 lives each
+final:crown | final | 4 | 4 | launch | 60 | FINAL | ФИНАЛ | hold the crown for 60 s
+G | training | 1 | 1 | launch | 0 | DUMMIES + WEAPONS | МАНЕКЕНЫ + ОРУЖИЕ | solo: dummies, weapon pedestals, lasers, flow field
+T | training | 1 | 1 | launch | 0 | HERO SHOWCASE STAGE | СЦЕНА ПОКАЗА ГЕРОЯ | solo: obstacle strip of the hero showcase
+K | training | 8 | 8 | launch | 0 | MECHANISMS · TEST STRIP | МЕХАНИЗМЫ · ТЕСТ-ТРАССА | 135 u strip of carousels / seesaws; NOT a race map: in the 8-racer idle run the bots never left the start (0 of 7 finished) - listed as a lab until the bots can pass
+W | training | 8 | 8 | launch | 0 | WALL-JUMP LAB | ПОЛИГОН СТЕНЫ | wall kick shafts and ropes, with 7 bots

@@ -125,6 +125,7 @@ public class MainMenuManager : MonoBehaviour
             foreach (var m in DefaultLevels.Parkour()) if (id.Length > 2 && m.level.name.ToLower().Contains(id)) { pick = m.level; break; }
         }
         // CONTENT-v2 preview: ?trial=X (or by default the set's first trial) unless a ?map= review link asked for a built-in
+        { int uf = MapCatalog.UrlField(); if (uf > 0 && !TestLaunch.Active && DefaultLevels.UrlTrial() != null) { RaceManager.Mode = RaceManager.MatchMode.Quick; RaceManager.FieldOverride = uf; } }   // review aid ?trial=X&field=16
         bool trial = false;
         DefaultLevels.SetShow = false;
         if (mi < 0) { DefaultLevels.BeginSet(!string.IsNullOrEmpty(DefaultLevels.PickedTrial) ? DefaultLevels.NextPlayTrial(true) : DefaultLevels.UrlTrial() ?? DefaultLevels.NextPlayTrial(true)); var tl = DefaultLevels.SetTrial(1); if (tl != null) { pick = tl; trial = true; } else DefaultLevels.SetShow = false; if (TestMenu.Solo(DefaultLevels.SetId(1)) && DefaultLevels.SetShow) RaceManager.Mode = RaceManager.MatchMode.Training; }   // KRIS 15:4x: the ring (also ?trial=G) is always solo, no timer
