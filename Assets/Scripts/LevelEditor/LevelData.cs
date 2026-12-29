@@ -67,7 +67,8 @@ public enum BlockType
     Pedestal = 54,    // KRIS 15:4x RING armory pedestal: x, y = the floating item; speed = weapon class 0 stick / 1 fan / 2 hammer / 3 throw (-1 random); distance = respawn s (default 1)
     Plate = 55,       // KRIS 14:3x exhibit plate (decor): x, y = board centre, w x h = board; beat = "EN title|EN text|RU title|RU text"
     KillBlock = 56,   // KRIS 18:5x (b) composable hazard part: block w x h at rest (x,y), speed = period beat-s, distance = phase beat-s; beat = "spk=LRTB;mv=dx,dy;at=0,0.6;dn;hd;up;tl;tw;ease=smooth" (KillBlock.cs)
-    LaserBeam = 57    // ORCH 12-29 10:0x (f) composable laser: long side of w x h = beam (spinner: centre = hub, w = diameter), speed = period beat-s (- = clockwise), distance = phase; beat = "pat=xx..;mv=dx,dy;rot=1;arms=N;warn;emit=0;col=RRGGBB" (LaserBeam.cs)
+    LaserBeam = 57,   // ORCH 12-29 10:0x (f) composable laser: long side of w x h = beam (spinner: centre = hub, w = diameter), speed = period beat-s (- = clockwise), distance = phase; beat = "pat=xx..;mv=dx,dy;rot=1;arms=N;warn;emit=0;col=RRGGBB" (LaserBeam.cs)
+    FlowField = 58    // ORCH 12-29 10:0x (g) flow field: x,y = path origin, w = band width, speed = carry u/s; beat = "p=x,y x,y ...;name=" (FlowField.cs)
 }
 
 /// <summary>

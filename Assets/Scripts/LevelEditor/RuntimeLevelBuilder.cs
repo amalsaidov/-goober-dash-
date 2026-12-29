@@ -752,6 +752,9 @@ public static class RuntimeLevelBuilder
             case BlockType.LaserBeam:  // ORCH 12-29 10:0x (f) composable laser (gate / runner / spinner)
                 go = LaserBeam.Build(parent, b, interactive).gameObject;
                 break;
+            case BlockType.FlowField:  // ORCH 12-29 10:0x (g) stream band along a path
+                go = FlowField.Build(parent, b, interactive).gameObject;
+                break;
             case BlockType.Dummy:      // KRIS 15:4x RING
             {
                 go = new GameObject("Dummy"); go.transform.SetParent(parent, false);
@@ -1033,6 +1036,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Plate:    return new Vector2(6f, 1.6f);
             case BlockType.KillBlock:return new Vector2(2.5f, 3f);
             case BlockType.LaserBeam:return new Vector2(4f, 0.2f);
+            case BlockType.FlowField:return new Vector2(1.8f, 1.8f);
         }
         return new Vector2(2f, 1f);
     }

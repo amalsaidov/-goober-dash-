@@ -79,6 +79,7 @@ public class PlayerController : MonoBehaviour
     public  bool IsWallSliding => isWallSliding;
     public  int  WallDir => wallDir;
     private float moveInput;
+    public float MoveX => moveInput;   // c53 FlowField: jump with / against the flow
     private float coyoteTimer, jumpBufferTimer;
     private Vector3 originalScale;
     private bool isDashing;
