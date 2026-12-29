@@ -71,11 +71,30 @@ O	hoodie_carryhamfist_slam_04	-3.58333	-3.65913
 O	hoodie_carryhamfist_slam_05	-0.75610	-1.48281
 O	hoodie_carryhamfist_slam_06	-0.80000	-1.43339
 O	hoodie_carryhamfist_slam_07	-0.95000	-1.85299
+C	hoodie	hammer	jump	0	100,100,100,100	0.50000	0.00593	hoodie_carryham
+O	hoodie_carryhamfist_jump_00	0.64706	-7.33338
+O	hoodie_carryhamfist_jump_01	0.48837	-7.18923
+O	hoodie_carryhamfist_jump_02	0.35135	-9.64291
+O	hoodie_carryhamfist_jump_03	0.40476	-10.88006
+C	hoodie	hammer	fall	1	90,90,90,90	0.50000	0.00593	hoodie_carryham
+O	hoodie_carryhamfist_fall_00	-0.17073	-8.29037
+O	hoodie_carryhamfist_fall_01	-0.14286	-9.88468
+O	hoodie_carryhamfist_fall_02	-0.26316	-10.28006
+O	hoodie_carryhamfist_fall_03	-0.14286	-9.88468
+C	hoodie	hammer	land	0	50,40,40,70	0.50000	0.00593	hoodie_carryham
+O	hoodie_carryhamfist_land_00	-1.04878	-7.02782
+O	hoodie_carryhamfist_land_01	-2.27273	-5.56822
+O	hoodie_carryhamfist_land_02	-4.34783	-5.76475
+O	hoodie_carryhamfist_land_03	-2.68421	-1.69237
+C	hoodie	hammer	swing	0	50,50,50	0.50000	0.00593	hoodie_carryham
+O	hoodie_carryhamfist_swing_00	-0.95455	-4.42865
+O	hoodie_carryhamfist_swing_01	0.40000	-3.73920
+O	hoodie_carryhamfist_swing_02	1.10526	-3.07698
 O	hoodie_carryhamfist_slam2_00	-2.94737	-2.18524
 O	hoodie_carryhamfist_slam2_01	2.21053	-2.23688
 O	hoodie_carryhamfist_slam2_02	3.40000	-5.80960
-O	hoodie_carryhamfist_slam2_03	1.62500	-6.58828
-O	hoodie_carryhamfist_slam2_04	-4.27273	-5.13162
+O	hoodie_carryhamfist_slam2_03	1.00000	-8.13339
+O	hoodie_carryhamfist_slam2_04	-3.45455	-8.82616
 O	hoodie_carryhamfist_slam2_05	-2.83333	-1.92006
 O	hoodie_carryhamfist_slam2_06	-3.00000	-1.84621
 O	hoodie_carryhamfist_slam2_07	-2.80000	-2.14821
@@ -119,6 +138,25 @@ O	mechanic_carryhamfist_slam_04	-0.50000	-5.49998
 O	mechanic_carryhamfist_slam_05	0.00000	-1.21210
 O	mechanic_carryhamfist_slam_06	0.18750	-1.62960
 O	mechanic_carryhamfist_slam_07	0.08333	-2.46873
+C	mechanic	hammer	jump	0	100,100,100,100	0.50000	0.00562	mechanic_carryham
+O	mechanic_carryhamfist_jump_00	1.14706	-5.39129
+O	mechanic_carryhamfist_jump_01	0.87500	-5.11999
+O	mechanic_carryhamfist_jump_02	0.80000	-5.43748
+O	mechanic_carryhamfist_jump_03	0.79592	-5.80433
+C	mechanic	hammer	fall	1	90,90,90,90	0.50000	0.00562	mechanic_carryham
+O	mechanic_carryhamfist_fall_00	0.04545	-8.27271
+O	mechanic_carryhamfist_fall_01	0.04651	-8.24240
+O	mechanic_carryhamfist_fall_02	0.04444	-8.21210
+O	mechanic_carryhamfist_fall_03	0.04651	-8.24240
+C	mechanic	hammer	land	0	50,40,40,70	0.50000	0.00562	mechanic_carryham
+O	mechanic_carryhamfist_land_00	-1.33333	-8.89998
+O	mechanic_carryhamfist_land_01	-1.35714	-5.04080
+O	mechanic_carryhamfist_land_02	-3.29167	-8.99996
+O	mechanic_carryhamfist_land_03	0.00000	-1.39998
+C	mechanic	hammer	swing	0	50,50,50	0.50000	0.00562	mechanic_carryham
+O	mechanic_carryhamfist_swing_00	-0.69231	-5.31815
+O	mechanic_carryhamfist_swing_01	1.45455	-5.42101
+O	mechanic_carryhamfist_swing_02	1.89286	-3.59997
 O	mechanic_carryhamfist_slam2_00	0.11364	-2.28123
 O	mechanic_carryhamfist_slam2_01	1.86792	-1.69998
 O	mechanic_carryhamfist_slam2_02	5.43478	-4.63997

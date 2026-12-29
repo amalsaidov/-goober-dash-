@@ -698,7 +698,7 @@ public class WeaponHeld : MonoBehaviour
         // dust under the dragged head while the hero runs
         // review aid ?hamlog=1: counters of the drawn hammer frames every 2 s
         if (_hamLog < 0) _hamLog = (Application.absoluteURL ?? "").Contains("hamlog=1") ? 1 : 0;
-        if (_hamLog == 1 && Time.unscaledTime >= _hamLogT) { _hamLogT = Time.unscaledTime + 2f; Debug.Log($"[Ham] exact={ExactFrames} ball={BallFrames} solved={GroundSolved} miss={GroundMiss} err={GroundErr:F3} drawn={DrawnFrames} stopgap={CarryFrames} drag={DragFrames} dust={DragDust} fallback={Fallback}"); }
+        if (_hamLog == 1 && Time.unscaledTime >= _hamLogT) { _hamLogT = Time.unscaledTime + 2f; Debug.Log($"[Ham] exact={ExactFrames} ball={BallFrames} solved={GroundSolved} miss={GroundMiss} err={GroundErr:F3} air={CharacterRunner.HamAirPicks} land={CharacterRunner.HamLandPicks} swing={CharacterRunner.SwingPicks} drawn={DrawnFrames} stopgap={CarryFrames} drag={DragFrames} dust={DragDust} fallback={Fallback}"); }
         bool exDust = exact && !ball && fname.Contains("_run_") && _orb != null && Mathf.Abs(_orb.linearVelocity.y) < 1.5f;
         if (((dragOn && !air && (carry || drawn)) || exDust) && _orb != null && Mathf.Abs(_orb.linearVelocity.x) > 2.5f && Time.time >= _dustT && _sr.enabled
             && (exDust || hand.y + Mathf.Sin(_ang * Mathf.Deg2Rad) * _headL - b.transform.position.y < HEAD_R + 0.14f))

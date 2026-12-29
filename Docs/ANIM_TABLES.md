@@ -89,3 +89,9 @@ Not on the chain yet (still per hero only): `moves.txt` clips and the base idle 
   skimmer 0.12 / 0.07 / 0.13, fastball 0.18 / 0.10 / 0.16 s - the same for all five heroes (their old rows differed per hero); `nog=1` (no guard frame skipped).
 - Any skin of the type sits on the same anchors (centre pivot); a non-round skin (Hana's pot) is dribbled like a ball - known, not solved.
 - Review aid `?hamlog=1`: `[Ham] ... ball=N` counts frames placed on drawn ball frames.
+
+## Hammer air set + swing (ORCH 12-30 01:1x, task 140)
+- `carry.txt` rows `C <set> hammer jump | fall | land | swing` (Ren `hoodie`, Goro `mechanic`; carry_import.py HAMMER_IMPORT). jump / fall / land are ordinary carry clips; frames `*_carryham_*` are placed exactly from their anchors (WeaponHeld), `land_03` is a ground_contact frame.
+- land: with the hammer set EVERY landing out of an air pose plays it (the fall pose holds the hammer over the head). Running off cuts it after frames 0-1 (hammer still up / behind -> drag run); frames 2-3 bring it down in front and play only on a standing landing.
+- swing (3 frames, 150 ms): `CarrySet.swing`. Played forward when the hero sets off with the hammer in FRONT (idle, land 2+), reversed when he stops out of the drag run. `?hamswing=0` = off. `?hamlog=1` prints air / land / swing counters.
+- Not covered (no art): take-off from idle (front -> over the shoulder in one frame), dash / wall slide with the hammer, Hana / Yuki / Kenji.

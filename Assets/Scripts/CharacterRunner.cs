@@ -94,6 +94,13 @@ public class CharacterRunner : MonoBehaviour
     Sprite         _fistPick;
     float          _carryAnim, _carryIdleT0, _carryFallT0;
     bool           _wasCarryIdle;
+    // ORCH 12-30 01:1x (task 140) drawn HAMMER air set + the idle <-> run turn. _hamFront = the last pick had the hammer on the
+    // ground IN FRONT (idle, land frames 2+), _hamBack = it trailed behind (drag run); a change of side plays the 3 swing frames
+    // (forward into the run, reversed into the idle) instead of a one-frame flip. ?hamswing=0 = off.
+    bool           _hamFront, _hamBack, _airPoseSeen;
+    float          _swingT0 = -9f; int _swingDir;
+    static int     _hamSwing = -1;
+    public static int SwingPicks, HamAirPicks, HamLandPicks;   // review counters (?hamlog=1)
     /// stamped by WeaponHeld every LateUpdate: the frame it was alive in + the grip class of the item (1 long, 2 short)
     [System.NonSerialized] public int HeldStamp = -99, HeldGrip;
     public static int CarryPicks;   // review counter
@@ -480,6 +487,9 @@ public class CharacterRunner : MonoBehaviour
         if (!grounded) _minAirVy = Mathf.Min(_minAirVy, v.y);
         if (!_wasGrounded && grounded && _minAirVy < -7f) _landT = now + 0.12f;      // hard landing
         if (!_wasGrounded && grounded && _minAirVy < -7f && _landSeq.Length > 0) _landSeqT = now;
+        // hammer set: the fall pose holds the hammer over the head, so EVERY landing out of an air pose brings it down (land clip), not only hard ones
+        if (!_wasGrounded && grounded && _airPoseSeen && CarryOn && _carry == _carryHammer && _carry.land != null) _landSeqT = now;
+        if (grounded) _airPoseSeen = false; else if (airPose) _airPoseSeen = true;
         if (_wasGrounded && !grounded) { _vy0 = Mathf.Max(v.y, 6f); _jumpIdx = 0; _fallIdx = 0; }   // take-off / walked off
         if (!grounded && v.y > _vy0) _vy0 = v.y;                                                    // wall / pad boost
         if (!grounded && !wall && v.y - _prevVy > 5f) { _vy0 = Mathf.Max(v.y, 6f); _jumpIdx = 0; } // any new impulse restarts the rise
@@ -534,6 +544,7 @@ public class CharacterRunner : MonoBehaviour
 
         // ── pick a sprite ────────────────────────────────────────────────
         Sprite pick = null; _fistPick = null; _fistOrCarry = false;
+        bool hamFrontNow = false, hamBackNow = false;
         // ANIM1 push: I'm pressing into another racer on the ground (RacerBody.PushT, refreshed every contact step)
         bool pushing = _body != null && grounded && !dashing && now - _body.PushT < 0.1f;
         if (pushing && now - _lastPushSeen > 0.1f) _pushT0 = now;
@@ -560,9 +571,13 @@ public class CharacterRunner : MonoBehaviour
                 int n = _carry.jump.Length, i = Mathf.Clamp((int)((1f - v.y / _vy0) * n), 0, n - 1);
                 _jumpIdx = Mathf.Max(_jumpIdx, i); _fallIdx = 0; _carryFallT0 = now;
                 pick = CarryPick(_carry.jump, _carry.jumpF, Mathf.Min(_jumpIdx, n - 1));
+                if (_carry == _carryHammer) HamAirPicks++;
             }
             else if (CarryOn && v.y <= 0.5f && _carry.fall != null)
+            {
                 pick = CarryPick(_carry.fall, _carry.fallF, MsFrame(_carry.fallMs, (now - _carryFallT0) * 1000f, true));
+                if (_carry == _carryHammer) HamAirPicks++;
+            }
             else if (v.y > 0.5f)
             {
                 // rise: crouch -> take-off -> tuck at the apex. Under constant gravity v.y falls linearly in
@@ -587,8 +602,12 @@ public class CharacterRunner : MonoBehaviour
                 else pick = Pose("fall");
             }
         }
-        else if (CarryOn && _carry.land != null && _landSeqT >= 0f && grounded && now - _landSeqT < _carry.landDur && !(Mathf.Abs(v.x) > 0.3f && now - _landSeqT > _carry.landDur * 0.5f))
-            pick = CarryPick(_carry.land, _carry.landF, MsFrame(_carry.landMs, (now - _landSeqT) * 1000f, false));
+        else if (CarryOn && _carry.land != null && _landSeqT >= 0f && grounded && now - _landSeqT < _carry.landDur && !(Mathf.Abs(v.x) > 0.3f && now - _landSeqT > CarryLandCut()))
+        {
+            int li = MsFrame(_carry.landMs, (now - _landSeqT) * 1000f, false);
+            pick = CarryPick(_carry.land, _carry.landF, li);
+            if (_carry == _carryHammer) { HamLandPicks++; hamFrontNow = li >= 2; }
+        }
         // short absorb on hard landings only, ~0.2 s, cut short as soon as the hero runs off (no "jolt")
         else if (!CarryOn && _landSeqT >= 0f && _landSeq.Length > 0 && grounded && now - _landSeqT < LAND_DUR && !(Mathf.Abs(v.x) > 0.3f && now - _landSeqT > LAND_DUR * 0.5f))
             pick = _landSeq[Mathf.Min(_landSeq.Length - 1, (int)((now - _landSeqT) / LAND_DUR * _landSeq.Length))];
@@ -597,7 +616,15 @@ public class CharacterRunner : MonoBehaviour
         else if (idleNow && CarryOn && _carry.idle != null)
         {
             if (!_wasCarryIdle) _carryIdleT0 = now;
-            pick = CarryPick(_carry.idle, _carry.idleF, MsFrame(_carry.idleMs, (now - _carryIdleT0) * 1000f, true));
+            bool ham = _carry == _carryHammer && _carry.swing != null && HamSwingOn;
+            if (ham && _hamBack) { _swingT0 = now; _swingDir = -1; }                        // stopped out of the drag run: swing it back to the front
+            if (ham && _swingDir < 0 && now - _swingT0 < _carry.swingDur)
+            {
+                pick = CarryPick(_carry.swing, _carry.swingF, _carry.swing.Length - 1 - MsFrame(_carry.swingMs, (now - _swingT0) * 1000f, false));
+                SwingPicks++; _carryIdleT0 = now;
+            }
+            else pick = CarryPick(_carry.idle, _carry.idleF, MsFrame(_carry.idleMs, (now - _carryIdleT0) * 1000f, true));
+            hamFrontNow = _carry == _carryHammer;
         }
         else if (idleNow && _idleSeq.Length > 0)
         {
@@ -612,10 +639,22 @@ public class CharacterRunner : MonoBehaviour
         bool carryRun = false;
         if (pick == null && CarryOn && _carry.run != null && Mathf.Abs(v.x) > 0.3f)
         {
-            _carryAnim += Time.deltaTime * Mathf.Abs(v.x) * _carry.runFpu;
-            pick = CarryPick(_carry.run, _carry.runF, ((int)_carryAnim) % _carry.run.Length);
+            bool ham = _carry == _carryHammer && _carry.swing != null && HamSwingOn;
+            if (ham && _hamFront && grounded) { _swingT0 = now; _swingDir = 1; }            // set off with the hammer in front: swing it round behind
+            if (ham && _swingDir > 0 && grounded && now - _swingT0 < _carry.swingDur)
+            {
+                pick = CarryPick(_carry.swing, _carry.swingF, MsFrame(_carry.swingMs, (now - _swingT0) * 1000f, false));
+                SwingPicks++; _carryAnim = 0f;
+            }
+            else
+            {
+                _carryAnim += Time.deltaTime * Mathf.Abs(v.x) * _carry.runFpu;
+                pick = CarryPick(_carry.run, _carry.runF, ((int)_carryAnim) % _carry.run.Length);
+            }
+            hamBackNow = _carry == _carryHammer && grounded;
             carryRun = true;
         }
+        _hamFront = hamFrontNow; _hamBack = hamBackNow;
         if (pick == null)
         {
             int frame;
@@ -635,7 +674,11 @@ public class CharacterRunner : MonoBehaviour
         _victory = finished && grounded;
     }
 
+    static bool HamSwingOn { get { if (_hamSwing < 0) _hamSwing = (Application.absoluteURL ?? "").Contains("hamswing=0") ? 0 : 1; return _hamSwing == 1; } }
     bool _fistOrCarry;   // this frame's pick came from a carry set
+    /// a landing is cut short once the hero runs off: half the clip; the hammer clip after its first two frames (hammer still up and
+    /// behind -> straight into the drag run; frames 2+ bring it down in FRONT and are only for a standing landing)
+    float CarryLandCut() => _carry == _carryHammer && _carry.landMs.Length > 2 ? (_carry.landMs[0] + _carry.landMs[1]) / 1000f - 0.002f : _carry.landDur * 0.5f;
     Sprite CarryPick(Sprite[] body, Sprite[] fist, int i)
     {
         _fistOrCarry = true;
@@ -803,8 +846,8 @@ public class CharacterRunner : MonoBehaviour
 /// KRIS 12-29 16:3x: a hero's CARRY clips (body frames drawn with an item in the hand + the fist layer), Resources/carry.txt
 public class CarrySet
 {
-    public Sprite[] idle, run, jump, fall, land, idleF, runF, jumpF, fallF, landF;
-    public float[] idleMs, fallMs, landMs; public float landDur, runFpu = 3.3f;
+    public Sprite[] idle, run, jump, fall, land, swing, idleF, runF, jumpF, fallF, landF, swingF;
+    public float[] idleMs, fallMs, landMs, swingMs; public float landDur, swingDur, runFpu = 3.3f;
     static string[] _lines; static int _off = -1;
     static readonly Dictionary<string, Vector2> _fp = new Dictionary<string, Vector2>();
     static float N(string s) => float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0f;
@@ -865,6 +908,7 @@ public class CarrySet
                 case "jump": cs.jump = body; cs.jumpF = fist; break;
                 case "fall": cs.fall = body; cs.fallF = fist; cs.fallMs = ms; break;
                 case "land": cs.land = body; cs.landF = fist; cs.landMs = ms; cs.landDur = tot / 1000f; break;
+                case "swing": cs.swing = body; cs.swingF = fist; cs.swingMs = ms; cs.swingDur = tot / 1000f; break;   // hammer: idle -> run turn
             }
         }
         return cs;
