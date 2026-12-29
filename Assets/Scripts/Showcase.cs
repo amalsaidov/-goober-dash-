@@ -5,7 +5,9 @@ using UnityEngine.UI;
 
 /// KRIS 12-29 16:4x … 17:0x — HERO SHOWCASE, a standing animation test (re-record after every animation change):
 ///   ?trial=T&showcase=all&hero=N   [&skin=<outfit name|index>] [&item=<weapon set id>] [&items=stick,fan,hammer,thrown]
-///   showcase=1 = the move cycle only (empty hands, then every item class), 2 = power-ups + parkour only, all = both.
+///   showcase=1 = the move cycle only (empty hands, then every item class), 2 = the LIVE RUN only (KRIS 16:4x-b: heavy and
+///   light dummy with fists and a stick, three bots of other heroes walk in — he hits them, they hit him, dash through,
+///   jump strike, comet — then power-ups and parkour), all = both back to back.
 /// On the test map «Полигон» (trial T, tools/polygon_map.py; the ring G works for part 1 too) a script drives the HUMAN
 /// hero through TouchInput (the same path as a finger: nothing is faked, every move is the real mechanic) through a fixed
 /// scenario, with a big Russian / English caption of the current action and the camera zoomed 2x on the hero:
@@ -78,6 +80,7 @@ public class Showcase : MonoBehaviour
         }
         if (_seq == null) return;
         if (_h == null || _rb == null) { Stop(); return; }
+        if (_brawl) foreach (var q in _bots) if (q.ai != null) q.ai.ShowPoke = _rb.position.x < SPAR_HOME + 1.6f;   // knocked off the floor: they let him walk back
         _jd = _ju = _dd = _ad = false;
         if (!Step()) { _seq = null; _stack.Clear(); _L = _R = _held = false; }
         TouchInput.moveLeft = _L; TouchInput.moveRight = _R; TouchInput.jumpHeld = _held;
@@ -86,11 +89,11 @@ public class Showcase : MonoBehaviour
     }
     void Stop()
     {
-        _seq = null; _stack.Clear(); Running = false;
+        _seq = null; _stack.Clear(); Running = false; BotsOff(false);
         TouchInput.moveLeft = TouchInput.moveRight = TouchInput.jumpHeld = TouchInput.jumpDown = TouchInput.attackDown = TouchInput.dashDown = false;
         CamOff();
     }
-    void OnDestroy() { Running = false; CamOff(); }
+    void OnDestroy() { Running = false; BotsOff(false); CamOff(); }
 
     bool Bind()
     {
@@ -125,7 +128,7 @@ public class Showcase : MonoBehaviour
     }
 
     // ── camera: 2x zoom on the hero, no bob on ordinary jumps ─────────────────────────────────────
-    float _camSaved = -1f, _gy, _camSize = 3.7f; bool _camOn;
+    float _camSaved = -1f, _gy, _camSize = 3.7f, _camDx, _camDxT; bool _camOn;
     void CamOn()
     {
         if (_camOn) return;
@@ -146,7 +149,8 @@ public class Showcase : MonoBehaviour
         Vector2 p = _rb.position;
         if (_pc != null && _pc.IsGrounded) _gy = Mathf.Lerp(_gy, p.y, 1f - Mathf.Exp(-6f * Time.deltaTime));
         float cy = _gy + _camSize * 0.27f + Mathf.Max(0f, p.y - _gy - _camSize * 0.95f) + Mathf.Min(0f, p.y - _gy);
-        return new Rect(p.x - 0.5f, cy - 0.5f, 1f, 1f);
+        _camDx = Mathf.Lerp(_camDx, _camDxT, 1f - Mathf.Exp(-3f * Time.deltaTime));   // sparring: the frame sits between the hero and the bots
+        return new Rect(p.x + _camDx - 0.5f, cy - 0.5f, 1f, 1f);
     }
 
     // ── caption ───────────────────────────────────────────────────────────────────────────────────
@@ -283,7 +287,7 @@ public class Showcase : MonoBehaviour
                 if (_items.Length > 0 && _items.IndexOf(WeaponDefs.CLS[k], System.StringComparison.OrdinalIgnoreCase) < 0
                     && !(k == WeaponDefs.Thrown && _items.Contains("throw"))) continue;
                 WeaponPickup ped = null;
-                foreach (var w in WeaponPickup.All) if (w != null && w.armory && w.Kind == k) { ped = w; break; }
+                foreach (var w in WeaponPickup.All) if (w != null && w.armory && w.Kind == k && (ped == null || w.transform.position.x < ped.transform.position.x)) ped = w;
                 string nm = WeaponDefs.Name(k);
                 Section(title + " · " + nm);
                 Cap("PICKS UP: " + nm, "БЕРЁТ: " + nm);
@@ -306,6 +310,10 @@ public class Showcase : MonoBehaviour
         }
         if (p2)
         {
+            Section(title + " · " + L("DUMMIES", "МАНЕКЕНЫ"));
+            yield return Dummies();
+            Section(title + " · " + L("SPARRING", "СПАРРИНГ"));
+            yield return Sparring(hero);
             Section(title + " · " + L("POWER-UPS", "БОНУСЫ"));
             yield return Bonuses();
             Section(title + " · " + L("PARKOUR", "ПОЛОСА"));
@@ -390,6 +398,204 @@ public class Showcase : MonoBehaviour
         yield return RunTo(mid);
     }
 
+    // ── LIVE RUN (part 2): dummies, then sparring with three bots ─────────────────────────────────
+    int FullOf(string cls)
+    {
+        var st = ComboTable.Get(_cr != null ? _cr.SetName : "hoodie", cls, null);
+        return st != null && st.Count > 0 ? st.Count : 4;
+    }
+    TrainingDummy DummyOf(int variant) { foreach (var d in TrainingDummy.All) if (d != null && d.variant == variant) return d; return null; }
+    IEnumerator StringOn(float x, int d, int n)
+    {
+        yield return Approach(x - d * 1.5f, d); yield return Wait(0.2f);
+        yield return Presses(n, 0.2f); yield return Idle(5f); yield return Wait(0.7f);
+    }
+    IEnumerator Dummies()
+    {
+        var heavy = DummyOf(TrainingDummy.Heavy); var light = DummyOf(TrainingDummy.Light);
+        if (heavy == null || light == null) yield break;
+        if (_ra.HasWeapon) { yield return Idle(); _ra.Unequip(); }
+        TrainingDummy.ResetAll();
+        int fist = FullOf("fist");
+        Cap("HEAVY DUMMY: fist string", "ТЯЖЁЛЫЙ МАНЕКЕН: серия кулаками");
+        yield return StringOn(heavy.Body.center.x, 1, fist);
+        Cap("LIGHT DUMMY: fist string, it flies", "ЛЁГКИЙ МАНЕКЕН: серия кулаками, улетает");
+        yield return StringOn(light.Body.center.x, 1, fist); yield return Wait(0.9f);
+
+        // the stick from the pedestal between the dummies
+        WeaponPickup ped = null;
+        foreach (var w in WeaponPickup.All) if (w != null && w.armory && w.Kind == WeaponDefs.Stick && w.transform.position.x > _roly.Body.center.x) ped = w;
+        string nm = WeaponDefs.Name(WeaponDefs.Stick);
+        Cap("PICKS UP: " + nm, "БЕРЁТ: " + nm);
+        if (ped != null)
+        {
+            yield return RunTo(ped.transform.position.x);
+            float tw = Time.time; while (!ped.Available && Time.time - tw < 2.5f) yield return null;
+            for (int a = 0; a < 2 && !_ra.HasWeapon; a++) { yield return JumpLand(0.3f); yield return Wait(0.2f); }
+        }
+        if (!_ra.HasWeapon) { Debug.Log("[Showcase] FALLBACK give stick (part 2)"); _ra.GiveWeapon(WeaponDefs.Stick); }
+        TrainingDummy.ResetAll(); yield return Wait(0.6f);
+        int stick = FullOf(WeaponDefs.CLS[WeaponDefs.Stick]);
+        Cap("LIGHT DUMMY: " + nm, "ЛЁГКИЙ МАНЕКЕН: " + nm);
+        yield return StringOn(light.Body.center.x, 1, stick); yield return Wait(0.9f);
+        if (_ra.HasWeapon)
+        {
+            Cap("HEAVY DUMMY: " + nm + ", from the right", "ТЯЖЁЛЫЙ МАНЕКЕН: " + nm + ", справа");
+            yield return StringOn(heavy.Body.center.x, -1, stick);
+        }
+        TrainingDummy.ResetAll(); yield return Wait(0.5f);
+    }
+
+    // sparring marks of «Полигон» (flat floor between the light dummy and the shield) — keep in sync with tools/polygon_map.py
+    const float SPAR_HOME = 40.5f, SPAR_IN = 30.6f, SPAR_B0 = 36.9f, SPAR_GAP = 1.6f;
+    class Bot { public RacerBody b; public AIPlayer ai; public RacePlayer rp; public Vector3 spawn; public float mark; }
+    readonly List<Bot> _bots = new List<Bot>(); bool _brawl;
+    void BotsOff(bool puff)
+    {
+        _camDxT = 0f; _brawl = false;
+        foreach (var q in _bots)
+        {
+            if (q.ai == null) continue;
+            q.ai.Show = q.ai.ShowPoke = false; q.ai.canMove = false;
+            if (puff) JoinPuff.At(q.ai.transform.position, 40);
+            if (q.rp != null) q.rp.SetSpawn(q.spawn);
+            q.ai.gameObject.SetActive(false);
+        }
+        _bots.Clear();
+    }
+    /// the bot closest to the hero on his left (the one a strike to the left reaches first)
+    Bot Front()
+    {
+        Bot best = null;
+        foreach (var q in _bots) if (q.b != null && q.b.Rb.position.x < X - 0.3f && (best == null || q.b.Rb.position.x > best.b.Rb.position.x)) best = q;
+        if (best == null) foreach (var q in _bots) if (q.b != null && (best == null || q.b.Rb.position.x > best.b.Rb.position.x)) best = q;
+        return best;
+    }
+    IEnumerator Settle(float max = 4f)
+    {
+        float t = Time.time;
+        while (Time.time - t < max)
+        {
+            bool ok = true;
+            foreach (var q in _bots) if (q.b != null && (Mathf.Abs(q.b.Rb.position.x - q.ai.ShowX) > 0.25f || Mathf.Abs(q.b.Rb.linearVelocity.x) > 0.5f)) ok = false;
+            if (ok) break;
+            yield return null;
+        }
+        yield return Wait(0.25f);
+    }
+    IEnumerator Home() { yield return RunTo(SPAR_HOME); yield return Face(-1); yield return Wait(0.2f); }
+    IEnumerator Sparring(int hero)
+    {
+        _camSize = 4.0f; _camDxT = -2.9f;
+        Cap("THREE BOTS WALK IN", "ВЫХОДЯТ ТРИ БОТА");
+        yield return Home();
+        var all = FindObjectsByType<AIPlayer>(FindObjectsInactive.Include, FindObjectsSortMode.InstanceID);
+        foreach (var ai in all)
+        {
+            if (_bots.Count >= 3) break;
+            if (ai == null || ai.gameObject.activeSelf) continue;
+            var rp = ai.GetComponent<RacePlayer>(); var body = ai.GetComponent<RacerBody>();
+            if (rp == null || body == null) continue;
+            var q = new Bot { b = body, ai = ai, rp = rp, spawn = rp.SpawnPoint, mark = SPAR_B0 - SPAR_GAP * _bots.Count };
+            rp.SetSpawn(new Vector3(SPAR_IN, Y + 0.05f, 0f));
+            rp.Revive();
+            if (ai.TryGetComponent<CharacterRunner>(out var cr)) cr.SetCharacter((hero + 1 + _bots.Count) % CharacterRunner.SETS.Length);
+            if (ai.TryGetComponent<RacerAttack>(out var ra)) { if (ra.HasWeapon) ra.Unequip(); ra.RefreshHeroLook(); }
+            ai.ShowX = q.mark; ai.ShowPoke = false; ai.Show = true; ai.canMove = true;
+            _bots.Add(q);
+            JoinPuff.At(ai.transform.position, 40); Sfx.Play("coin", 0.25f);
+            yield return Wait(0.75f);
+        }
+        Debug.Log($"[Showcase] BOTS {_bots.Count}");
+        if (_bots.Count == 0) { _camSize = 3.7f; _camDxT = 0f; yield break; }
+        yield return Settle(5f); yield return Wait(0.4f);
+
+        if (_ra.HasWeapon)
+        {
+            string nm = WeaponDefs.Name(_ra.WeaponKind);
+            Cap("HITS A BOT: " + nm, "БЬЁТ БОТА: " + nm);
+            yield return StringOn(Front().b.Rb.position.x, -1, FullOf(WeaponDefs.CLS[_ra.WeaponKind]));
+            if (_ra.HasWeapon) { yield return Idle(); _ra.Unequip(); }
+            else { Cap("THE ITEM BROKE", "ПРЕДМЕТ СЛОМАЛСЯ"); yield return Wait(0.7f); }
+            yield return Home(); yield return Settle();
+        }
+        Cap("PUNCH ×2 ON A BOT", "УДАР ×2 ПО БОТУ");
+        yield return StringOn(Front().b.Rb.position.x, -1, 2);
+        yield return Home(); yield return Settle();
+        int fist = FullOf("fist");
+        Cap($"FULL STRING ×{fist} ON A BOT", $"СЕРИЯ ИЗ {fist} УДАРОВ ПО БОТУ");
+        yield return StringOn(Front().b.Rb.position.x, -1, fist);
+        yield return Home(); yield return Settle();
+
+        // a bot walks up and hits him: knocked back, recovers
+        Cap("A BOT HITS BACK", "БОТ БЬЁТ В ОТВЕТ");
+        {
+            var q = Front(); int before = RacerAttack.HitsTaken;
+            q.ai.ShowPoke = true;
+            float t = Time.time;
+            while (Time.time - t < 5f && RacerAttack.HitsTaken < before + 2) { q.ai.ShowX = Mathf.Min(X - 1.05f, SPAR_HOME + 0.6f); yield return null; }
+            q.ai.ShowPoke = false; q.ai.ShowX = q.mark;
+            Debug.Log($"[Showcase] TAKEN {RacerAttack.HitsTaken - before}");
+            yield return Wait(0.9f);
+        }
+        yield return Home(); yield return Settle();
+
+        Cap("BRAWL: all three attack", "ДРАКА: нападают все трое");
+        {
+            int before = RacerAttack.HitsTaken, hb = RacerAttack.Hits;
+            for (int i = 0; i < _bots.Count; i++) { _bots[i].ai.ShowX = SPAR_HOME - 1.05f - 0.3f * i; _bots[i].ai.ShowPoke = true; }
+            _brawl = true;
+            yield return Wait(0.9f);
+            for (int r = 0; r < 3; r++) { yield return RunTo(SPAR_HOME + 0.2f); yield return Face(-1); yield return Presses(fist, 0.2f); yield return Idle(5f); yield return Wait(0.3f); }
+            _brawl = false;
+            foreach (var q in _bots) { q.ai.ShowPoke = false; q.ai.ShowX = q.mark; }
+            Debug.Log($"[Showcase] BRAWL taken={RacerAttack.HitsTaken - before} landed={RacerAttack.Hits - hb}");
+            yield return Wait(0.6f);
+        }
+        yield return Home(); yield return Settle();
+
+        Cap("DASH THROUGH THE BOTS", "РЫВОК СКВОЗЬ БОТОВ");
+        yield return Wait(0.3f); _dd = true; yield return null; yield return Wait(1.3f);
+        yield return Home(); yield return Settle();
+
+        Cap("JUMP + KICK ON A BOT", "УДАР НОГОЙ В ПРЫЖКЕ ПО БОТУ");
+        {   // a short hop and the kick on the way down, so the dive ends ON the bot (a full jump flies over all three)
+            float bx = Front().b.Rb.position.x;
+            yield return Approach(bx + 3.2f, -1); yield return Wait(0.15f);
+            _jd = true; _held = true; yield return null; yield return Wait(0.1f); _held = false; _ju = true;
+            float t = Time.time; while (Time.time - t < 0.8f && _rb.linearVelocity.y > 1.5f) yield return null;
+            _ad = true; _L = true; yield return null;
+            t = Time.time; yield return null;
+            while (!_pc.IsGrounded && Time.time - t < 2f) { if (X < bx - 0.4f) _L = false; yield return null; }
+            _L = false; yield return Idle(); yield return Wait(0.5f);
+        }
+        yield return Home(); yield return Settle();
+
+        Cap("COMET ON A BOT", "КОМЕТА ПО БОТУ");
+        {   // a LOW comet (dash right after take-off): the flight is at body height and goes through the bots
+            float bx = Front().b.Rb.position.x;
+            yield return Approach(Mathf.Min(bx + 4.2f, SPAR_HOME + 1.6f), -1); yield return Wait(0.15f);
+            _L = true;
+            _jd = true; _held = true; yield return null; yield return Wait(0.07f);
+            _dd = true; _held = false; _ju = true; yield return null; yield return Wait(0.06f);
+            _ad = true; yield return null;
+            float t = Time.time; yield return null;
+            while (!_pc.IsGrounded && Time.time - t < 2.5f) { if (X < bx - 2.5f) _L = false; yield return null; }
+            _L = false; yield return Idle(); yield return Wait(0.7f);
+        }
+        yield return Home();
+
+        Cap("THE BOTS LEAVE", "БОТЫ УХОДЯТ");
+        foreach (var q in _bots) q.ai.ShowX = SPAR_IN - 0.4f;
+        {
+            float t = Time.time; bool gone = false;
+            while (Time.time - t < 5f && !gone) { gone = true; foreach (var q in _bots) if (q.b != null && q.b.Rb.position.x > SPAR_IN + 1.2f) gone = false; yield return null; }
+        }
+        BotsOff(true);
+        yield return Wait(0.5f);
+        _camSize = 3.7f; _camDxT = 0f;
+    }
+
     /// every power-up orb and coin on the map, left to right
     IEnumerator Bonuses()
     {
@@ -408,7 +614,7 @@ public class Showcase : MonoBehaviour
         }
         if (c1 > X)
         {
-            Cap("COINS", "МОНЕТЫ"); yield return RunTo(c1 + 1.0f); yield return Wait(0.5f);
+            Cap("COINS", "МОНЕТЫ"); yield return RunTo(c1 + 0.3f); yield return Wait(0.5f);
         }
     }
 
@@ -427,7 +633,7 @@ public class Showcase : MonoBehaviour
     IEnumerator Parkour()
     {
         _camSize = 5.0f;
-        Cap("STEPS", "СТУПЕНИ"); yield return RunTo(STEP0 - 2.5f);
+        Cap("STEPS", "СТУПЕНИ"); if (X < STEP0 - 2.5f) yield return RunTo(STEP0 - 2.5f);
         for (int i = 0; i < 3; i++) yield return HopUp();
         if (Y < 3.2f) Fallback("steps", STEP0 + STEP_W * 2f + 2f, 3.6f);
 

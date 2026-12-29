@@ -934,6 +934,8 @@ public class AIPlayer : MonoBehaviour
 
     // ── Update ────────────────────────────────────────────────────────────
 
+    /// HERO SHOWCASE part 2 (Showcase.cs): the bot is a scripted sparring partner (no nav, no AI decisions)
+    [System.NonSerialized] public bool Show, ShowPoke; [System.NonSerialized] public float ShowX;
     static int _botStand = -1;
     /// review aid ?botstand=1&hurttest=1 (#14): a standing bot punches the human when he is in reach (feedback captures)
     float _pokeT = -9f;
@@ -959,6 +961,15 @@ public class AIPlayer : MonoBehaviour
         if (transform.position.y < -12f && TryGetComponent<RacePlayer>(out var fellRp) && !fellRp.hasFinished)
         { fellRp.Why = "fell below y-12"; fellRp.Respawn(); ResetWaypoint(); return; }
         if (BotStand) { _navDir = 0; if (HitFeedback.HurtTest) HurtTestPoke(); return; }   // review aid ?botstand=1: bots stand still (body-contact mechtest)
+        if (Show)
+        {   // HERO SHOWCASE part 2: scripted sparring partner — walks to ShowX and stands there, punches the human in reach when told
+            float sdx = ShowX - transform.position.x;
+            _navDir = Mathf.Abs(sdx) < 0.12f ? 0 : sdx > 0f ? 1 : -1;
+            if (_footW <= 0f) { var c3 = GetComponent<Collider2D>(); _footW = c3 != null ? c3.bounds.size.x * 0.9f : 0.5f; }
+            isGrounded = Physics2D.OverlapBox(transform.position + Vector3.down * 0.8f, new Vector2(_footW, 0.3f), 0f, groundLayer);
+            if (ShowPoke && _navDir == 0) HurtTestPoke();
+            return;
+        }
         if (WingGate.IsFlying(rb)) { _navDir = 1; return; }
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(rb)) { _navDir = GravFlip.DirOf(rb); return; }   // CV2: on the ceiling GravFlip jumps the holes, the bot runs on   // CV2: the wing gate flies the bot (flaps), it just keeps heading on
         if (NavGraph.Building) { return; }   // route map still being computed (first moments of a race)
@@ -1408,6 +1419,7 @@ public class AIPlayer : MonoBehaviour
             float navSpeed = _flight != null ? speed * Mathf.Max(1f, _speedMul) : speed * _speedMul * HumanSpeed();   // full speed while executing a jump
             float runVx = NavGraph.Building ? 0f : NavActive ? _navDir * navSpeed : speed * CatchUpBoost();
             if (BotStand) runVx = 0f;
+            if (Show) runVx = _navDir * speed * 0.62f;
             if (_body == null) _body = GetComponent<RacerBody>();
             if (_atk == null) _atk = GetComponent<RacerAttack>();
             if (SkillSpeed > 0f && Mathf.Abs(runVx) > 0.5f) runVx = Mathf.Sign(runVx) * Mathf.Min(Mathf.Abs(runVx) + SkillSpeed, 13.5f);   // #14 YUKI tailwind
