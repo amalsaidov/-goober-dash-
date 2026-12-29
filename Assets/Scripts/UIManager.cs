@@ -229,6 +229,13 @@ public class UIManager : MonoBehaviour
         if (important) _msgLockUntil = Time.unscaledTime + 3f;
         if (messagePanel)
         {
+            if (!_toastStyled)
+            {   // design audit D056: one toast look in the race (dark plate + yellow left stripe, like the lobby toast)
+                _toastStyled = true;
+                foreach (var n in new[] { "MsgLine", "MsgBar" }) { var c = messagePanel.transform.Find(n); if (c != null) c.gameObject.SetActive(false); }
+                ToastStyle.Apply(messagePanel.GetComponent<Image>(), messageText);
+                if (messageText != null) messageText.fontSize = 42;
+            }
             messagePanel.SetActive(true);
             messagePanel.transform.SetAsLastSibling();   // draw on top of menu panels
             // P3: while the eliminated human spectates, the centre is the big ДОМОЙ button → show toasts below it
@@ -248,6 +255,7 @@ public class UIManager : MonoBehaviour
         _msgCo = StartCoroutine(AutoHideMessage(!important && InRing ? 1.6f : 3f));
     }
     static bool InRing => RaceManager.Training && TrainingDummy.All.Count > 0;
+    bool _toastStyled;
 
     /// review2 #111: the banner card was a fixed 700 px while its top accent stripe was anchored from the centre to the right
     /// edge + 700 px (a blue line running far past the card) and long lines wrapped over the card's edges. Now the card hugs
@@ -259,8 +267,8 @@ public class UIManager : MonoBehaviour
         if (line != null) { line.anchorMin = new Vector2(0f, 1f); line.anchorMax = new Vector2(1f, 1f); line.pivot = new Vector2(0.5f, 1f); line.sizeDelta = new Vector2(0f, 3f); line.anchoredPosition = Vector2.zero; }
         var trt = messageText.rectTransform;
         messageText.horizontalOverflow = HorizontalWrapMode.Overflow;
-        float w = Mathf.Clamp(messageText.preferredWidth + 48f, 400f, 1150f);
-        bool wrap = messageText.preferredWidth + 48f > 1150f;
+        float w = Mathf.Clamp(messageText.preferredWidth + 64f, 400f, 1150f);
+        bool wrap = messageText.preferredWidth + 64f > 1150f;
         messageText.horizontalOverflow = wrap ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
         prt.sizeDelta = new Vector2(w, wrap ? 150f : 100f);
         trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 0.5f); trt.anchoredPosition = Vector2.zero;

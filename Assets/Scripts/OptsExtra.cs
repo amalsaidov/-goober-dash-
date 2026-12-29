@@ -176,11 +176,11 @@ public class OptsOverlay : MonoBehaviour
         var h = new GameObject("Hint", typeof(RectTransform), typeof(Image), typeof(CanvasGroup)); h.transform.SetParent(transform, false);
         _hint = (RectTransform)h.transform; _hint.anchorMin = _hint.anchorMax = _hint.pivot = new Vector2(0.5f, 1f);
         _hint.anchoredPosition = new Vector2(0, -128); _hint.sizeDelta = new Vector2(820, 70);
-        UIKit.Rounded(h.GetComponent<Image>(), UIKit.Pink).raycastTarget = false;
-        UIKit.Inset(h.transform, "Fill", new Color(0.090f, 0.110f, 0.157f, 0.94f), 3f).raycastTarget = false;
+        h.GetComponent<Image>().raycastTarget = false;
         _hintG = h.GetComponent<CanvasGroup>(); _hintG.alpha = 0f; _hintG.blocksRaycasts = false;
-        _hintT = Txt(h.transform, 30, UIKit.Cream);
-        var r = _hintT.rectTransform; r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = new Vector2(24, 0); r.offsetMax = new Vector2(-24, 0);
+        _hintT = Txt(h.transform, 32, LobbyV2.Txt);
+        ToastStyle.Apply(h.GetComponent<Image>(), _hintT);   // design audit D056: same plate as every race toast
+        var r = _hintT.rectTransform; r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = new Vector2(30, 0); r.offsetMax = new Vector2(-24, 0);
         h.SetActive(false);
 
         var c = new GameObject("Captions", typeof(RectTransform)); c.transform.SetParent(transform, false);
@@ -201,6 +201,7 @@ public class OptsOverlay : MonoBehaviour
     {
         _hint.gameObject.SetActive(true);
         _hintT.text = s; _hintLeft = 2.6f;
+        _hint.sizeDelta = new Vector2(Mathf.Clamp(_hintT.preferredWidth + 70f, 420f, 1100f), 76f);   // hugs the line like the lobby toast
         Sfx.Play("click", 0.4f);
     }
 

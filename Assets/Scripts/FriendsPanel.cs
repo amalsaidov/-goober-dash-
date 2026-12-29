@@ -99,6 +99,13 @@ public class FriendsPanel : MonoBehaviour
         var back = Btn(transform, "BACK", false, new Vector2(200, 80), Close);
         Place(back, new Vector2(0, 1), new Vector2(40, -40), new Vector2(200, 80), new Vector2(0, 1));
         _backLbl = back.GetComponentInChildren<Text>();
+        if (!(Application.absoluteURL ?? "").Contains("lobby=old"))
+        {   // design audit D073: shared kit header (← leaves the room when in one)
+            _title.gameObject.SetActive(false); back.SetActive(false);
+            _head = LobbyV2.AttachHead(transform,
+                () => NetRoom.State == NetRoom.St.Room ? L("IN A ROOM · ← LEAVES IT", "ТЫ В КОМНАТЕ · ← ВЫЙТИ") : L("ONLINE ROOM · BOTS FILL EMPTY PLACES", "ОНЛАЙН-КОМНАТА · ПУСТЫЕ МЕСТА — БОТЫ"),
+                () => L("PLAY WITH FRIENDS", "ИГРАТЬ С ДРУЗЬЯМИ"), Close);
+        }
 
         var card = UI("RoomCard", transform, typeof(Image));
         Place(card, new Vector2(0.5f, 0.5f), new Vector2(-420, -40), new Vector2(660, 660));
@@ -111,7 +118,7 @@ public class FriendsPanel : MonoBehaviour
         _right = RT(list);
         NetRoom.Changed += OnNet;
     }
-    Text _backLbl;
+    Text _backLbl; LobbyV2.KitHeadHost _head;
 
     void Close()
     {
@@ -139,6 +146,7 @@ public class FriendsPanel : MonoBehaviour
         var st = NetRoom.State;
         _title.text = L("PLAY WITH FRIENDS", "ИГРАТЬ С ДРУЗЬЯМИ");
         if (_backLbl != null) _backLbl.text = st == NetRoom.St.Room ? L("LEAVE", "ВЫЙТИ") : L("BACK", "НАЗАД");
+        if (_head != null) _head.Relabel();
         if (st == NetRoom.St.Room) BuildRoom(); else if (st == NetRoom.St.Busy) BuildBusy(); else BuildEntry(st == NetRoom.St.Failed ? NetRoom.Error : "");
         BuildPlayers();
         PanelSkin.Apply(gameObject);

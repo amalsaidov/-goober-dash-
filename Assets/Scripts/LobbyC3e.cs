@@ -97,6 +97,37 @@ public partial class LobbyV2
     }
 
     RawImage _mw; RectTransform _mapHit; Text _mapName;
+    /// design audit D071: the five baked 58x48 icon tabs (no labels, ~20 px on a phone) are covered by one row of three
+    /// big cells over the same spot: ‹ previous mode · ALL MODES (opens CHOOSE MODE) · next mode ›. The arrows cycle the
+    /// playable modes the widget can show (quick 0 → elimination 1 → practice 4); the baked title/chips swap with them.
+    static readonly int[] SwitchModes = { 0, 1, 4 };
+    void BuildModeSwitch(RawImage mw)
+    {
+        var a = _R["tab0"]; var b = _R["tab4"];
+        float x0 = a.x - 96f, x1 = b.xMax + 4f, y0 = a.y - 8f, h = a.height + 16f;   // 1442..1856 × 570..634 mockup px
+        var row = Go("ModeSwitch", mw.transform);
+        Sub(row, mw.rectTransform, _P["mw"], new Rect(x0, y0, x1 - x0, h));
+        const float aw = 84f, gap = 6f;
+        ModeCell((RectTransform)row.transform, "Prev", 0f, aw, Hex(0x0e1018), () => StepMode(-1), "‹", Txt, 54);
+        ModeCell((RectTransform)row.transform, "All", aw + gap, x1 - x0 - 2f * (aw + gap), Yel, () => OpenModes(LobbyMode), L("ALL MODES", "ВСЕ РЕЖИМЫ"), Ink, 30);
+        ModeCell((RectTransform)row.transform, "Next", x1 - x0 - aw, aw, Hex(0x0e1018), () => StepMode(1), "›", Txt, 54);
+    }
+    void ModeCell(RectTransform row, string n, float x, float w, Color c, Action a, string label, Color lc, int fs)
+    {
+        var p = Panel(row, "MS_" + n, c, 8, true);
+        var r = (RectTransform)p.transform; r.anchorMin = new Vector2(0, 0); r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 0.5f);
+        r.offsetMin = new Vector2(x, 0); r.offsetMax = new Vector2(x + w, 0);
+        Click(p.GetComponent<Button>(), a);
+        var t = T(p.transform, label, fs, lc, Heavy, TextAnchor.MiddleCenter); Stretch(t.rectTransform, 4, fs > 40 ? 6 : 0, 4, 0);
+        t.horizontalOverflow = HorizontalWrapMode.Wrap; t.resizeTextForBestFit = true; t.resizeTextMinSize = 16; t.resizeTextMaxSize = fs;
+    }
+    void StepMode(int d)
+    {
+        int i = Array.IndexOf(SwitchModes, LobbyMode); if (i < 0) i = 1;
+        i = (i + d + SwitchModes.Length) % SwitchModes.Length;
+        SaveMode(SwitchModes[i]); RefreshMapName();
+        Debug.Log("[ModeSwitch] mode=" + SwitchModes[i]);
+    }
     void RefreshMapName()
     {
         if (_mapName == null) return;
@@ -184,7 +215,7 @@ public partial class LobbyV2
 
         // ── one widget: mode tabs + mode info + PLAY
         var mw = Piece(_safe, "mw", BR); mw.raycastTarget = true; _mw = mw;
-        for (int i = 0; i < 5; i++) { int k = i; Hit(mw, "mw", _R["tab" + i], "Tab" + i, () => OpenModes(k)); }   // D3
+        BuildModeSwitch(mw);   // design audit D071: three big labelled cells instead of five 58-px icon tabs
         _mapHit = Hit(mw, "mw", _R["chmap"], "Map", () => MapSelectPanel.Show());   // KRIS 21:28: the map chip opens the map picker
         {   // live map name over the baked "Hanami" chip text: the map the next PLAY races on
             var mp = Go("MapName", _mapHit, typeof(Image)); var mpi = mp.GetComponent<Image>(); mpi.color = new Color32(18, 17, 26, 255); mpi.raycastTarget = true;

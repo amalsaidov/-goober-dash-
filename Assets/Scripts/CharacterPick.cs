@@ -12,6 +12,8 @@ public class CharacterPick : MonoBehaviour, IPointerClickHandler
     public Text       nameLabel;     // character name under the card
     public Color normal   = new Color(0.45f, 0.32f, 0.60f, 0.55f);   // dim lilac rim
     public Color selected = new Color(1f, 0.824f, 0.227f, 1f); // kit yellow rim
+    /// design audit D074: the hero screen shrinks its card grid to make room for the bigger outfit tiles
+    public static float Scale = 1f;
 
     public void OnPointerClick(PointerEventData e)
     {
@@ -32,6 +34,6 @@ public class CharacterPick : MonoBehaviour, IPointerClickHandler
         if (arrow != null) arrow.SetActive(on);
         if (nameLabel != null)
             nameLabel.color = on ? new Color(0.96f, 0.92f, 0.79f) : new Color(0.72f, 0.66f, 0.82f);
-        transform.localScale = on ? Vector3.one * 1.06f : Vector3.one;
+        transform.localScale = (on ? Vector3.one * 1.06f : Vector3.one) * Scale;
     }
 }

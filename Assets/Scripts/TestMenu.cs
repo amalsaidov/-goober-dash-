@@ -13,6 +13,7 @@ public class TestMenu : MonoBehaviour
 {
     static TestMenu _inst;
     GameObject _root; RectTransform _grid, _content; Text _hint; float _hintUntil;
+    LobbyV2.KitHeadHost _head; RectTransform _seg; const float TopH = 178f;
     RectTransform _friendsBar; Text _fStatus, _fMap; Image _bTab, _fTab; Text _bTabT, _fTabT; GameObject _fStart, _fCopy;
     static bool _friends;
     /// true when the running race was started from this menu → ReturnToMainMenu opens it again
@@ -69,28 +70,19 @@ public class TestMenu : MonoBehaviour
         gameObject.AddComponent<GraphicRaycaster>();
         var bg = gameObject.AddComponent<Image>(); bg.color = new Color(0.043f, 0.055f, 0.082f, 1f);
 
-        // top bar: BACK · title · BOTS | FRIENDS
-        var back = LobbyV2.Panel(transform, "Back", LobbyV2.Btn, 10, true);
-        LobbyV2.Place(back.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -36), new Vector2(200, 84));
-        var bt = LobbyV2.T(back.transform, L("‹  BACK", "‹  НАЗАД"), 32, LobbyV2.Txt, LobbyV2.Heavy, TextAnchor.MiddleCenter); LobbyV2.Stretch(bt.rectTransform);
-        LobbyV2.Click(back.GetComponent<Button>(), () => { Hide(); UIManager.Instance?.ShowMainMenu(); });
+        // design audit D073: the shared kit header (← · caption + PRACTICE ··· coins · ⌂) like shop / quests / settings;
+        // BOTS | FRIENDS sits in the header row left of the wallet (LateUpdate follows the wallet width)
+        _head = LobbyV2.AttachHead(transform, () => L("ALL MAPS AND FINALS · ONE TAP = PLAY", "ВСЕ КАРТЫ И ФИНАЛЫ · ТАП = ИГРАТЬ"), () => L("PRACTICE", "ТРЕНИРОВКА"),
+            () => { Hide(); UIManager.Instance?.ShowMainMenu(); });
 
-        // KRIS 12-28 15:4x: this grid is the PRACTICE screen of the normal game (CHOOSE MODE → PRACTICE, lobby chip)
-        var title = LobbyV2.T(transform, L("PRACTICE", "ТРЕНИРОВКА"), 60, LobbyV2.Yel, LobbyV2.Heavy, TextAnchor.MiddleLeft);
-        float tw = Mathf.Min(title.preferredWidth + 8f, 460f);
-        LobbyV2.Place(title.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(284, -30), new Vector2(tw, 96));
-        var sub = LobbyV2.T(transform, L("all maps and finals · one tap = play", "все карты и финалы · тап = играть"), 28, LobbyV2.Mut, LobbyV2.Semi, TextAnchor.MiddleLeft);
-        LobbyV2.Place(sub.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(284 + tw + 24, -52), new Vector2(520, 50));
-        sub.horizontalOverflow = HorizontalWrapMode.Wrap; sub.verticalOverflow = VerticalWrapMode.Truncate; sub.resizeTextForBestFit = true; sub.resizeTextMinSize = 18; sub.resizeTextMaxSize = 28;
-
-        var seg = LobbyV2.Panel(transform, "Seg", LobbyV2.Dark, 10);
-        LobbyV2.Place(seg.gameObject, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-48, -36), new Vector2(620, 84));
+        var seg = LobbyV2.Panel(_head.transform, "Seg", LobbyV2.Dark, 10);
+        _seg = LobbyV2.Place(seg.gameObject, new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-400, -96), new Vector2(564, 84));
         _bTab = Tab(seg.transform, L("WITH BOTS", "С БОТАМИ"), 0, out _bTabT, () => SetFriends(false));
         _fTab = Tab(seg.transform, L("WITH FRIENDS", "С ДРУЗЬЯМИ"), 1, out _fTabT, () => SetFriends(true));
 
         // friends bar (room code · copy link · picked map · START)
         _friendsBar = (RectTransform)LobbyV2.Panel(transform, "FriendsBar", LobbyV2.Pan, 12).transform;
-        LobbyV2.Place(_friendsBar.gameObject, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -140), new Vector2(1824, 96));
+        LobbyV2.Place(_friendsBar.gameObject, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -TopH), new Vector2(1824, 96));
         _fStatus = LobbyV2.T(_friendsBar, "", 34, LobbyV2.Txt, LobbyV2.Heavy, TextAnchor.MiddleLeft);
         LobbyV2.Place(_fStatus.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(32, 0), new Vector2(560, 80));
         _fCopy = Button(_friendsBar, L("COPY LINK", "СКОПИРОВАТЬ ССЫЛКУ"), false, new Vector2(600, 0), new Vector2(360, 68), () =>
@@ -103,7 +95,7 @@ public class TestMenu : MonoBehaviour
 
         // scrolling grid
         var view = LobbyV2.Go("View", transform, typeof(Image), typeof(Mask), typeof(ScrollRect));
-        var vrt = (RectTransform)view.transform; vrt.anchorMin = Vector2.zero; vrt.anchorMax = Vector2.one; vrt.offsetMin = new Vector2(48, 24); vrt.offsetMax = new Vector2(-48, -140);
+        var vrt = (RectTransform)view.transform; vrt.anchorMin = Vector2.zero; vrt.anchorMax = Vector2.one; vrt.offsetMin = new Vector2(48, 24); vrt.offsetMax = new Vector2(-48, -TopH);
         view.GetComponent<Image>().color = new Color(1, 1, 1, 0.003f); view.GetComponent<Mask>().showMaskGraphic = false;
         _grid = vrt;
         var content = LobbyV2.Go("Content", view.transform, typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
@@ -122,7 +114,7 @@ public class TestMenu : MonoBehaviour
     Image Tab(Transform p, string s, int i, out Text label, Action a)
     {
         var t = LobbyV2.Panel(p, "Tab" + i, LobbyV2.Yel, 8, true);
-        LobbyV2.Place(t.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(8 + i * 302, 0), new Vector2(298, 68));
+        LobbyV2.Place(t.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(8 + i * 276, 0), new Vector2(272, 68));
         label = LobbyV2.T(t.transform, s, 30, LobbyV2.Ink, LobbyV2.Heavy, TextAnchor.MiddleCenter); LobbyV2.Stretch(label.rectTransform);
         LobbyV2.Click(t.GetComponent<Button>(), a);
         return t;
@@ -140,6 +132,8 @@ public class TestMenu : MonoBehaviour
     {
         _hint.text = s; _hint.transform.parent.gameObject.SetActive(true); _hintUntil = Time.unscaledTime + 2.6f;
     }
+    void LateUpdate() { if (_seg != null && _head != null) _seg.anchoredPosition = new Vector2(_head.Left, -96f); }
+
     void Update()
     {
         if (_hint != null && _hint.transform.parent.gameObject.activeSelf && Time.unscaledTime > _hintUntil) _hint.transform.parent.gameObject.SetActive(false);
@@ -293,7 +287,7 @@ public class TestMenu : MonoBehaviour
         _bTab.color = _friends ? new Color(0, 0, 0, 0) : LobbyV2.Yel; _bTabT.color = _friends ? LobbyV2.Mut : LobbyV2.Ink;
         _fTab.color = _friends ? LobbyV2.Yel : new Color(0, 0, 0, 0); _fTabT.color = _friends ? LobbyV2.Ink : LobbyV2.Mut;
         _friendsBar.gameObject.SetActive(_friends);
-        _grid.offsetMax = new Vector2(-48, _friends ? -250 : -140);
+        _grid.offsetMax = new Vector2(-48, _friends ? -(TopH + 110f) : -TopH);
         foreach (var cg in _finalCards) if (cg != null) cg.alpha = _friends ? 0.35f : 1f;
         bool room = NetRoom.InRoom;
         foreach (var (frame, id) in _mapCards)

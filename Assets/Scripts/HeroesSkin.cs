@@ -70,5 +70,27 @@ public class HeroesSkin : MonoBehaviour
             if (img && chip) { img.sprite = chip; img.type = Image.Type.Simple; img.color = Color.white; }
             foreach (var tx in back.GetComponentsInChildren<Text>(true)) tx.fontStyle = FontStyle.Italic;
         }
+        if ((Application.absoluteURL ?? "").Contains("lobby=old")) return;
+        // design audit D073: the shared kit header (← · caption + HEROES ··· coins · ⌂) instead of BACK chip + centred title
+        foreach (var n in new[] { "CS_Back", "CS_Title", "CS_Sub" }) { var c = transform.Find(n); if (c != null) c.gameObject.SetActive(false); }
+        LobbyV2.AttachHead(transform, () => LobbyV2.L("TAP A RUNNER TO RACE AS THEM", "НАЖМИ НА БЕГУНА — ИГРАЕШЬ ИМ"), () => LobbyV2.L("HEROES", "ГЕРОИ"),
+            () => UIManager.Instance?.HideCharSelect());
+        Relayout();
+    }
+
+    /// design audit D074: the outfit row became 150-u tiles with a hero preview → the 3 + 2 card grid shrinks to 0.86 and moves
+    /// up under the kit header so the row fits above the bottom edge on 16:9 and 19.5:9 alike.
+    void Relayout()
+    {
+        CharacterPick.Scale = 0.86f;
+        foreach (var pick in GetComponentsInChildren<CharacterPick>(true))
+        {
+            var r = (RectTransform)pick.transform; var p = r.anchoredPosition;
+            bool top = pick.index < 3;
+            r.anchoredPosition = new Vector2(420f + (p.x - 420f) * 0.86f, top ? 186f : -118f);
+            pick.SetSelected(pick.index == Mathf.Max(0, CharacterRunner.PlayerChoice));
+        }
+        var shop = transform.Find("CS_Shop") as RectTransform;
+        if (shop != null) shop.anchoredPosition = new Vector2(430f, -345f);
     }
 }

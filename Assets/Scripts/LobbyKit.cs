@@ -24,7 +24,7 @@ public partial class LobbyV2
     /// The header every kit screen shares. Wallet + home can be hidden (settings opened from the race pause).
     internal class KitHead
     {
-        public RectTransform root, coin, gem, home; public Text coins, gems;
+        public RectTransform root, coin, gem, home; public Text coins, gems, cap, ttl;
         public void Refresh(bool wallet)
         {
             if (coins != null) coins.text = Num(CoinHud.Coins);
@@ -48,6 +48,7 @@ public partial class LobbyV2
         Click(b.GetComponent<Button>(), back); Icon(b.transform, "back", 44, Txt);
         var cap = T(h.root, caption, 22, Yel, Bold); Place(cap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(160, -62), new Vector2(700, 28));
         var ttl = T(h.root, title, 64, Txt, Heavy); Place(ttl.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(156, -110), new Vector2(900, 76));
+        h.cap = cap; h.ttl = ttl;
         var hm = Panel(h.root, "Home", Btn, 12, true); h.home = Place(hm.gameObject, new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-48, -96), new Vector2(88, 88));
         Click(hm.GetComponent<Button>(), home); Icon(hm.transform, "home", 44, Txt);
         h.gem = HeadChip(h.root, "Gems", "gem", Gem, out h.gems, gems);
@@ -65,6 +66,48 @@ public partial class LobbyV2
         var pb = Panel(c.transform, "Plus", In2, 8); Place(pb.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-10, 0), new Vector2(56, 56));
         Icon(pb.transform, "plus", 28, Txt);
         return r;
+    }
+
+    /// Design audit D073: HEROES, FRIENDS and PRACTICE had a slanted BACK chip, their own title font and no wallet — now
+    /// they carry the same header as shop / quests / settings (← · caption + TITLE ··· coins · ⌂). The host keeps it inside
+    /// the safe area, re-reads the texts (language) and the wallet whenever the screen opens.
+    internal static KitHeadHost AttachHead(Transform panel, Func<string> caption, Func<string> title, Action back)
+    {
+        var safe = (RectTransform)Go("KitSafe", panel).transform; FitSafe(safe);
+        var head = BuildHead(safe, caption(), title(), back, () => { back(); HomeFromPanel(); }, () => { back(); StubFromPanel("shop"); }, () => { back(); StubFromPanel("topup"); });
+        var host = safe.gameObject.AddComponent<KitHeadHost>(); host.Head = head; host.Caption = caption; host.Title = title;
+        return host;
+    }
+
+    public class KitHeadHost : MonoBehaviour
+    {
+        internal KitHead Head; internal Func<string> Caption, Title; Rect _lastSafe;
+        public float Left => Head != null ? Head.Left : -48f;
+        public void Relabel()
+        {
+            if (Head == null) return;
+            Head.cap.text = Caption(); Head.ttl.text = Title();
+            Head.ttl.rectTransform.sizeDelta = new Vector2(Mathf.Min(Head.ttl.preferredWidth + 12f, 1100f), 76f);
+            Head.Refresh(true);
+        }
+        void OnEnable() { _lastSafe = new Rect(-1, -1, 0, 0); Relabel(); }
+        /// a kit page is full-screen: while it is open (not fading out) the lobby must stay hidden — a deep link opened right
+        /// at the splash reveal could leave the lobby chrome drawn over the page (its own canvas sorts above GameCanvas)
+        void KeepMenuHidden()
+        {
+            var ui = UIManager.Instance; if (ui == null || ui.mainMenuPanel == null || !ui.mainMenuPanel.activeSelf) return;
+            var page = transform.parent; if (page == null) return;
+            var cg = page.GetComponent<CanvasGroup>(); if (cg != null && !cg.blocksRaycasts) return;   // fading in/out
+            var mcg = ui.mainMenuPanel.GetComponent<CanvasGroup>(); if (mcg != null && !mcg.blocksRaycasts) return;   // menu animating
+            Debug.Log("[KitHead] lobby was visible under " + page.name + " — hidden");
+            ui.HideMainMenu();
+        }
+        void LateUpdate()
+        {
+            KeepMenuHidden();
+            if (SafeArea.Rect == _lastSafe) return;
+            _lastSafe = SafeArea.Rect; FitSafe((RectTransform)transform); if (Head != null) Head.Refresh(true);
+        }
     }
 
     /// One tab of the left column (same look as the stub tabs): yellow + ink when selected.

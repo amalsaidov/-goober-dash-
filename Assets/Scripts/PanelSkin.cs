@@ -69,6 +69,8 @@ public static class PanelSkin
         if (fill != null) { fill.sprite = sp; fill.type = Image.Type.Sliced; fill.pixelsPerUnitMultiplier = 1.4f; }
     }
 
+    static bool InKit(Transform t) { for (; t != null; t = t.parent) if (t.name == "KitHead") return true; return false; }
+
     public static void Apply(GameObject panel)
     {
         if (panel == null) return;
@@ -79,10 +81,11 @@ public static class PanelSkin
             if (n.StartsWith("RS_Card") || n == "EP_Card" || n == "ST_Content" || n == "MyCard" || n == "ListCard") Chamfer(im);
         }
         foreach (var tx in panel.GetComponentsInChildren<Text>(true))
-            if (tx.text.Length > 1) tx.fontStyle = tx.fontStyle == FontStyle.Bold || tx.fontStyle == FontStyle.BoldAndItalic ? FontStyle.BoldAndItalic : FontStyle.Italic;
+            if (tx.text.Length > 1 && !InKit(tx.transform)) tx.fontStyle = tx.fontStyle == FontStyle.Bold || tx.fontStyle == FontStyle.BoldAndItalic ? FontStyle.BoldAndItalic : FontStyle.Italic;
         foreach (var b in panel.GetComponentsInChildren<Button>(true))
         {
             var n = b.gameObject.name;
+            if (InKit(b.transform)) continue;   // D073: the shared kit header keeps its own look
             bool isBack = n.EndsWith("_Back") || n == "Back";
             if (!isBack) { var t = b.GetComponentInChildren<Text>(true); isBack = t != null && t.text.Trim().ToUpperInvariant().EndsWith("BACK"); }
             if (!isBack) continue;
