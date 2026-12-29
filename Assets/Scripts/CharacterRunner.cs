@@ -83,6 +83,21 @@ public class CharacterRunner : MonoBehaviour
     float _brakeT0 = -10f;
     readonly Dictionary<string, Sprite> _poses = new Dictionary<string, Sprite>();
     float          _anim;
+    // KRIS 12-29 16:3x CARRY: body frames drawn WITH an item in the hand (Resources/carry.txt, tools/carry_import.py).
+    // While a stick / hammer class item is held (WeaponHeld stamps HeldStamp every LateUpdate) and no attack / dash / hurt /
+    // wall clip plays, idle / run / jump / fall / land come from this set; the gripping fist is a third layer over the item
+    // (body -> item -> fist). Heroes without the set keep the empty-hand frames + the stopgap pose. ?carry=0 = off.
+    // Grip classes (KRIS 16:4x-c): long (stick, hammer) / short (fan, throwable) = one CarrySet each; rows keyed set#SKIN
+    // override the base hero's rows state by state (KRIS 16:5x-b) - no per-hero / per-skin `if` here. Docs/ANIM_TABLES.md
+    CarrySet       _carry, _carryLong, _carryShort;
+    SpriteRenderer _fist;
+    Sprite         _fistPick;
+    float          _carryAnim, _carryIdleT0, _carryFallT0;
+    bool           _wasCarryIdle;
+    /// stamped by WeaponHeld every LateUpdate: the frame it was alive in + the grip class of the item (1 long, 2 short)
+    [System.NonSerialized] public int HeldStamp = -99, HeldGrip;
+    public static int CarryPicks;   // review counter
+    bool CarryOn { get { if (Time.frameCount - HeldStamp > 2) return false; _carry = HeldGrip == 1 ? _carryLong : HeldGrip == 2 ? _carryShort : null; return _carry != null; } }
     // ANIM1 (Kris 24.12 «full animations for everyone»): frame sequences from ~/goober-diag/design/anim (timings.json),
     // all at run-frame density (220 px = worldHeight), point art except the painted Ren/Hana sets.
     // Double jump: Kris's pick. 1 = Flip, 2 = Tuck pop, 3 = Spin. SIZE1: only v1 ships (<set>_double_jump_v1_NN); v2/v3 frames are in
@@ -242,6 +257,8 @@ public class CharacterRunner : MonoBehaviour
                 if (cl.Count == st.ms.Length) _combo[st.clip] = cl.ToArray();
             }
         _dashSeq = ds.Count >= 2 ? ds.ToArray() : new Sprite[0];
+        string skinId = _skin > 0 && _skin < Skins.NAMES.Length ? Skins.NAMES[_skin] : null;
+        _carryLong = CarrySet.Load(set, skinId, "long", _skin, ppu); _carryShort = CarrySet.Load(set, skinId, "short", _skin, ppu); _carry = null;
     }
 
     // frames baked at the run-frame pixel density (taller canvas where the pose needs it), pivot bottom-centre
@@ -495,7 +512,7 @@ public class CharacterRunner : MonoBehaviour
         else if (now >= _hurtT && Mathf.Abs(v.x) > (_pc != null ? 0.1f : 1f)) _face = v.x >= 0 ? 1 : -1;   // bots: a small shove doesn't spin them; nobody turns while hurt
 
         // ── pick a sprite ────────────────────────────────────────────────
-        Sprite pick = null;
+        Sprite pick = null; _fistPick = null; _fistOrCarry = false;
         // ANIM1 push: I'm pressing into another racer on the ground (RacerBody.PushT, refreshed every contact step)
         bool pushing = _body != null && grounded && !dashing && now - _body.PushT < 0.1f;
         if (pushing && now - _lastPushSeen > 0.1f) _pushT0 = now;
@@ -517,6 +534,14 @@ public class CharacterRunner : MonoBehaviour
         {
             if (djSeq)                                 { pick = _djSeq[MsFrame(DJ_MS[DJ_VARIANT], (now - _airJumpT0) * 1000f, false)]; _fallIdx = 0; }
             else if (_djSeq.Length == 0 && now < _airJumpT) pick = Pose("double_jump");
+            else if (CarryOn && v.y > 0.5f && _carry.jump != null)
+            {
+                int n = _carry.jump.Length, i = Mathf.Clamp((int)((1f - v.y / _vy0) * n), 0, n - 1);
+                _jumpIdx = Mathf.Max(_jumpIdx, i); _fallIdx = 0; _carryFallT0 = now;
+                pick = CarryPick(_carry.jump, _carry.jumpF, Mathf.Min(_jumpIdx, n - 1));
+            }
+            else if (CarryOn && v.y <= 0.5f && _carry.fall != null)
+                pick = CarryPick(_carry.fall, _carry.fallF, MsFrame(_carry.fallMs, (now - _carryFallT0) * 1000f, true));
             else if (v.y > 0.5f)
             {
                 // rise: crouch -> take-off -> tuck at the apex. Under constant gravity v.y falls linearly in
@@ -541,11 +566,18 @@ public class CharacterRunner : MonoBehaviour
                 else pick = Pose("fall");
             }
         }
+        else if (CarryOn && _carry.land != null && _landSeqT >= 0f && grounded && now - _landSeqT < _carry.landDur && !(Mathf.Abs(v.x) > 0.3f && now - _landSeqT > _carry.landDur * 0.5f))
+            pick = CarryPick(_carry.land, _carry.landF, MsFrame(_carry.landMs, (now - _landSeqT) * 1000f, false));
         // short absorb on hard landings only, ~0.2 s, cut short as soon as the hero runs off (no "jolt")
-        else if (_landSeqT >= 0f && _landSeq.Length > 0 && grounded && now - _landSeqT < LAND_DUR && !(Mathf.Abs(v.x) > 0.3f && now - _landSeqT > LAND_DUR * 0.5f))
+        else if (!CarryOn && _landSeqT >= 0f && _landSeq.Length > 0 && grounded && now - _landSeqT < LAND_DUR && !(Mathf.Abs(v.x) > 0.3f && now - _landSeqT > LAND_DUR * 0.5f))
             pick = _landSeq[Mathf.Min(_landSeq.Length - 1, (int)((now - _landSeqT) / LAND_DUR * _landSeq.Length))];
         // (no 0.12 s "land" pose: the sprite swap on every landing read as a jolt)
         else if (pushing && _pushSeq.Length > 0)       pick = _pushSeq[MsFrame(PUSH_MS, (now - _pushT0) * 1000f, true)];
+        else if (idleNow && CarryOn && _carry.idle != null)
+        {
+            if (!_wasCarryIdle) _carryIdleT0 = now;
+            pick = CarryPick(_carry.idle, _carry.idleF, MsFrame(_carry.idleMs, (now - _carryIdleT0) * 1000f, true));
+        }
         else if (idleNow && _idleSeq.Length > 0)
         {
             // breathing loop; racers start it at different points so a lined-up start doesn't breathe in unison
@@ -555,6 +587,14 @@ public class CharacterRunner : MonoBehaviour
         else if (idleNow)                              pick = Pose("idle");
         _wasIdleSeq = idleNow && _idleSeq.Length > 0 && pick != null && System.Array.IndexOf(_idleSeq, pick) >= 0;
 
+        _wasCarryIdle = idleNow && _fistOrCarry && pick != null;
+        bool carryRun = false;
+        if (pick == null && CarryOn && _carry.run != null && Mathf.Abs(v.x) > 0.3f)
+        {
+            _carryAnim += Time.deltaTime * Mathf.Abs(v.x) * _carry.runFpu;
+            pick = CarryPick(_carry.run, _carry.runF, ((int)_carryAnim) % _carry.run.Length);
+            carryRun = true;
+        }
         if (pick == null)
         {
             int frame;
@@ -567,10 +607,31 @@ public class CharacterRunner : MonoBehaviour
             pick = _frames[frame];
         }
         _sr.sprite = pick;
+        ShowFist(_fistPick);
         _speedNow = Mathf.Abs(v.x);
-        _running = pick != null && System.Array.IndexOf(_frames, pick) >= 0 && Mathf.Abs(v.x) > 0.3f;
+        _running = carryRun || (pick != null && System.Array.IndexOf(_frames, pick) >= 0 && Mathf.Abs(v.x) > 0.3f);
         _idle    = grounded && Mathf.Abs(v.x) <= 0.3f && !finished && now >= _hurtT && now >= _landT;
         _victory = finished && grounded;
+    }
+
+    bool _fistOrCarry;   // this frame's pick came from a carry set
+    Sprite CarryPick(Sprite[] body, Sprite[] fist, int i)
+    {
+        _fistOrCarry = true;
+        i = Mathf.Clamp(i, 0, body.Length - 1);
+        _fistPick = fist != null && i < fist.Length ? fist[i] : null; CarryPicks++;
+        return body[i];
+    }
+    /// the gripping fist drawn over the held item (same transform / flip / tint as the body)
+    void ShowFist(Sprite s)
+    {
+        if (s == null) { if (_fist != null && _fist.enabled) _fist.enabled = false; return; }
+        if (_fist == null)
+        {
+            var go = new GameObject("CarryFist"); go.transform.SetParent(_t, false);
+            _fist = go.AddComponent<SpriteRenderer>(); _fist.sortingLayerID = _sr.sortingLayerID; _fist.sharedMaterial = _sr.sharedMaterial;
+        }
+        _fist.sprite = s; _fist.sortingOrder = _sr.sortingOrder + 2; _fist.color = _sr.color; _fist.enabled = _sr.enabled;
     }
 
     // DASHANIM: crouch on the push-off (ground), then the flutter frames; air dashes start straight in the stretch
@@ -632,6 +693,7 @@ public class CharacterRunner : MonoBehaviour
         if (!Ghost) ApplyStyle();
         DeathBeatVisual();
         FlashTick();
+        if (_fist != null && _fist.enabled) { _fist.color = _sr.color; _fist.enabled = _sr.enabled; }
         // COMET: afterimages + speed lines while it flies (after the pose is final this frame)
         if (CometFlying && Time.time - _atkT0 > 0.05f && !Opts.ReduceMotion && _sr != null && _sr.enabled && Time.time >= _ghostT)
         {
@@ -714,5 +776,64 @@ public class CharacterRunner : MonoBehaviour
         float dy = _baseScale.y != 0 ? ry / _baseScale.y : 1f;
         float kx = Mathf.Lerp(1f, dx, squashKeep), ky = Mathf.Lerp(1f, dy, squashKeep);
         _t.localScale = new Vector3(_face * kx / rx, ky / ry * (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb) ? -1f : 1f), 1f);
+    }
+}
+
+/// KRIS 12-29 16:3x: a hero's CARRY clips (body frames drawn with an item in the hand + the fist layer), Resources/carry.txt
+public class CarrySet
+{
+    public Sprite[] idle, run, jump, fall, land, idleF, runF, jumpF, fallF, landF;
+    public float[] idleMs, fallMs, landMs; public float landDur, runFpu = 3.3f;
+    static string[] _lines; static int _off = -1;
+    static readonly Dictionary<string, Vector2> _fp = new Dictionary<string, Vector2>();
+    static float N(string s) => float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0f;
+    /// rows of `set` with this grip; a `set#skinId` row replaces the base row of the same state (skinId null = base only)
+    public static CarrySet Load(string set, string skinId, string grip, int skin, float ppu)
+    {
+        if (_off < 0) _off = (Application.absoluteURL ?? "").Contains("carry=0") ? 1 : 0;
+        if (_off == 1) return null;
+        if (_lines == null)
+        {
+            var ta = Resources.Load<TextAsset>("carry");
+            _lines = ta != null ? ta.text.Split('\n') : new string[0];
+            foreach (var raw in _lines) { var f = raw.Trim().Split('\t'); if (f.Length >= 4 && f[0] == "O") _fp[f[1]] = new Vector2(N(f[2]), N(f[3])); }
+        }
+        var cs = Read(set, grip, skin, ppu, null);
+        if (skinId != null) cs = Read(set + "#" + skinId, grip, skin, ppu, cs);
+        return cs != null && cs.idle != null ? cs : null;
+    }
+    static CarrySet Read(string key, string grip, int skin, float ppu, CarrySet cs)
+    {
+        foreach (var raw in _lines)
+        {
+            var f = raw.Trim().Split('\t');
+            if (f.Length < 9 || f[0] != "C" || f[1] != key || f[2] != grip) continue;
+            string state = f[3], pre = f[8];
+            var msS = f[5].Split(','); var ms = new float[msS.Length]; for (int i = 0; i < ms.Length; i++) ms[i] = N(msS[i]);
+            var piv = new Vector2(N(f[6]), N(f[7]));
+            var body = new Sprite[ms.Length]; var fist = new Sprite[ms.Length]; bool ok = true;
+            for (int i = 0; i < ms.Length && ok; i++)
+            {
+                string n = pre + "_" + state + "_" + i.ToString("00");
+                var tex = Skins.Load(n, skin); if (tex == null) { ok = false; break; }
+                tex.filterMode = FilterMode.Point;
+                body[i] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), piv, ppu);
+                string fn = pre + "fist_" + state + "_" + i.ToString("00");
+                var ft = Skins.Load(fn, 0);
+                if (ft != null && _fp.TryGetValue(fn, out var fpv)) { ft.filterMode = FilterMode.Point; fist[i] = Sprite.Create(ft, new Rect(0, 0, ft.width, ft.height), fpv, ppu); }
+            }
+            if (!ok) continue;
+            if (cs == null) cs = new CarrySet();
+            float tot = 0f; foreach (var m in ms) tot += m;
+            switch (state)
+            {
+                case "idle": cs.idle = body; cs.idleF = fist; cs.idleMs = ms; break;
+                case "run":  cs.run = body;  cs.runF = fist; break;
+                case "jump": cs.jump = body; cs.jumpF = fist; break;
+                case "fall": cs.fall = body; cs.fallF = fist; cs.fallMs = ms; break;
+                case "land": cs.land = body; cs.landF = fist; cs.landMs = ms; cs.landDur = tot / 1000f; break;
+            }
+        }
+        return cs;
     }
 }

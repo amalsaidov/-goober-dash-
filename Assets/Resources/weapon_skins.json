@@ -1,6 +1,7 @@
 {
  "ppu": 116,
  "heldScale": 0.81,
+ "longScale": 0.75,
  "sets": [
   {
    "id": "ren",

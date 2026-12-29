@@ -72,13 +72,15 @@ public static class WeaponDefs
 /// KRIS 12-28 10:3x / 11:0x: per-hero and per-skin weapon LOOKS + rarity (cosmetic only).
 /// Resources/weapon_skins.json: { ppu, heldScale, sets: [ { id, trail, owner, rarity, stick|fan|hammer|thrown: { sprite, grip, axis, len, proj[], spin, fps } } ] }
 /// Resolution for a racer: equipped weapon set (future store item, human only) > the outfit skin's set > the hero's own set > generic.
-[System.Serializable] public class WeaponArt { public string sprite; public float[] grip; public float axis, len; public string[] proj; public bool spin; public float fps; }
+[System.Serializable] public class WeaponArt { public string sprite; public float[] grip; public float axis, len; public string[] proj; public bool spin; public float fps;
+    /// KRIS 12-29 16:5x: grip class of the item ("long" = on the shoulder, "short" = low hand; empty = the class default) and its own held scale (0 = table default)
+    public string hold; public float scale; }
 [System.Serializable] public class WeaponSet
 {
     public string id, trail, owner; public int rarity = 1; public WeaponArt stick, fan, hammer, thrown;
     public WeaponArt Get(int k) => k == 0 ? stick : k == 1 ? fan : k == 2 ? hammer : k == 3 ? thrown : null;
 }
-[System.Serializable] public class WeaponSetTable { public float ppu = 116f, heldScale = 1f; public List<WeaponSet> sets = new List<WeaponSet>(); }
+[System.Serializable] public class WeaponSetTable { public float ppu = 116f, heldScale = 1f, longScale = 1f; public List<WeaponSet> sets = new List<WeaponSet>(); }
 
 public static class WeaponSkins
 {
@@ -163,6 +165,20 @@ public static class WeaponSkins
         var list = new List<Sprite>();
         foreach (var f in a.proj) { var s = Make(f, new Vector2(0.5f, 0.5f), T.ppu); if (s != null) list.Add(s); }
         return list.Count > 0 ? list.ToArray() : null;
+    }
+    /// grip class of class k in set id: 1 long (stick, hammer by default), 2 short (fan, throwable) - picks the hero's carry frame set
+    public static int Hold(string id, int k)
+    {
+        var a = Find(id)?.Get(k);
+        if (a != null && !string.IsNullOrEmpty(a.hold)) return a.hold == "long" ? 1 : a.hold == "short" ? 2 : 0;
+        return k == WeaponDefs.Stick || k == WeaponDefs.Hammer ? 1 : 2;
+    }
+    /// extra held scale: the item's own `scale`, else the table's longScale for long-grip items (KRIS 16:3x: club / hammer 0.75)
+    public static float HeldK(string id, int k)
+    {
+        var a = Find(id)?.Get(k);
+        if (a != null && a.scale > 0f) return a.scale;
+        return Hold(id, k) == 1 ? Mathf.Max(0.3f, T.longScale) : 1f;
     }
     public static bool Spins(string id) { var a = Find(id)?.thrown; return a == null || a.spin; }
 }
@@ -380,8 +396,16 @@ public class WeaponHeld : MonoBehaviour
         if (s == null) { s = WeaponDefs.Sprite(kind); _axis = WeaponDefs.D[kind].axis; }
         _sr.sprite = s;
         cg.transform.localRotation = Quaternion.Euler(0f, 0f, kind == WeaponDefs.Thrown ? 0f : -_axis);
+        // KRIS 12-29 16:3x: club / hammer in the hand at 0.75 (was almost body height); reach and hitboxes are per class, unchanged
+        _grip = WeaponSkins.Hold(set, kind); float hk = HeldK > 0f ? (_grip == 1 ? HeldK : 1f) : WeaponSkins.HeldK(set, kind);
+        cg.transform.localScale = new Vector3(hk, hk, 1f);
         Order();
     }
+    static float _heldK = -1f;
+    int _grip;
+    /// review aid ?clubk=0.9 overrides the long-grip held scale (0 = use the tables)
+    static float HeldK { get { if (_heldK < 0f) { _heldK = 0f; var u = Application.absoluteURL ?? ""; int i = u.IndexOf("clubk="); if (i >= 0) { int e = u.IndexOf('&', i); float v = Num(u.Substring(i + 6, (e < 0 ? u.Length : e) - i - 6)); if (v > 0.3f && v < 1.5f) _heldK = v; } } return _heldK; } }
+    public static int DrawnFrames;   // review counter: frames placed on a CARRY body frame (item drawn into the grip)
     /// THROWN: the item left the hand (hidden until the throw recovers)
     public void Hide(float secs) { _hideUntil = Time.time + secs; }
     float _hideUntil = -9f;
@@ -477,7 +501,7 @@ public class WeaponHeld : MonoBehaviour
     void LateUpdate()
     {
         if (owner == null || !owner.gameObject.activeInHierarchy) { Destroy(gameObject); return; }
-        if (cr != null) _face = cr.Face < 0 ? -1 : 1;
+        if (cr != null) { _face = cr.Face < 0 ? -1 : 1; cr.HeldStamp = Time.frameCount; cr.HeldGrip = _grip; }
         var b = cr != null ? cr.BodyRenderer : null;
         var sp = b != null ? b.sprite : null;
         string fname = sp != null && sp.texture != null ? sp.texture.name : null;
@@ -486,6 +510,10 @@ public class WeaponHeld : MonoBehaviour
         float dt = Time.deltaTime; int kc = Mathf.Clamp(kind, 0, 3);
         bool path = PathAngle(out float pa);
         bool carry = Stopgap && !path && !(_t0 > 0f && !_rest) && !(cr != null && cr.ComboPosing);
+        // CARRY body frame (KRIS 16:3x): the arm is drawn gripping -> exact per-frame anchor and angle, no low-pass, no easing
+        // (a swing still "held" after a dash lunge / air kick is stale once the body is back in a carry frame)
+        bool drawn = a != null && fname.Contains("_carry") && !path;
+        if (drawn) { carry = false; DrawnFrames++; if (_t0 > 0f && !_rest) _t0 = -9f; }
         if (b != null && sp != null)
         {
             if (a != null)
@@ -505,12 +533,14 @@ public class WeaponHeld : MonoBehaviour
                 CarryFrames++;
             }
             else _carryLocal = _lastLocal;
+            if (drawn) _behind = false;
             hand = b.transform.TransformPoint(carry ? _carryLocal : _lastLocal);
             bodyZ = b.transform.eulerAngles.z;
         }
         else hand = owner.position + new Vector3(_face * 0.22f, -0.12f, 0f);
         float target = carry ? CARRY_ANG[kc] + Sway(fname) : a != null ? a[2 + kc * 2] : _carry;
         if (!_carryInit) { _carry = target; _carryInit = true; }
+        else if (drawn) _carry = target;
         else _carry = Mathf.LerpAngle(_carry, target, 1f - Mathf.Exp(-dt * 22f));
         if (path) _ang = pa;
         else if (_t0 > 0f) { float u = Mathf.Clamp01((Time.time - _t0) / _dur); float e = 1f - (1f - u) * (1f - u); _ang = Mathf.LerpAngle(_from, _rest ? _carry : _to, e); if (_rest && u >= 1f) _t0 = -9f; }
