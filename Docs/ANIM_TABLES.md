@@ -63,6 +63,14 @@ Not on the chain yet (still per hero only): `moves.txt` clips and the base idle 
   no angle path - also inside the slam. `hand_anchors.txt` 9th column = 1: ground_contact (all idle / run frames, slam 5-7) - the angle is solved
   again for the item skin in the hand so the head rests on the floor: `Resources/weapon_hulls.txt` (convex hull per hammer sprite, written by
   `carry_import.py` - re-run it after adding a hammer skin), root nearest to the frame's angle within 40 deg.
+- **A clip per step (rule 12, KRIS 12-30 00:24).** The hammer string is 3 DIFFERENT swings: step 1 overhead slam, step 2 side
+  roundhouse into the ground, step 3 leap slam (finisher, widest ring). `weapon_strings.py`: `HAMMER` = timing / ring / knock per step,
+  `HAMMER_STATES = slam, slam2, slam3` = the state of `hammer_demo/meta.json` each step of a DRAWN hero plays (own frames, own
+  `impact_frame`, own `hold`); a state with no frames yet falls back to `slam` and the script prints it. Adding the art = put the
+  state into meta.json + frames/ + hand_overlay/, run `carry_import.py` then `weapon_strings.py` - no code change (frames
+  `<set>_carryham_<state>_NN` are placed exactly by WeaponHeld like the slam). Heroes without drawn frames: `HAMMER_CLIP` = three
+  different body clips + item paths (`hslam` over the head, `hside` low behind the hip, `hleap` far back over the shoulder).
+  The script ends with a RULE 12 audit: every string that plays one clip more than once.
 - No jump / fall / land hammer frames yet: in the air the empty-hand frames + the code stopgap (hammer hangs behind, not in the fists).
 - Review aid `?hamlog=1`: `[Ham] exact= solved= miss= err=` every 2 s (miss must stay 0).
 

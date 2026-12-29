@@ -65,3 +65,9 @@ Owner: in the swing the hammer "is not tied to the hand, it flies separately …
 1. No light / white fringe around a sprite: after keying, the outer 1–2 px ring must be the dark outline colour (variant C), uniform thickness, no semi-transparent light pixels, no speckle.
 2. Gate: check every frame on a DARK and on a LIGHT background; count boundary pixels lighter than the outline threshold — more than a handful = re-process, do not show.
 3. Applies to old in-game frames too (Ren's base run has a light blurry edge) — clean them when touched.
+
+## 11. Method decision (owner, 2026-12-29 23:08: «Используй старые методы»)
+After a side-by-side Blender trial (design/anim/blender_trial/, compare.mp4) the owner chose to STAY with the existing method: AI-video frames + the gates in this file (hand anchor ≤3 px, edge_clean --check, strict look before showing). Do not switch heroes to 3D-rendered sprites and do not re-propose it unless he raises it. The trial folder is kept for reference only.
+
+## 12. Every string = different swings (owner, 2026-12-30 00:24: «Три удара тоже серия. Разные размахи! А у тебя одна анимация на все три»)
+A string of N hits needs N visibly different animations (direction / arc / body), for items as well as fists. Never repeat one clip N times and call it a string. Hammer: 1 overhead slam, 2 side roundhouse into the ground, 3 leap slam (finisher). Stick, fan and ball strings must be checked against this too.
