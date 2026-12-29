@@ -7,5 +7,11 @@ mergeInto(LibraryManager.library, {
     var c = Module && Module.canvas;
     var s = (heap / 1048576).toFixed(0) + '|' + (+dpr).toFixed(2) + '|' + (window.__tex || '?') + '|' + (c ? c.width : 0) + '|' + (c ? c.height : 0);
     var n = lengthBytesUTF8(s) + 1, p = _malloc(n); stringToUTF8(s, p, n); return p;
+  },
+  // t27 (cycle 48): every browser language, comma-separated ("en-US,ru,th") — the RU default looks at all of them
+  SD_LangsJs: function () {
+    var s = '';
+    try { s = ((navigator.languages && navigator.languages.length) ? navigator.languages.join(',') : (navigator.language || '')); } catch (e) {}
+    var n = lengthBytesUTF8(s) + 1, p = _malloc(n); stringToUTF8(s, p, n); return p;
   }
 });

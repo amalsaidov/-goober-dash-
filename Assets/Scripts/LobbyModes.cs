@@ -33,7 +33,8 @@ public partial class LobbyV2
 
     static string MName(int i) => i == 5 ? L("Event: King of the hill", "Событие: Царь горы") : i == 4 ? L("Practice · all maps", "Тренировка · все карты") : ModeName(i);
     /// KRIS 12-28 15:4x: rows on screen top→bottom (PRACTICE second from the top); indices stay the MatchMode ids
-    static readonly int[] MOrder = { 0, 4, 1, 2, 3, 5 };
+    /// t27 (cycle 48): WITH FRIENDS is playable (online room) → above the two locked rows, which go last and compact
+    static readonly int[] MOrder = { 0, 4, 1, 3, 2, 5 };
     /// KRIS 12-28 15:4x: PRACTICE opens the all-maps grid (every map + final, one tap = play it) instead of a solo Hanami run
     void OpenPractice()
     {
@@ -47,7 +48,7 @@ public partial class LobbyV2
         {
             case 0: return L("1 race · 8 players · ~2 min", "1 забег · 8 игроков · ~2 мин");
             case 2: return L("League points · from level " + RankedLevel, "Очки лиги · с " + RankedLevel + " уровня");
-            case 3: return L("Private match by code", "Свой матч по коду");
+            case 3: return L("Room by code or link · bots fill it up", "Комната по коду или ссылке · места займут боты");
             case 4: return L("Every map and final · one tap = play", "Все карты и финалы · тап = играть");
             case 5: return EventLeft();
             default: return L("Show · 32 → 16 → 8 → 4 → 1", "Шоу · 32 → 16 → 8 → 4 → 1");
@@ -73,7 +74,7 @@ public partial class LobbyV2
     /// null = playable; otherwise the lock text
     static string MLock(int i)
     {
-        if (i == 1 || i == 0 || i == 4) return null;   // D3b: quick race and training are playable too
+        if (i == 1 || i == 0 || i == 4 || i == 3) return null;   // D3b: quick race and training are playable too; t27: friends = online room (task 66)
         if (i == 2 && CoinHud.Level < RankedLevel) return L("LV ", "УР ") + RankedLevel;
         return L("SOON", "СКОРО");
     }
@@ -83,6 +84,8 @@ public partial class LobbyV2
     public void OpenModes(int sel = -1)
     {
         if (!_built) return;
+        if (sel == 3) { FriendsPanel.Show(); return; }   // t27: the friends tab = the online room screen (task 66), no stub card
+        if (sel >= 0 && MLock(sel) != null) { Toast(LockMsg(sel)); sel = -1; }   // t27: a locked mode never opens as a big card
         _modeSel = sel >= 0 ? sel : LobbyMode;
         if (_modes == null) BuildModes();
         if (!_modes.gameObject.activeSelf || _modesClosing)
@@ -140,14 +143,17 @@ public partial class LobbyV2
         var lk = MLock(_modeSel);
         // task 50: locked Ranked no longer opens a wireframe mockup — the toast below says from which level
         if (lk != null && _modeSel == 5) { OpenStub("events"); return; }
-        if (lk != null) { Toast(MName(_modeSel) + " · " + (_modeSel == 2 && CoinHud.Level < RankedLevel ? L("from level " + RankedLevel, "с " + RankedLevel + " уровня") : L("coming soon", "скоро"))); return; }
+        if (lk != null) { Toast(LockMsg(_modeSel)); return; }
         if (_modeSel == 4) { OpenPractice(); return; }
+        if (_modeSel == 3) { FriendsPanel.Show(); return; }
         SaveMode(_modeSel);
         RaceManager.Mode = (RaceManager.MatchMode)_modeSel;
         Debug.Log("[Modes] find match: " + RaceManager.Mode);
         CloseModes();
         MainMenuManager.Instance?.OnPlay();
     }
+
+    static string LockMsg(int i) => MName(i) + " · " + (i == 2 && CoinHud.Level < RankedLevel ? L("from level " + RankedLevel, "с " + RankedLevel + " уровня") : L("coming soon", "скоро"));
 
     // ── build ───────────────────────────────────────────────────────────────────────────────────
     void BuildModes()
@@ -164,6 +170,16 @@ public partial class LobbyV2
         Icon(back.transform, "back", 44, Txt);
         var cap = T(_modes, L("PLAY", "ИГРАТЬ"), 22, Yel, Bold); Place(cap.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(160, -62), new Vector2(400, 28));
         var ttl = T(_modes, L("CHOOSE MODE", "ВЫБОР РЕЖИМА"), 64, Txt, Heavy); Place(ttl.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(156, -110), new Vector2(700, 76));
+        // t27 (cycle 48, owner 28.12 "экран выбора режима целиком на английском"): RU / EN switch right on this screen
+        var lang = Panel(_modes, "Lang", In2, 10); Place(lang.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(156 + ttl.preferredWidth + 34, -110), new Vector2(184, 64));
+        for (int li = 0; li < 2; li++)
+        {
+            bool ru = li == 0, on = ru == Ru;
+            var seg = Panel(lang.transform, ru ? "RU" : "EN", on ? Yel : Hex(0x252b3a, 0.98f), 8, true); Place(seg.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(6 + li * 88, 0), new Vector2(84, 52));
+            var st = T(seg.transform, ru ? "RU" : "EN", 30, on ? Ink : Txt, Heavy, TextAnchor.MiddleCenter); Stretch(st.rectTransform);
+            var want = ru ? LocalizationManager.Lang.Russian : LocalizationManager.Lang.English;
+            Click(seg.GetComponent<Button>(), () => SwitchLang(want));
+        }
 
         // party: you + 3 open slots
         var pty = Panel(_modes, "Party", Pan, 12, true); Place(pty.gameObject, new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-48, -206), new Vector2(470, 84));
@@ -183,7 +199,7 @@ public partial class LobbyV2
         Place(_partyT.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-20, 0), new Vector2(170, 50));
 
         // mode list
-        _modeList = (RectTransform)Go("List", _modes).transform; Place(_modeList.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -176), new Vector2(780, 800));
+        _modeList = (RectTransform)Go("List", _modes).transform; Place(_modeList.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -176), new Vector2(RowW, 860));
         _rows.Clear();
         for (int i = 0; i < MIc.Length; i++) _rows.Add(BuildRow(i));
 
@@ -209,11 +225,20 @@ public partial class LobbyV2
         _modes.gameObject.SetActive(false);
     }
 
+    /// t27: the language chip — the whole lobby rebuilds on the change (LobbyV2.Rebuild closes this screen), so reopen it
+    void SwitchLang(LocalizationManager.Lang want)
+    {
+        var lm = LocalizationManager.Instance; if (lm == null || lm.Current == want) return;
+        int sel = _modeSel; lm.SetLanguage(want);
+        Debug.Log("[Modes] language → " + want);
+        if (_built) OpenModes(sel);
+    }
+
     RectTransform BuildRow(int i)
     {
         int k = i;
         var row = Panel(_modeList, "Mode" + i, Pan, 14, true); row.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-        var r = (RectTransform)row.transform; r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 1); r.sizeDelta = new Vector2(780, 92);
+        var r = (RectTransform)row.transform; r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 1); r.sizeDelta = new Vector2(RowW, RowH);
         Click(row.GetComponent<Button>(), () => SelectMode(k, true));
         // expanded-only: art + fade + yellow edge + caption + title + desc + chips
         var ex = Go("ex", row.transform); Stretch((RectTransform)ex.transform);
@@ -231,11 +256,11 @@ public partial class LobbyV2
             var hit = Panel(ex.transform, "Hit", Yel, 5); Place(hit.gameObject, new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-20, -38), new Vector2(76, 34));
             var ht = T(hit.transform, L("HOT", "ХИТ"), 22, Ink, HeavyI, TextAnchor.MiddleCenter); Stretch(ht.rectTransform);
         }
-        var et = T(ex.transform, MName(i).ToUpperInvariant(), 54, Txt, Heavy); Place(et.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(34, -92), new Vector2(720, 64));
-        et.horizontalOverflow = HorizontalWrapMode.Wrap; et.verticalOverflow = VerticalWrapMode.Truncate; et.resizeTextForBestFit = true; et.resizeTextMaxSize = 54; et.resizeTextMinSize = 30;
-        var ed = T(ex.transform, MDesc(i), 25, Txt, Semi, TextAnchor.UpperLeft); Place(ed.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(36, -132), new Vector2(720, 70));
-        ed.lineSpacing = 1.05f;
-        var chips = Go("chips", ex.transform); Place(chips, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(36, -238), new Vector2(700, 46));
+        var et = T(ex.transform, MName(i).ToUpperInvariant(), 58, Txt, Heavy); Place(et.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(34, -94), new Vector2(RowW - 60, 66));
+        et.horizontalOverflow = HorizontalWrapMode.Wrap; et.verticalOverflow = VerticalWrapMode.Truncate; et.resizeTextForBestFit = true; et.resizeTextMaxSize = 58; et.resizeTextMinSize = 32;
+        var ed = T(ex.transform, MDesc(i), 29, Txt, Semi, TextAnchor.UpperLeft); Place(ed.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(36, -134), new Vector2(RowW - 60, 80));
+        ed.lineSpacing = 1.0f;
+        var chips = Go("chips", ex.transform); Place(chips, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(36, -252), new Vector2(RowW - 70, 50));
         string[] ci, ct;
         switch (i)
         {
@@ -249,19 +274,23 @@ public partial class LobbyV2
         float cx = 0f;
         for (int c = 0; c < ci.Length; c++)
         {
-            var cp = Panel(chips.transform, "c" + c, Dark, 6); var t = T(cp.transform, ct[c], 24, Txt, Bold);
-            var ic = Icon(cp.transform, ci[c], 24, Yel); Place(ic.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(24, 24));
-            Place(t.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(48, 1), new Vector2(t.preferredWidth + 6, 32));
-            float w = 48 + t.preferredWidth + 16; Place(cp.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(cx, 0), new Vector2(w, 46)); cx += w + 10;
+            var cp = Panel(chips.transform, "c" + c, Dark, 6); var t = T(cp.transform, ct[c], 27, Txt, Bold);
+            var ic = Icon(cp.transform, ci[c], 27, Yel); Place(ic.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(27, 27));
+            Place(t.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(52, 1), new Vector2(t.preferredWidth + 6, 36));
+            float w = 52 + t.preferredWidth + 16; Place(cp.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(cx, 0), new Vector2(w, 50)); cx += w + 10;
         }
-        if (cx - 10f > 710f) chips.transform.localScale = Vector3.one * (710f / (cx - 10f));   // 4 long RU chips: shrink the row, never wrap
+        float cmax = RowW - 70f;
+        if (cx - 10f > cmax) chips.transform.localScale = Vector3.one * (cmax / (cx - 10f));   // 4 long RU chips: shrink the row, never wrap
         // collapsed-only: icon · name · meta · lock · chevron
         var co = Go("co", row.transform); Stretch((RectTransform)co.transform);
-        var ri = Icon(co.transform, MIc[i], 40, Mut); Place(ri.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(40, 40));
-        var rn = T(co.transform, MName(i).ToUpperInvariant(), 34, Txt, HeavyI); Place(rn.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(88, -30), new Vector2(520, 42));
-        rn.horizontalOverflow = HorizontalWrapMode.Wrap; rn.verticalOverflow = VerticalWrapMode.Truncate; rn.resizeTextForBestFit = true; rn.resizeTextMaxSize = 34; rn.resizeTextMinSize = 22;
-        var rm = T(co.transform, MMeta(i), 21, Mut, Semi); Place(rm.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(90, -66), new Vector2(520, 26));
-        var ch = Icon(co.transform, "chev", 30, Mut); Place(ch.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-24, 0), new Vector2(30, 30));
+        // t27 (cycle 48, owner 28.12 "строки режимов мелкие"): playable rows 92 → 118 tall (name 34 → 46, meta 21 → 28);
+        // locked rows (Ranked, Event) compact 74 and dimmed at the bottom — they never expand into a big card any more
+        bool small = lk != null;
+        var ri = Icon(co.transform, MIc[i], small ? 36 : 50, Mut); Place(ri.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(28, 0), new Vector2(small ? 36 : 50, small ? 36 : 50));
+        var rn = T(co.transform, MName(i).ToUpperInvariant(), small ? 30 : 46, small ? Mut : Txt, HeavyI); Place(rn.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(104, small ? -24 : -40), new Vector2(RowW - 360, small ? 36 : 56));
+        rn.horizontalOverflow = HorizontalWrapMode.Wrap; rn.verticalOverflow = VerticalWrapMode.Truncate; rn.resizeTextForBestFit = true; rn.resizeTextMaxSize = small ? 30 : 46; rn.resizeTextMinSize = 22;
+        var rm = T(co.transform, MMeta(i), small ? 20 : 28, Mut, Semi); Place(rm.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(106, small ? -54 : -86), new Vector2(RowW - 300, small ? 24 : 34));
+        var ch = Icon(co.transform, "chev", small ? 26 : 36, Mut); Place(ch.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-26, 0), new Vector2(small ? 26 : 36, small ? 26 : 36));
         if (i == 4)
         {   // KRIS 15:4x: PRACTICE must be easy to find → yellow edge, icon, chevron and name
             ri.color = Yel; ch.color = Yel; rn.color = Yel;
@@ -270,20 +299,23 @@ public partial class LobbyV2
         }
         if (lk != null)
         {
-            var lp = Panel(co.transform, "Lock", In2, 6); var lt = T(lp.transform, lk, 21, Mut, Bold);
-            var li = Icon(lp.transform, "lock", 20, Mut); Place(li.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(12, 0), new Vector2(20, 20));
-            Place(lt.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(40, 1), new Vector2(lt.preferredWidth + 4, 28));
-            Place(lp.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-70, 0), new Vector2(40 + lt.preferredWidth + 14, 40));
+            var lp = Panel(co.transform, "Lock", In2, 6); var lt = T(lp.transform, lk, 24, Mut, Bold);
+            var li = Icon(lp.transform, "lock", 22, Mut); Place(li.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(12, 0), new Vector2(22, 22));
+            Place(lt.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(42, 1), new Vector2(lt.preferredWidth + 4, 30));
+            Place(lp.gameObject, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-66, 0), new Vector2(42 + lt.preferredWidth + 14, 44));
         }
         return r;
     }
 
-    const float RowH = 92f, CardH = 300f, RowGap = 10f;
+    const float RowW = 900f, RowH = 118f, LockH = 74f, CardH = 304f, RowGap = 10f;
     void SelectMode(int k, bool tap)
     {
         if (_modes == null) return;
         if (tap && k == 4) { OpenPractice(); return; }   // KRIS 15:4x: one tap on PRACTICE = the all-maps grid
-        if (tap && k == _modeSel && (MLock(k) == null || k == 2 || k == 5)) { FindMatch(); return; }   // second tap on the open card = go
+        if (tap && k == 3) { FriendsPanel.Show(); return; }   // t27: one tap on WITH FRIENDS = the online room screen
+        if (tap && MLock(k) != null) { if (k == 5) OpenStub("events"); else Toast(LockMsg(k)); return; }   // t27: locked rows stay compact
+        if (MLock(k) != null || k == 3) k = LobbyMode;
+        if (tap && k == _modeSel) { FindMatch(); return; }   // second tap on the open card = go
         _modeSel = k;
         if (tap && MLock(k) == null) SaveMode(k);
         float y = 0f;
@@ -291,10 +323,11 @@ public partial class LobbyV2
         {
             if (i >= _rows.Count) continue;
             bool on = i == k; var r = _rows[i];
-            r.anchoredPosition = new Vector2(0, -y); r.sizeDelta = new Vector2(780, on ? CardH : RowH);
+            float h = on ? CardH : MLock(i) != null ? LockH : RowH;
+            r.anchoredPosition = new Vector2(0, -y); r.sizeDelta = new Vector2(RowW, h);
             r.Find("ex").gameObject.SetActive(on); r.Find("co").gameObject.SetActive(!on);
-            r.GetComponent<Image>().color = on ? Hex(0x1a2030, 0.98f) : Pan;
-            y += (on ? CardH : RowH) + RowGap;
+            r.GetComponent<Image>().color = on ? Hex(0x1a2030, 0.98f) : MLock(i) != null ? Hex(0x141821, 0.82f) : Pan;
+            y += h + RowGap;
         }
         var lk = MLock(k); bool ok = lk == null;
         _findImg.color = ok ? Yel : Hex(0x3a4152, 0.97f);

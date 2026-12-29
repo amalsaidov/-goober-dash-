@@ -22,11 +22,31 @@ public class LocalizationManager : MonoBehaviour
         else
         {
             var sl = Application.systemLanguage;
-            Current = sl == SystemLanguage.Russian || sl == SystemLanguage.Ukrainian || sl == SystemLanguage.Belarusian ? Lang.Russian : Lang.English;
+            Current = sl == SystemLanguage.Russian || sl == SystemLanguage.Ukrainian || sl == SystemLanguage.Belarusian || BrowserReadsRu() ? Lang.Russian : Lang.English;
         }
         // U53 review aid: ?lang=ru|en forces the language for this session (not saved) — EN/RU screenshot audits
         var u = Application.absoluteURL ?? "";
         if (u.Contains("lang=ru")) Current = Lang.Russian; else if (u.Contains("lang=en")) Current = Lang.English;
+    }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern string SD_LangsJs();
+#endif
+    /// t27 (cycle 48, owner 28.12 "меню на английском"): systemLanguage on WebGL is only the FIRST browser language, so an
+    /// English browser with Russian further down the list got English menus. Russian now wins when any listed browser
+    /// language is Russian or a CIS language whose speakers usually read Russian (uk be kk uz ky tg).
+    static bool BrowserReadsRu()
+    {
+        string s = "";
+#if UNITY_WEBGL && !UNITY_EDITOR
+        try { s = SD_LangsJs() ?? ""; } catch { s = ""; }
+#endif
+        foreach (var raw in s.ToLowerInvariant().Split(','))
+        {
+            var c = raw.Trim(); if (c.Length < 2) continue; c = c.Substring(0, 2);
+            if (c == "ru" || c == "uk" || c == "be" || c == "kk" || c == "uz" || c == "ky" || c == "tg") return true;
+        }
+        return false;
     }
 
     public void SetLanguage(Lang lang)
