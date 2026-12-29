@@ -347,7 +347,7 @@
    "speed": 2.0,
    "distance": 3.2,
    "colorHex": "",
-   "beat": "FLOW FIELD|carries you along the arrows - jump with it = burst, against it = brake|ПОЛЕ СО СТРЕЛКАМИ|несёт по стрелкам само - прыжок по течению ускоряет, против - тормозит"
+   "beat": "FLOW FIELD|carries you along the arrows - jump with it = burst; dash, jump or hold back = get out|ПОЛЕ СО СТРЕЛКАМИ|несёт по стрелкам - прыжок по течению ускоряет; рывок, прыжок или стрелка назад - выйти"
   }
  ],
  "zones": [

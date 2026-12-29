@@ -6,10 +6,16 @@ using UnityEngine;
 ///   Block  = x,y = the path origin, w = band width (default 1.8), speed = carry speed u/s (default 9).
 ///   beat string (';'-separated):  p=x,y x,y ...   path points relative to (x,y) — a smooth curve is laid through them
 ///                                 name=...        label for the logs
-/// Rules: a racer whose centre enters the band rides it (gravity off, pulled to the centre line in ~0.1 s, its own run input
-/// ignored); at the end of the path it leaves along the last direction with the carry speed and its air jump back.
-/// Human: JUMP while riding = with the flow (no direction, or a direction along it) a short BURST (16 u/s easing back),
-/// against it (holding the opposite direction) = BRAKE (2.5 u/s for half a second). Bots just ride.
+/// Rules: a racer whose centre enters the band rides it: carried along the path, pulled to the centre line by a SOFT spring
+/// (~0.35 s, part of gravity and the held direction still push it across), at the end of the path it leaves along the last
+/// direction with the carry speed and its air jump back.
+/// KRIS 12-29 13:5x — the stream is soft and escapable (human):
+///   DASH while riding        = out at once in the dash direction (the dash keeps its own speed), no re-grab for 0.6 s;
+///   JUMP, no direction / along the flow = BURST (16 u/s easing back);  JUMP holding against / across = out (current velocity
+///                              + a jump impulse);
+///   hold against / across > 0.2 s = out (a direction that was already held when entering only counts after it was let go /
+///                              changed, so holding → through a loop does not drop you out of it);
+///   drift past the band edge = fall out.   Bots keep riding (stiff spring, never fall out).  ?flowsoft=0 = the old hard ride.
 /// Each racer keeps its own position along the path, so the crossing point of a loop never makes anyone skip the loop.
 [DefaultExecutionOrder(1000)]   // after the racers' own FixedUpdate velocity writes (same as ChainDuo)
 public class FlowField : MonoBehaviour
@@ -18,17 +24,19 @@ public class FlowField : MonoBehaviour
     public string label = "";
     public static readonly List<FlowField> All = new List<FlowField>();
 
-    const float STEP = 0.1f, BURST_V = 16f, BRAKE_V = 2.5f, BURST_T = 0.7f, BRAKE_T = 0.5f, LOST = 2.5f, COOL = 0.45f;
+    const float STEP = 0.1f, BURST_V = 16f, BRAKE_V = 2.5f, BURST_T = 0.7f, BRAKE_T = 0.5f, LOST = 2.5f, COOL = 0.45f, OUT_COOL = 0.6f;
+    const float SPR_W = 10f, BOT_W = 16f, GRAV_K = 0.3f, IN_A = 45f, STEER_T = 0.2f, EDGE = 0.12f;   // soft ride (13:5x)
+    static int _soft = -1; static bool Soft { get { if (_soft < 0) _soft = (Application.absoluteURL ?? "").Contains("flowsoft=0") ? 0 : 1; return _soft == 1; } }
     readonly List<Vector2> _pts = new List<Vector2>();   // samples every STEP u along the curve (world)
     readonly List<Vector2> _tan = new List<Vector2>();
     float _len; Vector2 _lo, _hi;
-    class Ride { public float s, v, burstT, brakeT, logT; public Vector2 off; }
+    class Ride { public float s, v, burstT, brakeT, logT, off, pv, steerT; public Vector2 offV; public int grabDir; public bool armed, dash0; }
     readonly Dictionary<RacerBody, Ride> _rides = new Dictionary<RacerBody, Ride>();
     readonly Dictionary<RacerBody, float> _cool = new Dictionary<RacerBody, float>();
     readonly List<RacerBody> _drop = new List<RacerBody>();
     LineRenderer _band, _chev, _edge;
     float _scroll; bool _jumpQueued;
-    public static int Grabs, Exits, Bursts, Brakes;   // counters for the review scripts
+    public static int Grabs, Exits, Bursts, Brakes, JumpOuts, DashOuts, SteerOuts, FallOuts;   // counters for the review scripts
 
     public static FlowField Build(Transform parent, BlockData b, bool interactive)
     {
@@ -137,6 +145,7 @@ public class FlowField : MonoBehaviour
     {
         float dt = Time.fixedDeltaTime, now = Time.time;
         bool jump = _jumpQueued; _jumpQueued = false;
+        bool soft = Soft;
         var all = RacerBody.All;
         Vector2 lo = _lo - Vector2.one * (width * 0.5f + 0.2f), hi = _hi + Vector2.one * (width * 0.5f + 0.2f);
         for (int i = all.Count - 1; i >= 0; i--)
@@ -148,29 +157,70 @@ public class FlowField : MonoBehaviour
             if (_cool.TryGetValue(r, out float until) && now < until) continue;
             if (Nearest(p, out float s) > width * 0.5f || s > _len - 0.3f) continue;
             var rp = r.GetComponent<RacePlayer>(); if (rp != null && rp.hasFinished) continue;
-            Vector2 t = TanAt(s);
+            var pc0 = r.IsHuman ? r.GetComponent<PlayerController>() : null;
+            if (soft && pc0 != null && pc0.isActiveAndEnabled && pc0.IsDashing) continue;   // a dash punches straight through the band
+            Vector2 t = TanAt(s), n = new Vector2(-t.y, t.x);
             if (Vector2.Dot(r.Rb.linearVelocity, t) < -2f) continue;   // walking / jumping against the stream passes through (the way back)
-            var ride = new Ride { s = s, off = Vector2.ClampMagnitude(p - At(s), width * 0.5f), v = Mathf.Clamp(Vector2.Dot(r.Rb.linearVelocity, t), speed, BURST_V) };
+            Vector2 d = p - At(s);
+            var ride = new Ride { s = s, offV = Vector2.ClampMagnitude(d, width * 0.5f), v = Mathf.Clamp(Vector2.Dot(r.Rb.linearVelocity, t), speed, BURST_V) };
+            ride.off = Mathf.Clamp(Vector2.Dot(d, n), -width * 0.5f, width * 0.5f);
+            ride.pv = Mathf.Clamp(Vector2.Dot(r.Rb.linearVelocity, n), -4f, 4f);
+            if (pc0 != null) { ride.grabDir = DirOf(pc0.MoveX); ride.dash0 = pc0.IsDashing; }
             _rides[r] = ride; Grabs++;
-            if (r.IsHuman) { Sfx.PlayPitched("wind", 0.4f, 1.25f, 0.1f, 0.05f); Debug.Log($"[Flow] {label} grab {r.name} s={s:F1}/{_len:F1}"); }
+            if (r.IsHuman) { Sfx.PlayPitched("wind", 0.4f, 1.25f, 0.1f, 0.05f); Debug.Log($"[Flow] {label} grab {r.name} s={s:F1}/{_len:F1} off={ride.off:F2}"); }
         }
 
-        _drop.Clear();
+        _drop.Clear(); _dropOut.Clear();
+        Vector2 g = Physics2D.gravity;
         foreach (var kv in _rides)
         {
             var r = kv.Key; var ride = kv.Value;
             if (r == null || !r.isActiveAndEnabled) { _drop.Add(r); continue; }
             var rb = r.Rb;
-            Vector2 want = At(ride.s) + ride.off;
+            Vector2 tw = TanAt(ride.s), nw = new Vector2(-tw.y, tw.x);
+            Vector2 want = At(ride.s) + (soft ? nw * ride.off : ride.offV);
             if ((rb.position - want).magnitude > LOST) { _drop.Add(r); continue; }   // respawned / thrown away
             var rp = r.GetComponent<RacePlayer>(); if (rp != null && rp.hasFinished) { _drop.Add(r); continue; }
+            var pc = r.IsHuman ? r.GetComponent<PlayerController>() : null;
+            if (pc != null && !pc.isActiveAndEnabled) pc = null;
+            float mx = pc != null ? pc.MoveX : 0f;
+            int dir = DirOf(mx);
+            // along = the held direction points the same way as the stream's horizontal part; across = the stream is
+            // (nearly) vertical, any held direction crosses it
+            bool along = dir != 0 && Mathf.Abs(tw.x) > 0.25f && dir == (int)Mathf.Sign(tw.x);
+            bool off = dir != 0 && !along;   // against or across
 
-            if (r.IsHuman && jump)
+            if (soft && pc != null)
             {
-                var pc = r.GetComponent<PlayerController>();
-                float mx = pc != null ? pc.MoveX : 0f;
-                Vector2 t = TanAt(ride.s);
-                bool against = Mathf.Abs(mx) > 0.1f && Mathf.Abs(t.x) > 0.25f && Mathf.Sign(mx) != Mathf.Sign(t.x);
+                // (1) DASH = out at once in the dash direction (PlayerController already wrote the dash velocity this step)
+                if (pc.IsDashing && !ride.dash0)
+                {
+                    rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * 0.3f);
+                    DashOuts++; Out(r, ride, "DASH-OUT"); _dropOut.Add(r); continue;
+                }
+                if (!pc.IsDashing) ride.dash0 = false;
+                // (2) JUMP holding against / across = out with the current velocity + a jump
+                if (jump && off)
+                {
+                    Vector2 v0 = tw * ride.v + nw * ride.pv;
+                    rb.linearVelocity = new Vector2(v0.x + dir * 2f, Mathf.Min(20f, Mathf.Max(v0.y, 0f) * 0.5f + pc.jumpForce * 0.9f));
+                    JumpOuts++; Sfx.PlayPitched("jump", 0.5f, 1.1f, 0.1f, 0.05f); Out(r, ride, "JUMP-OUT"); _dropOut.Add(r); continue;
+                }
+                // (3) a deliberate hold against / across for > 0.2 s = out
+                if (dir != ride.grabDir) ride.armed = true;
+                if (off && ride.armed) ride.steerT += dt; else ride.steerT = 0f;
+                if (ride.steerT > STEER_T)
+                {
+                    Vector2 v0 = tw * ride.v * 0.7f + nw * ride.pv;
+                    rb.linearVelocity = new Vector2(v0.x + dir * 3f, v0.y);
+                    SteerOuts++; Out(r, ride, "STEER-OUT"); _dropOut.Add(r); continue;
+                }
+            }
+
+            if (r.IsHuman && jump && (!soft || !off))
+            {
+                Vector2 t = tw;
+                bool against = !soft && Mathf.Abs(mx) > 0.1f && Mathf.Abs(t.x) > 0.25f && Mathf.Sign(mx) != Mathf.Sign(t.x);
                 if (against) { ride.brakeT = BRAKE_T; ride.burstT = 0f; Brakes++; Sfx.PlayPitched("land", 0.5f, 0.8f, 0.1f, 0.05f); }
                 else { ride.burstT = BURST_T; ride.brakeT = 0f; ride.v = BURST_V; Bursts++; Sfx.PlayPitched("dash", 0.55f, 1.15f, 0.1f, 0.05f); }
                 Debug.Log($"[Flow] {label} {(against ? "BRAKE" : "BURST")} s={ride.s:F1}");
@@ -181,14 +231,45 @@ public class FlowField : MonoBehaviour
             else ride.v = Mathf.MoveTowards(ride.v, target, 18f * dt);
 
             ride.s += ride.v * dt;
-            ride.off *= Mathf.Exp(-dt / 0.1f);
             if (ride.s >= _len) { Release(r, ride, true); _drop.Add(r); continue; }
-            Vector2 next = At(ride.s) + ride.off;
+            Vector2 tn = TanAt(ride.s), nn = new Vector2(-tn.y, tn.x);
+            Vector2 next;
+            if (soft)
+            {
+                // (4) soft spring to the centre line; part of gravity and the held direction still push across the band
+                float w = r.IsHuman ? SPR_W : BOT_W;
+                float a = -w * w * ride.off - 2f * w * ride.pv;
+                if (r.IsHuman) a += Vector2.Dot(g * rb.gravityScale * GRAV_K, nn) + Vector2.Dot(new Vector2(mx * IN_A, 0f), nn);
+                ride.pv += a * dt; ride.off += ride.pv * dt;
+                float half = width * 0.5f;
+                if (!r.IsHuman) { if (Mathf.Abs(ride.off) > half) { ride.off = Mathf.Clamp(ride.off, -half, half); ride.pv = 0f; } }
+                else if (Mathf.Abs(ride.off) > half + EDGE)
+                {
+                    rb.linearVelocity = tn * ride.v + nn * ride.pv;   // (fell out over the edge: keep the stream's push)
+                    FallOuts++; Out(r, ride, "FALL-OUT"); _dropOut.Add(r); continue;
+                }
+                next = At(ride.s) + nn * ride.off;
+            }
+            else { ride.offV *= Mathf.Exp(-dt / 0.1f); next = At(ride.s) + ride.offV; }
             rb.linearVelocity = (next - rb.position) / dt;
+            if (soft) rb.linearVelocity -= g * rb.gravityScale * dt;   // the physics step adds gravity after this — cancel it (our own share is in the spring)
             r.IntentVx = rb.linearVelocity.x;
             if (r.IsHuman) Sfx.Hold("wind", 0.32f + 0.25f * Mathf.Clamp01((ride.v - speed) / (BURST_V - speed)));
         }
         foreach (var r in _drop) { _rides.Remove(r); if (r != null) _cool[r] = now + COOL; }
+        foreach (var r in _dropOut) { _rides.Remove(r); if (r != null) _cool[r] = now + OUT_COOL; }
+    }
+
+    readonly List<RacerBody> _dropOut = new List<RacerBody>();
+    static int DirOf(float mx) => mx > 0.1f ? 1 : mx < -0.1f ? -1 : 0;
+
+    /// left the stream early (dash / jump / steer / edge): the racer keeps the velocity just set, gets its air jump back
+    void Out(RacerBody r, Ride ride, string how)
+    {
+        var pc = r.GetComponent<PlayerController>();
+        if (pc != null && pc.isActiveAndEnabled) pc.RefillAirJump();
+        r.IntentVx = r.Rb.linearVelocity.x;
+        Debug.Log($"[Flow] {label} {how} {r.name} s={ride.s:F1} v=({r.Rb.linearVelocity.x:F1},{r.Rb.linearVelocity.y:F1}) off={ride.off:F2}");
     }
 
     void Release(RacerBody r, Ride ride, bool atEnd)
