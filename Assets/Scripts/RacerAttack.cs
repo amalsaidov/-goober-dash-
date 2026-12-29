@@ -860,9 +860,11 @@ public class RacerAttack : MonoBehaviour
         if (va != null)
         {
             int id = GetInstanceID();
-            if (va._graceBy.TryGetValue(id, out float g) && now < g) return false;
-            if (o.IsHuman && now - va._hitA < 1.5f && now - va._hitB < 1.5f) return false;   // the human takes ≤ 2 hits per 1.5 s (a bot pack can't juggle him)
-            va._graceBy[id] = now + (k <= Kind.Shove ? FIST_GRACE : GRACE); va._hitB = va._hitA; va._hitA = now;   // KRIS 15:5x: the fist keeps landing (~3 hits/s)
+            if (va._graceBy.TryGetValue(id, out float g) && now < g) { BlockedHit(o, k, "grace"); return false; }
+            if (o.IsHuman && now - va._hitA < 1.5f && now - va._hitB < 1.5f) { BlockedHit(o, k, "cap"); return false; }   // the human takes ≤ 2 hits per 1.5 s (a bot pack can't juggle him)
+            // TASKS40 #14: steps of a weapon STRING use the fist grace (a 1 s grace ate steps 2..4 on a racer still in reach)
+            bool strStep = k == Kind.Weapon && StepOn && HitFeedback.On;
+            va._graceBy[id] = now + (k <= Kind.Shove || strStep ? FIST_GRACE : GRACE); va._hitB = va._hitA; va._hitA = now;   // KRIS 15:5x: the fist keeps landing (~3 hits/s)
             va.HeroFlavour();
         }
         if (o.TryShieldBounce(_body)) return false;
@@ -885,15 +887,25 @@ public class RacerAttack : MonoBehaviour
         {
             if (_human) Hits++; else HitsTaken++;
             if (big) { if (_human) RacerBody.Bonks++; else RacerBody.Bonked++; }
-            Sfx.PlayPitched("bonk", big ? 0.9f : 0.5f, big ? 1f : 1.35f, 0.03f, 0.08f);
+            if (_human || !HitFeedback.On) Sfx.PlayPitched("bonk", big ? 0.9f : 0.5f, big ? 1f : 1.35f, 0.03f, 0.08f);
             if (k == Kind.Weapon) Sfx.PlayPitched("land", 0.8f, 1.5f, 0.03f, 0.05f);   // KRIS 10:2x: a thwack on every weapon hit
             bool fin = StepOn && _step.fin && _str != null && _str.Count > 1;
             if (k == Kind.Comet) { CameraFollow.Instance?.Shake(0.18f, 0.12f); HitStop.Do(0.08f); }
             else if (big) { CameraFollow.Instance?.Shake(k == Kind.Weapon ? 0.16f : 0.12f, k == Kind.Lunge || k == Kind.Weapon || fin ? 0.12f : 0.08f); HitStop.Do(fin ? 0.06f : 0.05f); }
             if (_human) Haptics.Buzz(1);
+            else HitFeedback.Hurt(dir, big);   // #14: being hit sounds different + edge glow from the attacker's side
+            if (_human && !big && HitFeedback.On) HitStop.Do(0.025f);   // #14: a jab that lands gets a tiny freeze too (confirm)
         }
         if (_log) Debug.Log($"[Atk] HIT {name} -> {o.name} {k} kb={kb:F1} vy={vy:F1}");
         return true;
+    }
+
+    /// #14: a swing that reached a racer but was eaten by grace / the human's hit cap — say so instead of passing through
+    void BlockedHit(RacerBody o, Kind k, string why)
+    {
+        if (_log) Debug.Log($"[Atk] BLOCK {name} -> {o.name} {k} why={why}");
+        if (!_human && !o.IsHuman) return;
+        HitFeedback.Blocked(o.Col != null ? (Vector2)o.Col.bounds.center : (Vector2)o.transform.position, SortOrder() + 1, why);
     }
 
     void OnDisable() { Cancel(); DropWeapon(false); }

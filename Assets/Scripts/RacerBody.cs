@@ -477,7 +477,8 @@ public class RacerBody : MonoBehaviour
         if (_human || attacker._human)
         {
             if (attacker._human) Bonks++; else Bonked++;
-            Sfx.Play("bonk", 0.9f, 0.08f, 0.08f);
+            if (attacker._human || !HitFeedback.On) Sfx.Play("bonk", 0.9f, 0.08f, 0.08f);
+            else HitFeedback.Hurt(transform.position.x >= attacker.transform.position.x ? 1f : -1f, true);   // #14: dash-shoved human = low thud + edge glow
             CameraFollow.Instance?.Shake(0.12f, 0.12f);
             HitStop.Do(0.05f);
         }

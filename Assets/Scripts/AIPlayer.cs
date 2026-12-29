@@ -669,6 +669,7 @@ public class AIPlayer : MonoBehaviour
         if (ledge) chance = Mathf.Max(chance, 0.6f);
         if (revenge) chance = Mathf.Max(chance, 0.4f);
         if (!target.IsHuman) chance *= 0.5f;
+        else if (HitFeedback.HurtTest) chance = 1f;   // review aid ?hurttest=1 (#14): every bot in reach goes for the human
         _jostleCd = Random.value < chance ? 6f : 1.5f;   // decide again in a bit either way
         if (_jostleCd < 6f) return;
         Vector2 feet = (Vector2)transform.position + Vector2.down * 0.69f;
@@ -716,6 +717,7 @@ public class AIPlayer : MonoBehaviour
         _cometRollT = _atk.DashStartT;
         float chance = persona == Persona.Pro || persona == Persona.Speedy ? 0.3f : 0.15f;
         if (!target.IsHuman) chance *= 0.5f;
+        else if (HitFeedback.HurtTest) chance = 1f;   // review aid ?hurttest=1 (#14): every bot in reach goes for the human
         if (Random.value > chance) return;
         int gm = groundLayer.value != 0 ? groundLayer.value : LayerMask.GetMask("Ground");
         for (int i = 1; i <= 3; i++)
@@ -756,6 +758,7 @@ public class AIPlayer : MonoBehaviour
         if (target == null) { CLog("notarget"); return; }
         float chance = persona == Persona.Pro || persona == Persona.Speedy ? 0.12f : 0.06f;
         if (!target.IsHuman) chance *= 0.5f;
+        else if (HitFeedback.HurtTest) chance = 1f;   // review aid ?hurttest=1 (#14): every bot in reach goes for the human
         if (CometBots) chance = 1f;
         if (Random.value > chance) return;
         Vector2 feet = (Vector2)transform.position + Vector2.down * 0.69f;
@@ -795,6 +798,7 @@ public class AIPlayer : MonoBehaviour
         if (target == null) return;
         float chance = persona == Persona.Pro || persona == Persona.Speedy ? 0.5f : persona == Persona.Normal ? 0.3f : 0.12f;
         if (!target.IsHuman) chance *= 0.5f;
+        else if (HitFeedback.HurtTest) chance = 1f;   // review aid ?hurttest=1 (#14): every bot in reach goes for the human
         if (Random.value > chance) { _diveCd = 1.5f; return; }
         // the bounce goes up-back: there must be a floor under where it comes down
         Vector2 back = new Vector2(target.transform.position.x - fwd * 1.6f, target.transform.position.y + 0.5f);
@@ -931,6 +935,22 @@ public class AIPlayer : MonoBehaviour
     // ── Update ────────────────────────────────────────────────────────────
 
     static int _botStand = -1;
+    /// review aid ?botstand=1&hurttest=1 (#14): a standing bot punches the human when he is in reach (feedback captures)
+    float _pokeT = -9f;
+    void HurtTestPoke()
+    {
+        if (Time.time - _pokeT < 1.2f) return;
+        if (_atk == null) _atk = GetComponent<RacerAttack>();
+        if (_atk == null || _atk.Busy) return;
+        foreach (var o in RacerBody.All)
+        {
+            if (o == null || !o.IsHuman) continue;
+            Vector2 d = o.transform.position - transform.position;
+            if (Mathf.Abs(d.y) > 0.5f || Mathf.Abs(d.x) < 0.3f || Mathf.Abs(d.x) > 1.4f) return;
+            if (_atk.BotPress(d.x > 0f ? 1 : -1)) _pokeT = Time.time;
+            return;
+        }
+    }
     static bool BotStand { get { if (_botStand < 0) _botStand = (Application.absoluteURL ?? "").Contains("botstand=1") ? 1 : 0; return _botStand == 1; } }
     void Update()
     {
@@ -938,7 +958,7 @@ public class AIPlayer : MonoBehaviour
         // c54 bounds audit: bots get the human's out-of-world rule (y < -12 → last checkpoint); before, a bot that left the map just kept falling
         if (transform.position.y < -12f && TryGetComponent<RacePlayer>(out var fellRp) && !fellRp.hasFinished)
         { fellRp.Why = "fell below y-12"; fellRp.Respawn(); ResetWaypoint(); return; }
-        if (BotStand) { _navDir = 0; return; }   // review aid ?botstand=1: bots stand still (body-contact mechtest)
+        if (BotStand) { _navDir = 0; if (HitFeedback.HurtTest) HurtTestPoke(); return; }   // review aid ?botstand=1: bots stand still (body-contact mechtest)
         if (WingGate.IsFlying(rb)) { _navDir = 1; return; }
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(rb)) { _navDir = GravFlip.DirOf(rb); return; }   // CV2: on the ceiling GravFlip jumps the holes, the bot runs on   // CV2: the wing gate flies the bot (flaps), it just keeps heading on
         if (NavGraph.Building) { return; }   // route map still being computed (first moments of a race)
