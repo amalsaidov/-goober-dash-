@@ -45,3 +45,23 @@ A clip that breaks a rule is rejected and re-shot; it is never shown to the owne
 3. Frames are still drawn per hero body (bodies differ), but from ONE choreography spec + ONE prompt template per item type, so the five versions match move for move.
 4. Monetisation direction: items and item skins are the goods; skins are free for any hero; later, special items may bring their own choreography.
 5. Status: proposed by the owner as "let's think", I agreed and recommended it; treat as the working rule unless he changes it.
+
+## 8. Item types are COMBAT ROLES, not pictures (owner, 2026-12-29 ~20:20)
+1. STRAIGHT (stick, sword, club, any long thing): narrow hit straight ahead, small area.
+2. WIDE (fan, or anything flat/light — "не важно, чтобы прям веер был"): wider splash, pushes targets away further.
+3. CIRCLE (hammer): hits around the hero, in a circle.
+4. THROW (ball): flies far — to the end, independent of the old short range ("слишком коротко сейчас летит").
+Any sprite may be a skin of a role. Names in UI follow the skin; behaviour follows the role.
+- 29.12 hammer RUN from design/anim/hammer_demo (carried at the hip with both hands): rejected — "конченная", the hammer must be DRAGGED along the ground, weight must be visible. Re-shoot; do not wire the hip-carry run.
+
+## 9. The item is BOLTED to the hand — "skeleton" rule (owner, 2026-12-29 ~20:30)
+Owner: in the swing the hammer "is not tied to the hand, it flies separately … you need a skeleton, for all characters".
+1. Every frame in which an item is visible carries a hand bone: grip anchor (px) + item angle (+ optional second-hand anchor). The item is drawn ONLY from that bone. No estimated anchors on empty-hand frames, no easing between frames.
+2. Item STRIKES must be drawn with the prop, like carry states. Old empty-hand strike frames with a glued item are not allowed in the game once a role set exists; until then a hero without a set shows the stopgap, never a floating item.
+3. Automatic gate before anything is shown or wired (script, numbers, not eyes): for each frame the tracked grip point must lie inside the fist overlay (<= 3 px), angle change between consecutive frames within a state must be explainable by the motion (flag jumps > 35° at 50 ms unless marked as a swing frame), the item must not be detached from both fists in two-hand states. Frames failing the gate are re-picked or re-shot.
+4. In game: debug overlay ?hands=1 draws the anchor dot + item axis; the showcase is recorded once with it for every new set.
+
+## 10. Clean silhouette edge (owner, 2026-12-29 ~20:50: "вокруг какая-то белая непонятная …, контур некрасивый, поломался")
+1. No light / white fringe around a sprite: after keying, the outer 1–2 px ring must be the dark outline colour (variant C), uniform thickness, no semi-transparent light pixels, no speckle.
+2. Gate: check every frame on a DARK and on a LIGHT background; count boundary pixels lighter than the outline threshold — more than a handful = re-process, do not show.
+3. Applies to old in-game frames too (Ren's base run has a light blurry edge) — clean them when touched.

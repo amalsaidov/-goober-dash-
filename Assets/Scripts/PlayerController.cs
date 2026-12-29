@@ -411,12 +411,35 @@ public class PlayerController : MonoBehaviour
 
     float _lastAirVy, _padK = 1f;
     float _slideVx; bool _onIce, _iceAir; float _iceT;
+    static int _iceOld = -1, _iceLog = -1, _iceAll = -1;
+    static bool IceEverywhere { get { if (_iceAll < 0) _iceAll = (Application.absoluteURL ?? "").Contains("icezone=1") ? 1 : 0; return _iceAll == 1; } }
+    /// ?iceair=old = the previous behaviour (the ice slide kept steering the hero in the air)
+    static bool IceAirOld { get { if (_iceOld < 0) _iceOld = (Application.absoluteURL ?? "").Contains("iceair=old") ? 1 : 0; return _iceOld == 1; } }
+    static bool IceLog { get { if (_iceLog < 0) _iceLog = (Application.absoluteURL ?? "").Contains("icelog=1") ? 1 : 0; return _iceLog == 1; } }
+    // ?icelog=1 measurement: in the air, every change of the held direction → how long until the speed answers
+    // ([IceAir] from=ice|ground turn|stop ms=…), plus the take-off line
+    float _ipIn, _ipT0, _ipV0; bool _ipOn, _ipIce, _ipAir, _iceTake;
+    void IceProbe(float ivx)
+    {
+        if (isGrounded) { _ipAir = false; _ipOn = false; _ipIn = moveInput; return; }
+        float vx = rb.linearVelocity.x;
+        if (!_ipAir) { _ipAir = true; _ipIce = _iceTake; _ipIn = moveInput; Debug.Log($"[IceAir] takeoff from={(_ipIce ? "ice" : "ground")} vx={vx:F1} in={moveInput:F0} x={transform.position.x:F1}"); }
+        if (Mathf.Abs(moveInput - _ipIn) > 0.5f) { _ipIn = moveInput; _ipT0 = Time.time; _ipV0 = vx; _ipOn = true; }
+        if (!_ipOn) return;
+        bool done = Mathf.Abs(_ipIn) > 0.1f ? vx * _ipIn > 0f && Mathf.Abs(vx) >= 0.9f * moveSpeed : Mathf.Abs(vx) < 0.5f;
+        if (done || Time.time - _ipT0 > 1.5f)
+        {
+            _ipOn = false;
+            Debug.Log($"[IceAir] from={(_ipIce ? "ice" : "ground")} {(Mathf.Abs(_ipIn) > 0.1f ? "turn" : "stop")} ms={(done ? (Time.time - _ipT0) * 1000f : -1f):F0} v0={_ipV0:F1} v={vx:F1}");
+        }
+    }
     bool OnIce()
     {
         _iceT -= Time.fixedDeltaTime;
         if (_iceT <= 0f)
         {
             _iceT = 0.2f; _onIce = false;
+            if (IceEverywhere) { _onIce = true; return true; }   // review aid ?icezone=1: every floor is ice (Polygon measurements)
             var zones = RuntimeLevelBuilder.CurrentZones;
             if (zones != null)
             {
@@ -480,9 +503,19 @@ public class PlayerController : MonoBehaviour
                 float ivx = moveInput * Mathf.Min(moveSpeed + (padBonus + orbBonus) * _padK + skillBonus, 13.5f);
                 if (!isGrounded) ivx *= AIR_CARRY;   // Kris 2026-12-19: jumps reach a bit farther (air speed, not height)
                 // ICE zone: on the ground you don't stop or turn instantly — you slide (top speed unchanged)
+                _iceTake = isGrounded ? _onIce : _iceTake;
                 if (isGrounded && OnIce()) { _slideVx = Mathf.MoveTowards(_slideVx, ivx, (Mathf.Abs(ivx) > 0.1f && Mathf.Sign(ivx) == Mathf.Sign(_slideVx) ? 26f : 12f) * Time.fixedDeltaTime); ivx = _slideVx; }
-                else if (!isGrounded && _iceAir) ivx = Mathf.Abs(ivx) > 0.1f ? Mathf.MoveTowards(_slideVx, ivx, 30f * Time.fixedDeltaTime) : _slideVx;   // keep the slide through a hop
+                else if (!isGrounded && _iceAir)
+                {
+                    if (IceAirOld) ivx = Mathf.Abs(ivx) > 0.1f ? Mathf.MoveTowards(_slideVx, ivx, 30f * Time.fixedDeltaTime) : _slideVx;   // before: the slide kept steering the whole hop
+                    // KRIS 12-29 19:4x: ice acts on the ground only. In the air control is the normal one: any held direction
+                    // answers at once (turn-around and release exactly as off normal ground). Only a hop with NO direction
+                    // held keeps the slide it left the ice with (momentum), fading out in ~0.35 s — it is not steering.
+                    else if (Mathf.Abs(moveInput) > 0.1f) _iceAir = false;
+                    else { _slideVx *= Mathf.Exp(-Time.fixedDeltaTime / 0.35f); ivx = _slideVx; if (Mathf.Abs(_slideVx) < 0.3f) _iceAir = false; }
+                }
                 _slideVx = ivx; _iceAir = !isGrounded ? _iceAir : _onIce;
+                if (IceLog) IceProbe(ivx);
                 // P0: inertia carry — the velocity we left the dash with decays exponentially toward the air input
                 // (no snap, no overwrite); holding forward faster than the carry simply hands over to the input
                 if (_kickArm) { _kickArm = false; _kickCarry = true; _superVx = _kickVx; _superT = KICK_CARRY_T; }

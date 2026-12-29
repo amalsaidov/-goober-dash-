@@ -837,7 +837,7 @@ public class AIPlayer : MonoBehaviour
     void WeaponJostle(bool onCam)
     {
         bool thrown = _atk.WeaponKind == WeaponDefs.Thrown;   // KRIS 10:3x: a throw reaches ~8 u, forward targets only
-        float reach = thrown ? 7.0f : WeaponDefs.D[_atk.WeaponKind].w + 0.35f;
+        float reach = thrown ? WeaponProjectile.Reach - 1f : WeaponDefs.D[_atk.WeaponKind].w + 0.35f;
         RacerBody target = null; float best = 99f; int dir = 1;
         foreach (var o in RacerBody.All)
         {
@@ -846,7 +846,18 @@ public class AIPlayer : MonoBehaviour
             Vector2 d = o.transform.position - transform.position;
             if (Mathf.Abs(d.y) > 0.9f || Mathf.Abs(d.x) > reach) continue;
             int fwd = _navDir != 0 ? _navDir : (d.x >= 0 ? 1 : -1);
-            if (thrown && (Mathf.Abs(d.x) < 0.6f || Mathf.Abs(d.y) > 0.7f)) continue;
+            if (thrown)
+            {
+                // KRIS 12-29 20:2x: LEAD the throw — where will the target be when the ball gets there (closing speed on x,
+                // its own rise / fall on y); the flat line only hits what is at hand height by then
+                var orb = o.GetComponent<Rigidbody2D>(); Vector2 ov = orb != null ? orb.linearVelocity : Vector2.zero;
+                float sgn = d.x >= 0f ? 1f : -1f, close = WeaponProjectile.VX - ov.x * sgn;
+                if (close < 6f) continue;
+                float tt = Mathf.Abs(d.x) / close;
+                float yAt = d.y + Mathf.Clamp(ov.y, -8f, 8f) * tt, xAt = Mathf.Abs(d.x) + ov.x * sgn * tt;
+                if (Mathf.Abs(d.x) < 0.6f || Mathf.Abs(yAt) > 0.7f || xAt > reach) continue;
+                if (!WeaponProjectile.Old && Mathf.Abs(d.x) > 7f && Random.value > 0.5f) continue;   // long shots: not every time
+            }
             float score = Mathf.Abs(d.x) + (d.x * fwd < 0f ? 0.8f : 0f) - (o.IsHuman ? 0.6f : 0f);
             if (score < best) { best = score; target = o; dir = d.x >= 0 ? 1 : -1; }
         }

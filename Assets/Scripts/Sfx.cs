@@ -6,7 +6,7 @@ using UnityEngine;
 public class Sfx : MonoBehaviour
 {
     static Sfx _i;
-    AudioSource _one, _ui, _music, _loop;
+    AudioSource _one, _ui, _loop; MusicBox _box;
     // countdown / fanfare / UI: own source, never pitch-jittered (a shared pitch re-tuned the fanfare)
     static readonly HashSet<string> UI = new HashSet<string> { "beep", "go", "finish", "click", "checkpoint" };
     readonly Dictionary<string, AudioClip> _clips = new Dictionary<string, AudioClip>();
@@ -19,11 +19,12 @@ public class Sfx : MonoBehaviour
     public static bool SfxOn => Opts.Get("s_sfx") > 0 || Opts.Get("s_ui") > 0 || Opts.Get("s_voice") > 0;
     public static bool MusicOn => Opts.Get("s_music") > 0;
     static float GainFor(string n) => Opts.Pct(UiSnd.Contains(n) ? "s_ui" : (Voice.Contains(n) ? "s_voice" : "s_sfx"));
-    const float MusicBase = 0.6f;   // 100 % = 0.6 (old HIGH)
-    static float MusicVol => MusicBase * Opts.Pct("s_music");
     public static void RefreshMusic() => I?.ApplyMusic();
-    /// U67: the music source (BeatClock locks the hazard beat grid onto it); null in headless runs
-    public static AudioSource Music => _i != null ? _i._music : null;
+    /// the source carrying the current track (MusicBox); null in headless runs / before the first track
+    public static AudioSource Music => MusicBox.Active;
+    /// U67: true only when the playing track sits on the hazard beat grid (Beat.BPM / MUSIC_OFFSET). The library tracks
+    /// (KRIS 12-29 19:5x) have their own tempo → false: BeatClock free-runs and the groove layer stays off.
+    public static readonly bool MusicGrid = false;
 
     /// Countdown beeps + GO: announcement volume, can be switched off on its own (Settings > Sound).
     public static void Countdown(string name)
@@ -68,14 +69,13 @@ public class Sfx : MonoBehaviour
         _one = gameObject.AddComponent<AudioSource>(); _one.playOnAwake = false;
         _loop = gameObject.AddComponent<AudioSource>(); _loop.playOnAwake = false; _loop.loop = true; _loop.volume = 0f;
         _ui = gameObject.AddComponent<AudioSource>(); _ui.playOnAwake = false;
-        _music = gameObject.AddComponent<AudioSource>(); _music.playOnAwake = false; _music.loop = true; _music.volume = MusicVol;
-        _music.clip = Resources.Load<AudioClip>("Audio/music");
+        _box = MusicBox.Ensure(gameObject);
         // audit 2026-12-22: the scene had NO AudioListener → browsers/Unity may drop sound entirely
         if (FindAnyObjectByType<AudioListener>() == null) gameObject.AddComponent<AudioListener>();
         // preload every effect now (first jump / countdown beep used to load on demand → late or silent)
         foreach (var c in Resources.LoadAll<AudioClip>("Audio"))
         {
-            if (c == null || c == _music.clip) continue;
+            if (c == null) continue;
             _clips[c.name] = c; if (c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
         }
         ApplyMusic();
@@ -87,10 +87,7 @@ public class Sfx : MonoBehaviour
 
     void ApplyMusic()
     {
-        if (_music == null || _music.clip == null) return;
-        _music.volume = MusicVol;
-        if (MusicOn && !_music.isPlaying && _gestured) _music.Play();   // B11: never before the first gesture (browser refuses → console spam)
-        if (!MusicOn && _music.isPlaying) _music.Stop();
+        // MusicBox reads the volume / on-off every frame
     }
 
     AudioClip Clip(string n)
@@ -144,7 +141,7 @@ public class Sfx : MonoBehaviour
             bool g = (UnityEngine.InputSystem.Pointer.current != null && UnityEngine.InputSystem.Pointer.current.press.wasPressedThisFrame)
                   || (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.anyKey.wasPressedThisFrame)
                   || (UnityEngine.InputSystem.Touchscreen.current != null && UnityEngine.InputSystem.Touchscreen.current.primaryTouch.press.wasPressedThisFrame);
-            if (g) { _unlocked = true; _gestured = true; if (MusicOn && _music != null && _music.clip != null) { _music.Stop(); _music.Play(); } }
+            if (g) { _unlocked = true; _gestured = true; if (_box != null) _box.Gesture(); }
         }
         _holdT -= Time.unscaledDeltaTime;
         float target = _holdT > 0 ? _holdVol : 0f;

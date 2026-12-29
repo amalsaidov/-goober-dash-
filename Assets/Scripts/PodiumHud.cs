@@ -52,7 +52,7 @@ public class PodiumHud : MonoBehaviour
         ui.HideHUD();
         ui.HideMessage();
         _inst.Build(ui, ranking);
-        Sfx.Play("finish");
+        if (MusicBox.I != null && Sfx.MusicOn) MusicBox.Jingle(); else Sfx.Play("finish");   // KRIS 19:5x: library win fanfare
         float t = 0f;
         _inst._skip = false;
         _inst._hold = 0f; _inst._saving = false;

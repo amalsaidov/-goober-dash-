@@ -637,52 +637,77 @@ public class WeaponHeld : MonoBehaviour
     }
 }
 
-/// KRIS 12-28 10:3x THROWN class: a spinning projectile in the thrower's set look; flies ~8 u in a flat arc
-/// (vx 16, vy 3, g 12 → back to hand height at 8 u), stops on walls/floors, the FIRST racer it touches gets a medium shove.
+/// KRIS 12-28 10:3x THROWN class: a spinning projectile in the thrower's set look.
+/// KRIS 12-29 20:2x: the ball flies FAR on a flat fast line — no gravity for the first `flat` seconds, then it sinks; it goes
+/// on until it meets a racer or a wall / floor (or its life runs out, ~24 u). The first racer it touches is knocked back,
+/// then the ball bounces off once (up and back) and is gone. ?ballrange=old = the previous short arc (~8 u).
 public class WeaponProjectile : MonoBehaviour
 {
-    public const float VX = 16f, VY0 = 3f, G = 12f, LIFE = 0.75f, R = 0.32f;
+    public const float VX = 22f, VY0 = 0.4f, G = 14f, LIFE = 1.15f, FLAT = 0.62f, R = 0.32f;
     public RacerAttack owner; public int dir = 1; public int order = 30, layer;
     /// KRIS 23:5x throw string: quick toss / lob (high arc) / skimmer (low, bounces off the floor) / fastball (flat, hard)
-    public float vx = VX, vy0 = VY0, g = G, life = LIFE, kbMul = 1f; public int bounces;
+    public float vx = VX, vy0 = VY0, g = G, life = LIFE, flat = FLAT, kbMul = 1f; public int bounces;
+    static int _old = -1;
+    public static bool Old { get { if (_old < 0) _old = (Application.absoluteURL ?? "").Contains("ballrange=old") ? 1 : 0; return _old == 1; } }
+    /// how far a plain throw reaches on flat ground before it sinks to the floor (bots aim inside this)
+    public static float Reach => Old ? 7f : 15f;
     public void Kind(string tag)
     {
+        if (Old)
+        {
+            vx = 16f; vy0 = 3f; g = 12f; life = 0.75f; flat = 0f;
+            switch (tag)
+            {
+                case "lob":  vx = 10f; vy0 = 8.5f; g = 17f; life = 1.15f; break;
+                case "skim": vx = 15f; vy0 = -1.5f; g = 9f; life = 1.0f; bounces = 2; break;
+                case "fast": vx = 25f; vy0 = 1f; g = 3f; life = 0.6f; kbMul = 1.35f; break;
+            }
+            return;
+        }
         switch (tag)
         {
-            case "lob":  vx = 10f; vy0 = 8.5f; g = 17f; life = 1.15f; break;
-            case "skim": vx = 15f; vy0 = -1.5f; g = 9f; life = 1.0f; bounces = 2; break;
-            case "fast": vx = 25f; vy0 = 1f; g = 3f; life = 0.6f; kbMul = 1.35f; break;
+            case "lob":  vx = 15f; vy0 = 8.5f; g = 17f; life = 1.6f; flat = 0f; break;                 // over the heads, lands ~15 u out
+            case "skim": vx = 19f; vy0 = -1.5f; g = 9f; life = 1.4f; flat = 0f; bounces = 3; break;    // skips along the floor
+            case "fast": vx = 30f; vy0 = 0.2f; g = 10f; life = 0.9f; flat = 0.7f; kbMul = 1.35f; break; // a straight line, ~27 u
         }
     }
-    Sprite[] _fr; float _fps = 12f, _t; bool _spin; Vector2 _v; SpriteRenderer _sr; Color _trail; float _ghostT;
-    public static int Thrown, Hits;
+    Sprite[] _fr; float _fps = 12f, _t; bool _spin, _dead; Vector2 _v; SpriteRenderer _sr; Color _trail; float _ghostT; Vector2 _p0;
+    public static int Thrown, Hits; public static float LastRange;
     public void Init(string set)
     {
+        if (Old && flat == FLAT && vx == VX) Kind("old");
         _fr = WeaponSkins.Proj(set, out _fps); _spin = WeaponSkins.Spins(set);
         _trail = WeaponSkins.Trail(set, WeaponDefs.D[WeaponDefs.Thrown].glow);
         _sr = gameObject.AddComponent<SpriteRenderer>(); _sr.sortingOrder = order + 1; _sr.sortingLayerID = layer;
         if (_fr != null) _sr.sprite = _fr[0];
         transform.localScale = new Vector3(dir * 1.35f, 1.35f, 1f);
-        _v = new Vector2(dir * vx, vy0); Thrown++;
+        _v = new Vector2(dir * vx, vy0); _p0 = transform.position; Thrown++;
     }
     void Update()
     {
         float dt = Time.deltaTime; _t += dt;
-        if (_t > life || owner == null) { End(false); return; }
         if (_fr != null && _fr.Length > 1) _sr.sprite = _fr[(int)(_t * _fps * (_spin ? 1.6f : 1f)) % _fr.Length];
+        if (_dead)
+        {   // the one bounce after it has hit: up and back, fading, touches nobody
+            _v.y -= 30f * dt; transform.position += (Vector3)(_v * dt); transform.Rotate(0f, 0f, 540f * dt * dir);
+            var c = _sr.color; c.a = Mathf.Clamp01((_deadT - _t) / 0.2f); _sr.color = c;
+            if (_t > _deadT) Destroy(gameObject);
+            return;
+        }
+        if (_t > life || owner == null) { End(false, false); return; }
         if (!_spin) transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(_v.y, Mathf.Abs(_v.x)) * Mathf.Rad2Deg * dir);
         Vector2 p = transform.position, step = _v * dt;
-        _v.y -= g * dt;
+        if (_t > flat) _v.y -= g * dt;
         // walls / floors stop it (Ground layer)
         var hit = Physics2D.CircleCast(p, R * 0.6f, step.normalized, step.magnitude, LayerMask.GetMask("Ground"));
         if (hit.collider != null && !hit.collider.isTrigger)
         {
             // skimmer: skips off a floor (not a wall) up to `bounces` times
-            if (bounces > 0 && hit.normal.y > 0.6f && _v.y < 0f) { bounces--; transform.position = hit.centroid + hit.normal * 0.02f; _v.y = Mathf.Max(3.5f, -_v.y * 0.55f); _v.x *= 0.92f; if (RacerAttack.OnCamera(hit.point)) DashFx.DjPuff(hit.point, order); return; }
-            transform.position = hit.centroid; End(false); return;
+            if (bounces > 0 && hit.normal.y > 0.6f && _v.y < 0f) { bounces--; transform.position = hit.centroid + hit.normal * 0.02f; _v.y = Mathf.Max(3.5f, -_v.y * 0.55f); _v.x *= 0.94f; if (RacerAttack.OnCamera(hit.point)) DashFx.DjPuff(hit.point, order); return; }
+            transform.position = hit.centroid; End(false, true); return;
         }
         p += step; transform.position = p;
-        if (owner.ProjectileHit(p, R, dir, kbMul)) { End(true); return; }
+        if (owner.ProjectileHit(p, R, dir, kbMul)) { End(true, true); return; }
         // a faint after-image in the set's trail colour
         if ((_ghostT += dt) > 0.035f && _sr.sprite != null && RacerAttack.OnCamera(p))
         {
@@ -692,10 +717,14 @@ public class WeaponProjectile : MonoBehaviour
             g.AddComponent<Ghost>().c = new Color(_trail.r, _trail.g, _trail.b, 0.55f);
         }
     }
-    void End(bool hit)
+    float _deadT;
+    void End(bool hit, bool bounce)
     {
         if (hit) Hits++;
+        LastRange = Mathf.Abs(transform.position.x - _p0.x);
+        if (WeaponDefs.Log) Debug.Log($"[Wpn] THROW-END range={LastRange:F1} t={_t:F2} {(hit ? "racer" : bounce ? "wall" : "spent")} x={transform.position.x:F1} y={transform.position.y:F1}");
         if (RacerAttack.OnCamera(transform.position)) DashFx.DjPuff(transform.position, order);
+        if (bounce && !Old && _sr != null) { _dead = true; _deadT = _t + 0.45f; _v = new Vector2(-dir * 4.5f, 7.5f); return; }
         Destroy(gameObject);
     }
     class Ghost : MonoBehaviour

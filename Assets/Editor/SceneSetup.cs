@@ -1836,6 +1836,7 @@ public class SceneSetup : Editor
             vt.gameObject.AddComponent<SettingVersion>();
             y -= 108;
         }
+        KitActionK(pg, "st.r.credits", "st.d.credits", "st.b.credits", SettingAction.Kind.Credits, ref y);   // KRIS 12-29 19:5x: library credits
         KitActionK(pg, "st.r.prog", "st.d.prog", "st.b.prog", SettingAction.Kind.ResetProgress, ref y);   // U78
         KitActionK(pg, "st.r.wipe", "st.d.wipe", "st.b.wipe", SettingAction.Kind.DeleteData, ref y);
         FitPage(inner[5], y);

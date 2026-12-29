@@ -1,0 +1,22 @@
+<color=#ffd23a>SAKURA DASH</color>
+Music from free libraries. Thank you to the authors!  ·  Музыка из свободных библиотек. Спасибо авторам!
+
+<color=#ffd23a>MUSIC — Creative Commons Attribution</color>
+"8-Bit Ninja" and "Retro Samurai (8-Bit)" — FoxSynergy (opengameart.org). Licence: CC BY 3.0 — creativecommons.org/licenses/by/3.0
+"Samurai Nights" — Majadroid / Maik Hoffmann (majadroid.com). Licence: CC BY 3.0 — creativecommons.org/licenses/by/3.0
+"Ishikari Lore" — Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 — creativecommons.org/licenses/by/4.0
+"Shinrin-Yoku" — Varon Kein (opengameart.org/content/shinrin-yoku). Licence: CC BY 4.0 — creativecommons.org/licenses/by/4.0
+
+Changes: the tracks were converted to mono MP3 and loudness-normalised.
+
+<color=#ffd23a>MUSIC — public domain (CC0)</color>
+"Hot Springs Town" — Kistol
+"Chipnese" — Spring Spring
+"Looping Japanese fight track" — Pepsidog
+"Boss_Koto" — G_P
+"Win Fanfare" — gchoc
+"Victory Fanfare Short" — cynicmusic
+(all from opengameart.org)
+
+<color=#ffd23a>FONT</color>
+Russo One — Jovanny Lemonad. SIL Open Font License 1.1

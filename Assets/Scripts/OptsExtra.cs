@@ -342,7 +342,7 @@ public static class Captions
 /// (delete local data asks twice).
 public class SettingAction : MonoBehaviour
 {
-    public enum Kind { ShowTutorial, ResetSettings, DeleteData, TryControls, EditLayout, ResetProgress, Calibrate }
+    public enum Kind { ShowTutorial, ResetSettings, DeleteData, TryControls, EditLayout, ResetProgress, Calibrate, Credits }
     public Kind kind;
     public string labelKey;
     Text _lbl; int _armed; float _armT;
@@ -376,6 +376,9 @@ public class SettingAction : MonoBehaviour
         {
             case Kind.Calibrate:
                 CalStart();
+                break;
+            case Kind.Credits:
+                CreditsPanel.Open();
                 break;
             case Kind.TryControls:
                 TouchControlsOverlay.Ensure().BeginTry();
@@ -458,14 +461,14 @@ public class SettingAction : MonoBehaviour
     void CalStart()
     {
         _calOn = true; _calT0 = Time.unscaledTime + 0.5f; _calNext = 0; _calOff.Clear(); _armT = 0f;
-        var m = Sfx.Music; if (m != null) { _calMusic = m.volume; m.volume = 0f; }
+        MusicBox.Mute(true);
         Say(OptsText.L("LISTEN…", "СЛУШАЙ…"), 0f);
     }
     void CalStop()
     {
         if (!_calOn) return;
         _calOn = false;
-        var m = Sfx.Music; if (m != null && _calMusic >= 0f) m.volume = _calMusic;
+        MusicBox.Mute(false);
         _calMusic = -1f;
     }
     static bool AnyPress()
