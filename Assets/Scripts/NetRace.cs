@@ -90,7 +90,7 @@ public static class NetRace
         _mySlot = plan.FindIndex(s => s.human && s.hid == myId);
         if (me == null || _mySlot < 0) { Debug.LogWarning("[Net] no slot for me"); return; }
         int humans = 0; foreach (var s in plan) if (s.human) humans++;
-        _plan = plan; AtkSent = AtkGot = HitSent = HitGot = HitFwd = 0; RacerAttack.NetAtkPlayed = RacerAttack.NetHitsSent = RacerAttack.NetHitsTaken = 0;
+        _plan = plan; AtkSent = AtkGot = HitSent = HitGot = HitFwd = 0; RacerBody.NetShoves = RacerBody.NetShoved = RacerBody.NetStomps = RacerBody.NetStomped = RacerBody.NetPushed = RacerBody.NetBumps = RacerBody.NetMutual = 0; RacerAttack.NetAtkPlayed = RacerAttack.NetHitsSent = RacerAttack.NetHitsTaken = 0;
         _by = new RacePlayer[plan.Count];
         int nextBot = 0;
         for (int s = 0; s < plan.Count; s++)
@@ -146,7 +146,7 @@ public static class NetRace
     static int SlotOfHuman(byte hid) => _plan == null ? -1 : _plan.FindIndex(s => s.human && s.hid == hid);
 
     // ── state encoding: pos 2×float, vel 2×short (1/100), flags ──────────
-    const byte F_ACT = 1, F_GND = 2, F_DASH = 4, F_WALL = 8, F_WR = 16, F_HURT = 32, F_SHIELD = 64;
+    const byte F_ACT = 1, F_GND = 2, F_DASH = 4, F_WALL = 8, F_WR = 16, F_HURT = 32, F_SHIELD = 64, F_PUSH = 128;
     static byte Flags(RacePlayer rp)
     {
         byte f = 0;
@@ -162,6 +162,7 @@ public static class NetRace
             if (ai.IsGrounded) f |= F_GND; if (ai.IsDashing) f |= F_DASH;
         }
         if (rp.TryGetComponent<RacerBuffs>(out var bf) && bf.Shielded) f |= F_SHIELD;
+        if (rp.TryGetComponent<RacerBody>(out var bd) && Time.time - bd.NetPushT < 0.12f) f |= F_PUSH;
         return f;
     }
     static void WriteBody(ref DataStreamWriter w, Vector2 p, Vector2 v, byte f, byte wp)
@@ -283,6 +284,7 @@ public static class NetRace
                 sb.Append($" | {s}:{tp.x:F2},{tp.y:F2},w{(ra != null ? ra.WeaponKind : -1)},{(ra != null ? ra.DebugPh : "-")}");
             }
             sb.Append($" | atk {AtkSent}/{AtkGot} hit {HitSent}/{HitGot} fwd {HitFwd} played {RacerAttack.NetAtkPlayed}");
+            sb.Append($" | body sh {RacerBody.NetShoves}/{RacerBody.NetShoved} st {RacerBody.NetStomps}/{RacerBody.NetStomped} push {RacerBody.NetPushed} bump {RacerBody.NetBumps} mut {RacerBody.NetMutual}");
             Debug.Log(sb.ToString());
         }
         if (_atkQ.Count == 0) return;

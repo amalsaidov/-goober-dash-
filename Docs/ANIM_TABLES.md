@@ -49,3 +49,5 @@ Its strikes = the class strings of `weapon_strings.txt` (or its own rows keyed b
 5. Nothing else: missing pieces fall back to the base hero. Check with the ring: `?trial=G&wpnme=0` (0 stick, 1 fan, 2 hammer, 3 throwable), `?carry=0` = carry sets off, `?clubk=0.9` = try another long-item scale.
 
 Not on the chain yet (still per hero only): `moves.txt` clips and the base idle / run / jump / fall / land sets have no `set#SKIN` rows - skins recolour them (Skins.Recolor).
+
+- Edge cleaning (ANIM_RULES section 10): `tools/edge_clean.py` (copy of `~/goober-diag/design/anim/tools/edge_clean.py`, `--check` = gate). Carry frames are imported from the cleaned copy: `carry_import.py` SRC 5th field = pixel folder (`design/anim/edge_clean_out/D_carry_hoodie`), meta.json from the source folder.

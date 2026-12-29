@@ -51,7 +51,7 @@ public class NetRoom : MonoBehaviour
     /// silence limits: a closed tab / a frozen phone is noticed in seconds, not after the transport's 30 s
     const float GUEST_SILENT = 10f, HOST_SILENT = 12f;
     /// KRIS 12-29 20:5x: both sides must run the same build (state / attack messages changed) — checked in HELLO and ROSTER
-    const byte PROTO = 2;
+    const byte PROTO = 3;
 
     static void Fire() { try { Changed?.Invoke(); } catch (Exception e) { Debug.LogException(e); } }
     static NetRoom Ensure()

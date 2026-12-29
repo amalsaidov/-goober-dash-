@@ -538,7 +538,7 @@ public class PlayerController : MonoBehaviour
                 if (_atk != null) ivx *= _atk.MoveMul;
                 if (_body != null && Time.time < _body.StumbleUntil) ivx *= 0.5f;
                 if (_body != null && Time.time < _body.DuckUntil) ivx *= 0.7f;   // heads B: stomped
-                if (_body != null) _body.IntentVx = ivx;
+                if (_body != null) { _body.IntentVx = ivx; ivx = _body.NetBlocked(ivx); }   // ORCH 21:5x: online, a player's body ahead blocks the run
                 if (_body != null && Time.time < _body.KnockUntil) ivx *= 0.35f;   // T9: launched — only a little steering until you land
                 float ext = _body != null ? _body.ExtVx : 0f;
                 if (Mathf.Abs(ivx) > 0.1f && ivx * ext < 0f && (_body == null || Time.time >= _body.KnockUntil)) ext *= _body != null && _body.Sliding ? 0.8f : 0.4f;   // KRIS 21:1x: a shove's momentum is hard to fight   // review-2 #5: holding against a shove fights it

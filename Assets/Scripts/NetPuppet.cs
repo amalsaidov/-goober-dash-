@@ -12,7 +12,7 @@ public class NetPuppet : MonoBehaviour
     public const float DELAY = 0.13f;
 
     [System.NonSerialized] public Vector2 V;
-    [System.NonSerialized] public bool G = true, D, Wl;
+    [System.NonSerialized] public bool G = true, D, Wl, Pushing;
     [System.NonSerialized] public int WallDir;
     [System.NonSerialized] public Vector2 RawP, RawV;
     [System.NonSerialized] public byte RawF, RawW;
@@ -37,6 +37,7 @@ public class NetPuppet : MonoBehaviour
         if (_ai != null) { _aiWas = _ai.enabled; _ai.enabled = false; }
         if (_cr != null) _cr.Puppet = this;
         _atk = GetComponent<RacerAttack>(); _body = GetComponent<RacerBody>();
+        if (_body != null) _body.Pup = this;
     }
 
     public void Detach()
@@ -45,7 +46,7 @@ public class NetPuppet : MonoBehaviour
         if (_ai != null) _ai.enabled = true;
         if (_atk != null) _atk.NetWeapon(-1, -1);
         if (_cr != null) _cr.Puppet = null;
-        if (_body != null) _body.NetHuman = false;
+        if (_body != null) { _body.NetHuman = false; _body.Pup = null; }
         if (_bubble != null) Destroy(_bubble.gameObject);
         Destroy(this);
     }
@@ -90,6 +91,7 @@ public class NetPuppet : MonoBehaviour
         // KRIS 12-29 20:5x: the item in the owner's hand + his shield bubble follow the same delayed state
         if (b.w != _wSeen && _atk != null && RacerAttack.NetOn) { _wSeen = b.w; int wk = (b.w & 7) - 1; _atk.NetWeapon(wk, wk >= 0 ? b.w >> 3 : -1); if (wk < 0 && _atk.HasWeapon) _wSeen = -1; }
         Shield((f & 64) != 0);
+        Pushing = (f & 128) != 0; if (Pushing && _body != null) _body.PushT = Time.time;   // pressing into a player: push frames here too
         V = v; G = (f & 2) != 0; D = (f & 4) != 0; Wl = (f & 8) != 0; WallDir = Wl ? ((f & 16) != 0 ? 1 : -1) : 0;
         _pos = new Vector3(p.x, p.y, transform.position.z); _havePos = true;
     }

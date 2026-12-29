@@ -110,7 +110,7 @@ public class RacerBody : MonoBehaviour
             foreach (var o in All)
                 if (o != null && o._human && o.isActiveAndEnabled && Mathf.Abs(o._rb.position.x - _rb.position.x) < 1.6f && Mathf.Abs(o._rb.position.y - _rb.position.y) < 1.4f) { PassThrough(o); break; }
         int step = Mathf.RoundToInt(Time.fixedTime / Mathf.Max(0.001f, Time.fixedDeltaTime));
-        if (step != _cpStep) { _cpStep = step; ContactPass(); if (Heads == 'c') DashOverlapPass(); }   // once per physics step for all racers
+        if (step != _cpStep) { _cpStep = step; ContactPass(); if (Heads == 'c') DashOverlapPass(); if (NetRace.Live) NetContactPass(); }   // once per physics step for all racers
         _stompCd -= Time.fixedDeltaTime; _bumpCd -= Time.fixedDeltaTime; _bonkCd -= Time.fixedDeltaTime;
         // review-2 #5: a dash hit is a short sharp shove (capped 12, exp decay tau 0.18 s ≈ gone in 0.4 s), not 2 s of forced sliding
         if (Time.time < KnockUntil) { ExtVx = Mathf.MoveTowards(ExtVx, 0f, 5f * Time.fixedDeltaTime); _dashShove = false; _slide = false; }
@@ -234,10 +234,10 @@ public class RacerBody : MonoBehaviour
         under.DuckUntil = Time.time + 0.25f;
         var ucr = under.GetComponent<CharacterRunner>(); if (ucr != null) ucr.Hurt(0.2f);
         Stomps++;
-        if (_human || under._human)
+        if (_human || under._human || (under.NetHuman && OnCamera()))
         {
             Sfx.PlayPitched("bonk", 0.4f, 1.6f, 0.03f, 0.06f);
-            DashFx.DjPuff(new Vector2(_rb.position.x, under.Col.bounds.max.y), 6);
+            DashFx.DjPuff(new Vector2(_rb.position.x, under.HB.max.y), 6);
         }
         if (_log || _cpLog) Debug.Log($"[Heads] STOMP {name} on {under.name} vy={_rb.linearVelocity.y:F1} full={full}");
     }
@@ -455,6 +455,181 @@ public class RacerBody : MonoBehaviour
                 }
             }
         if (_cpPair.Count > 512) { var dead = new System.Collections.Generic.List<long>(); foreach (var kv in _cpPair) if (kv.Value < now) dead.Add(kv.Key); foreach (var k in dead) _cpPair.Remove(k); }
+    }
+
+    // ── ORCH 12-29 21:5x / KRIS 20:58 ONLINE BODY CONTACT ─────────────────────────────────────────────────────────────
+    // A network puppet has its physics off, so two PLAYERS of a room (and a guest and the host's bots) never touched.
+    // Same ownership rule as the attacks: every screen resolves contact only for the racers it OWNS, against the puppets.
+    //   dash shove  — the dasher's screen decides (my dash runs into a puppet) → HIT kind 8 → the victim's owner slides him
+    //   head stomp  — the faller's screen decides (I land on a puppet's head): I bounce here → HIT kind 9 → he ducks there
+    //   walk push   — the pusher slows to 55 % at the touch and STOPS a third of a unit in (no running through a player); his state carries a
+    //                 "pushing" bit; the pushed one's own screen sees that bit on the touching puppet and moves himself away
+    //   run-in bump — the 45 % / 25 % momentum transfer of ContactPass, each side applying its own half from the puppet's speed
+    // walk push / bump are player ↔ player only (bots keep their routes; walking bots pass through, as offline P5)
+    public const int K_DASH = 8, K_STOMP = 9;
+    public const float NET_PUSH_V = 5f, NET_BLOCK_IN = 0.3f;
+    /// set while this body is played back from the network (NetPuppet)
+    [System.NonSerialized] public NetPuppet Pup;
+    /// last time I pressed into another PLAYER's puppet (goes out as the "pushing" state bit)
+    [System.NonSerialized] public float NetPushT = -9f;
+    public static int NetShoves, NetShoved, NetStomps, NetStomped, NetPushed, NetBumps, NetMutual;
+    static bool _ncOff, _ncUrl;
+    float _ncDashCd = -9f, _ncPairUntil = -9f, _ncPushLogT = -9f, _ncPushUntil = -9f, _ncPushDir;
+    static bool NetContactOn
+    {
+        get
+        {
+            if (!_ncUrl) { _ncUrl = true; _ncOff = (Application.absoluteURL ?? "").Contains("netbody=0"); }
+            var rm = RaceManager.Instance;
+            return !_ncOff && rm != null && rm.IsRacing && !RaceManager.InHub && !RaceManager.PreStart && !RaceManager.FeetLocked
+                && !KnockOff.Active && Time.time - RacerAttack.RaceStartT >= 1.2f;
+        }
+    }
+    bool NcAlive(float now)
+    {
+        if (!isActiveAndEnabled) return false;
+        if (_rpc == null) _rpc = GetComponent<RacePlayer>();
+        return _rpc == null || (!_rpc.hasFinished && !_rpc.InGrace);
+    }
+    static void NetContactPass()
+    {
+        if (!NetContactOn) return;
+        float now = Time.time;
+        for (int i = 0; i < All.Count; i++)
+        {
+            var l = All[i];
+            if (l == null || l.Pup != null || !l.NcAlive(now) || now < l.KnockUntil || GhostFly.IsPhys(l)) continue;
+            Bounds lb = l.HB;
+            if (now < l._ncPushUntil && !l.InPocket)
+            {   // up to the walk-push speed, minus what I already run that way (a pusher behind a runner is no speed boost)
+                float push = l._ncPushDir * Mathf.Max(0f, NET_PUSH_V - Mathf.Max(0f, l.IntentVx * l._ncPushDir));
+                if (Mathf.Abs(push) > 0.5f && !(l._slide && Mathf.Abs(l.ExtVx) > Mathf.Abs(push)) && (Mathf.Abs(push) > Mathf.Abs(l.ExtVx) || Mathf.Sign(push) != Mathf.Sign(l.ExtVx))) { l.ExtVx = push; l._dashShove = false; }
+            }
+            for (int j = 0; j < All.Count; j++)
+            {
+                var p = All[j];
+                if (p == null || p.Pup == null || !p.Pup.HasRaw || (!l._human && !p.NetHuman) || !p.NcAlive(now)) continue;
+                Bounds pb = p.HB;
+                float dx = lb.center.x - pb.center.x, touch = lb.extents.x + pb.extents.x;
+                if (Mathf.Abs(dx) > touch + 0.08f || lb.min.y > pb.max.y + 0.12f || lb.max.y < pb.min.y) continue;
+                l.NetPair(p, dx, lb.center.y - pb.center.y, touch, lb, pb, now);
+            }
+        }
+    }
+    /// me (owned by this screen) against the puppet p; dx / dy = my box centre relative to his
+    void NetPair(RacerBody p, float dx, float dy, float touch, Bounds lb, Bounds pb, float now)
+    {
+        Vector2 pv = p.Pup.V; float vy = _rb.linearVelocity.y;
+        if (dy > 0.45f)
+        {
+            // HEAD STOMP: I fall onto his head (there is no collider to land on — the feet are caught in a 0.6 u band)
+            float gap = lb.min.y - pb.max.y;
+            if (Heads == 'b' && vy < -1.5f && gap > -0.6f && gap < 0.12f && _stompCd <= 0f
+                && Mathf.Min(lb.max.x, pb.max.x) - Mathf.Max(lb.min.x, pb.min.x) > 0.12f)
+            {
+                if (gap < 0f) _rb.position += new Vector2(0f, -gap);   // back on top of the head, not inside it
+                Stomp(p); NetStomps++;
+                NetRace.SendHit(this, p, 0f, 0f, false, 0f, K_STOMP, 0.2f, false, false);
+                if (_log) Debug.Log($"[Net] STOMP-SEND {name} on {p.name}");
+            }
+            return;
+        }
+        if (dy < -0.45f || lb.min.y > pb.max.y || lb.max.y < pb.min.y) return;
+        float dir = dx >= 0f ? 1f : -1f;   // +1: I'm to the right of him
+        bool toward = Mathf.Abs(IntentVx) > 0.5f && Mathf.Sign(IntentVx) == -dir;   // I press at him
+        bool pToward = Mathf.Abs(pv.x) > 0.5f && Mathf.Sign(pv.x) == dir;           // he moves at me
+        if (Dashing)
+        {
+            if (!toward || now < _ncDashCd) return;
+            _ncDashCd = now + 0.5f;
+            if (p.Pup.D && pToward)
+            {   // both dash into each other: neutral, each screen bounces its own racer back (no message)
+                _tau = SLIDE_TAU; ExtVx = dir * MUTUAL_V; _slide = true; _dashShove = false; _slideDx = 0f; _slideT0 = now; _bonkCd = 0.5f;
+                EndMyDash(); NetMutual++;
+                if (_cr != null) _cr.Hurt(0.12f);
+                if (_human) { Sfx.Play("bonk", 0.9f, 0.08f, 0.08f); CameraFollow.Instance?.Shake(0.12f, 0.12f); }
+                if (_log) Debug.Log($"[Net] MUTUAL {name} <-> {p.name}");
+                return;
+            }
+            // DASH SHOVE (same numbers as TouchWith): my dash speed goes into him, his own run along the push adds to it
+            float imp = Mathf.Clamp(Mathf.Abs(IntentVx) * 0.62f, SLIDE_MIN, SLIDE_MAX);
+            float along = pv.x * -dir;
+            float pm = along > 0f ? imp + along * 0.85f : imp + along;
+            float push = -dir * Mathf.Clamp(pm, 2f, SLIDE_MAX * 1.45f);
+            NetRace.SendHit(this, p, push, 0f, true, SLIDE_MAX * 1.45f, K_DASH, 0.12f, false, false);
+            EndMyDash(); NetShoves++;
+            if (p._cr != null) { p._cr.Flash(); p._cr.Hurt(0.12f); }
+            p.HitFx(-dir);
+            if (_human) { Bonks++; Sfx.Play("bonk", 0.9f, 0.08f, 0.08f); CameraFollow.Instance?.Shake(0.12f, 0.12f); Haptics.Buzz(1); }
+            if (_log) Debug.Log($"[Net] SHOVE-SEND {name} -> {p.name} push={push:F1} along={along:F1}");
+            return;
+        }
+        if (!_human || !p.NetHuman) return;   // the rest is player ↔ player only
+        // RUN-IN BUMP: my half of the momentum transfer (he computes his half from my puppet on his screen)
+        if (now - RacerAttack.RaceStartT >= 3f && !p.Pup.D && now >= _ncPairUntil && CpEligible(now))
+        {
+            float s = -dir;   // along me → him
+            float ua = (IntentVx + ExtVx) * s, ub = pv.x * s, close = ua - ub;
+            if (close > CP_MIN)
+            {
+                float ma = Mass, mb = p.Mass;
+                if (ua > 0.5f && ub < -0.5f)
+                {
+                    if (now >= _cpRecvUntil && !InPocket) { CpGive(-s * Mathf.Min(CP_CAP, CP_HEAD * close * Mathf.Clamp(mb / ma, 0.6f, 1.6f)), now); _ncPairUntil = now + CP_PAIR_CD; NetBumps++; if (_log) Debug.Log($"[Net] BUMP head-on {name} <-> {p.name} close={close:F1} ext={ExtVx:F1}"); }
+                }
+                else if (ua >= -ub)
+                {   // I'm the faster one: I lose a quarter of the closing speed
+                    float lose = CP_LOSE * close * Mathf.Clamp(mb / ma, 0.6f, 1.6f);
+                    if (_slide) ExtVx -= s * lose; else { float e = ExtVx - s * lose; if (Mathf.Abs(e) > Mathf.Abs(ExtVx) || Mathf.Sign(e) != Mathf.Sign(ExtVx)) ExtVx = e; }
+                    PushT = now; _ncPairUntil = now + CP_PAIR_CD; NetBumps++;
+                    if (_log) Debug.Log($"[Net] BUMP {name} -> {p.name} close={close:F1} lose={lose:F1}");
+                }
+                else if (now >= _cpRecvUntil && !InPocket)
+                {   // he ran into me: I get ~45 % of the closing speed his way
+                    CpGive(-s * Mathf.Min(CP_CAP, CP_GAIN * close * Mathf.Clamp(mb / ma, 0.6f, 1.6f)), now);
+                    _ncPairUntil = now + CP_PAIR_CD; NetBumps++;
+                    if (_log) Debug.Log($"[Net] BUMP {p.name} -> {name} close={close:F1} gain={ExtVx:F1}");
+                }
+            }
+        }
+        // WALK PUSH taken: he presses into me (his owner says so; read from the NEWEST state, not the delayed one) → I'm moved
+        // along, away from him. Held 0.25 s past the last report: one steady walk instead of bursts (the loop pusher → me →
+        // his screen is ~0.3 s long)
+        if ((p.Pup.RawF & 128) != 0 && !p.Pup.D && Mathf.Abs(pv.x) < 9f && !(Mathf.Abs(pv.x) > 0.5f && !pToward))
+        {
+            if (now - _ncPushLogT > 0.6f) { NetPushed++; if (_log) Debug.Log($"[Net] PUSHED {name} by {p.name} dx={dx:F2}"); }
+            _ncPushLogT = now; _ncPushDir = dir; _ncPushUntil = now + 0.25f;
+        }
+        // WALK PUSH given: he is heavy — I slow down, and a third of a unit in I am stopped (nobody runs through a player)
+        if (toward && Mathf.Abs(IntentVx) <= 12f && !_slide)
+        {
+            PushT = now; NetPushT = now;
+            float depth = Mathf.Abs(dx) < 0.15f ? 0f : Mathf.Clamp01((touch - Mathf.Abs(dx)) / NET_BLOCK_IN);   // standing inside each other (spawn / respawn): never locked
+            // not through ExtVx: the controller lets held input fight an opposite ExtVx down to 40 % — the block must hold
+            // a full stop a third of a unit in: his answer comes ~0.3-0.5 s late (network) - any creep walks through him before it arrives
+            _nbK = Mathf.Lerp(0.45f, 1f, depth); _nbDir = Mathf.Sign(IntentVx); _nbT = now;
+        }
+    }
+    float _nbK, _nbDir, _nbT = -9f;
+    /// PlayerController: my run speed after the block of a player's body in front of me (ONLINE only; 1 physics step of memory)
+    public float NetBlocked(float ivx) => Time.time - _nbT > 0.05f || ivx * _nbDir <= 0f ? ivx : ivx * (1f - _nbK);
+    /// the owner's screen of a stomped racer: he ducks (input ×0.7 for a moment)
+    public void NetStompedBy(RacerBody by)
+    {
+        DuckUntil = Time.time + 0.25f; NetStomped++;
+        if (_cr != null) _cr.Hurt(0.2f);
+        if (_human) { Sfx.PlayPitched("bonk", 0.4f, 1.6f, 0.03f, 0.06f); DashFx.DjPuff(new Vector2(_rb.position.x, HB.max.y), 6); }
+        if (_log) Debug.Log($"[Net] STOMP-TAKEN {name} by {(by != null ? by.name : "?")}");
+    }
+    /// the owner's screen of a dash-shoved racer: the same slide as a local dash hit
+    public void NetDashShoved(RacerBody by, float push)
+    {
+        if (_bonkCd > 0f || Time.time < KnockUntil) { if (_log) Debug.Log($"[Net] SHOVE-GUARD {name}"); return; }
+        ExtVx = push; _slide = true; _tau = SLIDE_TAU; _dashShove = false; _slideDx = 0f; _slideT0 = Time.time; _slideMaxVy = 0f; NetShoved++;
+        if (by != null) Bonk(by); else { _bonkCd = 0.5f; BonkedAt = Time.time; }
+        if (_human && by != null && !by.NetHuman) _bonkCd = 1.2f;   // a bot pack must not juggle a player (as offline)
+        SlideDust(true); HitFx(Mathf.Sign(push));
+        if (_log) Debug.Log($"[Net] SHOVE-TAKEN {name} from {(by != null ? by.name : "?")} push={push:F1}");
     }
     /// add a contact push (vx with sign); never shortens a stronger shove already carrying me
     void CpGive(float vx, float now)

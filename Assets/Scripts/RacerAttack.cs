@@ -589,7 +589,9 @@ public class RacerAttack : MonoBehaviour
         if (o == null || !o.isActiveAndEnabled) return;
         var rp = o.GetComponent<RacePlayer>();
         if (rp != null && (rp.hasFinished || rp.InGrace)) return;
+        if (kind == RacerBody.K_STOMP) { o.NetStompedBy(att); return; }   // ORCH 21:5x: body contact between players
         if (att != null && o.TryShieldBounce(att)) return;
+        if (kind == RacerBody.K_DASH) { o.NetDashShoved(att, kbx); return; }
         float now = Time.time; var k = (Kind)Mathf.Clamp(kind, 0, 7);
         var va = o.GetComponent<RacerAttack>();
         if (va != null) { va._hitB = va._hitA; va._hitA = now; }
