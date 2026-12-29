@@ -140,6 +140,7 @@ public class GravFlip : MonoBehaviour
             Vector2 p = rb.position;
             // the down-pad (or left the zone sideways) → gravity back
             if (dir > 0 ? (p.x > x1 - PAD || p.x < x0 - 6f) : (p.x < x0 + PAD || p.x > x1 + 6f)) { End(rb, f, true); continue; }
+            if (p.y > ceilY + 6f) { End(rb, f, false); continue; }   // c54 bounds audit E-3: flew out above the ceiling (gap / chimney) → normal gravity, never 'falls into the sky'
             bool onC = Touching(rb);
             if (onC) f.jumps = 2;
             var rp = rb.GetComponent<RacePlayer>();

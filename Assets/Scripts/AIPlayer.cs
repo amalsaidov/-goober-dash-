@@ -935,6 +935,9 @@ public class AIPlayer : MonoBehaviour
     void Update()
     {
         if (!canMove) return;
+        // c54 bounds audit: bots get the human's out-of-world rule (y < -12 → last checkpoint); before, a bot that left the map just kept falling
+        if (transform.position.y < -12f && TryGetComponent<RacePlayer>(out var fellRp) && !fellRp.hasFinished)
+        { fellRp.Why = "fell below y-12"; fellRp.Respawn(); ResetWaypoint(); return; }
         if (BotStand) { _navDir = 0; return; }   // review aid ?botstand=1: bots stand still (body-contact mechtest)
         if (WingGate.IsFlying(rb)) { _navDir = 1; return; }
         if (GravFlip.All.Count > 0 && GravFlip.IsFlipped(rb)) { _navDir = GravFlip.DirOf(rb); return; }   // CV2: on the ceiling GravFlip jumps the holes, the bot runs on   // CV2: the wing gate flies the bot (flaps), it just keeps heading on
