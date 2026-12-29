@@ -382,7 +382,7 @@ public class WeaponPickup : MonoBehaviour
         _item.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 1.7f + _home.x * 0.3f) * 9f);
         _glow.transform.localScale = Vector3.one * (2.3f + Mathf.Sin(t * 4.5f) * 0.25f);
         _glow.transform.localPosition = _item.localPosition;
-        if (!RacerAttack.Allowed) return;   // visible from the start, takeable once attacks are live (GO + 3 s)
+        if (!RacerAttack.Allowed) return;   // visible from the start, takeable from GO (KRIS 12-30 01:49: no 3 s wait)
         Vector2 c = _item.position;
         foreach (var o in RacerBody.All)
         {

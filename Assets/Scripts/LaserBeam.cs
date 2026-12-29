@@ -6,7 +6,7 @@ using UnityEngine;
 ///   Block  = the beam: x,y = centre (spinner: the hub), long side of w x h = the beam (spinner: w = diameter);
 ///            speed = period in beat-s (default 2.4 = 4 beats; sign < 0 = spinner turns clockwise), distance = phase beat-s.
 ///   beat string (all optional, ';'-separated):
-///     pat=xx..     GATE: on / off per beat ('x' = on). A thin line blinks one beat before every switch-on.
+///     pat=xx..     GATE: on / off per beat ('x' = on). The emitters pulse one beat before every switch-on.
 ///     mv=dx,dy     RUNNER: the beam travels rest -> rest + mv and back (smooth) once per period.
 ///     rot=1        SPINNER: the beam turns round the hub once per period; arms=N beams (1 = a single arm of radius w/2,
 ///                  2+ = evenly spaced arms; default 2 = one beam through the hub).
@@ -130,8 +130,15 @@ public class LaserBeam : MovingHazard
                 float ml = move.magnitude, ang = Mathf.Atan2(move.y, move.x) * Mathf.Rad2Deg;
                 for (int s = -1; s <= 1; s += 2)
                 {
-                    var rail = Contraption.Part(transform, "rail", RailSprite, (Vector3)(d * (length * 0.5f + 0.02f) * s + move * 0.5f), new Vector3(ml + 0.7f, 0.16f, 1f), 3);
+                    // KRIS 12-30 01:51: a real dark metal rail (was a hair-thin line) with an end stop at both ends of the run
+                    Vector3 mid = (Vector3)(d * (length * 0.5f + 0.02f) * s + move * 0.5f);
+                    var rail = Contraption.Part(transform, "rail", RailSprite, mid, new Vector3(ml + 0.7f, 0.4f, 1f), 3);
                     rail.transform.localRotation = Quaternion.Euler(0, 0, ang);
+                    for (int e = -1; e <= 1; e += 2)
+                    {
+                        var stop = Contraption.Part(transform, "stop", StopSprite, mid + (Vector3)(move.normalized * (ml * 0.5f + 0.42f) * e), new Vector3(0.34f, 0.34f, 1f), 4);
+                        stop.transform.localRotation = Quaternion.Euler(0, 0, ang);
+                    }
                 }
             }
         }
@@ -159,9 +166,15 @@ public class LaserBeam : MovingHazard
             // the warning line: a gate blinks it where the beam will switch on; a moving beam shows where it will be next
             bool moving = spinner || move.sqrMagnitude > 0.0001f;
             float wa = 0f;
-            if (arming) { float u = Mathf.Repeat(t, Beat.LEN * 0.5f) / (Beat.LEN * 0.5f); wa = u < 0.55f ? 0.9f : 0.15f; Seg(t + warn, i, out a, out b); }
-            else if (moving && on && On(t + warn)) { wa = 0.6f; Seg(t + warn, i, out a, out b); }
-            if (wa > 0f) Lay(_warns[i], a, b, _rest, 0.055f);
+            // KRIS 12-30 01:51 «зачем ему фоновый лазер»: the thin preview line (where a moving beam will be / where a gate will
+            // switch on) read as a second laser. Gone: ONE beam only. A gate now warns with its hardware — the emitters (rotor:
+            // the hub) pulse before the switch-on; a sweep shows its travel by the rails and end stops. ?laserguide=1 = old lines.
+            if (Guides)
+            {
+                if (arming) { float u = Mathf.Repeat(t, Beat.LEN * 0.5f) / (Beat.LEN * 0.5f); wa = u < 0.55f ? 0.9f : 0.15f; Seg(t + warn, i, out a, out b); }
+                else if (moving && on && On(t + warn)) { wa = 0.6f; Seg(t + warn, i, out a, out b); }
+                if (wa > 0f) Lay(_warns[i], a, b, _rest, 0.055f);
+            }
             var wc = Color.Lerp(colour, Color.white, 0.45f); _warns[i].color = new Color(wc.r, wc.g, wc.b, wa);
         }
         Seg(t, 0, out var e0, out var e1);
@@ -172,7 +185,24 @@ public class LaserBeam : MovingHazard
             _emB.localPosition = e1 - _rest; _emB.localRotation = Quaternion.Euler(0, 0, r);
         }
         if (_hub != null) _hub.localPosition = Offset(t);
+        if (!Guides)
+        {   // switch-on warning = the hardware pulses (two blinks per beat while arming)
+            float k = 1f;
+            if (arming) { float u = Mathf.Repeat(t, Beat.LEN * 0.5f) / (Beat.LEN * 0.5f); k = u < 0.55f ? 1.45f : 1f; }
+            if (_emA != null) { _emA.localScale = _emB.localScale = new Vector3(0.5f * k, 0.5f * k, 1f); }
+            if (_hub != null) _hub.localScale = new Vector3(0.7f * k, 0.7f * k, 1f);
+        }
     }
+    static int _guides = -1;
+    static bool Guides { get { if (_guides < 0) _guides = (Application.absoluteURL ?? "").Contains("laserguide=1") ? 1 : 0; return _guides == 1; } }
+    static Sprite _stopS;
+    // end stop of a sweep rail: a dark metal block with a gold bolt
+    static Sprite StopSprite => _stopS ??= Contraption.Tex(8, 8, (x, y) =>
+    {
+        if (x == 0 || y == 0 || x == 7 || y == 7) return new Color(0.08f, 0.06f, 0.1f);
+        if (x >= 3 && x <= 4 && y >= 3 && y <= 4) return Contraption.Gold;
+        return y > 3 ? new Color(0.4f, 0.37f, 0.44f) : new Color(0.26f, 0.23f, 0.3f);
+    }, new Vector2(0.5f, 0.5f), 8);
 
     void Update()
     {
@@ -273,7 +303,8 @@ public class LaserBeam : MovingHazard
         if ((x == 2 || x == 6) && (y == 2 || y == 9)) return Contraption.Gold;
         return y > 6 ? new Color(0.36f, 0.33f, 0.4f) : new Color(0.24f, 0.21f, 0.28f);
     }, new Vector2(0.5f, 0.5f), 12);
-    // spinner hub: round dark disc with a gold ring and a red centre lens
+    // spinner hub: round dark metal disc with a gold ring and a steel axle bolt (KRIS 12-30 01:51: no pink / glowing centre -
+    // it is hardware, the only glowing thing is the beam)
     static Sprite HubSprite => _hubS ??= Contraption.Tex(16, 16, (x, y) =>
     {
         float dx = x - 7.5f, dy = y - 7.5f, r = Mathf.Sqrt(dx * dx + dy * dy);
@@ -281,7 +312,7 @@ public class LaserBeam : MovingHazard
         if (r > 6.6f) return new Color(0.08f, 0.06f, 0.1f);
         if (r > 5.4f) return Contraption.Gold;
         if (r > 2.6f) return dy > 0 ? new Color(0.36f, 0.33f, 0.4f) : new Color(0.24f, 0.21f, 0.28f);
-        return r > 1.4f ? new Color(0.95f, 0.2f, 0.35f) : new Color(1f, 0.7f, 0.78f);
+        return r > 1.4f ? new Color(0.12f, 0.1f, 0.15f) : new Color(0.62f, 0.6f, 0.68f);
     }, new Vector2(0.5f, 0.5f), 16);
     static Sprite RailSprite => _railS ??= Contraption.Tex(8, 4, (x, y) =>
         y == 0 || y == 3 ? new Color(0.1f, 0.08f, 0.12f) : ((x / 2) % 2 == 0 ? new Color(0.42f, 0.4f, 0.46f) : new Color(0.56f, 0.54f, 0.6f)), new Vector2(0.5f, 0.5f), 8);

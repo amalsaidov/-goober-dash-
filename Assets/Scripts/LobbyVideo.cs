@@ -16,6 +16,47 @@ public class LobbyVideo : MonoBehaviour
     RawImage _still, _vid; VideoPlayer _vp; RenderTexture _rt; CanvasGroup _cg;
     bool _shown = true, _failed, _prepared;
 
+    // KRIS 12-30 01:49 (1) «меню перестало быть анимационным»: see Plugins/WebGL/SakuraVideo.jslib. The page restarts a
+    // paused loop from real gestures / when the page is shown again; here a watchdog checks that the video clock really
+    // moves (Unity's isPlaying stays true when the BROWSER pauses the element) and kicks it; while the loop is dead the
+    // still frame drifts slowly so the menu is never a frozen picture. ?vidlog=1 logs, ?vidtest=1 pauses the element
+    // from the page every 12 s (review aid for the recovery).
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void SD_VideoHookJs();
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void SD_VideoWantJs(int on);
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void SD_VideoKickJs();
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern int SD_VideoStateJs();
+#else
+    static void SD_VideoHookJs() { } static void SD_VideoWantJs(int on) { } static void SD_VideoKickJs() { } static int SD_VideoStateJs() => 0;
+#endif
+    static void Js(System.Action a) { try { a(); } catch { } }
+    double _lastClock = -1; float _stall, _kickT, _dead01, _startT; int _kicks, _recovered; bool _want = true, _vlog;
+    public static int Kicks, Recovered; public static bool Dead;
+    void Want(bool on) { if (on == _want) return; _want = on; Js(() => SD_VideoWantJs(on ? 1 : 0)); }
+    /// true while the loop should be running but its clock does not move
+    void Watchdog()
+    {
+        float dt = Time.unscaledDeltaTime;
+        double c = _vp != null && _prepared ? _vp.time : -1;
+        bool moving = c >= 0 && System.Math.Abs(c - _lastClock) > 0.0005;
+        _lastClock = c;
+        if (moving)
+        {
+            if (_stall > 1.2f) { _recovered++; Recovered = _recovered; Debug.Log($"[LobbyVideo] running again after {_stall:F1} s (kicks {_kicks})"); }
+            _stall = 0f;
+        }
+        else _stall += Mathf.Min(dt, 0.25f);
+        Dead = _stall > 2.5f;
+        if (_stall > 1.2f && (_kickT -= dt) <= 0f)
+        {
+            _kickT = 1.5f; _kicks++; Kicks = _kicks;
+            Js(SD_VideoKickJs);
+            if (_vp != null && _prepared && !_failed) _vp.Play();
+            else if (_vp != null && !_prepared && !_failed && Time.unscaledTime - _startT > 10f) { _startT = Time.unscaledTime; _vp.Prepare(); }   // the first load hung: ask again
+            if (_vlog || _kicks <= 3) Debug.Log($"[LobbyVideo] stalled {_stall:F1} s -> kick #{_kicks} (prepared {_prepared}, failed {_failed}, page state {SD_VideoStateJs()})");
+        }
+    }
+
     static string SA(string f)
     {
         var p = Application.streamingAssetsPath + "/lobby/" + f;
@@ -47,6 +88,8 @@ public class LobbyVideo : MonoBehaviour
         // U18 tilt parallax on phones. B12: only on touch devices — desktops have no sensor ("NotReadableError" in the console)
         if (UnityEngine.InputSystem.Touchscreen.current != null || Application.isMobilePlatform)
         { var acc = UnityEngine.InputSystem.Accelerometer.current; if (acc != null && !acc.enabled) UnityEngine.InputSystem.InputSystem.EnableDevice(acc); }
+        _vlog = (Application.absoluteURL ?? "").Contains("vidlog=1");
+        Js(SD_VideoHookJs);   // before the VideoPlayer makes its <video>
         StartCoroutine(LoadStill());
         if (!Opts.ReduceMotion) StartVideo();
     }
@@ -70,10 +113,19 @@ public class LobbyVideo : MonoBehaviour
         _par = Vector2.Lerp(_par, want, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
         Parallax = _par;
         float s = Opts.ReduceMotion ? 1f : 1.016f;
+        // the loop is dead (refused / failed / stalled): the picture drifts and breathes slowly instead of standing still
+        _dead01 = Mathf.MoveTowards(_dead01, !Opts.ReduceMotion && (Dead || _failed) ? 1f : 0f, Time.unscaledDeltaTime * 0.6f);
+        Vector2 drift = Vector2.zero;
+        if (_dead01 > 0f)
+        {
+            float t = Time.unscaledTime;
+            s += _dead01 * (0.045f + 0.012f * Mathf.Sin(t * 0.31f));
+            drift = _dead01 * new Vector2(Mathf.Sin(t * 0.23f) * 26f, Mathf.Sin(t * 0.17f + 1.3f) * 7f);
+        }
         for (int i = 0; i < 2; i++)
         {
             var r = (i == 0 ? _still : _vid).rectTransform;
-            r.anchoredPosition = _par; r.localScale = new Vector3(s, s, 1f);
+            r.anchoredPosition = _par + drift; r.localScale = new Vector3(s, s, 1f);
         }
         if (_vid != null)
         {
@@ -111,7 +163,7 @@ public class LobbyVideo : MonoBehaviour
         _vp.renderMode = VideoRenderMode.RenderTexture; _vp.targetTexture = _rt;
         _vp.errorReceived += (v, m) => { _failed = true; _vid.enabled = false; Debug.LogWarning("[LobbyVideo] video error: " + m); };
         _vp.prepareCompleted += v => { _prepared = true; Debug.Log("[LobbyVideo] prepared"); if (_shown) v.Play(); };
-        _vp.Prepare();
+        _vp.Prepare(); _startT = Time.unscaledTime; _stall = -4f;   // grace for the first load
         _vid.texture = _rt;
     }
 
@@ -121,6 +173,7 @@ public class LobbyVideo : MonoBehaviour
         _shown = on;
         if (_cg != null) _cg.alpha = on ? 1f : 0f;
         gameObject.SetActive(on);
+        if (!on) { Want(false); _stall = 0f; Dead = false; }
         if (on && _vp != null && _prepared && !_failed && !_vp.isPlaying) _vp.Play();
     }
 
@@ -158,12 +211,14 @@ public class LobbyVideo : MonoBehaviour
     void Update()
     {
         Ambient();
-        if (_vp == null || _failed) return;
-        if (Opts.ReduceMotion) { if (_vp.isPlaying) _vp.Pause(); _vid.enabled = false; return; }
+        if (_vp == null || _failed) { Want(false); return; }
+        if (Opts.ReduceMotion) { Want(false); if (_vp.isPlaying) _vp.Pause(); _vid.enabled = false; return; }
         // OPT11: a full-screen opaque panel (Settings, Shop, Heroes…) hides the video → stop decoding it; resume on close
         if ((_coverT -= Time.unscaledDeltaTime) <= 0f) { _coverT = 0.25f; _covered = Covered(); }
-        if (_covered) { _wasCovered = true; if (_vp.isPlaying) { _vp.Pause(); Debug.Log("[LobbyVideo] paused (covered)"); } return; }
+        if (_covered) { Want(false); _stall = 0f; Dead = false; _wasCovered = true; if (_vp.isPlaying) { _vp.Pause(); Debug.Log("[LobbyVideo] paused (covered)"); } return; }
         if (_wasCovered) { _wasCovered = false; if (_prepared && _shown && !_vp.isPlaying) { _vp.Play(); Debug.Log("[LobbyVideo] resumed"); } }
+        Want(_shown);
+        if (_shown) Watchdog();
         bool live = _vp.isPlaying && _vp.frame > 0;
         if (live && !_vid.enabled) { _vid.enabled = true; Debug.Log("[LobbyVideo] playing"); }
         // autoplay refused (some mobile browsers until the first gesture): retry on a tap

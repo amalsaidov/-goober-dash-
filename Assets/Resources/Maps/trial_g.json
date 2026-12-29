@@ -281,7 +281,7 @@
    "speed": 2.0,
    "distance": 3.2,
    "colorHex": "",
-   "beat": "LASER GATE|on by the beat - a thin line blinks first|ЛАЗЕР-ВОРОТА|включается в бит - сначала мигает тонкая линия"
+   "beat": "LASER GATE|on by the beat - the emitters blink first|ЛАЗЕР-ВОРОТА|включается в бит - сначала мигают излучатели"
   },
   {
    "type": 55,
@@ -292,7 +292,7 @@
    "speed": 2.0,
    "distance": 3.2,
    "colorHex": "",
-   "beat": "LASER SWEEP|runs up and down - the thin line shows where it goes|БЕГУЩИЙ ЛАЗЕР|ходит вверх-вниз - тонкая линия покажет, куда"
+   "beat": "LASER SWEEP|rides up and down its rails, stop to stop|БЕГУЩИЙ ЛАЗЕР|ездит по рельсам вверх-вниз, от упора до упора"
   },
   {
    "type": 55,

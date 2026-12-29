@@ -293,19 +293,38 @@ public static class DefaultLevels
         SetShow = true;
         string f = string.IsNullOrEmpty(first) ? ROTATION[0] : first.Trim().ToUpperInvariant();
         if (Trial(f) == null) f = ROTATION[0];
-        int ri = System.Array.IndexOf(ROTATION, f);
-        int b = ri < 0 ? -1 : ri;
-        string next = ROTATION[(b + 1 + ROTATION.Length) % ROTATION.Length];
-        // review2 #102: round 2 = Snowy Onsen every other show (16 racers), else the next keeper; rookies get the easiest keeper (M)
-        string r2 = f == ROOKIE_R1 ? "M" : (PlayerPrefs.GetInt("rot_play", 0) % 2 == 0 && f != "O" ? "O" : next);
-        if (r2 == f) r2 = next;
-        string r3 = f == "E" ? ROTATION[(b + 2 + ROTATION.Length) % ROTATION.Length] : "E";
-        _run = new[] { f, r2, r3, "A" };
+        // KRIS 12-30 01:44 «32, потом 16 — карта почти не отличается … должны быть абсолютно разные карты»: round 2 used to be the
+        // next map of the round-1 trio M / C / R (or O), round 3 always E, the final always A. Now (ORCH 02:1x, map audit
+        // maps_audit/REPORT_RU.md): round 2 is never a round-1 map, no two maps of one show are "twins" (same skeleton, twin
+        // index >= 55: M-C, R-O, R-M, M-O, M-E), no map twice, and the final is one of the six arena finals in turn (FINAL =
+        // no map id -> RaceManager.PickFinalMode), so a rookie show (round 1 = A) never plays A twice.
+        //   M > B > A   C > O > E   R > B > E   rookie: A > M > B
+        string r2 = Pick(f == ROOKIE_R1 ? new[] { "M", "O", "B" } : new[] { "O", "B", "A" }, f, null, f == ROOKIE_R1);   // rookies: the easiest keeper
+        string r3 = Pick(new[] { "E", "A", "B", "O" }, f, r2, false);
+        _run = new[] { f, r2, r3, FINAL };
         Debug.Log($"[Rotation] show: {string.Join(" > ", _run)}");
+    }
+    /// the show's final is an arena final picked by RaceManager (not a race map)
+    public const string FINAL = "*";
+    static readonly string[] TWINS = { "MC", "RO", "RM", "MO", "ME", "OF", "RL", "HF", "RH", "RF", "RS" };
+    public static bool Twins(string a, string b)
+    {
+        if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
+        if (a == b) return true;
+        foreach (var t in TWINS) if ((t[0] == a[0] && t[1] == b[0]) || (t[0] == b[0] && t[1] == a[0])) return true;
+        return false;
+    }
+    /// first candidate that exists, is none of the maps already in the show and is no twin of them
+    static string Pick(string[] cand, string a, string b, bool poolOk)
+    {
+        foreach (var c in cand) if (!Twins(c, a) && !Twins(c, b) && (poolOk || System.Array.IndexOf(ROTATION, c) < 0) && Trial(c) != null) return c;
+        foreach (var c in cand) if (!Twins(c, a) && !Twins(c, b) && Trial(c) != null) return c;
+        foreach (var c in cand) if (c != a && c != b && Trial(c) != null) return c;
+        return cand[0];
     }
     /// trial id of show trial no (1..4)
     public static string SetId(int no) => _run[Mathf.Clamp(no, 1, _run.Length) - 1];
-    public static LevelData SetTrial(int no) => SetShow ? Trial(SetId(no)) : null;
+    public static LevelData SetTrial(int no) => SetShow && SetId(no) != FINAL ? Trial(SetId(no)) : null;
     static readonly Dictionary<string, LevelData> _trials = new Dictionary<string, LevelData>();
     public static LevelData Trial(string id)
     {

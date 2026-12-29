@@ -1497,6 +1497,7 @@ public class RaceManager : MonoBehaviour
     }
     /// Super-mode pick: 0 lava crater, 1 saw dodge (M19), 2 first to the top (M20). ?final=lava|saw|climb review aid,
     /// else one of the three at random, never the same as last match (M21; SuperSplash shows the pick).
+    static readonly int[] SHOW_FINALS = { 0, 1, 2, 3, 5, 4 };
     static int PickFinalMode()
     {
         var url = TestLaunch.Url;
@@ -1507,6 +1508,15 @@ public class RaceManager : MonoBehaviour
         if (url.Contains("final=chain")) return 4;
         if (url.Contains("final=knock")) return 5;
         if (url.Contains("final=crown")) return 6;
+        // KRIS 12-30 01:44 / ORCH 02:1x: the SHOW's final walks through the six arena finals in turn (was always the race map A):
+        // crater, saw dodge, sakura spire, beat floor, knock-off, chain tower
+        if (DefaultLevels.SetShow && !BotSim.Active)
+        {
+            int k = PlayerPrefs.GetInt("show_final", 0);
+            PlayerPrefs.SetInt("show_final", k + 1); PlayerPrefs.SetInt("m21_lastFinal", SHOW_FINALS[k % SHOW_FINALS.Length]); PlayerPrefs.Save();
+            Debug.Log($"[Rotation] show final #{k}: mode {SHOW_FINALS[k % SHOW_FINALS.Length]}");
+            return SHOW_FINALS[k % SHOW_FINALS.Length];
+        }
         // M21: random, but never the same super mode twice in a row (T7: four modes, T8: five, T9: seven)
         const int NM = 7;
         int last = PlayerPrefs.GetInt("m21_lastFinal", -1);

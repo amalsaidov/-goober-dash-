@@ -154,11 +154,16 @@ public class RacerBody : MonoBehaviour
     {
         get
         {
-            if (_heads == 0) { var u = Application.absoluteURL ?? ""; int i = u.IndexOf("heads="); _heads = i >= 0 && i + 6 < u.Length && "0abc".IndexOf(u[i + 6]) >= 0 ? u[i + 6] : 'b'; }   // KRIS 21:0x: B (stomp-bounce) is the default; ?heads=0 = old slide-off
+            if (_heads == 0) { var u = Application.absoluteURL ?? ""; int i = u.IndexOf("heads="); _heads = i >= 0 && i + 6 < u.Length && "0abc".IndexOf(u[i + 6]) >= 0 ? u[i + 6] : u.Contains("stomp=walk") ? 'a' : 'b'; StompOld = u.Contains("stomp=old"); }   // KRIS 21:0x: B (stomp-bounce) is the default; ?heads=0 = old slide-off
             return _heads;
         }
     }
     public static int Stomps;
+    /// KRIS 12-30 01:55 «когда прыгаешь по головам, ты станишь персонажа ниже — это хуйня»: landing on a head no longer ducks /
+    /// slows / hurt-poses the lower racer. The upper one gets a soft automatic hop (45 % of a jump; a held jump = a full one) and
+    /// keeps his horizontal speed; the lower one only a dust puff. ?stomp=old = the 12-28 rule (60 % bounce, +10 % speed, lower
+    /// one ducks, input x0.7 for 0.25 s, hurt pose), ?stomp=walk = no bounce at all, you can run across heads (heads variant A).
+    public static bool StompOld;
     /// A: the racer whose head my feet stand on (null = none)
     public RacerBody HeadUnder()
     {
@@ -229,10 +234,14 @@ public class RacerBody : MonoBehaviour
         float jf = _pc != null ? _pc.jumpForce : 16f;
         bool full = _pc != null && _pc.JumpHeldOrBuffered;
         float vx = _rb.linearVelocity.x;
-        _rb.linearVelocity = new Vector2(vx, jf * (full ? 1f : 0.6f));
-        if (Mathf.Abs(vx) > 0.5f) { if (_pc != null) _pc.BoostCarry(vx * 1.1f); else ExtVx = vx * 0.1f; }
-        under.DuckUntil = Time.time + 0.25f;
-        var ucr = under.GetComponent<CharacterRunner>(); if (ucr != null) ucr.Hurt(0.2f);
+        _rb.linearVelocity = new Vector2(vx, jf * (full ? 1f : StompOld ? 0.6f : 0.45f));
+        if (StompOld)
+        {
+            if (Mathf.Abs(vx) > 0.5f) { if (_pc != null) _pc.BoostCarry(vx * 1.1f); else ExtVx = vx * 0.1f; }
+            under.DuckUntil = Time.time + 0.25f;
+            var ucr = under.GetComponent<CharacterRunner>(); if (ucr != null) ucr.Hurt(0.2f);
+        }
+        else if (Mathf.Abs(vx) > 0.5f && _pc != null) _pc.BoostCarry(vx);   // keep the speed I came with, no bonus
         Stomps++;
         if (_human || under._human || (under.NetHuman && OnCamera()))
         {
@@ -616,8 +625,8 @@ public class RacerBody : MonoBehaviour
     /// the owner's screen of a stomped racer: he ducks (input ×0.7 for a moment)
     public void NetStompedBy(RacerBody by)
     {
-        DuckUntil = Time.time + 0.25f; NetStomped++;
-        if (_cr != null) _cr.Hurt(0.2f);
+        NetStomped++;
+        if (StompOld) { DuckUntil = Time.time + 0.25f; if (_cr != null) _cr.Hurt(0.2f); }
         if (_human) { Sfx.PlayPitched("bonk", 0.4f, 1.6f, 0.03f, 0.06f); DashFx.DjPuff(new Vector2(_rb.position.x, HB.max.y), 6); }
         if (_log) Debug.Log($"[Net] STOMP-TAKEN {name} by {(by != null ? by.name : "?")}");
     }

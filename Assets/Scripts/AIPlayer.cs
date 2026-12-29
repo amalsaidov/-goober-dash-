@@ -671,7 +671,7 @@ public class AIPlayer : MonoBehaviour
         if (KillBlock.Live.Count > 0 && KillBlock.Sheltered(transform.position)) return;   // ORCH 23:5x (2): no shoves / hits next to a press
         if (_body == null) _body = GetComponent<RacerBody>();
         if (_atk == null) _atk = GetComponent<RacerAttack>();
-        bool atkOn = _atk != null && RacerAttack.Allowed && !_atk.Busy && !_atk.Locked;
+        bool atkOn = _atk != null && RacerAttack.BotAllowed && !_atk.Busy && !_atk.Locked;
         if (!atkOn && dashCooldownTimer > 0) return;
         bool onCam = atkOn && RacerAttack.OnCamera(transform.position);
         if (atkOn && _atk.HasWeapon) { WeaponJostle(onCam); return; }   // plan #13: a weapon in hand = swing at whoever is in reach
@@ -718,7 +718,7 @@ public class AIPlayer : MonoBehaviour
     {
         if (BotSim.Active || persona == Persona.AFK || persona == Persona.Noob || BotStand) return;
         if (_atk == null) _atk = GetComponent<RacerAttack>();
-        if (_atk == null || !RacerAttack.Allowed || !_atk.CometReady || _atk.Busy || _atk.HasWeapon) return;
+        if (_atk == null || !RacerAttack.BotAllowed || !_atk.CometReady || _atk.Busy || _atk.HasWeapon) return;
         if (_cometPlan)   // the hop-comet set up on the ground: strike as soon as the hop clears the floor
         {
             if (Time.time - _cometPlanT > 0.6f) { _cometPlan = false; return; }
@@ -767,7 +767,7 @@ public class AIPlayer : MonoBehaviour
         if (_cometSetupCd > 0f) return;
         if (isDashing || !isGrounded || jumpCooldown > 0f || _navDir == 0) return;
         if (_atk == null) _atk = GetComponent<RacerAttack>();
-        if (_atk == null || !RacerAttack.Allowed || _atk.Busy || _atk.Locked || _atk.HasWeapon) return;
+        if (_atk == null || !RacerAttack.BotAllowed || _atk.Busy || _atk.Locked || _atk.HasWeapon) return;
         if (!CometBots && !RacerAttack.OnCamera(transform.position)) return;
         _cometSetupCd = 1f;
         if (KillBlock.Near(transform.position, 10f)) { CLog("kill"); return; }
@@ -805,7 +805,7 @@ public class AIPlayer : MonoBehaviour
         _diveCd -= Time.deltaTime;
         if (_diveCd > 0f || isDashing || rb.linearVelocity.y > 3f) return;
         if (_atk == null) _atk = GetComponent<RacerAttack>();
-        if (_atk == null || !RacerAttack.Allowed || _atk.Busy || _atk.Locked || _atk.HasWeapon) return;
+        if (_atk == null || !RacerAttack.BotAllowed || _atk.Busy || _atk.Locked || _atk.HasWeapon) return;
         if (!RacerAttack.OnCamera(transform.position)) return;
         if (_body == null) _body = GetComponent<RacerBody>();
         int fwd = rb.linearVelocity.x > 0.5f ? 1 : rb.linearVelocity.x < -0.5f ? -1 : (_navDir != 0 ? _navDir : 1);

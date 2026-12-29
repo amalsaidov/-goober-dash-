@@ -76,7 +76,7 @@ public class RacerAttack : MonoBehaviour
     public static float RaceStartT = -99f;   // RaceManager sets it on GO
     /// race stats: the human's attack hits given / taken
     public static int Hits, HitsTaken;
-    static bool _off, _log, _now, _urlRead, _netOff;
+    static bool _off, _log, _now, _grace, _urlRead, _netOff;
     /// ?netatk=0 = friends rooms without attacks (as before 12-29)
     public static bool NetOn { get { ReadUrl(); return !_netOff; } }
     /// ONLINE: this racer is simulated on another screen (a friend, or the host's bot seen by a guest). Its moves are REPLAYED here
@@ -206,7 +206,7 @@ public class RacerAttack : MonoBehaviour
         if (_urlRead) return; _urlRead = true;
         string u = Application.absoluteURL ?? "";
         int wi = u.IndexOf("wpnme="); if (wi >= 0 && wi + 6 < u.Length) _wpnMe = Mathf.Clamp(u[wi + 6] - '0', 0, WeaponDefs.COUNT - 1);
-        _off = u.Contains("noattack=1"); _netOff = u.Contains("netatk=0"); _log = u.Contains("atklog=1"); _now = u.Contains("atknow=1");   // review aid: no 3 s start grace
+        _off = u.Contains("noattack=1"); _netOff = u.Contains("netatk=0"); _log = u.Contains("atklog=1"); _now = u.Contains("atknow=1"); _grace = u.Contains("atkgrace=1");   // review aid: no 3 s start grace
     }
     /// the mode allows attacks at all (button shown)
     public static bool ModeOn
@@ -221,8 +221,11 @@ public class RacerAttack : MonoBehaviour
                 && !BotSim.Active && (NetOn || (!NetRace.Live && !NetRoom.InRace));
         }
     }
-    /// attacks are live right now (racing, after GO + 3 s)
-    public static bool Allowed => ModeOn && RaceManager.Instance.IsRacing && !RaceManager.PreStart && !RaceManager.FeetLocked && Time.time - RaceStartT >= (_now ? 0f : 3f);
+    /// attacks and pickups are live right now. KRIS 12-30 01:49 (3) «при старте игры секунды 3 не могу поднять предмет и не могу бить»:
+    /// that was a deliberate 3 s grace after GO for everybody. Now the PLAYER hits and picks up from GO; only the bots keep the
+    /// grace (BotAllowed) so that 31 of them don't open the race with a brawl on the start line. ?atkgrace=1 = the old rule.
+    public static bool Allowed => ModeOn && RaceManager.Instance.IsRacing && !RaceManager.PreStart && !RaceManager.FeetLocked && (!_grace || Time.time - RaceStartT >= 3f);
+    public static bool BotAllowed => Allowed && Time.time - RaceStartT >= (_now ? 0f : 3f);
 
     public static bool OnCamera(Vector2 at)
     {
@@ -318,7 +321,7 @@ public class RacerAttack : MonoBehaviour
     }
 
     /// bots: same rules as the human's button
-    public bool BotPress(int dir) => Allowed && (_rp == null || !_rp.hasFinished) && Press(dir);
+    public bool BotPress(int dir) => BotAllowed && (_rp == null || !_rp.hasFinished) && Press(dir);
     /// bots in the air: dive kick (down = false) or the straight slam (down = true)
     public bool BotAirPress(int dir, bool down) { _botDown = down; bool ok = BotPress(dir); _botDown = false; return ok; }
     /// bots: the COMET (only when they mean it — a plain bot press in the air never turns into one)

@@ -276,7 +276,7 @@ public class Showcase : MonoBehaviour
         yield return Wait(0.12f);
         foreach (var r in rs) if (r != null) r.enabled = true;
         yield return Wait(0.9f);
-        while (!RacerAttack.Allowed && Time.time - _t0 < 6f) yield return null;   // attacks go live at GO + 3 s
+        while ((!RacerAttack.Allowed || Time.time - RacerAttack.RaceStartT < 3f) && Time.time - _t0 < 6f) yield return null;   // attacks go live at GO + 3 s
 
         if (p1)
         {
