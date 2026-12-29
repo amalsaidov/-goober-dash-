@@ -977,6 +977,8 @@ public class RacerAttack : MonoBehaviour
             var pj = go.AddComponent<WeaponProjectile>(); pj.owner = this; pj.dir = _dir < 0 ? -1 : 1; pj.order = SortOrder();
             if (tag != null) { pj.Kind(tag); _throwName = Ru ? _step.ru : _step.en; } else _throwName = null;
             var b = _cr != null ? _cr.BodyRenderer : null; pj.layer = b != null ? b.sortingLayerID : 0;
+            // drawn throw clip: the ball is SEEN leaving the hand of the release frame, then settles on the flight line (flight unchanged)
+            if (StepOn && _step.ry > 0f && b != null && _cr.HasComboArt(_step)) pj.vis = (Vector2)b.transform.TransformPoint(new Vector3(_step.rx, _step.ry, 0f)) - (Vector2)go.transform.position;
             pj.Init(_wset);
             if (_held != null) _held.Hide(sp.ac + sp.rc + 0.05f);
             Fx.Arc(this, 1.6f, new Color(tr.r, tr.g, tr.b, 0.8f), 0.14f);

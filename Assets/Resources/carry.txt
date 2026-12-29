@@ -103,3 +103,32 @@ O	mechanic_carryhamfist_slam_04	-0.50000	-5.49998
 O	mechanic_carryhamfist_slam_05	0.00000	-1.21209
 O	mechanic_carryhamfist_slam_06	0.18750	-1.62959
 O	mechanic_carryhamfist_slam_07	0.08333	-2.46872
+C	hoodie	ball	idle	1	42,42,42,42,42,42,42,42,42,42,42,42	0.50000	0.00588	hoodie_carryball
+O	hoodie_carryballfist_idle_00	-1.04762	-8.16671
+O	hoodie_carryballfist_idle_01	-1.04762	-9.31255
+O	hoodie_carryballfist_idle_02	-1.07143	-9.06255
+O	hoodie_carryballfist_idle_03	-1.04762	-6.55004
+O	hoodie_carryballfist_idle_04	-2.33333	-6.33338
+O	hoodie_carryballfist_idle_10	-1.12500	-7.55560
+O	hoodie_carryballfist_idle_11	-1.09756	-9.12505
+C	hoodie	ball	run	1	38,38,38,38,38,38,38,38,38,38,38,38,38,38,38,38	0.50000	0.00588	hoodie_carryball
+O	hoodie_carryballfist_run_02	-2.31429	-4.89289
+O	hoodie_carryballfist_run_03	-2.04878	-6.75004
+O	hoodie_carryballfist_run_04	-1.97674	-8.60005
+O	hoodie_carryballfist_run_05	-2.09756	-7.25005
+C	hoodie	ball	jump	0	100,100,100,100	0.50000	0.00588	hoodie_carryball
+O	hoodie_carryballfist_jump_00	3.45833	-3.94874
+O	hoodie_carryballfist_jump_01	1.80435	-3.44446
+O	hoodie_carryballfist_jump_02	1.72340	-3.44446
+O	hoodie_carryballfist_jump_03	3.60870	-3.60467
+C	hoodie	ball	fall	1	90,90,90,90	0.50000	0.00588	hoodie_carryball
+O	hoodie_carryballfist_fall_00	2.84848	-3.37502
+O	hoodie_carryballfist_fall_01	2.74286	-3.37502
+O	hoodie_carryballfist_fall_02	2.96875	-3.37502
+O	hoodie_carryballfist_fall_03	2.93750	-3.26831
+O	hoodie_carryballfist_throw_00	7.42857	-10.50004
+O	hoodie_carryballfist_throw_01	11.85714	-48.75020
+O	hoodie_carryballfist_throw_02	3.27273	-14.07149
+O	hoodie_carryballfist_throw_03	3.37500	-13.80005
+O	hoodie_carryballfist_throw_04	0.82353	-17.92314
+O	hoodie_carryballfist_throw_05	-2.08333	-14.23534

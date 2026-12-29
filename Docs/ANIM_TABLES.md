@@ -21,7 +21,7 @@ and the move set; an item SKIN is only a picture on a type (any hero can hold an
 | `long` | stick | on the shoulder | chopping string (4 steps) |
 | `hammer` | hammer | heavy: head dragged on the floor behind, dust while it drags. Ren + Goro: DRAWN frames (idle, drag run, slam); the other three: code drag on the empty-hand frames | every strike = GROUND SLAM with a circular splash; string of 3 slams, the last bigger; in the air = drop + slam |
 | `short` | fan | low hand at the hip | sweeps (4 steps) |
-| `ball` | throwable | in the hand for now (dribble frames pending) | throws |
+| `ball` | throwable | Ren: DRAWN frames - dribbled in idle / run, tucked at the hip in jump / fall; the other four: in the hand (stopgap) | throws (BALL table: one timing for all heroes); Ren: drawn overhand throw |
 
 - Default type by class; an item can say `"hold": "long" | "short" | "hammer" | "ball"` in `weapon_skins.json`.
 - The racer takes the hero's carry set of that type from `carry.txt`. No `hammer` rows -> the empty-hand frames + the code drag
@@ -65,3 +65,19 @@ Not on the chain yet (still per hero only): `moves.txt` clips and the base idle 
   `carry_import.py` - re-run it after adding a hammer skin), root nearest to the frame's angle within 40 deg.
 - No jump / fall / land hammer frames yet: in the air the empty-hand frames + the code stopgap (hammer hangs behind, not in the fists).
 - Review aid `?hamlog=1`: `[Ham] exact= solved= miss= err=` every 2 s (miss must stay 0).
+
+## Drawn ball frames (ORCH 12-29 21:2x) - Ren `hoodie`
+- Source `~/goober-diag/design/anim/ball_hoodie/` (meta.json, IMPORT.md, NOTES.md), pixels from `edge_clean_out/A_ball_hoodie`. Import: `carry_import.py`
+  (SRC row with grip `ball`, prefix `hoodie_carryball`) then `weapon_strings.py` (`BALL`, `BALL_DRAWN`). Frames `hoodie_carryball_<idle|run|jump|fall|throw>_NN`
+  (canvas 276 x 340), palm / arm layer `hoodie_carryballfist_...` only on frames where the hand is on the ball.
+- The ball is NOT bolted to the hand: the anchor row of a `*_carryball_*` frame is the CENTRE of the ball in that frame (dribble flight included).
+  `hand_anchors.txt` columns for these rows: thrown pair = `0 <behind>` (jump: ball under the body), hide = 1 on throw frames after the release,
+  9th = in_hand (0 = free flight: the ball turns), 10th = ball scale (tucked jump / fall 1.2 / 1.23). `WeaponHeld` treats them as exact (no low-pass).
+- `carry.txt`: `C hoodie ball idle|run|jump|fall` (no land clip: a landing goes straight to idle / run).
+- Throw = attack clip `hoodie_carryball_throw_` (8 frames, release on frame 6) in `weapon_strings.txt` rows `hoodie/thrown/*`; ext `rx` / `ry` = ball centre
+  on the release frame (u from the feet): the projectile is SHOWN leaving from there and settles on its flight line in 0.16 s (`WeaponProjectile.vis`,
+  picture only - the flight / hit test are the type's and did not change).
+- BALL type table (`BALL` in `tools/weapon_strings.py`, rule 7): wind-up / release / recovery per throw - toss 0.10 / 0.06 / 0.13, lob 0.14 / 0.08 / 0.15,
+  skimmer 0.12 / 0.07 / 0.13, fastball 0.18 / 0.10 / 0.16 s - the same for all five heroes (their old rows differed per hero); `nog=1` (no guard frame skipped).
+- Any skin of the type sits on the same anchors (centre pivot); a non-round skin (Hana's pot) is dribbled like a ball - known, not solved.
+- Review aid `?hamlog=1`: `[Ham] ... ball=N` counts frames placed on drawn ball frames.

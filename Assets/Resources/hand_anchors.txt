@@ -591,6 +591,50 @@ mechanic_carryham_slam_04	177.8	37.6	153.3 1	153.3 1	153.3 1	90 0	0	0
 mechanic_carryham_slam_05	124.9	215.0	-10.5 0	-10.5 0	-10.5 0	90 0	0	1
 mechanic_carryham_slam_06	119.4	216.2	-9.5 0	-9.5 0	-9.5 0	90 0	0	1
 mechanic_carryham_slam_07	125.3	174.7	-43.2 0	-43.2 0	-43.2 0	90 0	0	1
+hoodie_carryball_idle_00	209.9	202.1	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_idle_01	210.3	201.7	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_idle_02	209.9	205.5	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_idle_03	210.3	216.2	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_idle_04	210.3	244.4	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_idle_05	210.3	269.0	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_idle_06	209.9	302.3	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_idle_07	211.3	302.8	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_idle_08	210.5	283.4	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_idle_09	210.3	258.6	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_idle_10	208.9	216.3	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_idle_11	209.7	205.3	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_run_00	255.8	207.9	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_01	255.8	206.7	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_02	255.3	207.2	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_run_03	255.5	209.9	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_run_04	255.7	220.2	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_run_05	256.0	233.4	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_run_06	255.6	257.8	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_07	257.0	281.9	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_08	256.8	310.9	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_09	257.0	286.4	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_10	257.2	267.5	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_11	256.7	256.4	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_12	256.4	241.2	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_13	256.2	231.1	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_14	256.5	220.1	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_run_15	255.5	214.7	0 0	0 0	0 0	0 0	0	0	1.00
+hoodie_carryball_jump_00	90.6	163.5	0 0	0 0	0 0	0 1	0	1	1.20
+hoodie_carryball_jump_01	89.7	162.9	0 0	0 0	0 0	0 1	0	1	1.20
+hoodie_carryball_jump_02	89.1	164.1	0 0	0 0	0 0	0 1	0	1	1.20
+hoodie_carryball_jump_03	88.8	163.2	0 0	0 0	0 0	0 1	0	1	1.20
+hoodie_carryball_fall_00	76.8	174.6	0 0	0 0	0 0	0 0	0	1	1.23
+hoodie_carryball_fall_01	76.9	174.6	0 0	0 0	0 0	0 0	0	1	1.23
+hoodie_carryball_fall_02	77.2	174.4	0 0	0 0	0 0	0 0	0	1	1.23
+hoodie_carryball_fall_03	76.8	175.2	0 0	0 0	0 0	0 0	0	1	1.23
+hoodie_carryball_throw_00	39.1	110.5	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_throw_01	56.7	120.2	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_throw_02	71.2	114.9	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_throw_03	83.9	104.8	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_throw_04	122.3	72.0	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_throw_05	167.0	56.7	0 0	0 0	0 0	0 0	0	1	1.00
+hoodie_carryball_throw_06	223.2	44.5	0 0	0 0	0 0	0 0	1	0	1.00
+hoodie_carryball_throw_07	340.3	42.8	0 0	0 0	0 0	0 0	1	0	1.00
 hoodie_wswing1_00	24.7	55.7	105 1	105 1	105 1	90 0	0
 hoodie_wswing1_01	218.3	50.4	6 1	6 1	6 1	90 0	0
 hoodie_wswing1_02	218.4	52.4	6 1	6 1	6 1	90 0	0

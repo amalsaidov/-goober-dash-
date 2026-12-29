@@ -436,6 +436,8 @@ public class WeaponHeld : MonoBehaviour
     /// review aid ?clubk=0.9 overrides the long-grip held scale (0 = use the tables)
     static float HeldK { get { if (_heldK < 0f) { _heldK = 0f; var u = Application.absoluteURL ?? ""; int i = u.IndexOf("clubk="); if (i >= 0) { int e = u.IndexOf('&', i); float v = Num(u.Substring(i + 6, (e < 0 ? u.Length : e) - i - 6)); if (v > 0.3f && v < 1.5f) _heldK = v; } } return _heldK; } }
     public static int DrawnFrames;   // review counter: frames placed on a CARRY body frame (item drawn into the grip)
+    public static int BallFrames;    // review counter: frames with the ball placed on a drawn BALL frame (ORCH 12-29 21:2x)
+    float _ballRot; const float BALL_SPIN = 420f;
     // ORCH 12-29 21:2x DRAWN HAMMER FRAMES (frame name has "_carryham": idle, drag run, slam of the heroes that have them). The item
     // is placed from the frame alone: grip on the anchor, the frame's own angle and behind flag, no easing, no code drag, no path.
     // Frames flagged ground_contact (9th anchor column: every idle / run frame, the slam's impact frames) had their angle solved
@@ -562,10 +564,10 @@ public class WeaponHeld : MonoBehaviour
                     if (raw.Length == 0 || raw[0] == '#') continue;
                     var f = raw.Trim().Split('\t');
                     if (f.Length < 8) continue;
-                    var v = new float[12];
+                    var v = new float[13];
                     v[0] = Num(f[1]); v[1] = Num(f[2]);
                     for (int k = 0; k < 4; k++) { var ab = f[3 + k].Split(' '); v[2 + k * 2] = Num(ab[0]); v[3 + k * 2] = ab.Length > 1 ? Num(ab[1]) : 0f; }
-                    v[10] = Num(f[7]); v[11] = f.Length > 8 ? Num(f[8]) : 0f;
+                    v[10] = Num(f[7]); v[11] = f.Length > 8 ? Num(f[8]) : 0f; v[12] = f.Length > 9 ? Num(f[9]) : 1f;
                     _hand[f[0]] = v;
                     int us = f[0].LastIndexOf('_');
                     if (us > 0 && int.TryParse(f[0].Substring(us + 1), out int fi)) { string clip = f[0].Substring(0, us); if (!_clipN.TryGetValue(clip, out int cn) || fi + 1 > cn) _clipN[clip] = fi + 1; }
@@ -612,6 +614,9 @@ public class WeaponHeld : MonoBehaviour
         // (a swing still "held" after a dash lunge / air kick is stale once the body is back in a carry frame)
         // drawn HAMMER frames (idle / drag run / slam) are exact even inside an attack: anchor, angle and order from the frame
         bool exact = a != null && kind == WeaponDefs.Hammer && fname.Contains("_carryham");
+        // drawn BALL frames (dribble idle / run, tucked jump / fall, throw): the anchor is the ball's CENTRE in that frame - exact too
+        bool ball = a != null && kind == WeaponDefs.Thrown && fname.Contains("_carryball");
+        if (ball) { exact = true; BallFrames++; }
         bool drawn = a != null && fname.Contains("_carry") && (!path || exact);
         if (drawn) { carry = false; DrawnFrames++; if (_t0 > 0f && (!_rest || exact)) _t0 = -9f; }
         if (exact) ExactFrames++;
@@ -621,7 +626,7 @@ public class WeaponHeld : MonoBehaviour
             {
                 float ppu = sp.pixelsPerUnit;
                 _lastLocal = new Vector2((a[0] + 0.5f - sp.pivot.x) / ppu, (sp.rect.height - (a[1] + 0.5f) - sp.pivot.y) / ppu);
-                _behind = kind != WeaponDefs.Thrown && a[3 + Mathf.Clamp(kind, 0, 3) * 2] > 0.5f;
+                _behind = (kind != WeaponDefs.Thrown || ball) && a[3 + Mathf.Clamp(kind, 0, 3) * 2] > 0.5f;
                 hide = a[10] > 0.5f; Anchored++;
             }
             else Fallback++;   // a pose without an anchor (victory, hurt...): keep the last hand position in body space
@@ -641,7 +646,7 @@ public class WeaponHeld : MonoBehaviour
         else hand = owner.position + new Vector3(_face * 0.22f, -0.12f, 0f);
         _wasCarry = carry;
         float target = carry ? CARRY_ANG[kc] + Sway(fname) : a != null ? a[2 + kc * 2] : _carry;
-        if (exact && a[11] > 0.5f && b != null) target = GroundAngle(target, b.transform.position.y - hand.y, bodyZ);
+        if (exact && !ball && a[11] > 0.5f && b != null) target = GroundAngle(target, b.transform.position.y - hand.y, bodyZ);
         bool dragOn = Heavy && !exact && (carry || drawn || (_t0 > 0f && _rest)) && b != null;
         bool air = false;
         if (dragOn)
@@ -673,9 +678,16 @@ public class WeaponHeld : MonoBehaviour
             if (sn < smin) { float base0 = Mathf.Asin(smin) * Mathf.Rad2Deg; float k = Mathf.Round((_ang - (Mathf.Cos(rad) >= 0f ? base0 : 180f - base0)) / 360f); _ang = (Mathf.Cos(rad) >= 0f ? base0 : 180f - base0) + k * 360f; }
         }
         _fold = Mathf.MoveTowards(_fold, carry && kind == WeaponDefs.Fan ? FAN_FOLD : 1f, dt * (carry ? 5f : 14f));
-        transform.localScale = new Vector3(_face, _fold, 1f);
+        float bs = ball ? Mathf.Max(0.5f, a[12]) : 1f;
+        transform.localScale = new Vector3(_face * bs, _fold * bs, 1f);
         transform.position = new Vector3(hand.x, hand.y, owner.position.z);
-        if (kind == WeaponDefs.Thrown)
+        if (ball)
+        {
+            // out of the palm (dribble flight) the ball turns; in the hand it keeps the turn it came back with
+            if (a[11] < 0.5f) _ballRot = (_ballRot + dt * BALL_SPIN) % 360f;
+            transform.rotation = Quaternion.Euler(0f, 0f, bodyZ - _face * _ballRot);
+        }
+        else if (kind == WeaponDefs.Thrown)
         {
             // a small item kept upright in the palm, tilted back a little on the wind-up (not rotated with the swing)
             float lift = _t0 > 0f || path ? Mathf.Clamp01((_ang - 90f) / 60f) : 0f;
@@ -686,8 +698,8 @@ public class WeaponHeld : MonoBehaviour
         // dust under the dragged head while the hero runs
         // review aid ?hamlog=1: counters of the drawn hammer frames every 2 s
         if (_hamLog < 0) _hamLog = (Application.absoluteURL ?? "").Contains("hamlog=1") ? 1 : 0;
-        if (_hamLog == 1 && Time.unscaledTime >= _hamLogT) { _hamLogT = Time.unscaledTime + 2f; Debug.Log($"[Ham] exact={ExactFrames} solved={GroundSolved} miss={GroundMiss} err={GroundErr:F3} drawn={DrawnFrames} stopgap={CarryFrames} drag={DragFrames} dust={DragDust} fallback={Fallback}"); }
-        bool exDust = exact && fname.Contains("_run_") && _orb != null && Mathf.Abs(_orb.linearVelocity.y) < 1.5f;
+        if (_hamLog == 1 && Time.unscaledTime >= _hamLogT) { _hamLogT = Time.unscaledTime + 2f; Debug.Log($"[Ham] exact={ExactFrames} ball={BallFrames} solved={GroundSolved} miss={GroundMiss} err={GroundErr:F3} drawn={DrawnFrames} stopgap={CarryFrames} drag={DragFrames} dust={DragDust} fallback={Fallback}"); }
+        bool exDust = exact && !ball && fname.Contains("_run_") && _orb != null && Mathf.Abs(_orb.linearVelocity.y) < 1.5f;
         if (((dragOn && !air && (carry || drawn)) || exDust) && _orb != null && Mathf.Abs(_orb.linearVelocity.x) > 2.5f && Time.time >= _dustT && _sr.enabled
             && (exDust || hand.y + Mathf.Sin(_ang * Mathf.Deg2Rad) * _headL - b.transform.position.y < HEAD_R + 0.14f))
         {
@@ -759,14 +771,20 @@ public class WeaponProjectile : MonoBehaviour
         }
     }
     Sprite[] _fr; float _fps = 12f, _t; bool _spin, _dead; Vector2 _v; SpriteRenderer _sr; Color _trail; float _ghostT; Vector2 _p0;
+    /// ORCH 12-29 21:2x: picture-only offset at the throw (the drawn release point minus the flight start), gone in VIS_T s
+    public Vector2 vis; const float VIS_T = 0.16f; Transform _pic;
+    Vector3 VisNow { get { if (_t >= VIS_T) return Vector3.zero; float u = 1f - _t / VIS_T; return (Vector3)(vis * (u * u)); } }
     public static int Thrown, Hits; public static float LastRange;
     public void Init(string set)
     {
         if (Old && flat == FLAT && vx == VX) Kind("old");
         _fr = WeaponSkins.Proj(set, out _fps); _spin = WeaponSkins.Spins(set);
         _trail = WeaponSkins.Trail(set, WeaponDefs.D[WeaponDefs.Thrown].glow);
-        _sr = gameObject.AddComponent<SpriteRenderer>(); _sr.sortingOrder = order + 1; _sr.sortingLayerID = layer;
+        var pic = new GameObject("Pic"); _pic = pic.transform; _pic.SetParent(transform, false);
+        _sr = pic.AddComponent<SpriteRenderer>(); _sr.sortingOrder = order + 1; _sr.sortingLayerID = layer;
         if (_fr != null) _sr.sprite = _fr[0];
+        _pic.position = transform.position + (Vector3)vis;
+        if (vis.x != 0f || vis.y != 0f) _pic.localScale = new Vector3(1f / 1.35f, 1f / 1.35f, 1f);
         transform.localScale = new Vector3(dir * 1.35f, 1.35f, 1f);
         _v = new Vector2(dir * vx, vy0); _p0 = transform.position; Thrown++;
     }
@@ -794,13 +812,14 @@ public class WeaponProjectile : MonoBehaviour
             transform.position = hit.centroid; End(false, true); return;
         }
         p += step; transform.position = p;
+        if (vis.x != 0f || vis.y != 0f) { _pic.position = transform.position + VisNow; float gk = Mathf.Lerp(1f / 1.35f, 1f, Mathf.Clamp01(_t / VIS_T)); _pic.localScale = new Vector3(gk, gk, 1f); }   // leaves the hand at the held ball's size
         if (owner.ProjectileHit(p, R, dir, kbMul)) { End(true, true); return; }
         // a faint after-image in the set's trail colour
         if ((_ghostT += dt) > 0.035f && _sr.sprite != null && RacerAttack.OnCamera(p))
         {
             _ghostT = 0f;
             var g = new GameObject("WpnGhost"); var gs = g.AddComponent<SpriteRenderer>(); gs.sprite = _sr.sprite; gs.sortingOrder = order; gs.sortingLayerID = layer;
-            g.transform.position = p; g.transform.rotation = transform.rotation; g.transform.localScale = transform.localScale;
+            g.transform.position = _pic.position; g.transform.rotation = transform.rotation; g.transform.localScale = transform.localScale;
             g.AddComponent<Ghost>().c = new Color(_trail.r, _trail.g, _trail.b, 0.55f);
         }
     }
@@ -811,6 +830,7 @@ public class WeaponProjectile : MonoBehaviour
         LastRange = Mathf.Abs(transform.position.x - _p0.x);
         if (WeaponDefs.Log) Debug.Log($"[Wpn] THROW-END range={LastRange:F1} t={_t:F2} {(hit ? "racer" : bounce ? "wall" : "spent")} x={transform.position.x:F1} y={transform.position.y:F1}");
         if (RacerAttack.OnCamera(transform.position)) DashFx.DjPuff(transform.position, order);
+        if (_pic != null) { _pic.localPosition = Vector3.zero; _pic.localScale = Vector3.one; }
         if (bounce && !Old && _sr != null) { _dead = true; _deadT = _t + 0.45f; _v = new Vector2(-dir * 4.5f, 7.5f); return; }
         Destroy(gameObject);
     }
