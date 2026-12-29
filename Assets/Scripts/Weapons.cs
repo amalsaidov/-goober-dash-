@@ -111,7 +111,7 @@ public static class WeaponSkins
     {
         get
         {
-            if (!_urlRead) { _urlRead = true; var u = Application.absoluteURL ?? ""; int i = u.IndexOf("wset="); if (i >= 0) { int e = u.IndexOf('&', i); _url = u.Substring(i + 5, (e < 0 ? u.Length : e) - i - 5); } }
+            if (!_urlRead) { _urlRead = true; var u = Application.absoluteURL ?? ""; int i = u.IndexOf("wset="); if (i >= 0) { int e = u.IndexOf('&', i); _url = u.Substring(i + 5, (e < 0 ? u.Length : e) - i - 5); } else { string it = Showcase.Arg(u, "item"); if (it != null) _url = it; } }   // showcase &item=<set id> = the same switch
             return !string.IsNullOrEmpty(_url) ? _url : PlayerPrefs.GetString("weapon_set", "");
         }
         set { PlayerPrefs.SetString("weapon_set", value ?? ""); PlayerPrefs.Save(); }

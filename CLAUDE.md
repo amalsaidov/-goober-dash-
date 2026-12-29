@@ -3,6 +3,8 @@
 > Read this first. It is the shared brain for anyone (human or AI) working on this game.
 > Keep it up to date: when you change a rule, a path, or a design decision, edit this file in the same change.
 
+> **Animation work:** read `Docs/ANIM_RULES.md` before any animation work (hero frames, carry sets, held items, strings). Source of truth: `~/goober-diag/design/anim/ANIM_RULES.md` — keep the repo copy in sync. Tables: `Docs/ANIM_TABLES.md`. Standing test: HERO SHOWCASE `?trial=T&showcase=all&hero=N` (`Assets/Scripts/Showcase.cs`, recorder `~/goober-diag/loop/tools/showcase_rec.js`) — re-record after every animation change.
+
 ## ⚠️ KNOWN BUGS / BACKLOG (from 2026-12-17 multi-agent audit; NOT yet fixed — verify before re-reporting)
 These are real, found by audit agents, deferred because they're risky to fix unverified (headless tests use mouse, not touch; gameplay-feel changes need on-device checks). Priority order:
 1. **Map editor unusable on touch** — `LevelEditorController` canvas place/select/move/resize/pan is gated on `Mouse.current` (~:439,:374,:384); Touchscreen only does pinch (:403). The #1 feature can't be used on a phone. Add a Touchscreen primary-touch path mirroring the mouse branch.

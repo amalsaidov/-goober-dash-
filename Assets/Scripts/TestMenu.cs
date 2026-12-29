@@ -230,6 +230,9 @@ public class TestMenu : MonoBehaviour
 
     // ── actions ─────────────────────────────────────────────────────────────────────────────────
     public const string RING = "G";
+    /// KRIS 12-29 17:0x: the test map «Полигон» (HERO SHOWCASE stage) - URL only (?trial=T), solo like the ring
+    public const string POLYGON = "T";
+    public static bool Solo(string id) => string.Equals(id, RING, System.StringComparison.OrdinalIgnoreCase) || string.Equals(id, POLYGON, System.StringComparison.OrdinalIgnoreCase);
     void PickRing()
     {
         if (_friends) { Hint(L("The ring is solo for now — switch to WITH BOTS", "Ринг пока только один — переключи «С БОТАМИ»")); return; }

@@ -159,6 +159,8 @@ public class RacerAttack : MonoBehaviour
         if (WeaponDefs.Log) Debug.Log($"[Wpn] PICK {name} k={k} set={_wset} x={transform.position.x:F1} y={transform.position.y:F1} human={_human}");
         return true;
     }
+    /// HERO SHOWCASE: put the held item away (no break fx)
+    public void Unequip() { if (!Busy) DropWeapon(false); }
     /// broken (last hit) / lost (respawn, finish, unused for 30 s)
     void DropWeapon(bool broke)
     {

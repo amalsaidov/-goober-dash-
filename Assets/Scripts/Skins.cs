@@ -19,10 +19,18 @@ public static class Skins
 
     public static int Selected
     {
-        get { int s = PlayerPrefs.GetInt("skin_sel", 0); return Owned(s) ? s : 0; }
+        get { if (Session >= 0) return Session; int s = PlayerPrefs.GetInt("skin_sel", 0); return Owned(s) ? s : 0; }
         set { PlayerPrefs.SetInt("skin_sel", value); PlayerPrefs.Save(); Changed?.Invoke(); }
     }
     public static System.Action Changed;
+    /// KRIS 12-29 16:5x-b: outfit for this visit only (showcase / review link &skin=<name or index>), never saved; -1 = the saved pick
+    public static int Session = -1;
+    public static void SessionFromUrl(string v)
+    {
+        if (string.IsNullOrEmpty(v)) return;
+        if (int.TryParse(v, out int k)) { Session = Mathf.Clamp(k, 0, NAMES.Length - 1); return; }
+        for (int i = 0; i < NAMES.Length; i++) if (string.Equals(NAMES[i], v, System.StringComparison.OrdinalIgnoreCase)) Session = i;
+    }
     public static bool Owned(int k) => k <= 0 || PlayerPrefs.GetInt("skin_own_" + k, 0) == 1;
 
     /// Try to buy skin k; true on success (coins are taken from the profile).
