@@ -19,7 +19,7 @@ public static class PanelSkin
     static void SkinHud(GameObject hud)
     {
         if (hud == null) return;
-        var sp = Chip(); if (sp == null) return;
+        var sp = RaceChip(); if (sp == null) sp = Chip(); if (sp == null) return;
         foreach (var im in hud.GetComponentsInChildren<Image>(true))
         {
             var n = im.gameObject.name;
@@ -27,7 +27,11 @@ public static class PanelSkin
             else if (n.EndsWith("_HFill")) im.color = new Color(1, 1, 1, 0);
         }
         foreach (var tx in hud.GetComponentsInChildren<Text>(true))
+        {   // D055: keep the label clear of the gold stripe on the chip's left edge
+            if (tx.transform.parent != null && tx.transform.parent.name.EndsWith("_HBg") && tx.rectTransform.anchorMin.x < 0.01f && tx.rectTransform.anchorMax.x > 0.99f)
+                tx.rectTransform.offsetMin = new Vector2(tx.rectTransform.offsetMin.x + 8f, tx.rectTransform.offsetMin.y);
             tx.fontStyle = tx.fontStyle == FontStyle.Bold || tx.fontStyle == FontStyle.BoldAndItalic ? FontStyle.BoldAndItalic : FontStyle.Italic;
+        }
     }
 
     static Sprite _chip;
@@ -36,6 +40,16 @@ public static class PanelSkin
         if (_chip != null) return _chip;
         var t = Resources.Load<Texture2D>("UI/hud_chip");
         return _chip = t != null ? Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f) : null;
+    }
+
+    static Sprite _raceChip;
+    /// design audit D055: the race chips (round, qualified, place, timer) read as empty outlines over the night sky —
+    /// same slanted plate with a lighter plum fill and a gold stripe along its left edge.
+    static Sprite RaceChip()
+    {
+        if (_raceChip != null) return _raceChip;
+        var t = Resources.Load<Texture2D>("UI/hud_chip_race");
+        return _raceChip = t != null ? Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f) : null;
     }
 
     static Sprite _card;

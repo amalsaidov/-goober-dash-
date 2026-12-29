@@ -706,8 +706,8 @@ public class TouchControlsOverlay : MonoBehaviour
         // ── Dash ──────────────────────────────────────────────────────────
         MakeBtn(parentT, "UI/ic_dash", "Dash",
             anchorMin: new Vector2(1, 0), anchorMax: new Vector2(1, 0),
-            size: new Vector2(125, 125),
-            pos: new Vector2(-320, 95),
+            size: new Vector2(150, 150),          // design audit D053: was 125, right next to JUMP
+            pos: new Vector2(-350, 100),
             bg: new Color(1f, 0.85f, 0.15f, 0.22f),
             onDown: () => { if (!TouchPoll) { _dashDownBuf = true; _dashHeldPtr = true; DashTaps++; } },
             onUp:   () => { _dashHeldPtr = false; });
@@ -735,8 +735,8 @@ public class TouchControlsOverlay : MonoBehaviour
         // ── Pause / Menu  (top-right, always visible) ─────────────────────
         MakeBtn(parentT, "UI/ic_pause", "Pause",
             anchorMin: new Vector2(0, 1), anchorMax: new Vector2(0, 1),
-            size: new Vector2(84, 84),
-            pos: new Vector2(58, -56),
+            size: new Vector2(124, 124),          // design audit D052: 84 u = ~30 pt on a phone, a finger needs 44 pt
+            pos: new Vector2(78, -78),
             bg: new Color(0f, 0f, 0f, 0.35f),
             onDown: () => PauseManager.Instance?.TogglePause(),
             onUp:   () => { });
@@ -765,7 +765,10 @@ public class TouchControlsOverlay : MonoBehaviour
 
         // Round sakura-rim button (Resources/UI/tc_btn) — falls back to a tinted box if missing.
         var img = go.AddComponent<Image>();
-        var btnTex = Resources.Load<Texture2D>("UI/tc_btn");
+        // design audit D051: each action has its own fill colour (jump blue, dash yellow, hit red, skill purple); arrows + pause stay dark
+        string tint = objName == "Jump" ? "_jump" : objName == "Dash" ? "_dash" : objName == "Attack" ? "_atk" : objName == "Skill" ? "_skill" : "";
+        var btnTex = tint.Length > 0 ? Resources.Load<Texture2D>("UI/tc_btn" + tint) : null;
+        if (btnTex == null) btnTex = Resources.Load<Texture2D>("UI/tc_btn");
         if (btnTex != null)
         {
             img.sprite = Sprite.Create(btnTex, new Rect(0, 0, btnTex.width, btnTex.height), new Vector2(.5f, .5f), 100f);

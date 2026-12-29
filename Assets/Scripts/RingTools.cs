@@ -155,9 +155,9 @@ public class RingTools : MonoBehaviour
         var bi = _blocker.AddComponent<Image>(); bi.color = new Color(0f, 0f, 0f, 0.001f);
         _blocker.AddComponent<Button>().onClick.AddListener(() => Show(false));
 
-        // gear button, right of the pause button (pause: top-left 58,-56, 84 px)
+        // gear button, right of the pause button (pause: top-left 78,-78, 124 px since design audit D052)
         var b = Rt("RT_Btn", root); b.anchorMin = b.anchorMax = new Vector2(0, 1); b.pivot = new Vector2(0.5f, 0.5f);
-        b.sizeDelta = new Vector2(96, 96); b.anchoredPosition = new Vector2(166, -56);
+        b.sizeDelta = new Vector2(96, 96); b.anchoredPosition = new Vector2(204, -78);
         var bimg = b.gameObject.AddComponent<Image>(); UIKit.Rounded(bimg, new Color(0f, 0f, 0f, 0.45f));
         var ring = UIKit.Inset(b, "Rim", new Color(1f, 0.82f, 0.23f, 0.9f), 0f); ring.transform.SetAsFirstSibling();
         UIKit.Inset(b, "Fill", new Color(0.09f, 0.11f, 0.16f, 0.92f), 4f);

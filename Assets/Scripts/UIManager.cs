@@ -152,8 +152,19 @@ public class UIManager : MonoBehaviour
 
     public void ShowRoundText(string text)
     {
-        if (roundText) roundText.text = text;
+        if (!roundText) return;
+        roundText.text = text;
+        // D055 follow-up: «Испытание 1 · забег» ran out of the 220-u chip in Russian — the chip grows up to 300 u, then the font steps down
+        if (roundText.transform.parent is RectTransform prt && prt.name.EndsWith("_HBg"))
+        {
+            if (_roundFont0 == 0) _roundFont0 = roundText.fontSize;
+            roundText.fontSize = _roundFont0;
+            float need = roundText.preferredWidth + 52f;
+            prt.sizeDelta = new Vector2(Mathf.Clamp(need, 220f, 300f), prt.sizeDelta.y);
+            if (need > 300f) roundText.fontSize = Mathf.Max(18, Mathf.FloorToInt(_roundFont0 * 248f / (need - 52f)));
+        }
     }
+    int _roundFont0;
 
     // ── Countdown ──────────────────────────────────────────────────────────
 
@@ -213,6 +224,8 @@ public class UIManager : MonoBehaviour
     public void ShowMessage(string msg, Color color, bool important)
     {
         if (!important && Time.unscaledTime < _msgLockUntil) return;
+        // design audit D057: nothing from the race prints over the PAUSED card
+        if (PauseManager.Instance != null && PauseManager.Instance.IsPaused && pausePanel != null && pausePanel.activeInHierarchy) return;
         if (important) _msgLockUntil = Time.unscaledTime + 3f;
         if (messagePanel)
         {
@@ -374,6 +387,8 @@ public class UIManager : MonoBehaviour
     public void ShowPauseMenu()
     {
         TouchControlsOverlay.Instance?.SetVisible(false);   // nothing over the PAUSED card (and no held buttons)
+        if (_msgCo != null) { StopCoroutine(_msgCo); _msgCo = null; }
+        HideMessage();                                      // design audit D057: the HIT hint lay over the pause card
         if (MenuAnimator.Instance) MenuAnimator.Instance.PauseIn(pausePanel);
         else pausePanel?.SetActive(true);
     }
@@ -567,7 +582,7 @@ public class UIManager : MonoBehaviour
     void LayoutFeed()
     {
         for (int i = 0; i < _feed.Count; i++)
-            if (_feed[i]) ((RectTransform)_feed[i].transform).anchoredPosition = new Vector2(28f, -118f - FEED_LINE * i);
+            if (_feed[i]) ((RectTransform)_feed[i].transform).anchoredPosition = new Vector2(28f, -160f - FEED_LINE * i);
     }
     IEnumerator FadeFeed(Text tx)
     {
@@ -612,6 +627,7 @@ public class UIManager : MonoBehaviour
         string suf = isRussian ? "" : "<size=" + Mathf.RoundToInt(positionText.fontSize * 0.62f) + ">" + Ordinal(pos) + "</size>";
         positionText.supportRichText = true;
         positionText.text = pos + suf + " / " + total;
+        FitPosChip();
         bool outOfCut = keep < total && pos > keep;
         bool amber = stalled && !outOfCut && keep < total && !_qFinal;
         positionText.color = AccessFx.Ui(outOfCut ? new Color(1f, 0.32f, 0.32f) : amber ? new Color(1f, 0.72f, 0.25f) :
@@ -624,6 +640,14 @@ public class UIManager : MonoBehaviour
         SetMark(positionText.transform.parent, keep < total && !_qFinal ? (outOfCut ? -1 : amber ? 0 : 1) : 0);
     }
     int _lastKeep = -1; bool _lastStall;
+    /// design audit D054: the place badge ran into the right screen edge ("28th / 32" is wider than the 190-u chip, the frame
+    /// was cut off). It now sits 40 u further in and grows with its text (the safe-area fit of the HUD root keeps notches out).
+    void FitPosChip()
+    {
+        if (!(positionText.transform.parent is RectTransform prt) || prt.anchorMin.x < 0.99f) return;
+        prt.anchoredPosition = new Vector2(-58f, prt.anchoredPosition.y);
+        prt.sizeDelta = new Vector2(Mathf.Max(190f, positionText.preferredWidth + 56f), prt.sizeDelta.y);
+    }
 
     // ── U26 «ещё 3 места до прохода»: under the qualified chip while you are outside the cut (icon + text, not colour only) ──
     Text _cutText; GameObject _cutRoot; int _cutN = -1;

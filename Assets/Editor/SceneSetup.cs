@@ -1943,7 +1943,7 @@ public class SceneSetup : Editor
     // S1: slider row — [-] value [+] with a fill bar under the value (tap the value box to jump there)
     static void KitStepO(Transform page, string labelKey, string descKey, string key, int min, int step, ref float y)
     {
-        const float BW = 64f, VW = 176f, H = 60f, G = 8f;
+        const float BW = 112f, VW = 176f, H = 84f, G = 8f;   // design audit D090: -/+ were 64x60 u (~23 pt) → 112x84 (~40x30 pt)
         KitRowTextK(page, labelKey, descKey, BW * 2 + VW + G * 2 + 30, y);
         var root = new GameObject("SS_" + key, typeof(RectTransform)); root.transform.SetParent(page, false);
         var rRt = root.GetComponent<RectTransform>(); rRt.anchorMin = rRt.anchorMax = new Vector2(1,1); rRt.pivot = new Vector2(1,0.5f);
@@ -1957,7 +1957,7 @@ public class SceneSetup : Editor
             var b = g.GetComponent<Button>(); b.targetGraphic = im;
             var bc = b.colors; bc.normalColor = Color.white; bc.highlightedColor = new Color(1.1f,1.1f,1.1f,1f); bc.pressedColor = new Color(0.75f,0.75f,0.75f,1f);
             bc.disabledColor = new Color(1f,1f,1f,0.35f); bc.fadeDuration = 0.06f; b.colors = bc;
-            if (lbl != null) { var t = T(g.transform, "L", lbl, new Vector2(0.5f,0.5f), new Vector2(0, 2), new Vector2(w, H), 34, TextAnchor.MiddleCenter); t.color = K_CREAM; t.raycastTarget = false; }
+            if (lbl != null) { var t = T(g.transform, "L", lbl, new Vector2(0.5f,0.5f), new Vector2(0, 2), new Vector2(w, H), 44, TextAnchor.MiddleCenter); t.color = K_CREAM; t.raycastTarget = false; }
             return b;
         }
         var st = root.AddComponent<SettingStepper>(); st.key = key; st.min = min; st.step = step;
@@ -2148,7 +2148,7 @@ public class SceneSetup : Editor
     // U28: one compact quick-setting row inside the pause card: label left, - [bar] + right (card-centre coordinates)
     static void PauseStep(Transform card, string labelKey, string key, int min, float y)
     {
-        const float BW = 58f, VW = 150f, H = 58f, G = 6f, W = 500f;
+        const float BW = 86f, VW = 112f, H = 64f, G = 6f, W = 500f;   // design audit D090: bigger -/+ in the pause card too
         var lbl = T(card, "PAU_L_" + key, LocalizationManager.Default(labelKey), new Vector2(0.5f,0.5f), new Vector2(-W / 2f + 105f, y), new Vector2(210, H), 24, TextAnchor.MiddleLeft);
         lbl.color = K_CREAM; lbl.fontStyle = FontStyle.Normal; lbl.resizeTextForBestFit = true; lbl.resizeTextMinSize = 16; lbl.resizeTextMaxSize = 24; lbl.raycastTarget = false;
         Loc(lbl, labelKey);
