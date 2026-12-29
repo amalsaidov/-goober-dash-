@@ -749,6 +749,9 @@ public static class RuntimeLevelBuilder
             case BlockType.KillBlock:  // KRIS 18:5x (b) composable hazard (press corridor parts)
                 go = KillBlock.Build(parent, b, interactive).gameObject;
                 break;
+            case BlockType.LaserBeam:  // ORCH 12-29 10:0x (f) composable laser (gate / runner / spinner)
+                go = LaserBeam.Build(parent, b, interactive).gameObject;
+                break;
             case BlockType.Dummy:      // KRIS 15:4x RING
             {
                 go = new GameObject("Dummy"); go.transform.SetParent(parent, false);
@@ -1029,6 +1032,7 @@ public static class RuntimeLevelBuilder
             case BlockType.Pedestal: return new Vector2(1f, 1f);
             case BlockType.Plate:    return new Vector2(6f, 1.6f);
             case BlockType.KillBlock:return new Vector2(2.5f, 3f);
+            case BlockType.LaserBeam:return new Vector2(4f, 0.2f);
         }
         return new Vector2(2f, 1f);
     }

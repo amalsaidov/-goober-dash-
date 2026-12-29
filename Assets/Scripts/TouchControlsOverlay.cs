@@ -767,6 +767,7 @@ public class TouchControlsOverlay : MonoBehaviour
         var img = go.AddComponent<Image>();
         // design audit D051: each action has its own fill colour (jump blue, dash yellow, hit red, skill purple); arrows + pause stay dark
         string tint = objName == "Jump" ? "_jump" : objName == "Dash" ? "_dash" : objName == "Attack" ? "_atk" : objName == "Skill" ? "_skill" : "";
+        if ((Application.absoluteURL ?? "").Contains("btn=grey")) tint = "";   // ORCH 10:0x: one-switch revert to the old grey discs
         var btnTex = tint.Length > 0 ? Resources.Load<Texture2D>("UI/tc_btn" + tint) : null;
         if (btnTex == null) btnTex = Resources.Load<Texture2D>("UI/tc_btn");
         if (btnTex != null)

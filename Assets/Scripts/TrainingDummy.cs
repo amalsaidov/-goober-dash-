@@ -402,7 +402,7 @@ public class ExhibitPlate : MonoBehaviour
         var rim = Contraption.Part(root.transform, "rim", Px, Vector3.zero, new Vector3(w, h, 1f), -3); rim.color = new Color(0.98f, 0.78f, 0.30f, 0.95f);
         var bd = Contraption.Part(root.transform, "board", Px, Vector3.zero, new Vector3(w - 0.12f, h - 0.12f, 1f), -2); bd.color = new Color(0.09f, 0.06f, 0.11f, 1f);
         var f = UIKit.Font();
-        int maxChars = Mathf.Max(10, Mathf.FloorToInt((w - 0.5f) / 0.14f));
+        int maxChars = Mathf.Max(10, Mathf.FloorToInt((w - 0.5f) / 0.165f));   // c52: 0.14 let long lines run past the board
         TextMesh Mk(string n, string s, Vector3 at, float size, Color c)
         {
             var go = new GameObject(n); go.transform.SetParent(root.transform, false); go.transform.localPosition = at;

@@ -187,9 +187,47 @@ public class UIManager : MonoBehaviour
             countdownText.text     = text;
             countdownText.fontSize = go ? Mathf.RoundToInt(_cdBaseSize * 1.75f) : word ? Mathf.RoundToInt(_cdBaseSize * 0.62f) : Mathf.RoundToInt(_cdBaseSize * 1.4f);
             countdownText.color    = go ? new Color(1f, 0.84f, 0.30f) : new Color(0.96f, 0.92f, 0.79f);
+            PlaceCountdown();
             if (_cdPunch != null) StopCoroutine(_cdPunch);
             _cdPunch = StartCoroutine(Punch(countdownText.transform, word ? 1.15f : 1.35f, 0.22f));
         }
+    }
+
+    /// TASKS40 #111: the 3-2-1 sat on top of the start tower's decks (M, A). While a tower stands, the countdown moves into
+    /// the wider empty side beside it (vertically at the tower's middle) and shrinks to fit that gap; otherwise high centre.
+    StartTower _cdTower; bool _cdLeft;
+    void PlaceCountdown()
+    {
+        var rt = countdownText.rectTransform;
+        var cam = Camera.main; var cv = countdownText.canvas;
+        var parent = rt.parent as RectTransform;
+        if (!RaceManager.InHub && StartTower.Inst != null && StartTower.Frame.width > 0.1f && cam != null && cv != null && parent != null)
+        {
+            Rect f = StartTower.Frame;
+            Vector2 a = cam.WorldToScreenPoint(new Vector3(f.xMin, f.yMin, 0f)), b = cam.WorldToScreenPoint(new Vector3(f.xMax, f.yMax, 0f));
+            float left = Mathf.Max(0f, a.x), right = Mathf.Max(0f, Screen.width - b.x);
+            float side = Mathf.Max(left, right);
+            if (side > Screen.width * 0.16f)
+            {
+                // one side for the whole countdown of this tower (the camera still settles between the steps)
+                if (_cdTower != StartTower.Inst) { _cdTower = StartTower.Inst; _cdLeft = left >= right; }
+                if ((_cdLeft ? left : right) < Screen.width * 0.16f) _cdLeft = !_cdLeft;
+                side = _cdLeft ? left : right;
+                float sx = _cdLeft ? left * 0.5f : b.x + right * 0.5f;
+                float sy = Mathf.Clamp((a.y + b.y) * 0.5f, Screen.height * 0.3f, Screen.height * 0.75f);
+                var ucam = cv.renderMode == RenderMode.ScreenSpaceOverlay ? null : cv.worldCamera;
+                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, new Vector2(sx, sy), ucam, out var lp))
+                {
+                    rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                    rt.anchoredPosition = lp;
+                    float avail = side * 0.86f / Mathf.Max(0.01f, cv.scaleFactor);
+                    float pw = countdownText.preferredWidth;
+                    if (pw > avail && pw > 1f) countdownText.fontSize = Mathf.Max(30, Mathf.FloorToInt(countdownText.fontSize * avail / pw));
+                    return;
+                }
+            }
+        }
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.76f); rt.anchoredPosition = Vector2.zero;
     }
 
     static IEnumerator Punch(Transform t, float from, float dur)
