@@ -335,7 +335,7 @@ public class TouchControlsOverlay : MonoBehaviour
     // TASKS40 #12 (touch audit): padded hit areas in canvas units (× lossyScale = screen px). Before: Jump/Dash 30, Attack 20,
     // Skill 16, arrows 40 → 17-u dead strip between JUMP and DASH, 42 u between JUMP and SKILL, and a thumb landing 15 pt above
     // the arrows did nothing. Overlaps are settled by the nearest-edge rule, so wider pads never steal a press from a neighbour.
-    static readonly bool OldPads = (Application.absoluteURL ?? "").Contains("grip=0");
+    static bool? _OldPads_u; static bool OldPads => _OldPads_u ??= (Application.absoluteURL ?? "").Contains("grip=0");   // lazy: a static initializer reading absoluteURL throws inside the editor serializer (broke level0 on iOS)
     static float PadJD => OldPads ? 30f : 48f;
     static float PadAtk => OldPads ? 20f : 28f;
     static float PadSk => OldPads ? 16f : 26f;
@@ -450,7 +450,7 @@ public class TouchControlsOverlay : MonoBehaviour
         Visual("Left", L, l); Visual("Right", R, r); Visual("Jump", J, j); Visual("Attack", _atkRt, a); Visual("Skill", _skRt, sk);
     }
     // ── TASKS40 #12 touch lab (?touchlab=1): latency log + hit-zone map overlay ─────────────────────────────
-    static readonly bool Lab = (Application.absoluteURL ?? "").Contains("touchlab=1");
+    static bool? _Lab_u; static bool Lab => _Lab_u ??= (Application.absoluteURL ?? "").Contains("touchlab=1");   // lazy: a static initializer reading absoluteURL throws inside the editor serializer (broke level0 on iOS)
     int _labF = -1, _labVelF, _labMoveF; float _labT, _labY0, _labPosT, _labPk = -1f; int _labOwn = -1;
     void LabTouch(int id, Vector2 p, int now, int own, bool began)
     {

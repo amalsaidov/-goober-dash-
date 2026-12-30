@@ -126,8 +126,8 @@ public class RacePlayer : MonoBehaviour
 
     /// BAG2 death-cause log: callers set Why right before Respawn(); ?deathlog=1 also shows it on screen for the human
     [System.NonSerialized] public string Why;
-    static readonly bool _deathLog = (Application.absoluteURL ?? "").Contains("deathlog=1");
-    static readonly bool _botDeathLog = (Application.absoluteURL ?? "").Contains("botlog=1");
+    static bool? __deathLog_u; static bool _deathLog => __deathLog_u ??= (Application.absoluteURL ?? "").Contains("deathlog=1");   // lazy: a static initializer reading absoluteURL throws inside the editor serializer (broke level0 on iOS)
+    static bool? __botDeathLog_u; static bool _botDeathLog => __botDeathLog_u ??= (Application.absoluteURL ?? "").Contains("botlog=1");   // lazy: a static initializer reading absoluteURL throws inside the editor serializer (broke level0 on iOS)
     public void Respawn()
     {
         string why = string.IsNullOrEmpty(Why) ? "?" : Why; Why = null;

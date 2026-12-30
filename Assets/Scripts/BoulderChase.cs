@@ -309,7 +309,7 @@ public class BoulderChase : MonoBehaviour
     readonly Dictionary<RacePlayer, float> _airT = new Dictionary<RacePlayer, float>();
     /// long airtime (wall cling, rope, zipline, wind shaft) stops shielding from the «long past you» rule after this
     bool Airborne(RacePlayer p) => _air.Contains(p) && _airT.TryGetValue(p, out var t0) && Time.time - t0 < 3f;
-    static readonly bool _log = (Application.absoluteURL ?? "").Contains("deathlog=1");
+    static bool? __log_u; static bool _log => __log_u ??= (Application.absoluteURL ?? "").Contains("deathlog=1");   // lazy: a static initializer reading absoluteURL throws inside the editor serializer (broke level0 on iOS)
     float Rem(RacePlayer p, NavGraph g)
     {
         if (g == null) return float.MaxValue;

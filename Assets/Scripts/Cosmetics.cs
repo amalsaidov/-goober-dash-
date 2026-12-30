@@ -32,7 +32,7 @@ public static class Cosmetics
     public static readonly string[] SHOP_FRAMES = { "moon", "wave" };
     public static readonly int[] SHOP_FRAME_PRICES = { 500, 800 };
 
-    static readonly bool Demo = (Application.absoluteURL ?? "").Contains("czdemo=1");
+    static bool? _Demo_u; static bool Demo => _Demo_u ??= (Application.absoluteURL ?? "").Contains("czdemo=1");   // lazy: a static initializer reading absoluteURL throws inside the editor serializer (broke level0 on iOS)
     public static Def[] Of(int cat) => cat == 1 ? TRAILS : HALOS;
     static string Key(int cat) => cat == 1 ? "trail" : "halo";
     public static string Name(Def d) => LobbyV2.Ru ? d.ru : d.en;

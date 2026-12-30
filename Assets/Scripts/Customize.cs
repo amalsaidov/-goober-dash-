@@ -39,7 +39,7 @@ public static class Customize
     };
 
     /// ?czdemo=1 review aid: everything open (session only, nothing saved)
-    static readonly bool Demo = (Application.absoluteURL ?? "").Contains("czdemo=1");
+    static bool? _Demo_u; static bool Demo => _Demo_u ??= (Application.absoluteURL ?? "").Contains("czdemo=1");   // lazy: a static initializer reading absoluteURL throws inside the editor serializer (broke level0 on iOS)
     public static bool IsOpen(Item it) => Demo || it.Open();
     public static string Name(Item it) => LobbyV2.Ru ? it.ru : it.en;
     public static string Hint(Item it) => LobbyV2.Ru ? it.HintRu : it.HintEn;

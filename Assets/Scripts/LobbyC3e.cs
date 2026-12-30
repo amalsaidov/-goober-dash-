@@ -417,7 +417,7 @@ public partial class LobbyV2
     }
 
     /// ?demo=c3e: the mockup's sample values (for the 1:1 overlay check against C3e.png); never saved.
-    static readonly bool Demo = (Application.absoluteURL ?? "").Contains("demo=c3e");
+    static bool? _Demo_u; static bool Demo => _Demo_u ??= (Application.absoluteURL ?? "").Contains("demo=c3e");   // lazy: a static initializer reading absoluteURL throws inside the editor serializer (broke level0 on iOS)
     void DemoValues()
     {
         Set(_name, "AMAL"); _lvl.text = L("LV 14", "УР 14");
