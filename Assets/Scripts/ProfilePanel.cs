@@ -357,6 +357,17 @@ public partial class ProfilePanel : MonoBehaviour
         Label(root, string.Format(L("prof.hist.count"), all.Count), 22, UIKit.Muted, TextAnchor.MiddleRight, new Vector2(-50, 30), new Vector2(600, 30), new Vector2(1f, 0f)).rectTransform.pivot = new Vector2(1, 0.5f);
     }
 
+    static void Badge(MatchLog.Entry e, out string text, out Color col, out string icon)
+    {
+        if (e.one && !e.left)   // #148: a one-round race shows its place, not «out in round 1»
+        {
+            text = (RU ? "Забег #" : "Race #") + e.place;
+            col = e.won ? new Color(0.85f, 0.62f, 0.10f) : new Color(0.22f, 0.36f, 0.42f);
+            icon = e.won ? "UI/ic_records" : "UI/ic_play";
+            return;
+        }
+        Badge(e.reached, e.left, out text, out col, out icon);
+    }
     static void Badge(string reached, bool left, out string text, out Color col, out string icon)
     {
         icon = "UI/ic_play";
@@ -392,7 +403,7 @@ public partial class ProfilePanel : MonoBehaviour
             var chev = UI("Chev", row.transform, typeof(RawImage)); Place(chev, new Vector2(1, 0.5f), new Vector2(-6, 0), new Vector2(26, 26), new Vector2(1, 0.5f));
             var cr = chev.GetComponent<RawImage>(); cr.texture = Resources.Load<Texture2D>("UI2/ic_chev"); cr.color = new Color(1, 1, 1, 0.35f); cr.raycastTarget = false;
         }
-        Badge(e.reached, e.left, out var btxt, out var bcol, out var bic);
+        Badge(e, out var btxt, out var bcol, out var bic);
         // result badge (icon + text, not colour-only)
         var b = Card(row.transform, "Badge", new Vector2(130, 0), new Vector2(230, 84), bcol, new Vector2(0, 0.5f));
         var ic = UI("Ic", b.transform, typeof(RawImage)); Place(ic, new Vector2(0, 0.5f), new Vector2(34, 0), new Vector2(40, 40));
@@ -497,7 +508,7 @@ public partial class ProfilePanel : MonoBehaviour
         var handle = Card(ct, "Handle", new Vector2(0, -26), new Vector2(120, 10), new Color(1, 1, 1, 0.25f), new Vector2(0.5f, 1f));
 
         // header: badge · portrait · hero + place · when / time / close
-        Badge(e.reached, e.left, out var btxt, out var bcol, out var bic);
+        Badge(e, out var btxt, out var bcol, out var bic);
         var b = Card(ct, "Badge", new Vector2(160, -96), new Vector2(240, 84), bcol, new Vector2(0, 1f));
         var ic = UI("Ic", b.transform, typeof(RawImage)); Place(ic, new Vector2(0, 0.5f), new Vector2(34, 0), new Vector2(40, 40));
         ic.GetComponent<RawImage>().texture = Resources.Load<Texture2D>(bic); ic.GetComponent<RawImage>().raycastTarget = false;

@@ -148,6 +148,8 @@ public class RoundPath : MonoBehaviour
             ru ? "нажми, чтобы продолжить" : "tap to continue";
     }
 
+    static string Racers(int n) { int a = n % 100, b = n % 10; return a >= 11 && a <= 14 ? "игроков" : b == 1 ? "игрок" : b >= 2 && b <= 4 ? "игрока" : "игроков"; }
+
     void BuildIntro(int round, int field, int keep, string map)
     {
         Canvas0();
@@ -159,11 +161,13 @@ public class RoundPath : MonoBehaviour
         var bot = Rect(_band, "bot", new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(0, 8)).gameObject.AddComponent<Image>();
         bot.color = new Color(0.86f, 0.18f, 0.32f, 1f); bot.raycastTarget = false;
         _big = Label(_band, "round", new Vector2(0, 88), new Vector2(1800, 120), 104, Gold);
-        _big.text = ru ? $"РАУНД {round}" : $"ROUND {round}";
+        bool one = RaceManager.OneRound && keep >= field;   // #148: a one-round race has no rounds and nobody is cut
+        _big.text = one ? (ru ? "ЗАБЕГ" : "RACE") : ru ? $"РАУНД {round}" : $"ROUND {round}";
         _big.gameObject.AddComponent<Outline>().effectColor = new Color(0.3f, 0.02f, 0.08f, 0.9f);
         Label(_band, "map", new Vector2(0, -4), new Vector2(1800, 70), 56, Color.white).text = MapTitle(map);
-        Label(_band, "rule", new Vector2(0, -78), new Vector2(1800, 60), 44, Cream).text =
-            ru ? $"Пройдут {keep} из {field}" : $"{keep} of {field} go through";
+        Label(_band, "rule", new Vector2(0, -78), new Vector2(1800, 60), 44, Cream).text = one
+            ? (ru ? $"{field} {Racers(field)}  ·  один забег  ·  первый на финише побеждает" : $"{field} racers  ·  one race  ·  first to the finish wins")
+            : ru ? $"Пройдут {keep} из {field}" : $"{keep} of {field} go through";
         // the intro doesn't block the screen: no dim, taps fall through to the flyover skip too
         GetComponent<GraphicRaycaster>().enabled = false;
     }

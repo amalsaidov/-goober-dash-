@@ -21,6 +21,7 @@ public static class MatchLog
         public int coins, xp;
         public int dashes, jumps, falls;
         public string pb = "";       // U33 personal bests set in this match: p place, t win time, s win streak, d dashes
+        public bool one;               // #148: a one-round race (quick race / size tile), not the 4-round show
     }
     [Serializable] class Store { public int v = 1; public List<string> items = new List<string>(); }
 
@@ -44,11 +45,11 @@ public static class MatchLog
 
     static int TotalXp() { int lv = CoinHud.Level, s = CoinHud.Xp; for (int i = 1; i < lv; i++) s += CoinHud.XpToNext(i); return s; }
 
-    public static void Begin(int hero, int field)
+    public static void Begin(int hero, int field, bool one = false)
     {
         try
         {
-            _cur = new Entry { hero = Mathf.Max(0, hero), field = Mathf.Max(1, field) };
+            _cur = new Entry { hero = Mathf.Max(0, hero), field = Mathf.Max(1, field), one = one };
             Pending = null; CoinHud.Last = default;
             _t0 = _roundT0 = Time.time; _coins0 = CoinHud.Coins; _xp0 = TotalXp();
             Achievements.MatchStart();   // U35

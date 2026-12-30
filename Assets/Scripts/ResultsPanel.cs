@@ -152,6 +152,7 @@ public class ResultsPanel : MonoBehaviour
     }
     public static List<int> Fields(MatchLog.Entry e)
     {
+        if (e.one) return new List<int> { Mathf.Max(1, e.field), 1 };   // #148: one race = start field -> winner, no rounds / final
         var f = new List<int>(); int n = Mathf.Max(4, e.field);
         while (n > 4) { f.Add(n); n /= 2; }
         f.Add(4); f.Add(1);
@@ -179,9 +180,9 @@ public class ResultsPanel : MonoBehaviour
             var d = Disc(root.transform, "Node" + i, new Vector2(x, 0), me && shown ? 88 : 74, on ? (i == n - 1 ? gold : UIKit.Pink) : new Color(0.18f, 0.19f, 0.22f, 1f));
             var num = Label(d.transform, fields[i].ToString(), me ? 34 : 28, on ? UIKit.Ink : Color.white, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(90, 50));
             num.fontStyle = FontStyle.Bold;
-            if (lost && lit > reach + 0.5f) Mark(root.transform, false, new Vector2(x + 30, 30), 34, new Color(1f, 0.35f, 0.35f));
+            if (lost && lit > reach + 0.5f && !e.one) Mark(root.transform, false, new Vector2(x + 30, 30), 34, new Color(1f, 0.35f, 0.35f));
             // stage name + your place in that round
-            string stage = fields[i] == 1 ? L("res.stage.win") : fields[i] <= 4 ? L("prof.round.final") : (RU ? "Раунд " : "Round ") + (i + 1);
+            string stage = e.one ? (fields[i] == 1 && i > 0 ? (RU ? "Первое место" : "1st place") : (RU ? "Забег" : "Race")) : fields[i] == 1 ? L("res.stage.win") : fields[i] <= 4 ? L("prof.round.final") : (RU ? "Раунд " : "Round ") + (i + 1);
             Label(root.transform, stage, 22, on ? UIKit.Cream : UIKit.Muted, TextAnchor.MiddleCenter, new Vector2(x, -62), new Vector2(step, 30));
             MatchLog.RoundRec rr = null;
             foreach (var r in e.rounds) if (r.field == fields[i] || (fields[i] > 4 && r.r == i + 1 && r.field > 4)) { rr = r; break; }
@@ -229,7 +230,8 @@ public class ResultsPanel : MonoBehaviour
         if (pb.IndexOf('p') >= 0) Stamp(root, L("res.pb"), new Vector2(-560, 306), 230, 22);
         var title = Label(root, _title, 96, _col, TextAnchor.MiddleLeft, new Vector2(-460 + 420, 418), new Vector2(840, 120));
         UIKit.Title(title); title.fontStyle = FontStyle.Italic; title.color = _col;
-        string reach = e.won ? L("res.reached.win") : e.reached == "FINAL" ? L("res.reached.final") : string.Format(L("res.reached.r"), ReachedIndex(e, nodes) + 1);
+        string reach = e.one ? (e.won ? (RU ? "забег выигран!" : "race won!") : (RU ? $"забег на {e.field}" : $"{e.field}-racer race"))
+                     : e.won ? L("res.reached.win") : e.reached == "FINAL" ? L("res.reached.final") : string.Format(L("res.reached.r"), ReachedIndex(e, nodes) + 1);
         Label(root, string.Format(L("prof.place.fmt"), e.place, e.field) + "  ·  " + reach, 34, UIKit.Cream, TextAnchor.MiddleLeft, new Vector2(-460 + 420, 338), new Vector2(840, 44));
 
         // ── timeline ──

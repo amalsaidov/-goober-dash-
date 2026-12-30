@@ -905,7 +905,7 @@ public class RaceManager : MonoBehaviour
         if (BoulderChase.WillRun(round)) BoulderChase.Begin(); else BoulderChase.Stop();   // SH2
         finished.Clear(); FinishFeed.Clear(); if (round <= 1) { RacerBody.Bonks = RacerBody.Bonked = 0; _resultGranted = false; ResetMatchMaps(); _outTitle = _outSub = ""; }
         foreach (var p in players) p.OnRaceStart();
-        if (round <= 1 && !BotSim.Active && !Training && players.Exists(q => q != null && q.isHuman)) MatchLog.Begin(CharacterRunner.PlayerChoice, players.Count);   // U3
+        if (round <= 1 && !BotSim.Active && !Training && players.Exists(q => q != null && q.isHuman)) MatchLog.Begin(CharacterRunner.PlayerChoice, players.Count, OneRound);   // U3 (+ #148 one-round flag)
         if (round <= 1)
         {   // task 41: new-player assist for this show (decided before MatchLog counts this show)
             bool real = Mode == MatchMode.Elimination && !BotSim.Active && !Training && !CaptureMode.ElimTest && LevelSession.LevelToPlay == null && players.Exists(q => q != null && q.isHuman);
@@ -1293,7 +1293,8 @@ public class RaceManager : MonoBehaviour
             GameStats.OnGameOver(won, CharacterRunner.PlayerChoice); GameStats.OnPlace(place);
         }
         string title = won ? (LocalizationManager.Instance?.Get("msg.youwin") ?? "YOU WIN!") : (ru ? $"МЕСТО #{place}" : $"PLACE #{place}");
-        string sub = ru ? $"Быстрый забег  ·  {place} из {field}" : $"Quick race  ·  {place} of {field}";
+        string sub = FieldOverride > 0 ? (ru ? $"Забег на {FieldOverride}  ·  {place} из {field}" : $"{FieldOverride}-racer race  ·  {place} of {field}")
+                                       : (ru ? $"Быстрый забег  ·  {place} из {field}" : $"Quick race  ·  {place} of {field}");
         if (LevelSession.LevelToPlay == null && place > 0) { string rw = CoinHud.Grant(place, 0, won); if (rw.Length > 0) sub += "\n" + rw; }
         MatchLog.End(won, place, 1, false, map);
         yield return StartCoroutine(PodiumHud.Run(ranking));
