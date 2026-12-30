@@ -801,13 +801,19 @@ public class RacerAttack : MonoBehaviour
         _lockUntil = Time.time + 0.2f; Cancel();
     }
 
+    float _cometPrevX;
+    static int _cwOld = -1; static bool CometWallOld { get { if (_cwOld < 0) _cwOld = (Application.absoluteURL ?? "").Contains("cometwall=old") ? 1 : 0; return _cwOld == 1; } }
     void CometFixed()
     {
         var cs = SPECS[7]; float t = Time.time - _phT;
-        if (t < cs.su) { _rb.linearVelocity = new Vector2(_dir * 4f, Mathf.Max(_rb.linearVelocity.y * 0.2f, 0.5f)); return; }   // the coil: a short hang
+        if (t < cs.su) { _cometPrevX = _rb.position.x;  _rb.linearVelocity = new Vector2(_dir * 4f, Mathf.Max(_rb.linearVelocity.y * 0.2f, 0.5f)); return; }   // the coil: a short hang
         if (t >= cs.su + cs.ac) return;
-        // blocked by a wall: the strike stops there
-        if (!Ghost && t > cs.su + 0.06f && Mathf.Abs(_rb.linearVelocity.x) < 2f) { _phT = Time.time - cs.su - cs.ac; return; }
+        // blocked by a wall: the strike stops there. TASKS40 #121: judged by how far the body really moved since the last
+        // tick — PlayerController (runs first) writes vx = input × speed, so with no direction held vx read 0 here and the
+        // comet was cut after ~1.7 u as if it had hit a wall. ?cometwall=old = the old velocity test.
+        float movedVx = (_rb.position.x - _cometPrevX) / Time.fixedDeltaTime; _cometPrevX = _rb.position.x;
+        if (_log) Debug.Log($"[CometT] {name} t={t:F3} x={_rb.position.x:F2} moved={movedVx:F1} vxIn={_rb.linearVelocity.x:F1} ft={Time.fixedTime:F3}");
+        if (!Ghost && t > cs.su + 0.06f && (CometWallOld ? Mathf.Abs(_rb.linearVelocity.x) < 2f : Mathf.Abs(movedVx) < 2f)) { _phT = Time.time - cs.su - cs.ac; return; }
         float v = COMET_V * (_cometHit ? 0.7f : 1f), a = COMET_ANG * Mathf.Deg2Rad;
         _rb.linearVelocity = new Vector2(_dir * v * Mathf.Cos(a), -v * Mathf.Sin(a));
         if (_hitThis.Count >= MAX_PER_SWING) return;
