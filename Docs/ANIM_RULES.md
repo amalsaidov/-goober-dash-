@@ -71,3 +71,31 @@ After a side-by-side Blender trial (design/anim/blender_trial/, compare.mp4) the
 
 ## 12. Every string = different swings (owner, 2026-12-30 00:24: «Три удара тоже серия. Разные размахи! А у тебя одна анимация на все три»)
 A string of N hits needs N visibly different animations (direction / arc / body), for items as well as fists. Never repeat one clip N times and call it a string. Hammer: 1 overhead slam, 2 side roundhouse into the ground, 3 leap slam (finisher). Stick, fan and ball strings must be checked against this too.
+
+## 13. One hero = one look in every frame (owner, 2026-12-30 01:19: «с веером он пересвеченный… причёску стёр… они разные… где-то контур фиолетовый, где-то нету… проверяйте детали»)
+1. Each hero has ONE reference (his base idle). Every frame of every set (base, strikes, carry, items) must match it in: palette / brightness (no "overexposed" set), hair shape and volume, outline colour and thickness, proportions.
+2. Never finish (clean / outline / recolour) a hero in parts. Any finish change is applied to ALL of his frames in the game in one pass.
+3. Gate before showing or wiring: colour + luminance distance to the reference per body region, hair silhouette check, outline colour check — plus a contact sheet "the whole hero on one picture" looked at by eye. A frame whose hair or face is wrong is re-shot, not patched.
+
+## 14. Target look: modern high-quality 2D (owner, 2026-12-30 01:20: «2D с высоким качеством… не Террария и не Майнкрафт… более современная динамичная графика… чтобы глаза не уставали»)
+Not a chunky pixel-art look. Smooth anti-aliased sprite edges (no hard stair-step alpha, no light rim), crisp native-resolution UI text, nothing shimmering in motion, calm glow/contrast. This supersedes the "hard edge" wording of section 10 (the no-light-fringe part of section 10 still holds).
+
+## 15. REN FIRST (owner, 2026-12-30 02:14: «Ты мне одного главное сделай, вот этого основного мальчика… остальных пока можешь не трогать… чтобы мы хотя бы одного персонажа имели адекватно в плане графики, дизайна, экшен»)
+All art money and art time go to Ren until he is complete: one drawing in every state, clean edge, non-repeating fist string, every item with its own carry / run / air frames and different swings, dash / air hit / hurt / win / lose, one showcase video. No new shoots for Hana, Goro, Yuki, Kenji until the owner says so (already-made free clean-ups may be imported).
+
+## 16. No baked outline / glow in source art (owner, 2026-12-30 02:18: «чтобы генерация была без отсвечений и лишних контуров… контуровка для ассетов в сыром виде не подходит, мы ещё можем сами задать»)
+Source frames of heroes, items, map objects and menu art carry NO coloured rim, halo or glow — only the drawing with a clean edge. Any outline / highlight is added by the game at runtime (one switch, one colour for everything), never by a build script into the PNG.
+
+## 17. HERO PASSPORT — sizes and scales (owner, 2026-12-30 02:43: «записывай в Атласе и в правилах размеры героев, масштабы, что к чему… базовые метаданные… чтобы не было больше глупых ошибок»)
+Check every new frame set against this table BEFORE showing or wiring. Numbers are measured; source in brackets.
+- World scale: all hero frames are drawn at ONE density — 220 px of frame = 1.9 world units (CharacterRunner worldHeight). No per-hero or per-state scale. [Atlas herosize, code]
+- Ren standing body: 246–249 px tall in the frame = 2.13–2.16 u in the world; run 1.81–1.84 u (lower by pose, not by scale). [consistency audit; Atlas herosize]
+- Head (inscribed circle, top 30 %): idle 54–55 px. Any state must stay within ±3 % (old run was ×1.10–1.13 = "different character"). [look_gate]
+- On a phone the hero is MINIFIED: 246 px of art is drawn ≈115 px tall at DPR 2 (0.47 screen px per texel), ≈0.70 at true 3×. Head ≈17 px on screen → fine face detail does not read; judge every design at 115 px, not zoomed. [gfx/MEASUREMENTS.md]
+- Mixed density on screen today: heroes 0.47 px/texel, tiles 0.85, props 3.39 — keep new art at hero density. [gfx]
+- Canvases / pivots (Ren): run 270×240 (was 270×220), pivot bottom-centre; moves (dash / air / comet) 380×247, pivot 20 px above the bottom edge; hammer set 282×337 (Goro 268×356). Canvas change = re-import the whole set + note in IMPORT.md.
+- Edge: contour #09020b + 1 px anti-aliased ring; no coloured rim, glow or key spill (rules 10, 16).
+- Palette reference = the hero's base idle; region drift after normalisation ≤ ~3 L (hoodie 1.0, jeans 1.5 achieved).
+- Screen vs map: the camera shows about 25 × 14 u; big maps are about 200 × 65 u. [maps_audit]
+- Shooting recipe that keeps the look: start frame = idle on flat green (0,210,40), 1344×768, no end image for loops, cut the cycle from the middle. [reshoot_ren_base/IMPORT.md]
+When a number changes (new style, new canvas), update this section and the Atlas card in the same step.
