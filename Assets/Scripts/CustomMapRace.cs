@@ -67,8 +67,27 @@ public class CustomMapRace : MonoBehaviour
         _scan = level.startSpan > 0f ? level.startSpan : level.blocks.Exists(b => b.Type == BlockType.Gate) ? 32f : SCAN;
         // M9: a map whose every gate is LEFT of the start runs leftwards → the line faces left (human in front = leftmost)
         _faceLeft = level.blocks.Exists(b => b.Type == BlockType.Gate) && level.blocks.TrueForAll(b => b.Type != BlockType.Gate || b.x < s.x);
+        _lastStart = s;
+        PlaceStart(racers, s, level.name);
+    }
+
+    static Vector3 _lastStart;
+    /// KRIS 12-30 02:12 fix: a one-round race of 8 / 16 switches the extra bots off AFTER the map was applied (RaceManager
+    /// BeginRaceRoutine), so the start was still the 32-racer 4-row grid with 8 people scattered over it. Called after that
+    /// cut: rebuild the start for the racers that are still active (8 / 4 = one wide row, 16 = two rows).
+    public static void ReplaceStart()
+    {
+        if (Current == null || GameObject.Find("CustomTrack") == null) return;
+        var racers = FindObjectsByType<RacePlayer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        System.Array.Sort(racers, (a, b) => a.isHuman.CompareTo(b.isHuman));
+        Debug.Log($"[StartTower] re-place for the cut field");
+        PlaceStart(racers, _lastStart, Current.name);
+    }
+
+    static void PlaceStart(RacePlayer[] racers, Vector3 s, string map)
+    {
         StartTower.Clear();
-        StartSpread.Arm(level.name);
+        StartSpread.Arm(map);
         if (!TowerUp(racers, s) && !LineUp(racers, s))
         {   // no usable floor found around the start: old pack layout
             int bi = 0;

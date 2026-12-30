@@ -97,6 +97,9 @@ public class Showcase : MonoBehaviour
 
     bool Bind()
     {
+        { string u = Application.absoluteURL ?? ""; float bw;   // KRIS 12-30 03:5x: &bw=1.09 widens the human hero only; &zoom=game keeps the normal race camera
+          if (float.TryParse(Arg(u, "bw") ?? "", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out bw) && bw > 0.5f && bw < 2f) { CharacterRunner.WidthFor = _h.transform; CharacterRunner.WidthMul = bw; Debug.Log("[Showcase] WIDTH " + bw); }
+          _gameZoom = Arg(u, "zoom") == "game"; }
         _pc = _h.GetComponent<PlayerController>(); _rb = _h.Rb; _ra = _h.GetComponent<RacerAttack>(); _cr = _h.GetComponent<CharacterRunner>();
         if (_pc == null || _rb == null || _ra == null) { Debug.Log("[Showcase] no human controller"); return false; }
         _roly = null; TrainingDummy any = null;
@@ -129,9 +132,10 @@ public class Showcase : MonoBehaviour
 
     // ── camera: 2x zoom on the hero, no bob on ordinary jumps ─────────────────────────────────────
     float _camSaved = -1f, _gy, _camSize = 3.7f, _camDx, _camDxT; bool _camOn;
+    bool _gameZoom;
     void CamOn()
     {
-        if (_camOn) return;
+        if (_camOn || _gameZoom) return;
         _camOn = true; _camSaved = CameraFollow.ArenaMinSize; _gy = _rb.position.y;
         CameraFollow.ArenaFrame = CamRect;
     }

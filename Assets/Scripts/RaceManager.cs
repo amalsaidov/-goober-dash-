@@ -151,6 +151,7 @@ public class RaceManager : MonoBehaviour
             for (int i = players.Count - 1; i >= keep; i--) { players[i].gameObject.SetActive(false); players.RemoveAt(i); }
             UIManager.Instance?.UpdatePlayerCount(players.Count);
             Debug.Log($"[Mode] {Mode}: {players.Count} racer(s)");
+            if (!NetRoom.InRace && !Training) CustomMapRace.ReplaceStart();   // KRIS 02:12: start grid for the cut field (8 = one row)
         }
         if (R2Test && round <= 1)
         {   // review aid ?r2test=1: straight into round 2 on the vertical map (human + 7 bots)

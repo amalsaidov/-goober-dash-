@@ -171,6 +171,15 @@ public class CharacterRunner : MonoBehaviour
         if (_root != null) _sr.sortingLayerID = _root.sortingLayerID;
     }
 
+    /// KRIS 12-30 01:20 / 02:14 (Ren first): the normalised Ren set has a 1-px anti-aliased contour ring -> every hoodie_*
+    /// frame is sampled Bilinear (one hero must not mix two filters). The other heroes keep Point until their sets are re-shot.
+    public static FilterMode Filt(string name)
+    {
+        if (_oldFilt < 0) _oldFilt = (Application.absoluteURL ?? "").Contains("renfilt=point") ? 1 : 0;
+        return name != null && name.StartsWith("hoodie") && _oldFilt == 0 ? FilterMode.Bilinear : FilterMode.Point;
+    }
+    static int _oldFilt = -1;
+
     void LoadFrames()
     {
         string set = SETS[Mathf.Abs(setIndex) % SETS.Length];
@@ -203,7 +212,7 @@ public class CharacterRunner : MonoBehaviour
         _smoothCycle = names.Count >= 8;
         // old art: 4 frames = 2 steps. Painted cycles: Ren's 24 frames hold 3 steps, Hana's 18 hold 2 → normalise to steps,
         // then 0.82 for a calmer stride (Kris: legs "much too fast") → Ren ≈4.5 steps/s, Hana ≈4.1
-        if (_smoothCycle) { int steps = set == "hoodie" ? 3 : 2; _cycleK = names.Count / 4f * (2f / steps) * 0.82f; }
+        if (_smoothCycle) { int steps = 2;   /* Ren re-shot 12-30: 16 frames = 2 steps (was 24 = 3) */ _cycleK = names.Count / 4f * (2f / steps) * 0.82f; }
         else _cycleK = names.Count / 4f;
         // M23: measured planted-foot travel in the painted cycles (bottom row of the 270x220 frames, contact frames only):
         // Ren 32.4 px/frame, Hana 25.1 px/frame at 220 px = worldHeight -> frames per unit = 220 / (px * worldHeight).
@@ -211,7 +220,7 @@ public class CharacterRunner : MonoBehaviour
         // ANIM1: the generated 14-frame cycles (2 steps) for athlete/mechanic/courier: 4.6 / 3.8 / 4.4 steps/s at 8 u/s
         // GEN3: 16 / 16 / 17 frames = 2 steps, same step rate as before (0.53 s per 2 steps at 8 u/s, IMPORT_GEN3.md)
         if (_smoothCycle) _framesPerUnit = set == "athlete" ? 3.77f : set == "mechanic" ? 3.79f : set == "courier" ? 4.02f
-                                         : 220f / ((set == "hoodie" ? 32.4f : 25.1f) * worldHeight);
+                                         : 220f / ((set == "hoodie" ? 34f : 25.1f) * worldHeight);
         else _framesPerUnit = fps * _style.fps * _cycleK / 8f;
         foreach (var name in names)
         {
@@ -229,7 +238,7 @@ public class CharacterRunner : MonoBehaviour
         {
             var tex = Skins.Load(set + "_" + pose, _skin);
             if (tex == null) continue;
-            tex.filterMode = FilterMode.Point;
+            tex.filterMode = Filt(set);
             _poses[pose] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                                          new Vector2(0.5f, 0f), ppu);
         }
@@ -258,7 +267,7 @@ public class CharacterRunner : MonoBehaviour
                 {
                     string n = st.clip + i.ToString("00");
                     var tex = Skins.Load(n, _skin); if (tex == null) break;
-                    tex.filterMode = FilterMode.Point;
+                    tex.filterMode = Filt(set);
                     cl.Add(Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), ComboTable.Pivot(n), ppu));
                 }
                 if (cl.Count == st.ms.Length) _combo[st.clip] = cl.ToArray();
@@ -832,6 +841,7 @@ public class CharacterRunner : MonoBehaviour
         if (sy != 1f) { var ls = _t.localScale; _t.localScale = new Vector3(ls.x, ls.y * sy, ls.z); }
     }
 
+    public static Transform WidthFor; public static float WidthMul = 1f; public const float RenWidth = 1.17f;
     void ApplyScale()
     {
         Vector3 rs = transform.localScale;
@@ -839,6 +849,8 @@ public class CharacterRunner : MonoBehaviour
         float dx = _baseScale.x != 0 ? rx / _baseScale.x : 1f;
         float dy = _baseScale.y != 0 ? ry / _baseScale.y : 1f;
         float kx = Mathf.Lerp(1f, dx, squashKeep), ky = Mathf.Lerp(1f, dy, squashKeep);
+        if (WidthFor != null && WidthFor == transform) kx *= WidthMul;   // KRIS 12-30 03:5x: &bw= body-width preview (showcase)
+        else if (Mathf.Abs(setIndex) % SETS.Length == 0) kx *= RenWidth;          // KRIS 12-30 08:5x «Исп крупный»: Ren drawn 17 % wider (visual only, hitbox unchanged)
         _t.localScale = new Vector3(_face * kx / rx, ky / ry * (GravFlip.All.Count > 0 && GravFlip.IsFlipped(_rb) ? -1f : 1f), 1f);
     }
 }
@@ -875,7 +887,7 @@ public class CarrySet
         Lines();
         if (!_fp.TryGetValue(fn, out var fpv)) return null;
         var ft = Skins.Load(fn, 0); if (ft == null) return null;
-        ft.filterMode = FilterMode.Point;
+        ft.filterMode = CharacterRunner.Filt(fn);
         return Sprite.Create(ft, new Rect(0, 0, ft.width, ft.height), fpv, ppu);
     }
     static CarrySet Read(string key, string grip, int skin, float ppu, CarrySet cs)
@@ -892,11 +904,11 @@ public class CarrySet
             {
                 string n = pre + "_" + state + "_" + i.ToString("00");
                 var tex = Skins.Load(n, skin); if (tex == null) { ok = false; break; }
-                tex.filterMode = FilterMode.Point;
+                tex.filterMode = CharacterRunner.Filt(n);
                 body[i] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), piv, ppu);
                 string fn = pre + "fist_" + state + "_" + i.ToString("00");
                 var ft = Skins.Load(fn, 0);
-                if (ft != null && _fp.TryGetValue(fn, out var fpv)) { ft.filterMode = FilterMode.Point; fist[i] = Sprite.Create(ft, new Rect(0, 0, ft.width, ft.height), fpv, ppu); }
+                if (ft != null && _fp.TryGetValue(fn, out var fpv)) { ft.filterMode = CharacterRunner.Filt(fn); fist[i] = Sprite.Create(ft, new Rect(0, 0, ft.width, ft.height), fpv, ppu); }
             }
             if (!ok) continue;
             if (cs == null) cs = new CarrySet();

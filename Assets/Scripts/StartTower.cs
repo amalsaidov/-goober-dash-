@@ -11,6 +11,15 @@ using UnityEngine;
 public class StartTower : MonoBehaviour
 {
     public const float DECK_GAP = 2.6f, SLOT_GAP = 0.68f, SLOT_MIN = 0.42f, DECK_T = 0.3f, HEAD = 2.3f;
+    /// KRIS 12-30 02:12 — START GRID BY RACER COUNT («for 8 there must be 8 ... wider, in a checkerboard»): the pack no longer
+    /// stands shoulder to shoulder in one narrow cage. 32 = 4 rows, 16 = 2 rows, 8 and 4 = ONE wide row; neighbours stand about one
+    /// hero width apart (WIDE_GAP centre to centre), every second row is shifted half a gap (checkerboard), the human stands in
+    /// the FRONT row (the start floor itself) near the centre. Rows above the floor are full-width trapdoor decks that all open
+    /// on GO, so the grid falls in formation. Where the start floor is short the gap shrinks (never below SLOT_GAP) before a row
+    /// is dropped. ?grid=old = the 12-28 tight tower (4 x 8, 0.68 u).
+    public const float WIDE_GAP = 1.5f, ROW_MAX_GAP = 2.2f;
+    static bool OldGrid => (Application.absoluteURL ?? "").Contains("grid=old");
+    public static int Rows(int n) => n >= 24 ? 4 : n >= 12 ? 2 : 1;
     public static StartTower Inst;
     public static Rect Frame;          // tower box (floor .. top deck + head room), for the countdown camera
     public Vector2 Centre;             // x = tower centre, y = floor top
@@ -29,6 +38,7 @@ public class StartTower : MonoBehaviour
         var act = new List<RacePlayer>(); var idle = new List<RacePlayer>();
         foreach (var r in racers) if (r != null) (r.gameObject.activeInHierarchy ? act : idle).Add(r);
         int n = act.Count;
+        if (!OldGrid && n >= 2 && BuildGrid(act, idle, s, floorY, L, R, halfH, groundMask, parent, floorIsTrap)) return true;
         if (n < 6) return false;
         int want = Mathf.Clamp(Mathf.CeilToInt(n / 8f), 2, 4);
         // try the most decks first, the tower centred on the start spot, then nudged sideways over the start floor
@@ -56,6 +66,41 @@ public class StartTower : MonoBehaviour
         return false;
     }
 
+    /// KRIS 12-30 02:12 grid: rows by racer count, row 0 = the start floor, wide gaps, checkerboard.
+    static bool BuildGrid(List<RacePlayer> act, List<RacePlayer> idle, Vector3 s, float floorY, float L, float R, float halfH, int groundMask,
+                          Transform parent, bool floorIsTrap)
+    {
+        int n = act.Count;
+        float room = R - L - 0.4f;
+        for (int k = Rows(n); k >= 1; k--)
+        {
+            int per = Mathf.CeilToInt(n / (float)k);
+            // one row = across the whole platform (up to ROW_MAX_GAP); several rows = one hero width between neighbours
+            float wish = k == 1 ? Mathf.Clamp(room / Mathf.Max(1, per - 1), WIDE_GAP, ROW_MAX_GAP) : WIDE_GAP;
+            foreach (float g0 in new[] { wish, 1.25f, 1.0f, 0.85f, SLOT_GAP })
+            {
+                if (g0 > wish + 0.001f) continue;
+                float gap = g0, shift = k > 1 ? gap * 0.5f : 0f;
+                float span = gap * (per - 1) + shift;
+                if (span > room && (k > 1 || g0 > SLOT_GAP)) continue;      // too wide for this floor: tighter gap, then fewer rows... one row may squeeze
+                if (span > room) { gap = Mathf.Max(SLOT_MIN, room / Mathf.Max(1, per - 1)); span = gap * (per - 1); }
+                float half = span * 0.5f + 0.6f;
+                for (int t = 0; t <= 40; t++)
+                {
+                    float cx = s.x + (t == 0 ? 0f : (t % 2 == 1 ? 1f : -1f) * 0.5f * ((t + 1) / 2));
+                    if (cx - half < L - 0.3f || cx + half > R + 0.3f) continue;
+                    float top = floorY + DECK_GAP * (k - 1);
+                    if (!Clear(cx, half, floorY, top + HEAD, groundMask)) continue;
+                    Make(act, idle, cx, floorY, 0f, k, per, gap, half, halfH, parent, true, shift, floorIsTrap);
+                    Debug.Log($"[StartTower] GRID n={n} rows={k} per={per} gap={gap:F2} shift={shift:F2} width={span:F1} cx={cx:F1} floor={floorY:F1} [{L:F1},{R:F1}] trapFloor={floorIsTrap}");
+                    return true;
+                }
+            }
+        }
+        Debug.Log($"[StartTower] GRID no room (n={n}, floor [{L:F1},{R:F1}] y {floorY:F1})");
+        return false;
+    }
+
     /// Nothing solid or harmful inside the tower box (floor surface excluded).
     static bool Clear(float cx, float half, float floorY, float topY, int groundMask)
     {
@@ -77,8 +122,9 @@ public class StartTower : MonoBehaviour
     }
 
     static void Make(List<RacePlayer> act, List<RacePlayer> idle, float cx, float floorY, float base0, int k, int per, float gap, float half,
-                     float halfH, Transform parent, bool floorIsTrap)
+                     float halfH, Transform parent, bool floorIsTrap, float shift = -1f, bool realTrap = false)
     {
+        bool grid = shift >= 0f; if (!grid) shift = 0f;
         var go = new GameObject("StartTower"); go.transform.SetParent(parent, false);
         var st = go.AddComponent<StartTower>(); Inst = st; st.Centre = new Vector2(cx, floorY);
         int ground = LayerMask.NameToLayer("Ground"); if (ground < 0) ground = 0;
@@ -97,7 +143,7 @@ public class StartTower : MonoBehaviour
         }
         // side posts (solid until GO) + a lintel beam across the top
         float topY = floorY + base0 + DECK_GAP * (k - 1) + HEAD;
-        for (int sgn = -1; sgn <= 1; sgn += 2)
+        for (int sgn = -1; sgn <= 1 && (k > 1 || !grid); sgn += 2)
         {
             var p = new GameObject("TowerPost"); p.transform.SetParent(go.transform, false); p.layer = ground;
             p.AddComponent<NavSkip>();
@@ -108,6 +154,7 @@ public class StartTower : MonoBehaviour
             var sr = p.AddComponent<SpriteRenderer>(); sr.sprite = PostSprite; sr.drawMode = SpriteDrawMode.Simple; sr.sortingOrder = 3;
             st._posts.Add(p.transform); st._postArt.Add(sr);
         }
+        if (k > 1 || !grid)
         {
             var b = new GameObject("TowerBeam"); b.transform.SetParent(go.transform, false);
             b.transform.position = new Vector3(cx, topY + 0.12f, -0.03f);
@@ -123,7 +170,9 @@ public class StartTower : MonoBehaviour
         {
             float top = floorY + base0 + DECK_GAP * d;
             int cnt = Mathf.Min(per, act.Count - d * per); if (cnt <= 0) break;
-            float sp = gap * (cnt - 1), off = 0f;   // all decks share the same x range (no stomps in the first 1.2 s after GO, RacerBody)
+            // tight tower: all decks share the same x range; grid: every second row is shifted half a gap (checkerboard)
+            // (no stomps in the first 1.2 s after GO, RacerBody)
+            float sp = gap * (cnt - 1) + shift, off = (d % 2 == 1) ? shift : 0f;
             for (int i = 0; i < cnt; i++)
             {
                 float x = cx - sp * 0.5f + gap * i + off;
@@ -134,6 +183,7 @@ public class StartTower : MonoBehaviour
         var order = new List<RacePlayer>(act);
         order.Sort((a, b) => a.isHuman != b.isHuman ? (a.isHuman ? -1 : 1) : string.CompareOrdinal(a.name, b.name));
         int hs = Random.Range(0, slots.Count);
+        if (grid) hs = Mathf.Clamp(Mathf.Min(per, act.Count) / 2, 0, slots.Count - 1);   // front row (the floor), nearest the centre
         int si = 0;
         for (int i = 0; i < order.Count; i++)
         {
@@ -148,7 +198,7 @@ public class StartTower : MonoBehaviour
 
     public static void Clear()
     {
-        if (Inst != null) { if (Inst._framed) Inst.Release(); Destroy(Inst.gameObject); }
+        if (Inst != null) { if (Inst._framed) Inst.Release(); Inst.gameObject.SetActive(false); Destroy(Inst.gameObject); }   // off at once: a re-place in the same frame must not see the old decks
         Inst = null;
     }
 

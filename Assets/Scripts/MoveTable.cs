@@ -69,7 +69,7 @@ public static class MoveTable
         {
             string n = set + "_mv" + move + "_" + i.ToString("00");
             var tex = Skins.Load(n, skin); if (tex == null) return null;
-            tex.filterMode = FilterMode.Point;
+            tex.filterMode = CharacterRunner.Filt(n);
             fr[i] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                                   _piv.TryGetValue(n, out var p) ? p : new Vector2(0.5f, 0f), ppu);
         }
