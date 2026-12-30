@@ -6,7 +6,7 @@ using UnityEngine;
 // Headless WebGL build for remote phone testing (GitHub Pages hosting).
 public static class WebGLBuild
 {
-    const string OutDir = "/Users/mac/Library/GooberBuilds/webgl";
+    static string OutDir => string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("SD_WEBGL_OUT")) ? "/Users/mac/Library/GooberBuilds/webgl" : System.Environment.GetEnvironmentVariable("SD_WEBGL_OUT");   // parallel workers build into their own dir
 
     [MenuItem("Game/Build WebGL")]
     public static void Build()
